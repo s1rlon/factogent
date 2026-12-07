@@ -3,7 +3,8 @@
 ## Git and review
 
 - All work lands in git; unfinished work is not “done” until committed.
-- Features go through a **PR reviewed by a different agent** than the author. No self-merge.
+- Features go through a **PR reviewed by a different agent** than the author.
+- **Agents never merge** PRs (or push straight to `main`). After review, the **consultant** merges.
 - Prefer a bot/generic commit identity if scrubbing author PII from history matters for this clone.
 
 ## Memory vs docs vs rules
