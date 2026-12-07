@@ -40,3 +40,4 @@ Call pattern over RCON:
 python3 factorio-api/rcon_client.py -vv --ping
 ```
 
+`--ping` / `--state` retry once on an empty body, then exit non-zero — so a silent first-Lua-command swallow cannot look like success.

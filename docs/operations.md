@@ -43,9 +43,11 @@ Use `--rcon-bind` alone (not together with `--rcon-port`). RCON password appears
 With the server running:
 
 ```bash
-python3 factorio-api/rcon_client.py --ping
-python3 factorio-api/rcon_client.py --state
+python3 factorio-api/rcon_client.py --ping   # expect pong, exit 0
+python3 factorio-api/rcon_client.py --state  # expect JSON, exit 0
 ```
+
+`--ping` / `--state` **must** return a non-empty body. On empty output the client retries once (Factorio often swallows the first Lua/`/silent-command` reply on a save when it prints the achievements warning), then exits **2** if still empty. Do not treat a blank successful exit as a pass.
 
 Optional env overrides: `FACTOGENT_RCON_HOST`, `FACTOGENT_RCON_PORT`, `FACTOGENT_RCON_PASSWORD`, `FACTOGENT_LOG_LEVEL` (`DEBUG`/`INFO`/…).
 

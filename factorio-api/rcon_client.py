@@ -202,22 +202,32 @@ def main() -> int:
     else:
         cmd = '/silent-command rcon.print(remote.call("factogent", "ping"))'
 
+    expect_body = args.ping or args.state or not args.command
     LOG.info("running against %s:%s", args.host, args.port)
     try:
         with RconClient(args.host, args.port, password) as client:
             out = client.command(cmd)
+            # Factorio often swallows the first Lua console reply on a save (achievements
+            # warning). Retry once so smoke helpers do not exit 0 on empty output.
+            if expect_body and not out.strip():
+                LOG.warning("empty RCON body; retrying once (common on first Lua command)")
+                out = client.command(cmd)
     except (OSError, RconError) as exc:
         LOG.error("rcon failed: %s", exc)
         return 1
+
+    if expect_body and not out.strip():
+        LOG.error("empty RCON response after retry — is factogent-api loaded?")
+        return 2
 
     if args.state:
         try:
             print(json.dumps(json.loads(out), indent=2))
         except json.JSONDecodeError:
-            LOG.warning("get_state response was not JSON")
-            print(out)
+            LOG.error("get_state response was not JSON: %s", _preview(out))
+            return 2
     else:
-        print(out)
+        print(out, end="" if out.endswith("\n") else "\n")
     return 0
 
 
