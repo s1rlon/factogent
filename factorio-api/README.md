@@ -1,0 +1,21 @@
+# factorio-api
+
+Game bridge for factogent: a small Lua mod (`factogent-api`) plus a stdlib Python RCON client.
+
+Full picture: [docs/factorio-api.md](../docs/factorio-api.md), [docs/operations.md](../docs/operations.md).
+
+## Layout
+
+- `mod/factogent-api/` — Factorio mod exposing `remote` interface `factogent`
+- `rcon_client.py` — Source-RCON client (`--ping`, `--state`, or raw commands)
+- Runtime (gitignored): Factorio under `../.cache/factorio/`, RCON password in `../.cache/rcon.password`
+
+## Smoke
+
+```bash
+# from repo root, with headless server already running and mod installed
+python3 factorio-api/rcon_client.py --ping
+python3 factorio-api/rcon_client.py --state
+```
+
+Control style: programmatic factory tools; defense via automated turrets (see ai-memory decisions).

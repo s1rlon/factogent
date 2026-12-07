@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Start local headless Factorio with RCON for factogent development.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+CACHE="$ROOT/.cache"
+FACTORIO="$CACHE/factorio"
+SAVE="$CACHE/saves/agent.zip"
+SETTINGS="$CACHE/server-settings.json"
+PASSWORD_FILE="$CACHE/rcon.password"
+MOD_DIR="$ROOT/factorio-api/mod"
+LOG="$CACHE/factorio-server.log"
+STDOUT_LOG="${FACTOGENT_SERVER_STDOUT:-$CACHE/factorio-server.stdout}"
+RCON_PORT="${FACTOGENT_RCON_PORT:-27015}"
+GAME_PORT="${FACTOGENT_GAME_PORT:-34197}"
+
+log() {
+  printf 'start-server: %s\n' "$*" >&2
+}
+
+mkdir -p "$CACHE/saves"
+
+if [[ ! -x "$FACTORIO/bin/x64/factorio" ]]; then
+  log "missing Factorio binary at $FACTORIO/bin/x64/factorio"
+  exit 1
+fi
+
+if [[ ! -f "$PASSWORD_FILE" ]]; then
+  log "generating new RCON password file (not printed)"
+  openssl rand -hex 24 >"$PASSWORD_FILE"
+  chmod 600 "$PASSWORD_FILE"
+else
+  log "using existing RCON password file"
+fi
+
+if [[ ! -f "$SETTINGS" ]]; then
+  log "writing $SETTINGS"
+  cat >"$SETTINGS" <<'EOF'
+{
+  "name": "factogent-dev",
+  "description": "Local agent development server (not public).",
+  "tags": ["factogent", "dev"],
+  "max_players": 0,
+  "visibility": { "public": false, "lan": false },
+  "username": "",
+  "password": "",
+  "token": "",
+  "game_password": "",
+  "require_user_verification": false,
+  "max_upload_in_kilobytes_per_second": 0,
+  "max_upload_slots": 5,
+  "minimum_latency_in_ticks": 0,
+  "max_heartbeats_per_second": 60,
+  "ignore_player_limit_for_returning_players": false,
+  "allow_commands": "admins-only",
+  "autosave_interval": 10,
+  "autosave_slots": 3,
+  "afk_autokick_interval": 0,
+  "auto_pause": true,
+  "auto_pause_when_players_connect": false,
+  "only_admins_can_pause_the_game": true,
+  "autosave_only_on_server": true,
+  "non_blocking_saving": false,
+  "segment_sizes": [16, 8, 4],
+  "maximum_segment_size": 100,
+  "minimum_segment_size": 25
+}
+EOF
+else
+  log "using existing $SETTINGS"
+fi
+
+if [[ ! -f "$SAVE" ]]; then
+  log "creating save $SAVE"
+  "$FACTORIO/bin/x64/factorio" \
+    --mod-directory "$MOD_DIR" \
+    --create "$SAVE"
+else
+  log "using existing save $SAVE"
+fi
+
+log "starting Factorio game=127.0.0.1:${GAME_PORT} rcon=127.0.0.1:${RCON_PORT}"
+log "console-log=$LOG stdout=$STDOUT_LOG (RCON password not logged)"
+log "mod-directory=$MOD_DIR"
+
+# Password is required on argv by Factorio; avoid echoing the expanded command.
+exec "$FACTORIO/bin/x64/factorio" \
+  --mod-directory "$MOD_DIR" \
+  --start-server "$SAVE" \
+  --server-settings "$SETTINGS" \
+  --bind "127.0.0.1" \
+  --port "$GAME_PORT" \
+  --rcon-bind "127.0.0.1:${RCON_PORT}" \
+  --rcon-password "$(cat "$PASSWORD_FILE")" \
+  --console-log "$LOG"
