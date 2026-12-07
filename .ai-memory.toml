@@ -1,0 +1,3 @@
+# factogent app — separate from parent /code (default/code) scope.
+workspace = "default"
+project = "factogent"
