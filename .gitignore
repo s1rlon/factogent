@@ -1,0 +1,5 @@
+# Local downloads and runtime artifacts (never commit)
+.cache/
+
+# Local-only git migration backup
+.git.sha1.bak/

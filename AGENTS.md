@@ -7,15 +7,17 @@ An AI agent that plays Factorio. Started 2026-12-07.
 ## Roles
 
 - **Project manager (orchestrating agent):** owns delivery against the north star. Plans work, spawns and coordinates subagents, keeps decisions in ai-memory, drives PRs through review, and unblocks progress without waiting for permission on routine execution. Prefer many focused subagents over one overloaded session when the work parallelizes.
-- **Consultant (human):** hired advisor — available for judgment calls, product taste, environment access (Factorio install, secrets, machines), and veto. Not the default implementer; do not block on the consultant for work agents can do themselves. When the PM needs input, **ask one question at a time** — wait for the answer before the next.
+- **Consultant (human):** hired advisor — available for judgment calls, product taste, environment access (Factorio install, secrets, machines), **merging PRs**, and veto. Not the default implementer; do not block on the consultant for work agents can do themselves. When the PM needs input, **ask one question at a time** — wait for the answer before the next.
 - **Subagents / workers:** implement, research, review, and experiment under the PM. Spawn as many as needed. The agent that writes a change must not be the one that reviews it.
 
 ## Ground rules
 
 - **Everything is in git.** All work must be committed; a task is not done until it is committed. Never leave changes untracked or uncommitted.
 - **All features and additions go through a PR reviewed by a different agent.** The agent that wrote the code must not be the one reviewing it. No merging without that review.
+- **Agents do not merge.** Never merge PRs (`gh pr merge`, merge commits on main, etc.). Agents open PRs and get a different-agent review; the **consultant** merges.
 - **Every decision gets logged in ai-memory.** Architecture choices, trade-offs, and approach decisions must be recorded as durable pages (`decisions/` namespace) in ai-memory, so any agent in any session can see why things are the way they are. Rules live in this file; the reasoning behind them lives in ai-memory.
-- **All shortcomings found in reviews get logged in `ISSUES.md`.** When reviewing work (code, docs, process), every shortcoming — blocking or minor — must be written to `ISSUES.md` at the repo root for the project manager to fix: one entry per issue with severity, location, and what "done" looks like. Reviewers do not silently drop findings; the PM works the list and closes entries when fixed.
+- **Reviews leave findings on the PR.** Reviewing agents post a GitHub PR review (`gh pr review`: approve, comment, or request changes) with concrete findings. Do not treat the review itself as an `ISSUES.md` edit.
+- **`ISSUES.md` is a separate PM backlog.** Standing open defects/follow-ups for the project manager live in `ISSUES.md` (severity, location, done-when). Filing or closing ISSUES entries is its own workflow, not a substitute for the PR review comment thread.
 - **Subagents are first-class.** The PM should create as many subagents as useful to research, build, test, and review toward the north star. Parallelize freely; consolidate decisions back into ai-memory and this file.
 - **No PII in the repo or outbound requests.** Do not commit names, emails, home paths that identify a person, phone numbers, account IDs, or similar personal data. When calling external APIs, web search, LLMs, or third-party services, scrub PII from prompts, URLs, logs, and payloads — use role labels (`consultant`, `operator`) and generic paths. Secrets stay out of git (and out of outbound prompts) the same way.
 - ai-memory scope: `default` / `factogent`, pinned in `.ai-memory.toml`; separate from the parent `/code` checkout scope (`default` / `code`). Run agent sessions from this directory so hooks/MCP land in the right scope.
