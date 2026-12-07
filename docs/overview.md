@@ -14,11 +14,11 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 
 ```
 AGENTS.md          # binding project rules
+ISSUES.md          # PM backlog (separate from PR review threads)
 docs/              # how the system works (this tree)
 factorio-api/      # game bridge tool (mod + RCON client)
-agent/             # Factorio-playing agent (not started yet)
 .ai-memory.toml    # memory scope pin (default / factogent)
 .cache/            # local Factorio + secrets (gitignored)
 ```
 
-Each **tool** is its own top-level subdirectory. `docs/` is documentation, not a tool. Runtime game files never go in git.
+`agent/` is planned (orchestration loop) but not in the tree yet. Each **tool** is its own top-level subdirectory. `docs/` is documentation, not a tool. Runtime game files never go in git.

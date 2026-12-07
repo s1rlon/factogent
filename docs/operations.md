@@ -11,6 +11,12 @@ Paths below are relative to the repo root. Do not put personal home directories 
 
 3. Current verified build: **2.1.25** headless with official expansion data.
 
+## Dependencies (host)
+
+- Factorio headless binary (see above)
+- `python3` (RCON client)
+- Password generation: `openssl` **or** `/dev/urandom` via `od` (script falls back)
+
 ## Dev server
 
 ```bash
@@ -22,6 +28,8 @@ Creates (as needed):
 - `.cache/rcon.password` — random secret, mode `600`
 - `.cache/server-settings.json` — private, no public listing, no user verification
 - `.cache/saves/agent.zip` — agent save with `factogent-api` loaded
+
+**`auto_pause` must be `false`** for agent use: with no connected players, `true` freezes the simulation so factories/research/biters do not advance (RCON may still answer while `tick` barely moves). The start-server template sets `false`. The script does **not** overwrite an existing settings file — edit or delete `.cache/server-settings.json` after template changes.
 
 Listens on **localhost only**:
 

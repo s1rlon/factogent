@@ -25,6 +25,7 @@ Classical production/tech planners come later, after the bridge and early skills
 - **Aliens:** automated defenses first (walls, turrets, ammo). Character combat only as fallback.
 - **Mods:** all four official expansion mods enabled (elevated-rails, quality, space-age, recycler).
 - **Win:** Space Age path (platform to Solar System Edge). Early gate: automate red science on Nauvis.
+- **Achievements:** Lua/console (`/c`, `/silent-command`) disables achievements on that save. Use a disposable agent save; critic/win checks must use game state, never achievements.
 
 ## Planned top-level tools
 

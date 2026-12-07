@@ -51,7 +51,8 @@ class RconClient:
     def command(self, body: str) -> str:
         LOG.debug("exec command (%d chars): %s", len(body), _preview(body))
         req_id = self._send(SERVERDATA_EXECCOMMAND, body)
-        # Factorio replies with one RESPONSE_VALUE packet for /silent-command output.
+        chunks: list[str] = []
+        # First packet: block until Factorio answers.
         while True:
             resp_id, resp_type, payload = self._recv()
             if resp_id == -1:
@@ -62,8 +63,26 @@ class RconClient:
             if resp_type != SERVERDATA_RESPONSE_VALUE:
                 LOG.debug("skip packet id=%s type=%s (want RESPONSE_VALUE)", resp_id, resp_type)
                 continue
-            LOG.debug("command ok id=%s response (%d chars): %s", req_id, len(payload), _preview(payload))
-            return payload
+            chunks.append(payload)
+            break
+        # Drain any continuation packets (large rcon.print payloads).
+        self._sock.settimeout(0.2)
+        try:
+            while True:
+                resp_id, resp_type, payload = self._recv()
+                if resp_id != req_id or resp_type != SERVERDATA_RESPONSE_VALUE:
+                    LOG.debug("stop drain on id=%s type=%s", resp_id, resp_type)
+                    break
+                if payload == "":
+                    break
+                chunks.append(payload)
+        except socket.timeout:
+            pass
+        finally:
+            self._sock.settimeout(10.0)
+        out = "".join(chunks)
+        LOG.debug("command ok id=%s response (%d chars): %s", req_id, len(out), _preview(out))
+        return out
 
     def _authenticate(self, password: str) -> None:
         # Never log the password or its length in a way that echoes secrets into shared logs.

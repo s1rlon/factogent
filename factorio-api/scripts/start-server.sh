@@ -10,12 +10,20 @@ SETTINGS="$CACHE/server-settings.json"
 PASSWORD_FILE="$CACHE/rcon.password"
 MOD_DIR="$ROOT/factorio-api/mod"
 LOG="$CACHE/factorio-server.log"
-STDOUT_LOG="${FACTOGENT_SERVER_STDOUT:-$CACHE/factorio-server.stdout}"
 RCON_PORT="${FACTOGENT_RCON_PORT:-27015}"
 GAME_PORT="${FACTOGENT_GAME_PORT:-34197}"
 
 log() {
   printf 'start-server: %s\n' "$*" >&2
+}
+
+gen_password() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 24
+  else
+    # Fallback when openssl is unavailable
+    head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'
+  fi
 }
 
 mkdir -p "$CACHE/saves"
@@ -27,7 +35,7 @@ fi
 
 if [[ ! -f "$PASSWORD_FILE" ]]; then
   log "generating new RCON password file (not printed)"
-  openssl rand -hex 24 >"$PASSWORD_FILE"
+  gen_password >"$PASSWORD_FILE"
   chmod 600 "$PASSWORD_FILE"
 else
   log "using existing RCON password file"
@@ -56,7 +64,7 @@ if [[ ! -f "$SETTINGS" ]]; then
   "autosave_interval": 10,
   "autosave_slots": 3,
   "afk_autokick_interval": 0,
-  "auto_pause": true,
+  "auto_pause": false,
   "auto_pause_when_players_connect": false,
   "only_admins_can_pause_the_game": true,
   "autosave_only_on_server": true,
@@ -67,7 +75,7 @@ if [[ ! -f "$SETTINGS" ]]; then
 }
 EOF
 else
-  log "using existing $SETTINGS"
+  log "using existing $SETTINGS (template changes do not overwrite; edit or delete to refresh)"
 fi
 
 if [[ ! -f "$SAVE" ]]; then
@@ -80,7 +88,7 @@ else
 fi
 
 log "starting Factorio game=127.0.0.1:${GAME_PORT} rcon=127.0.0.1:${RCON_PORT}"
-log "console-log=$LOG stdout=$STDOUT_LOG (RCON password not logged)"
+log "console-log=$LOG (RCON password not logged; redirect this script's stdout if you want a process log)"
 log "mod-directory=$MOD_DIR"
 
 # Password is required on argv by Factorio; avoid echoing the expanded command.
