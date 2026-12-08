@@ -47,7 +47,7 @@ The thin SDK tools here are a **first step**. The target for all game interactio
     - `factorio_state` parses the client's JSON and returns `{ ok, state }`, or `{ ok: false, ... }` on failure.
   - `README.md`:
     - What the harness is, and that it runs **local only**: RCON is private, and Cloud Agents build this repo but never play it.
-    - Install (`npm ci`), `npm run validate`, `npm run typecheck`, and the two `tool call` smokes.
+    - Install (`npm ci`), `npm run validate`, `npm run typecheck`, and the two `tool call` smokes via `npm exec -- agent-sdk …`, so the pinned 0.7.8 bin is used rather than a global `agent-sdk`.
     - That model turns (`agent-sdk run` / `chat` / `serve`) are **not supported** until the model Issue lands.
     - A link to the runtime section in [`docs/architecture.md`](../architecture.md#player-harness).
 - **Root `.gitignore`:** add `player/node_modules/`.
@@ -74,8 +74,8 @@ The thin SDK tools here are a **first step**. The target for all game interactio
 3. Add `bot/agent.ts` (no model id) and `bot/instructions.md`. `npm run validate` exits 0 with no error diagnostics.
 4. Live smoke on a host with Factorio and Node (local machine, or a cloud Build that has the binary):
    - Start the server with `factorio-api/scripts/start-server.sh`.
-   - `npx agent-sdk tool call factorio_ping` returns `ok: true` and `pong`.
-   - `npx agent-sdk tool call factorio_state` returns `ok: true` and an integer `state.tick`.
+   - From `player/`, `npm exec -- agent-sdk tool call factorio_ping` returns `ok: true` and `pong`.
+   - `npm exec -- agent-sdk tool call factorio_state` returns `ok: true` and an integer `state.tick`.
    - Stop the server, then call `factorio_ping` again: it returns `ok: false` with `exitCode: 1`, and the password never appears.
    - Paste the redacted output into the PR. If the implementing harness lacks Factorio or `npm`, say so, and a local reviewer or the consultant runs step 4 before merge.
 5. Add `player/README.md`, plus the two doc touch-ups.
