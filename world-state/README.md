@@ -24,10 +24,10 @@ Selection helpers (pure; only return patches that were observed):
 ## Read path
 
 ```text
-player → MCP observe → world-state parse → selection helper (#62 mine consumes ResourcePatch)
+player → MCP observe → world-state parse → selection helper → MCP mine (ResourcePatch coords)
 ```
 
-**Reads real entities only; never invents resources.** World-state does not create, spawn, or persist ore — it only types what `observe` already returned.
+**Reads real entities only; never invents resources.** World-state does not create, spawn, or persist ore — it only types what `observe` already returned. Hand `nearest_resource` / `richest_resource` coordinates to MCP `mine` (#62).
 
 ## Tests
 

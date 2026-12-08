@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local-only Factorio MCP server (stdio, stdlib). Tools: ping, get_state, observe, place."""
+"""Local-only Factorio MCP server (stdio, stdlib). Tools: ping, get_state, observe, place, mine, craft."""
 
 from __future__ import annotations
 
@@ -20,8 +20,11 @@ LOG = logging.getLogger("factogent.mcp")
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.2.0"}
-SERVER_INSTRUCTIONS = "Factorio tools over local RCON: read (ping, get_state, observe) and write (place)."
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.0"}
+SERVER_INSTRUCTIONS = (
+    "Factorio tools over local RCON: read (ping, get_state, observe) and "
+    "write (place, mine, craft) on the mod-managed agent character."
+)
 
 ERR_UNREACHABLE = "rcon unreachable"
 ERR_AUTH = "rcon auth failed"
@@ -35,6 +38,8 @@ ERR_ACTION_NOT_JSON = "action reply was not JSON"
 
 # Max byte size for a JSON argument; keeps the console command manageable.
 _ARG_MAX_BYTES = 4096
+
+_ACTION_TOOLS = frozenset({"observe", "place", "mine", "craft"})
 
 
 def _configure_logging() -> None:
@@ -147,7 +152,7 @@ def _call_tool(fn: str) -> dict[str, Any]:
 
 
 def _call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Call an argument-carrying action tool (observe / place)."""
+    """Call an argument-carrying action tool (observe / place / mine / craft)."""
     try:
         args_json = json.dumps(arguments, separators=(",", ":"))
     except (TypeError, ValueError):
@@ -171,13 +176,19 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_state",
-        "description": "Call factogent.get_state over RCON; returns compact JSON game state.",
+        "description": (
+            "Call factogent.get_state over RCON; compact JSON game state, "
+            "plus optional capped agent inventory/crafting_queue/mining when the character exists."
+        ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
     },
     {
         "name": "observe",
-        "description": "Bounded area scan: entity counts and top-25 entities within radius around (x, y).",
+        "description": (
+            "Bounded area scan: entity counts, top-25 entities, and optional resource "
+            "richness within radius around (x, y). Find ore here (then world-state) before mine."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -199,7 +210,10 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "place",
-        "description": "Create one entity on the map. v0: does not consume items (no actor/inventory yet — #53).",
+        "description": (
+            "Place one entity by spending the matching item from the mod-managed "
+            "agent character inventory (fails with missing items if empty)."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -221,6 +235,53 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["name", "x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "mine",
+        "description": (
+            "Mine/chop one real map entity at (x, y) via the agent character "
+            "(mine_entity). No amount/loot count. Find coordinates with observe → world-state first."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Target x coordinate."},
+                "y": {"type": "number", "description": "Target y coordinate."},
+                "name": {
+                    "type": "string",
+                    "description": "Optional entity/resource prototype filter.",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "craft",
+        "description": (
+            "Queue crafting on the agent character via begin_crafting "
+            "(real craft time, ingredients, queue). count is queue depth (default 1, max 50)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "recipe": {"type": "string", "description": "Recipe prototype name."},
+                "count": {
+                    "type": "number",
+                    "description": "Crafts to queue (default 1, max 50).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["recipe"],
             "additionalProperties": False,
         },
     },
@@ -273,7 +334,7 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
         arguments = params.get("arguments") or {}
         if name in ("ping", "get_state"):
             return _rpc_result(req_id, _call_tool(name))
-        if name in ("observe", "place"):
+        if name in _ACTION_TOOLS:
             return _rpc_result(req_id, _call_action_tool(name, arguments))
         return _rpc_result(req_id, _tool_result(f"unknown tool: {name}", is_error=True))
 

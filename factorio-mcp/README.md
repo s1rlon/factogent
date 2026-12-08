@@ -1,6 +1,6 @@
 # factorio-mcp
 
-Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Four tools: `ping`, `get_state` (read-only), `observe` (read-only area scan), and `place` (write).
+Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Six tools: `ping`, `get_state` (read-only), `observe` (read-only area scan), `place`, `mine`, and `craft` (writes on the mod-managed agent character).
 
 **Local only.** RCON is private (localhost/LAN). Cloud delivery agents never get this MCP. The RCON password stays in `.cache/rcon.password` (or `FACTOGENT_RCON_PASSWORD`); it is never a tool argument or tool output.
 
@@ -30,17 +30,21 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 | Tool | Input | Result |
 |---|---|---|
 | `ping` | — | text `pong` |
-| `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`) |
-| `observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | compact JSON: `center`, `radius`, `entity_count`, `counts` (name→count), `entities` (top-25 rows), optional `resources` (top-25 by amount: `{name, position, amount}`) |
-| `place` | `name`, `x`, `y` (required), `direction` (0/2/4/6, default 0), `surface` (default `nauvis`), `force` (default `player`) | compact JSON `{ok, name, position}` or `isError` |
+| `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
+| `observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | compact JSON: `center`, `radius`, `entity_count`, `counts`, `entities` (top-25), optional `resources` (top-25 by amount) |
+| `place` | `name`, `x`, `y` (required), `direction` (0/2/4/6), `surface`, `force` | `{ok, name, position, inventory}` or `isError` (spends agent inventory) |
+| `mine` | `x`, `y` (required), optional `name`, `surface` | `{ok, name, position, inventory}` or `isError` — **no amount/loot arg** |
+| `craft` | `recipe` (required), optional `count` (queue depth ≤50), `surface` | `{ok, recipe, queued, inventory, crafting_queue}` or `isError` |
 
-`observe` has `readOnlyHint: true`. `place` does not (it mutates the world).
+`observe` / `ping` / `get_state` have `readOnlyHint: true`. `place`, `mine`, and `craft` do not.
 
-**`resources`:** read-only richness data from the mod (`factogent-api` v0.2.1+). Capped like `entities` (top 25 by `amount`); omitted when empty. The MCP `observe` `inputSchema` and `server.py` are unchanged — the field is a pure pass-through of the mod JSON.
+**Find ore before mine:** `observe` → `world-state` (`nearest_resource` / `richest_resource`) → `mine` with those coordinates. The mod only mines a real entity at/near that point.
 
-**v0 limitation:** `place` creates the entity directly (force-owned) and does not deduct items from any inventory. There is no headless actor/inventory model yet (#53). `mine` and `craft` are deferred to the follow-up Issue that resolves #53.
+**`resources`:** read-only richness from the mod (`factogent-api` v0.2.1+). Capped like `entities`; omitted when empty.
 
-Output caps: `observe` returns at most 25 entity rows and at most 25 resource rows, and clamps radius to 64. This keeps output bounded for the ~128k player context window.
+**Agent character (`factogent-api` v0.3.0):** mod-spawned create-if-missing `character`; never hijacks a connected observer. `mine` uses `mine_entity`; `craft` uses `begin_crafting` (real time / ingredients); `place` deducts the place-result item. v0 mine may teleport the character to the target for reach (no pathfinding). Chart/fog filter is **#66** (out of scope here).
+
+Output caps: `observe` returns at most 25 entity rows and at most 25 resource rows, and clamps radius to 64.
 
 Failures return `isError: true` with a fixed short text (never a JSON-RPC error, never the password or an absolute host path):
 
@@ -55,7 +59,7 @@ Failures return `isError: true` with a fixed short text (never a JSON-RPC error,
 | `invalid arguments` | arg string contains a single quote or exceeds the size cap |
 | `action reply was not JSON` | action returned non-JSON or missing `ok` field |
 | `action error` | mod returned `{ok=false}` with no error string |
-| `<short mod error>` | mod returned `{ok=false, error="<text>"}` (clamped to 120 chars) |
+| `<short mod error>` | mod returned `{ok=false, error="<text>"}` (clamped to 120 chars) — e.g. `missing items`, `no resource`, `missing ingredients` |
 
 ## Tests
 

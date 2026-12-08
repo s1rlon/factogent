@@ -12,7 +12,7 @@ See [factorio-api.md](factorio-api.md).
 
 What a human starts locally to tell an AI "complete Factorio". It has two parts (plan: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)):
 
-- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.2): `ping` and `get_state` (read-only); `observe` (bounded area scan, read-only, #6; optional capped `resources` richness in v0.2.1); `place` (create one entity, #6 — v0 does not consume items yet). **`mine` / `craft` / item-cost `place`** wait on #62 after the headless character exists. The player/critic and #62 mine consume `world-state` typed patches to find ore; nothing in observe/world-state creates resources.
+- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.3): `ping` and `get_state` (read-only); `observe` (bounded area scan, read-only, #6; optional capped `resources`); `place` (item-cost from agent inventory); `mine` / `craft` on the mod-managed character via player-like APIs (#62). Find ore with `observe` → `world-state` → `mine`; nothing in observe/world-state creates resources. Chart/fog filter remains #66.
 - **`player/` — the workspace.** `player/instructions.md` is the client-neutral, always-on prompt (goal, rules, how to use the tools). `player/opencode.jsonc` wires it for **OpenCode** (the consultant's harness for the local model): it starts `factorio-mcp` and defines a `player` agent that may only call its tools. No code lives here.
 
 ### Headless actor (character)
@@ -23,7 +23,7 @@ The agent’s body is a real Factorio **`character` entity**, **spawned and owne
 - **Player-like actions (binding):** drive the character through Factorio’s own APIs (`mine_entity` / `mining_state`, `begin_crafting`, real inventories) so yields, craft time, ingredient removal, and queues match a human player. Do **not** script-cheat loot counts or same-tick invent craft products. A dedicated always-connected agent `LuaPlayer` is **not** required while character `LuaControl` works headless.
 - **Human observer:** the consultant **may join the same server as a normal player** to watch. The mod must not hijack that player’s character. Agent tools always target the **mod-managed agent character** (stable id / create-if-missing), even when `player_count > 0`.
 - **Not:** a force-only virtual bank as the permanent model; not free items/entities with no world source; not fake mine/craft that bypasses vanilla yields or craft time.
-- **Follow-up:** #62 creates/maintains the agent character and wires mine/craft (+ item-cost place) on those player-like APIs, including coexistence with a connected observer. Actor direction is decided (former #53). Until then, observe/world-state must locate real entities (e.g. ore patches) before any mine tool depletes them.
+- **Shipped (#62):** mod maintains create-if-missing agent character; `mine` (`mine_entity`), `craft` (`begin_crafting`), and item-cost `place` target only that character (observer coexistence). Actor direction decided (former #53). Observe/world-state still locate real entities before mine.
 
 **Factorio MCP rules:**
 

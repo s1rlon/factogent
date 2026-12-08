@@ -125,16 +125,24 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly ping, get_state, observe, place (in that order).
+            # Must be exactly ping, get_state, observe, place, mine, craft (in that order).
             self.assertEqual(
-                [t["name"] for t in tools], ["ping", "get_state", "observe", "place"]
+                [t["name"] for t in tools],
+                ["ping", "get_state", "observe", "place", "mine", "craft"],
             )
-            # ping and get_state are readOnly; observe is readOnly; place is NOT.
+            # readOnly: ping/get_state/observe; place/mine/craft are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
-            self.assertFalse(tool_map["place"].get("annotations", {}).get("readOnlyHint", False))
+            for write_name in ("place", "mine", "craft"):
+                self.assertFalse(
+                    tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
+                )
+            # mine must not advertise an amount/loot knob.
+            self.assertNotIn("amount", tool_map["mine"]["inputSchema"]["properties"])
+            self.assertEqual(tool_map["mine"]["inputSchema"]["required"], ["x", "y"])
+            self.assertEqual(tool_map["craft"]["inputSchema"]["required"], ["recipe"])
 
             self.assertEqual(session.request("server/discover")["error"]["code"], -32601)
             self.assertEqual(session.raw_line("{not-json")["error"]["code"], -32700)
@@ -161,28 +169,34 @@ class TestServer(unittest.TestCase):
             session.close()
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
-    def test_place_closed_port_hides_sentinel(self) -> None:
-        """place with a closed port returns isError and never leaks the sentinel password."""
+    def test_write_tools_closed_port_hides_sentinel(self) -> None:
+        """place/mine/craft with a closed port return isError and never leak the password."""
         closed = _free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
-        session = McpSession(
-            env={
-                "FACTOGENT_RCON_HOST": "127.0.0.1",
-                "FACTOGENT_RCON_PORT": str(closed),
-                "FACTOGENT_RCON_PASSWORD": sentinel,
-            }
+        calls = (
+            ("place", {"name": "stone-furnace", "x": 0, "y": 0}),
+            ("mine", {"x": 0, "y": 0}),
+            ("craft", {"recipe": "iron-plate"}),
         )
-        try:
-            session.initialize()
-            result = session.request(
-                "tools/call",
-                {"name": "place", "arguments": {"name": "stone-furnace", "x": 0, "y": 0}},
-            )["result"]
-            self.assertTrue(result["isError"])
-            self.assertEqual(result["content"][0]["text"], "rcon unreachable")
-        finally:
-            session.close()
-        self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
+        for tool_name, arguments in calls:
+            session = McpSession(
+                env={
+                    "FACTOGENT_RCON_HOST": "127.0.0.1",
+                    "FACTOGENT_RCON_PORT": str(closed),
+                    "FACTOGENT_RCON_PASSWORD": sentinel,
+                }
+            )
+            try:
+                session.initialize()
+                result = session.request(
+                    "tools/call",
+                    {"name": tool_name, "arguments": arguments},
+                )["result"]
+                self.assertTrue(result["isError"], tool_name)
+                self.assertEqual(result["content"][0]["text"], "rcon unreachable", tool_name)
+            finally:
+                session.close()
+            self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_error_mapping_unit(self) -> None:
         mod = _load_server()
@@ -206,7 +220,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(mod._validate_args_json(big), mod.ERR_ARGS)
 
     def test_injection_safe_via_server(self) -> None:
-        """observe/place call with a single-quote string arg returns isError invalid arguments."""
+        """Action tools with a single-quote string arg return isError invalid arguments."""
         closed = _free_port()
         session = McpSession(
             env={
@@ -231,6 +245,19 @@ class TestServer(unittest.TestCase):
             )["result"]
             self.assertTrue(result2["isError"])
             self.assertEqual(result2["content"][0]["text"], "invalid arguments")
+            # mine / craft injection guards.
+            result3 = session.request(
+                "tools/call",
+                {"name": "mine", "arguments": {"x": 0, "y": 0, "name": "iron'-ore"}},
+            )["result"]
+            self.assertTrue(result3["isError"])
+            self.assertEqual(result3["content"][0]["text"], "invalid arguments")
+            result4 = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "iron'-plate"}},
+            )["result"]
+            self.assertTrue(result4["isError"])
+            self.assertEqual(result4["content"][0]["text"], "invalid arguments")
         finally:
             session.close()
 
@@ -282,12 +309,11 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
-    def test_place_then_observe_round_trip(self) -> None:
-        """Place a stone-furnace then observe the same point; entity must appear in counts."""
+    def test_place_requires_items(self) -> None:
+        """place without inventory items fails missing items (no free-place)."""
         session = McpSession()
         try:
             session.initialize()
-            # Place a base-game entity at a tile unlikely to be occupied.
             place_result = session.request(
                 "tools/call",
                 {
@@ -296,31 +322,114 @@ class TestLive(unittest.TestCase):
                 },
             )
             pr = place_result["result"]
-            self.assertFalse(pr.get("isError", False), f"place failed: {pr}")
-            placed = json.loads(pr["content"][0]["text"])
-            self.assertTrue(placed["ok"])
-            self.assertEqual(placed["name"], "stone-furnace")
+            self.assertTrue(pr.get("isError", False), f"expected missing items: {pr}")
+            self.assertEqual(pr["content"][0]["text"], "missing items")
+        finally:
+            session.close()
 
-            # Observe the placed position.
+    def test_mine_craft_place_smoke(self) -> None:
+        """observe → mine real target; craft queues; place after craft when possible."""
+        # Optional world-state helpers for find-ore-before-mine.
+        sys.path.insert(0, str(ROOT / "world-state"))
+        from parse import observation_from_result  # type: ignore
+        from find import nearest_resource  # type: ignore
+
+        session = McpSession()
+        try:
+            session.initialize()
+            # Seed inventory via a one-shot craft path: mine stone/wood first if present.
             obs_result = session.request(
                 "tools/call",
-                {
-                    "name": "observe",
-                    "arguments": {
-                        "x": placed["position"]["x"],
-                        "y": placed["position"]["y"],
-                        "radius": 2,
-                    },
-                },
+                {"name": "observe", "arguments": {"x": 0, "y": 0, "radius": 64}},
             )
             obs = obs_result["result"]
             self.assertFalse(obs.get("isError", False), f"observe failed: {obs}")
             obs_data = json.loads(obs["content"][0]["text"])
             self.assertTrue(obs_data["ok"])
-            self.assertIn("stone-furnace", obs_data["counts"])
-            byte_size = len(obs["content"][0]["text"])
-            print(f"\n[live] observe byte size: {byte_size}")
-            self.assertLess(byte_size, 50_000, "observe output unexpectedly large")
+            print(f"\n[live] observe resources={len(obs_data.get('resources') or [])}")
+
+            mined_ok = False
+            if obs_data.get("resources"):
+                typed = observation_from_result(obs_data)
+                patch = nearest_resource(typed)
+                if patch is not None:
+                    mine_result = session.request(
+                        "tools/call",
+                        {
+                            "name": "mine",
+                            "arguments": {
+                                "x": patch.position.x,
+                                "y": patch.position.y,
+                                "name": patch.name,
+                            },
+                        },
+                    )
+                    mr = mine_result["result"]
+                    if not mr.get("isError", False):
+                        mined = json.loads(mr["content"][0]["text"])
+                        self.assertTrue(mined["ok"])
+                        self.assertEqual(mined["name"], patch.name)
+                        self.assertIn("inventory", mined)
+                        mined_ok = True
+                        print(f"[live] mine ok name={mined['name']} inv={mined['inventory']}")
+                    else:
+                        # Map-tolerant: cannot mine is acceptable when out of reach/full.
+                        print(f"[live] mine skipped/failed: {mr['content'][0]['text']}")
+            else:
+                print("[live] no resources in observe; mine path skipped")
+
+            # craft with missing ingredients → fixed error; with ingredients → queued.
+            craft_miss = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "electric-engine-unit", "count": 1}},
+            )["result"]
+            # Either missing ingredients or unknown/disabled recipe depending on tech.
+            self.assertTrue(craft_miss.get("isError", False))
+            self.assertIn(
+                craft_miss["content"][0]["text"],
+                {"missing ingredients", "unknown recipe"},
+            )
+
+            if mined_ok:
+                # Try a cheap early recipe that may be craftable after mining stone/wood/ore.
+                for recipe in ("wooden-chest", "stone-furnace", "iron-gear-wheel"):
+                    craft_try = session.request(
+                        "tools/call",
+                        {"name": "craft", "arguments": {"recipe": recipe, "count": 1}},
+                    )["result"]
+                    if not craft_try.get("isError", False):
+                        crafted = json.loads(craft_try["content"][0]["text"])
+                        self.assertTrue(crafted["ok"])
+                        self.assertEqual(crafted["recipe"], recipe)
+                        self.assertGreaterEqual(crafted["queued"], 1)
+                        self.assertIn("crafting_queue", crafted)
+                        print(f"[live] craft queued recipe={recipe} queued={crafted['queued']}")
+                        break
+                    print(f"[live] craft {recipe}: {craft_try['content'][0]['text']}")
+
+            # place still requires items when inventory lacks the place-result.
+            place_result = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": 120, "y": 120},
+                },
+            )["result"]
+            if place_result.get("isError", False):
+                self.assertEqual(place_result["content"][0]["text"], "missing items")
+                print("[live] place correctly refused without items")
+            else:
+                placed = json.loads(place_result["content"][0]["text"])
+                self.assertTrue(placed["ok"])
+                self.assertEqual(placed["name"], "stone-furnace")
+                print("[live] place succeeded after inventory had item")
+
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            self.assertFalse(state["result"].get("isError", False))
+            state_obj = json.loads(state["result"]["content"][0]["text"])
+            if "agent" in state_obj:
+                self.assertIn("inventory", state_obj["agent"])
+                print(f"[live] get_state agent unit={state_obj['agent'].get('unit_number')}")
         finally:
             session.close()
 

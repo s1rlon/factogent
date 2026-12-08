@@ -11,14 +11,14 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost |
 
-## Remote API (v0.2.1)
+## Remote API (v0.3.0)
 
 ### Zero-argument calls
 
 | Function | Returns |
 |---|---|
 | `factogent.ping` | `"pong"` |
-| `factogent.get_state` | JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`) |
+| `factogent.get_state` | JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 
 Call pattern over RCON:
 
@@ -26,16 +26,28 @@ Call pattern over RCON:
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
 
-### Argument-carrying calls (v0.2.1)
+**`get_state` `agent` (v0.3.0):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position`, capped `inventory` (top 20 by count), capped `crafting_queue` (`size`, `progress`, up to 10 items), and optional `mining` when actively mining. `get_state` does **not** spawn the character.
 
-New actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
+### Argument-carrying calls (v0.3.0)
+
+Actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
 
 | Function | Key args | Returns |
 |---|---|---|
 | `factogent.observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | `{ok=true, center, radius, entity_count, counts, entities}` plus optional `resources` |
-| `factogent.place` | `name`, `x`, `y` (required), `direction`, `surface`, `force` | `{ok=true, name, position}` or `{ok=false, error}` |
+| `factogent.place` | `name`, `x`, `y` (required), `direction`, `surface`, `force` | `{ok=true, name, position, inventory}` or `{ok=false, error}` |
+| `factogent.mine` | `x`, `y` (required), optional `name` filter, `surface` | `{ok=true, name, position, inventory, mining?}` or `{ok=false, error}` |
+| `factogent.craft` | `recipe` (required), optional `count` (queue depth, default 1, max 50), `surface` | `{ok=true, recipe, queued, inventory, crafting_queue}` or `{ok=false, error}` |
 
-**`observe` `resources` (v0.2.1):** optional, read-only list of resource patches in the scanned box. Each row is `{name, position={x,y}, amount}` (the resource entity's remaining richness). Capped to the top 25 by `amount` (same bound as `entities`); omitted when empty. Never creates or mutates resources.
+**Agent character (v0.3.0):** create-if-missing `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`.
+
+**`mine`:** finds a real mineable entity within ≤1 tile of `(x, y)` (optional `name` filter). Uses `character.mine_entity` (player-equivalent drops/events). **No `amount` argument** — never invents loot or edits `entity.amount`. v0 teleports the character to the target tile for reach (no pathfinding). Errors: `no resource`, `cannot mine`, `bad arguments`.
+
+**`craft`:** calls `character.begin_crafting` so ingredients leave inventory and crafts take game time / queue deps. `count` is queue depth, not free items. Errors: `unknown recipe`, `missing ingredients`, `bad arguments`. Poll `get_state.agent.crafting_queue` (or craft result) across ticks.
+
+**`place`:** requires the place-result item in the agent character inventory, removes it, then places (or fails `missing items` / rolls back on place failure). Keeps `can_place_entity` / `unknown entity` / `cannot place`.
+
+**`observe` `resources`:** optional, read-only list of resource patches in the scanned box. Each row is `{name, position={x,y}, amount}` (remaining richness). Capped to the top 25 by `amount`; omitted when empty. Never creates or mutates resources. Find ore with `observe` → `world-state` helpers, then call `mine` with those coordinates.
 
 Call pattern — the JSON arg is single-quoted (JSON only uses double quotes) so it cannot break out of the console command:
 
@@ -46,10 +58,6 @@ Call pattern — the JSON arg is single-quoted (JSON only uses double quotes) so
 **Result envelope:** every argument-carrying call returns either `{ok=true, ...}` on success or `{ok=false, error="<short>"}` on failure. The mod wraps calls in `pcall`; a bad argument returns `{ok=false, error="bad arguments"}` rather than throwing across RCON.
 
 **Injection safety (MCP server side):** the MCP server rejects any argument JSON that contains a single quote or exceeds a small byte cap (`invalid arguments`), so the console command string can never be broken out of.
-
-**v0.2 limitations:**
-- `place` creates entities directly (force-owned) without deducting items from any inventory. The headless actor/inventory model (#53) is unresolved; item cost belongs to the follow-up Issue.
-- `mine` and `craft` are hand/character actions not yet implemented (deferred to the #53 follow-up).
 
 ## Design rules
 
