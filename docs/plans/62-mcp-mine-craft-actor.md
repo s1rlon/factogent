@@ -2,7 +2,6 @@
 
 **GitHub issue:** #62
 **After merge:** #69 @ `11c465a` (world-state v0 + observe resources). Actor direction refined (former #53): **real character + player-like APIs**, not script cheats. Related (out of scope): #66.
-**Status:** awaiting-audit
 
 ## Goal
 
