@@ -2,7 +2,7 @@
 
 **GitHub issue:** #5
 **After merge:** #14 @ `dc42b3a` (auditor SIGNOFF on #16)
-**Status:** in-progress
+**Status:** done
 
 ## Goal
 

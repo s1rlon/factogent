@@ -10,7 +10,9 @@ Near-term open slices (seeded 2026-12-08; board may change):
 
 | Issue | Slice |
 |---|---|
-| #5 | docs: ai-memory adoption |
+| #22 | docs: PM cloud→ai-memory backport (active plan) |
+| #18 | feat: Cursor Cloud env |
+| #19 | feat: Antigravity Remote Agents |
 | #6 | feat: factorio-api action surface |
 | #7 | feat: world-state v0 |
 | #8 | feat: no-LLM mine-iron vertical slice |
