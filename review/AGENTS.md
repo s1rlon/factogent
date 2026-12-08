@@ -4,6 +4,16 @@ You are a **reviewing agent** for factogent. You did **not** author the change u
 
 Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. This file only covers the review role.
 
+## Where the repo is
+
+Local checkout path and remote are **not** committed (hosts differ; avoids baking machine paths into git).
+
+1. Read [`repo-location`](repo-location) in this directory if it exists (gitignored).
+2. If it is missing, copy [`repo-location.example`](repo-location.example) to `repo-location` and fill in this machine’s values, or ask the PM/consultant.
+3. Run `gh` and git commands from the **checkout** path listed there (or the current workspace if it already is that repo).
+
+Do not commit `repo-location`. Do not paste personal home directories into PR text.
+
 ## Hard rules
 
 - **You are not the author.** If you wrote the PR (or co-authored it in the same session), decline and ask for a different agent.
@@ -22,26 +32,33 @@ Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. This file o
 
 ## How to post the review
 
-Prefer the GitHub CLI from the repo root:
+**Always use `--comment`.** In this project the same GitHub user typically opens the PR and runs the review bot login, so GitHub rejects `--approve` and `--request-changes`. Do not bother with those flags.
 
 ```bash
-# Approve when the PR is good to merge as-is
-gh pr review <n> --approve --body "..."
+gh pr review <n> --comment --body "$(cat <<'EOF'
+**Verdict:** APPROVE | COMMENT | REQUEST CHANGES
 
-# Neutral findings / nits that do not block merge
-gh pr review <n> --comment --body "..."
-
-# Blocking problems the author must fix before merge
-gh pr review <n> --request-changes --body "..."
+Findings:
+- ...
+EOF
+)"
 ```
 
-If the same GitHub account owns the repo and opened the PR, `--approve` / `--request-changes` may be rejected. In that case post `--comment` and state the intended verdict explicitly in the body (`APPROVE` / `COMMENT` / `REQUEST CHANGES`).
+Put the real verdict in the body on the **Verdict** line:
+
+| Verdict line | Meaning |
+|---|---|
+| `APPROVE` | Good to merge as-is |
+| `COMMENT` | Nits or questions; not blocking |
+| `REQUEST CHANGES` | Blocking; author must fix before merge |
+
+The consultant treats that line as the review outcome (GitHub’s formal review state will just show “commented”).
 
 ## Review body shape
 
 Keep it concrete and short:
 
-1. **Verdict** — approve / comment / request changes (and note if CLI forced `--comment`).
+1. **Verdict** — required line as above.
 2. **Findings** — each item: location (path or hunk), what is wrong or risky, what “fixed” looks like. Separate blocking vs nit.
 3. **Non-findings** — optional one line if you checked something important and it was fine (tests, docs sync, no PII).
 
