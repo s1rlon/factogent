@@ -59,8 +59,8 @@ Write `docs/plans/<n>-<slug>.md` with at least:
 
 **GitHub issue:** #<n>
 **After merge:** #<merged-pr> @ <main-sha>
-**Status:** awaiting-audit
-(Write-time snapshot only — usually `awaiting-audit`. Lifecycle after that is Issue Status / close, not markdown edits.)
+
+(No `**Status:**` line — lifecycle is Issue Status + `active-plan` + auditor signoff.)
 
 ## Goal
 One paragraph: what “done” means for this slice.
@@ -86,6 +86,6 @@ Keep it short and testable. Link related GitHub Issues (including open `audit:` 
 
 ## After the plan is committed
 
-- Plan file Status snapshot is `awaiting-audit`; Issue Status is `Todo` + `active-plan`.
+- Issue Status is `Todo` + `active-plan` (no plan-file Status line).
 - Tell the PM/harness that `docs/plans/<n>-<slug>.md` is ready for audit.
 - Stop. The implementor waits for **`Plan signoff: SIGNOFF`** before coding. Do not file a later “mark plan done” docs PR.

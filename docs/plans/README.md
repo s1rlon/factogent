@@ -27,9 +27,7 @@ Plan progress lives on the **Issue**, not in markdown churn:
 | Feature PR open | `In review` | |
 | Shipped | `Done` (close Issue) | PM removes `active-plan`; nominate next |
 
-Do **not** open a docs PR whose only change is `**Status:** …` in a plan file (e.g. `in-progress` → `done`). Closing the Issue is enough.
-
-Optional `**Status:**` in the plan markdown is a **write-time snapshot** for the auditor (`awaiting-audit` when the plan PR opens). Leave it; do not keep it synchronized after that.
+Do **not** put a `**Status:**` line in plan markdown (and do not open docs PRs to flip one). Issue Status + `active-plan` + the auditor’s signoff Issue are enough.
 
 ## Loop
 
