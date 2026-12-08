@@ -12,7 +12,15 @@ See [factorio-api.md](factorio-api.md).
 
 What a human starts locally to tell an AI "complete Factorio". It has two parts (plan: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)):
 
-- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.2): `ping` and `get_state` (read-only); `observe` (bounded area scan, read-only, #6); `place` (create one entity, #6 — v0 does not consume items; no actor/inventory yet, #53). `mine`/`craft` wait on the headless actor/inventory model (#53) and ship in a named follow-up. World-state reads (#7) come next.
+- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.2): `ping` and `get_state` (read-only); `observe` (bounded area scan, read-only, #6); `place` (create one entity, #6 — v0 does not consume items yet). **`mine` / `craft` / item-cost `place`** wait on #62 after the headless character exists. **World-state (#7)** comes next so the agent can find ore and other entities before mining (no creating resources from thin air).
+
+### Headless actor (character)
+
+Headless servers run with **zero connected players**. The long-term actor is still a real Factorio **`character` entity**, **spawned and owned by the `factogent` mod** (script-managed — not a multiplayer join).
+
+- **Why a character:** hand actions (`mine`, `craft`, inventory) are character-scoped; **Space Age** planet moves / related flows are expected to need one. Programmatic *policy* stays in the agent; the character is embodiment under the hood.
+- **Not:** a force-only virtual bank as the permanent model, and not free items/entities with no world source.
+- **Follow-up:** #62 creates/maintains that character and wires mine/craft (+ item-cost place). Until then, observe/world-state must locate real entities (e.g. ore patches) before any mine tool depletes them.
 - **`player/` — the workspace.** `player/instructions.md` is the client-neutral, always-on prompt (goal, rules, how to use the tools). `player/opencode.jsonc` wires it for **OpenCode** (the consultant's harness for the local model): it starts `factorio-mcp` and defines a `player` agent that may only call its tools. No code lives here.
 
 **Factorio MCP rules:**
@@ -43,7 +51,7 @@ Classical production/tech planners come later, after the bridge and early skills
 
 ## Control style
 
-- **Programmatic factory tools** for place / query / recipe / logistics (not full embodied walk-everywhere for every action).
+- **Programmatic factory tools** for place / query / recipe / logistics, with a mod-managed **character** for hand-scoped and Space Age–gated actions (not “walk everywhere for every micro-move,” but not character-less forever either).
 - **Aliens:** automated defenses first (walls, turrets, ammo). Character combat only as fallback.
 - **Mods:** all four official expansion mods enabled (elevated-rails, quality, space-age, recycler).
 - **Win:** Space Age path (platform to Solar System Edge). Early gate: automate red science on Nauvis.
