@@ -17,11 +17,12 @@ What a human starts locally to tell an AI "complete Factorio". It has two parts 
 
 ### Headless actor (character)
 
-Headless servers run with **zero connected players**. The long-term actor is still a real Factorio **`character` entity**, **spawned and owned by the `factogent` mod** (script-managed — not a multiplayer join).
+The agent’s body is a real Factorio **`character` entity**, **spawned and owned by the `factogent` mod** (script-managed). That is **separate from any connected multiplayer player**.
 
 - **Why a character:** hand actions (`mine`, `craft`, inventory) are character-scoped; **Space Age** planet moves / related flows are expected to need one. Programmatic *policy* stays in the agent; the character is embodiment under the hood.
+- **Human observer:** the consultant **may join the same server as a normal player** to watch. The mod must not hijack that player’s character. Agent tools always target the **mod-managed agent character** (stable id / create-if-missing), even when `player_count > 0`.
 - **Not:** a force-only virtual bank as the permanent model, and not free items/entities with no world source.
-- **Follow-up:** #62 creates/maintains that character and wires mine/craft (+ item-cost place). Actor direction is decided (former #53). Until then, observe/world-state must locate real entities (e.g. ore patches) before any mine tool depletes them.
+- **Follow-up:** #62 creates/maintains the agent character and wires mine/craft (+ item-cost place), including coexistence rules with a connected observer. Actor direction is decided (former #53). Until then, observe/world-state must locate real entities (e.g. ore patches) before any mine tool depletes them.
 
 **Factorio MCP rules:**
 
