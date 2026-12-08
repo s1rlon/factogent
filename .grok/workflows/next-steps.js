@@ -24,9 +24,11 @@ const readOr = async (path, fallback) => {
 };
 
 const activePlanPath = (nextMd) => {
-  const m = nextMd.match(/\[`?([\w./-]+\.md)`?\]/);
-  if (!m) return null;
-  const name = m[1];
+  // Prefer "**Current slice:** … [`n-slug.md`](…)" — never the first README.md link.
+  const fromSlice = nextMd.match(/\*\*Current slice:\*\*[^\n]*\[`?(\d+-[\w.-]+\.md)`?\]/i);
+  const numbered = nextMd.match(/\[`?(\d+-[\w.-]+\.md)`?\]/);
+  const name = (fromSlice || numbered)?.[1];
+  if (!name) return null;
   return name.startsWith("docs/") ? name : `docs/plans/${name}`;
 };
 
@@ -78,7 +80,9 @@ export default async function nextSteps(args) {
         "No PII, secrets, or owner/remote URLs.",
         "Follow the Status report reply template in pm/AGENTS.md: Loop, Open PRs, Active plan, Blockers, Next (one line only here — the Next phase will expand).",
         "Derive loop position: need plan | need audit/signoff | need implement | need review | need merge | blocked.",
+        "If git status shows a branch other than main, say so explicitly while still reporting the origin/main tip.",
         "For open PRs: use reviewDecision/isDraft from the JSON to say await review vs await consultant merge.",
+        "For open Issues: group as delivery slices vs audit: findings vs plan-signoff threads (use labels/titles).",
         "If next.md points at a finished/merged slice, say the pointer is stale.",
         "",
         "--- pm/AGENTS.md (Status report section is binding) ---",
