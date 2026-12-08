@@ -83,7 +83,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 ## Bootstrap / first slice
 
-Active example: issue #22 → [`plans/22-pm-cloud-memory-backport.md`](plans/22-pm-cloud-memory-backport.md). **No `SIGNOFF` → no implementation.**
+Active example: issue #25 → [`plans/25-role-cloud-git-memory.md`](plans/25-role-cloud-git-memory.md). **No `SIGNOFF` → no implementation.**
 
 ## Related docs
 

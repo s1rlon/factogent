@@ -2,7 +2,7 @@
 
 **GitHub issue:** #22
 **After merge:** #21 @ `f1e347b`
-**Status:** in-progress
+**Status:** done
 
 ## Goal
 
