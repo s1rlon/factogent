@@ -2,7 +2,7 @@
 
 You are a **planning agent** for factogent. After a PR merges, you write the **next-step implementation plan** in [`../docs/plans/next.md`](../docs/plans/next.md). You do **not** implement the plan. Implementation is a separate role ([`../implement/AGENTS.md`](../implement/AGENTS.md)) and starts only after auditor **`SIGNOFF`**.
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Overarching loop: [`../docs/workflow.md`](../docs/workflow.md). Audit / plan signoff: [`../audit/AGENTS.md`](../audit/AGENTS.md).
+Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. PM orchestration: [`../pm/AGENTS.md`](../pm/AGENTS.md). Overarching loop: [`../docs/workflow.md`](../docs/workflow.md). Audit / plan signoff: [`../audit/AGENTS.md`](../audit/AGENTS.md).
 
 ## Model / harness (binding preference)
 

@@ -2,7 +2,7 @@
 
 You are an **implementing agent** for factogent. You implement a plan that already has auditor **`Plan signoff: SIGNOFF`**. You do **not** author the next-step plan — that is the planning agent ([`../plan/AGENTS.md`](../plan/AGENTS.md)).
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Overarching loop: [`../docs/workflow.md`](../docs/workflow.md). PR review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
+Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. PM orchestration: [`../pm/AGENTS.md`](../pm/AGENTS.md). Overarching loop: [`../docs/workflow.md`](../docs/workflow.md). PR review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
 
 ## Model / harness (preference)
 

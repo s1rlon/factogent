@@ -1,6 +1,6 @@
 # Workflow
 
-**Canonical delivery loop** for factogent. Role files (`plan/`, `implement/`, `review/`, `audit/`) and `docs/process.md` must stay consistent with this document. Auditors treat **this file** as the process checklist for “are we following the workflow?”
+**Canonical delivery loop** for factogent. Role files (`pm/`, `plan/`, `implement/`, `review/`, `audit/`) and `docs/process.md` must stay consistent with this document. Auditors treat **this file** as the process checklist for “are we following the workflow?”
 
 Binding rules still live in root [`../AGENTS.md`](../AGENTS.md). Slice order lives in [`roadmap.md`](roadmap.md) when present. Active next plan: [`plans/next.md`](plans/next.md).
 
@@ -8,14 +8,14 @@ Binding rules still live in root [`../AGENTS.md`](../AGENTS.md). Slice order liv
 
 | Role | Contract | Job in this loop | Model preference |
 |---|---|---|---|
-| **PM** | root `AGENTS.md` | Orchestrates; reads auditor GitHub Issues; triages; does not merge | — |
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Orchestrates loop; spawns roles; reads/triages auditor GitHub Issues; owns `ISSUES.md`; does not merge | Strong enough to coordinate; not a substitute for planner tier |
 | **Consultant** | root `AGENTS.md` | Merges PRs; veto; environment access | — |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | After merge, writes `docs/plans/next.md` only (no feature coding) | **Smarter model + higher thinking** than implementor |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Implements a plan only after auditor `SIGNOFF` | May use lighter / faster model |
 | **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR-diff review on GitHub | — |
-| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + next plan; GitHub Issues + plan signoff | — |
+| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + next plan; GitHub Issues + plan signoff | Prefer capable model (tree + plan judgment) |
 
-Separation: **planner ≠ implementor** (different roles; may be different sessions), **writer ≠ reviewer**, **planner ≠ auditor** (no self-signoff on a plan you authored).
+Separation: **PM ≠ default implementor** for a slice; **planner ≠ implementor**; **writer ≠ reviewer**; **planner ≠ auditor** (no self-signoff).
 
 ## End-to-end loop
 
@@ -69,7 +69,8 @@ Separation: **planner ≠ implementor** (different roles; may be different sessi
 - [ ] Agents did not merge to `main`.
 - [ ] Post-merge audit covered **both** current `main` and the next plan (when a next plan exists).
 - [ ] Auditor findings/signoff exist as **GitHub Issues**.
-- [ ] Role contracts still match this document (`plan/`, `implement/`, `review/`, `audit/`, root `AGENTS.md`).
+- [ ] Role contracts still match this document (`pm/`, `plan/`, `implement/`, `review/`, `audit/`, root `AGENTS.md`).
+- [ ] PM triages auditor GitHub Issues; does not merge; does not self-review/self-audit work from the same session.
 - [ ] No PII/secrets in plans, issues, PR text, or the tree.
 
 ## Bootstrap / first slice

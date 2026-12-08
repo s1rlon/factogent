@@ -48,7 +48,7 @@ Do not commit `repo-location`. Do not paste personal home directories into issue
 
 - [`docs/workflow.md`](../docs/workflow.md) exists and matches how role files describe the loop.
 - Invariants in that doc’s checklist are satisfiable from evidence (signoff issues, PR Verdict comments, no agent merges).
-- `plan/`, `implement/`, `review/`, `audit/`, and root `AGENTS.md` do not contradict `workflow.md`.
+- `pm/`, `plan/`, `implement/`, `review/`, `audit/`, and root `AGENTS.md` do not contradict `workflow.md`.
 
 ### A. Current step (tree on `main`)
 
@@ -56,7 +56,7 @@ Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `do
 
 1. **Requirements / north star** — charter, win path, mods, achievement constraint, roadmap “done” claims vs reality.
 2. **Architecture** — RCON + Lua bridge assumptions; tool directory boundaries; host/`auto_pause` docs vs decisions.
-3. **Layout / process** — tools in own dirs; `docs/`, `plan/`, `implement/`, `review/`, `audit/` allowed as non-tool roots; docs match shipped behavior.
+3. **Layout / process** — tools in own dirs; `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/` allowed as non-tool roots; docs match shipped behavior.
 4. **Technical risk** — RCON hygiene, tests/smoke for claimed behavior, no secrets/PII/machine paths in git.
 5. **Drift** — stale `ISSUES.md`, dead links, contradictory docs.
 

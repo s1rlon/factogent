@@ -5,7 +5,7 @@ How this project works, end to end. Start here.
 | Doc | What it covers |
 |---|---|
 | [overview.md](overview.md) | North star, roles, repo map |
-| [workflow.md](workflow.md) | **Canonical delivery loop** (plan → audit → implement → review → merge) |
+| [workflow.md](workflow.md) | **Canonical delivery loop** (PM orchestrates: plan → audit → implement → review → merge) |
 | [architecture.md](architecture.md) | Agent loop, control style, planned tools |
 | [factorio-api.md](factorio-api.md) | Game bridge (Lua mod + RCON client) |
 | [operations.md](operations.md) | Install Factorio, run the dev server, smoke tests |

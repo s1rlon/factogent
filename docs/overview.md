@@ -6,8 +6,8 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 
 ## Roles
 
-- **Project manager (orchestrating agent):** plans, spawns workers, drives PRs, logs decisions.
-- **Consultant (human):** judgment, veto, environment access. Not the default implementer. Ask **one question at a time**.
+- **Project manager (orchestrating agent):** coordinates the loop, spawns roles, triages audit Issues (`pm/AGENTS.md`). Not the default implementer.
+- **Consultant (human):** judgment, veto, **merges**, environment access. Ask **one question at a time**.
 - **Subagents:** plan, implement, research, review, audit. Writer ≠ reviewer/auditor; no self-signoff on plans.
 - **Planning agent:** writes `docs/plans/next.md` only (`plan/AGENTS.md`); prefer smarter / higher-thinking models than implementor.
 - **Implementing agent:** codes a signed-off plan only (`implement/AGENTS.md`); may use a lighter model.
@@ -21,6 +21,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 AGENTS.md          # binding project rules
 ISSUES.md          # PM backlog (separate from PR review threads)
 docs/              # how the system works (includes workflow + docs/plans/next.md)
+pm/                # project-manager agent instructions
 plan/              # planning agent instructions (stronger model preferred)
 implement/         # implementing agent instructions
 review/            # PR-reviewing agent instructions
@@ -30,4 +31,4 @@ factorio-api/      # game bridge tool (mod + RCON client)
 .cache/            # local Factorio + secrets (gitignored)
 ```
 
-`agent/` is planned (orchestration loop) but not in the tree yet. Each **tool** is its own top-level subdirectory. `docs/`, `plan/`, `implement/`, `review/`, and `audit/` are role/docs layout, not tools. Runtime game files never go in git.
+`agent/` is planned (orchestration loop) but not in the tree yet. Each **tool** is its own top-level subdirectory. `docs/`, `pm/`, `plan/`, `implement/`, `review/`, and `audit/` are role/docs layout, not tools. Runtime game files never go in git.
