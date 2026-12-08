@@ -6,7 +6,7 @@
 
 Binding rules still live in root [`../AGENTS.md`](../AGENTS.md).
 
-**Delivery board:** [GitHub Issues](https://github.com/s1rlon/factogent/issues) (slices, standing work, audit findings, plan signoff).  
+**Delivery board:** GitHub Issues (slices, standing work, audit findings, plan signoff).  
 **Plans in git:** `docs/plans/<issue-number>-<slug>.md` — see [`plans/README.md`](plans/README.md).  
 **Commits:** [conventional commits](process.md#conventional-commits).
 
@@ -82,7 +82,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 ## Bootstrap / first slice
 
-Active example: issue [#5](https://github.com/s1rlon/factogent/issues/5) → [`plans/5-ai-memory-adoption.md`](plans/5-ai-memory-adoption.md). **No `SIGNOFF` → no implementation.**
+Active example: issue #5 → [`plans/5-ai-memory-adoption.md`](plans/5-ai-memory-adoption.md). **No `SIGNOFF` → no implementation.**
 
 ## Related docs
 

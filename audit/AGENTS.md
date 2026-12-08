@@ -12,7 +12,7 @@ You typically run in a **different harness** than the authoring/PM/planner/imple
 
 Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md) (**read** `decisions/`; findings go to GitHub Issues, not memory). Loop checklist: [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
 
-**On session start:** load this file + `docs/roles.md` (Auditor) + `docs/memory.md` + `docs/workflow.md` + current `main` + `docs/plans/<n>-<slug>.md`.
+**On session start:** load this file + `docs/roles.md` (Auditor) + `docs/memory.md` + `docs/workflow.md` + current `main` + the active `docs/plans/<n>-<slug>.md` (see [`plans/README.md`](../docs/plans/README.md)).
 
 - PR-diff pre-merge review → [`../review/AGENTS.md`](../review/AGENTS.md)
 - Writing plans → [`../plan/AGENTS.md`](../plan/AGENTS.md)
@@ -21,7 +21,7 @@ Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`
 
 ## When you run
 
-- **After a PR is merged** to `main` (consultant merge) **and** the **planner** has committed the updated [`../docs/plans/<n>-<slug>.md`](../docs/plans/<n>-<slug>.md).
+- **After a PR is merged** to `main` (consultant merge) **and** the **planner** has committed the updated [`docs/plans/<n>-<slug>.md`](../docs/plans/README.md).
 - If the next plan is missing or still a placeholder, **do not SIGNOFF**. File a finding and `REQUEST CHANGES` on the plan.
 - Audit **current `main`** (include the merge) plus the plan file. Do not substitute a single `gh pr diff` for the tree check.
 

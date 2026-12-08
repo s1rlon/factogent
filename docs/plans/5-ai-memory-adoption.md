@@ -1,6 +1,6 @@
 # Plan: ai-memory adoption for factogent
 
-**GitHub issue:** [#5](https://github.com/s1rlon/factogent/issues/5)
+**GitHub issue:** #5
 **After merge:** #2 + #3 @ `c5ed0e9` (main tip when planned)
 **Status:** awaiting-audit
 

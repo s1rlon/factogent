@@ -28,4 +28,4 @@ Full loop: [`../workflow.md`](../workflow.md).
 
 ## Active
 
-See open issues: https://github.com/s1rlon/factogent/issues — and the matching file under this directory when a plan exists.
+See open issues via `gh issue list` (or the repo Issues tab) — and the matching file under this directory when a plan exists.

@@ -10,8 +10,7 @@ This doc is the **project override** for “what agents put in memory.” Role `
 |---|---|---|
 | Root `AGENTS.md` | Binding rules (“always / never”) | PM (via PR) |
 | `docs/` | How the system works *now* (workflow, roles, architecture, ops) | PM / implementor (in git PRs) |
-| GitHub Issues (`audit:`) | Post-merge audit findings + plan signoff | Auditor |
-| GitHub Issues | Delivery board, standing work, audit findings, plan signoff | PM / auditor |
+| GitHub Issues | Delivery board, standing work, audit findings (`audit:`), plan signoff | PM / auditor |
 | PR review thread | Pre-merge Verdict + diff findings | Reviewer |
 | `docs/plans/<n>-<slug>.md` | Implementation plan for GitHub Issue `#n` | Planner |
 | **ai-memory `decisions/`** | **Why** a durable choice was made | PM (default); planner when a plan *creates* a new architectural choice |
