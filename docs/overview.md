@@ -31,8 +31,8 @@ implement/         # implementing agent instructions
 review/            # PR-reviewing agent instructions
 audit/             # post-merge audit + plan signoff instructions
 factorio-api/      # game bridge tool (mod + RCON client)
-player/            # player workspace: instructions + OpenCode config (planned, #11)
-factorio-mcp/      # local Factorio MCP server over factorio-api (planned, #11)
+player/            # player workspace: instructions + OpenCode config (exists, v0)
+factorio-mcp/      # local Factorio MCP server over factorio-api (exists, v0)
 .cursor/           # Cursor Cloud Agent env (Dockerfile + install)
 .grok/             # Grok workflows (e.g. /next-steps)
 .ai-memory.toml    # memory scope pin (default / factogent)

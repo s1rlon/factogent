@@ -1,0 +1,45 @@
+# player
+
+Workspace for the AI that plays Factorio. **Instructions + local MCP-client config only — no code.**
+
+**Local only.** Play sessions run against private RCON on localhost/LAN. Cloud delivery agents never play and never get the Factorio MCP.
+
+## Contents
+
+| File | Role |
+|---|---|
+| `instructions.md` | Client-neutral prompt (goal, tools-only, live-state rules) |
+| `opencode.jsonc` | OpenCode project config: starts `factorio-mcp`, defines the `player` agent |
+
+No model, provider, endpoint, or key is committed. The local model (preference: Qwen4-35B-A3B on the LAN host) lives in the consultant's global OpenCode config or env.
+
+## OpenCode session
+
+1. Start the headless Factorio server (`factorio-api/scripts/start-server.sh`).
+2. From this directory:
+
+```bash
+cd player
+opencode
+```
+
+OpenCode picks the `player` agent (`default_agent`) and starts `factorio-mcp` over stdio. The player may only call `factorio_*` tools.
+
+### Check
+
+```bash
+cd player
+opencode mcp list
+```
+
+Expect `factorio` connected. (Cloud builds usually lack OpenCode; run this locally before merge.)
+
+## Other MCP clients
+
+Reuse `instructions.md` as the system prompt. Launch the server with:
+
+```bash
+python3 <repo>/factorio-mcp/server.py
+```
+
+Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness).

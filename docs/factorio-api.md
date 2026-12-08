@@ -1,6 +1,6 @@
 # factorio-api
 
-Bridge between Factorio and its local clients: the Factorio MCP server (`factorio-mcp/`, the player's game interface) and dev scripts.
+Bridge between Factorio and its local clients: the Factorio MCP server (`factorio-mcp/`, the player's game interface; exists v0) and dev scripts. Primary in-repo consumer of `rcon_client.py` is `factorio-mcp/server.py`.
 
 ## Pieces
 

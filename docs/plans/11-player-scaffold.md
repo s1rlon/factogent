@@ -2,7 +2,7 @@
 
 **GitHub issue:** #11 (title/body still say `repl` + `agent` — see [Board cleanup](#board-cleanup-localconsultant))
 **After merge:** #39 @ `daf1b71`
-**Status:** awaiting-audit
+**Status:** in-progress
 **Supersedes:** the #39 plan (Python `repl/` `exec` runner + `FilePolicy` loop), its closed revision PR #43, and the first revision of PR #44 (a Node/TS Agent SDK scaffold). The consultant rejected both shapes. The Agent SDK is out because it only runs Cursor-hosted models, and the player's model runs locally on basalt-ada. Audit findings #40 (exit codes) and #41 (sandbox wording), and signoff #42 (`REQUEST CHANGES`), target the old design and are **obsolete** under this plan.
 
 ## Goal
