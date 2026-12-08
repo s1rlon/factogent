@@ -37,7 +37,7 @@ Docs are part of delivery, not a cleanup pass after a megapr.
 
 ### 2. Plan future work as a sequence of small PRs
 
-- Maintain a clear near-term sequence as **GitHub Issues**; active plan is `docs/plans/<n>-<slug>.md`.
+- Maintain a clear near-term sequence as **GitHub Issues** (milestones / Status / labels). The active slice carries label **`active-plan`**; its plan file is `docs/plans/<n>-<slug>.md` (no `docs/plans/next.md`).
 - Decide **what each upcoming Issue/PR contains** (paths, APIs, docs, tests) and **what it must not**.
 - Slice so each PR is **one coherent change** a reviewer can finish in one sitting.
 - Prefer more PRs over one “finish the subsystem” PR.
@@ -125,7 +125,7 @@ When the consultant asks for **status**, **status report**, **where are we**, **
 1. `git fetch origin main`, then `git status` and `git log -1` on `main` / `origin/main`. If the checkout is not on `main`, say so and still report the `origin/main` tip.
 2. `gh pr list --json number,title,reviewDecision,isDraft` (open); use `gh pr view` when needed — note which await review vs await consultant merge.
 3. `gh issue list` (open) — slices vs `audit` / findings vs plan-signoff; note **milestone**, **Status**, and priority labels (not `docs/roadmap.md` tables).
-4. Active plan via [`../docs/plans/next.md`](../docs/plans/next.md) + that plan’s status field and linked Issue.
+4. Active plan: open Issue with label **`active-plan`**, then `docs/plans/<n>-*.md` + that file’s status field (`awaiting-audit` / `in-progress` / …).
 5. Derive **loop position**: `need plan` | `need audit/signoff` | `need implement` | `need review` | `need merge` | `blocked`.
 
 ### Reply template (fixed sections, keep short)
