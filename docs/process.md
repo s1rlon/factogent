@@ -7,10 +7,14 @@
 - **Agents never merge** PRs (or push straight to `main`). After review, the **consultant** merges.
 - Prefer a bot/generic commit identity if scrubbing author PII from history matters for this clone.
 
-## Audit (separate from PR review)
+## Plan → audit signoff → implement
 
-- After a PR merges, a whole-codebase architecture/requirements pass uses `audit/AGENTS.md` (often a different harness than the authoring session).
-- Audits do not replace PR review. The auditor **creates GitHub Issues** for findings; the **PM reads them there**, triages, and opens fix work. In-repo `ISSUES.md` remains a separate PM-owned backlog.
+1. Consultant merges a PR.
+2. **Implementor** writes the next slice plan in `docs/plans/next.md` (`implement/AGENTS.md`) — no feature coding yet.
+3. **Auditor** (often another harness) checks **current `main` + that plan** (`audit/AGENTS.md`), files GitHub Issues, and posts **`Plan signoff: SIGNOFF` or `REQUEST CHANGES`**.
+4. Implementor starts the slice **only after `SIGNOFF`**, then opens a feature PR for different-agent review.
+
+Audits do not replace PR review. The **PM reads auditor output from GitHub Issues**. In-repo `ISSUES.md` remains a separate PM-owned backlog.
 
 ## Memory vs docs vs rules
 
