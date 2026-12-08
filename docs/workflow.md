@@ -1,20 +1,21 @@
 # Workflow
 
-**Canonical delivery loop** for factogent. Role files (`implement/`, `review/`, `audit/`) and `docs/process.md` must stay consistent with this document. Auditors treat **this file** as the process checklist for “are we following the workflow?”
+**Canonical delivery loop** for factogent. Role files (`plan/`, `implement/`, `review/`, `audit/`) and `docs/process.md` must stay consistent with this document. Auditors treat **this file** as the process checklist for “are we following the workflow?”
 
 Binding rules still live in root [`../AGENTS.md`](../AGENTS.md). Slice order lives in [`roadmap.md`](roadmap.md) when present. Active next plan: [`plans/next.md`](plans/next.md).
 
 ## Roles (who does what)
 
-| Role | Contract | Job in this loop |
-|---|---|---|
-| **PM** | root `AGENTS.md` | Orchestrates; reads auditor GitHub Issues; triages; does not merge |
-| **Consultant** | root `AGENTS.md` | Merges PRs; veto; environment access |
-| **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Writes next plan; implements only after plan `SIGNOFF` |
-| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR-diff review on GitHub |
-| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + next plan; GitHub Issues + plan signoff |
+| Role | Contract | Job in this loop | Model preference |
+|---|---|---|---|
+| **PM** | root `AGENTS.md` | Orchestrates; reads auditor GitHub Issues; triages; does not merge | — |
+| **Consultant** | root `AGENTS.md` | Merges PRs; veto; environment access | — |
+| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | After merge, writes `docs/plans/next.md` only (no feature coding) | **Smarter model + higher thinking** than implementor |
+| **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Implements a plan only after auditor `SIGNOFF` | May use lighter / faster model |
+| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR-diff review on GitHub | — |
+| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + next plan; GitHub Issues + plan signoff | — |
 
-Separation: **writer ≠ reviewer**, **writer ≠ auditor**, **no self-signoff** on a plan you authored.
+Separation: **planner ≠ implementor** (different roles; may be different sessions), **writer ≠ reviewer**, **planner ≠ auditor** (no self-signoff on a plan you authored).
 
 ## End-to-end loop
 
@@ -24,29 +25,29 @@ Separation: **writer ≠ reviewer**, **writer ≠ auditor**, **no self-signoff**
 │  2. Open PR                                                     │
 │  3. Different agent reviews (review/AGENTS.md) → Verdict on PR  │
 │  4. Consultant merges to main                                   │
-│  5. Implementor writes/updates docs/plans/next.md               │
+│  5. Planner writes/updates docs/plans/next.md (stronger model)  │
 │  6. Auditor checks main + next plan → GitHub Issues             │
 │  7. Auditor posts Plan signoff: SIGNOFF | REQUEST CHANGES       │
-│  8. If REQUEST CHANGES → revise plan / clear gates → re-audit   │
-│  9. If SIGNOFF → goto 1                                         │
+│  8. If REQUEST CHANGES → planner revises → re-audit             │
+│  9. If SIGNOFF → goto 1 (implementor)                           │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ### Step detail
 
-1. **Implement** the signed plan on a feature branch (`implement/AGENTS.md`). Scope changes require an updated `docs/plans/next.md` and a **new** auditor `SIGNOFF` before continuing.
+1. **Implement** the signed plan on a feature branch (`implement/AGENTS.md`). Scope changes require the **planner** to update `docs/plans/next.md` and a **new** auditor `SIGNOFF` before continuing.
 2. **Open a PR.** Everything in git; unfinished work is not done until committed.
 3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, posts `gh pr review --comment` with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`). Same GitHub account as the opener cannot use `--approve` / `--request-changes`; the Verdict line is authoritative for the consultant.
 4. **Consultant merges.** Agents never merge (`gh pr merge`, push to `main`, etc.).
-5. **Next plan.** After merge, the implementor replaces [`plans/next.md`](plans/next.md) with the concrete **next** roadmap slice. **No feature coding** for that slice yet. Plan shape is defined in `implement/AGENTS.md` (goal, in/out of scope, steps, done when, risks).
+5. **Next plan.** After merge, the **planner** replaces [`plans/next.md`](plans/next.md) with the concrete **next** roadmap slice (`plan/AGENTS.md`). Spawn the planner on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session.
 6. **Audit (post-merge).** A different harness/agent loads `audit/AGENTS.md` and checks:
-   - **Current step:** whole tree on `main` (requirements, architecture, layout, technical risk, drift).
+   - **Current step:** whole tree on `main` (requirements, architecture, layout, technical risk, drift, workflow compliance).
    - **Next plan:** `docs/plans/next.md` (concrete, one slice, feasible, aligned with roadmap/architecture).
 7. **Findings + signoff on GitHub Issues.** Auditor creates finding issues (`audit: …`) and a **plan signoff** issue with:
    - **Tree verdict:** `PASS` | `PASS WITH NITS` | `FAIL`
    - **Plan signoff:** `SIGNOFF` | `REQUEST CHANGES`
-   - PM (and implementor) **read audit output from GitHub Issues** — not chat-only, not PR review, not in-repo `ISSUES.md`.
-8. **Gate.** **`Plan signoff: SIGNOFF` is required before implementation of that plan.** `REQUEST CHANGES` → revise plan and/or clear blocking findings → re-run audit.
+   - PM, planner, and implementor **read audit output from GitHub Issues** — not chat-only, not PR review, not in-repo `ISSUES.md`.
+8. **Gate.** **`Plan signoff: SIGNOFF` is required before implementation of that plan.** `REQUEST CHANGES` → planner revises and/or clear blocking findings → re-run audit.
 9. Repeat.
 
 ## Channels (do not mix)
@@ -56,22 +57,24 @@ Separation: **writer ≠ reviewer**, **writer ≠ auditor**, **no self-signoff**
 | **PR review thread** (`gh pr review`) | Pre-merge diff findings + Verdict |
 | **GitHub Issues** (`gh issue create`) | Post-merge audit findings + plan signoff (PM reads here) |
 | **`ISSUES.md`** | Separate PM-owned in-repo backlog — not the auditor’s output channel |
-| **`docs/plans/next.md`** | Active next-step implementation plan (in git) |
+| **`docs/plans/next.md`** | Active next-step implementation plan (in git; authored by planner) |
 | **ai-memory `decisions/`** | Why choices were made (durable); not a substitute for this workflow |
 
 ## Invariants (audit these)
 
+- [ ] Planner and implementor are separate roles; plan file authored under `plan/AGENTS.md`, code under `implement/AGENTS.md`.
+- [ ] Planner sessions use a stronger / higher-thinking model preference than implementor sessions (harness/PM responsibility; note if violated).
 - [ ] No feature implementation without a prior **`Plan signoff: SIGNOFF`** for the active `docs/plans/next.md`.
 - [ ] Every feature PR has a **different-agent** review with an explicit Verdict before consultant merge.
 - [ ] Agents did not merge to `main`.
 - [ ] Post-merge audit covered **both** current `main` and the next plan (when a next plan exists).
 - [ ] Auditor findings/signoff exist as **GitHub Issues**.
-- [ ] Role contracts still match this document (`implement/`, `review/`, `audit/`, root `AGENTS.md`).
+- [ ] Role contracts still match this document (`plan/`, `implement/`, `review/`, `audit/`, root `AGENTS.md`).
 - [ ] No PII/secrets in plans, issues, PR text, or the tree.
 
 ## Bootstrap / first slice
 
-Until the first cycle has run on `main`, `docs/plans/next.md` may be a placeholder. The first real plan must be written after a merge (or for the first slice, before implementation with an explicit audit pass as if a merge had occurred). **No `SIGNOFF` → no implementation** still applies.
+Until the first cycle has run on `main`, `docs/plans/next.md` may be a placeholder. The first real plan must be written by the **planner** after a merge (or for the first slice, before implementation with an explicit audit pass as if a merge had occurred). **No `SIGNOFF` → no implementation** still applies.
 
 ## Related docs
 

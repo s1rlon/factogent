@@ -8,8 +8,9 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 
 - **Project manager (orchestrating agent):** plans, spawns workers, drives PRs, logs decisions.
 - **Consultant (human):** judgment, veto, environment access. Not the default implementer. Ask **one question at a time**.
-- **Subagents:** research, implement, review, audit. Writer ≠ reviewer/auditor; no self-signoff on plans.
-- **Implementing agent:** next-step plan in `docs/plans/next.md`, then code only after auditor `SIGNOFF` (`implement/AGENTS.md`).
+- **Subagents:** plan, implement, research, review, audit. Writer ≠ reviewer/auditor; no self-signoff on plans.
+- **Planning agent:** writes `docs/plans/next.md` only (`plan/AGENTS.md`); prefer smarter / higher-thinking models than implementor.
+- **Implementing agent:** codes a signed-off plan only (`implement/AGENTS.md`); may use a lighter model.
 - **Reviewing agent:** PR-diff findings on GitHub (`review/AGENTS.md`).
 - **Auditing agent:** post-merge tree + next-plan check (`audit/AGENTS.md`); findings and plan signoff → GitHub Issues for the PM.
 - **Delivery loop:** [`workflow.md`](workflow.md) (canonical; auditors check process against it).
@@ -19,7 +20,8 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 ```
 AGENTS.md          # binding project rules
 ISSUES.md          # PM backlog (separate from PR review threads)
-docs/              # how the system works (includes docs/plans/next.md)
+docs/              # how the system works (includes workflow + docs/plans/next.md)
+plan/              # planning agent instructions (stronger model preferred)
 implement/         # implementing agent instructions
 review/            # PR-reviewing agent instructions
 audit/             # post-merge audit + plan signoff instructions
@@ -28,4 +30,4 @@ factorio-api/      # game bridge tool (mod + RCON client)
 .cache/            # local Factorio + secrets (gitignored)
 ```
 
-`agent/` is planned (orchestration loop) but not in the tree yet. Each **tool** is its own top-level subdirectory. `docs/`, `implement/`, `review/`, and `audit/` are role/docs layout, not tools. Runtime game files never go in git.
+`agent/` is planned (orchestration loop) but not in the tree yet. Each **tool** is its own top-level subdirectory. `docs/`, `plan/`, `implement/`, `review/`, and `audit/` are role/docs layout, not tools. Runtime game files never go in git.

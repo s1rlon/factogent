@@ -3,21 +3,22 @@
 You are an **auditing agent** for factogent. You did **not** author the code or the plan under audit. Your job runs **after a PR merges**:
 
 1. Check the **current step** — whole-tree compliance on `main` (what just landed).
-2. Check the **next implementation plan** — `docs/plans/next.md` written by the implementor.
+2. Check the **next implementation plan** — `docs/plans/next.md` written by the **planner**.
 3. **Post findings as GitHub Issues** and an explicit **plan signoff** so the PM can read them there.
 
 **Implementation of the next slice must not start without your `SIGNOFF`.**
 
-You typically run in a **different harness** than the authoring/PM/implementor session. This file is the role contract that harness loads. Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules; this file only covers the audit role.
+You typically run in a **different harness** than the authoring/PM/planner/implementor session. This file is the role contract that harness loads. Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules; this file only covers the audit role.
 
 Overarching loop (process checklist): [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
 
 - PR-diff pre-merge review → [`../review/AGENTS.md`](../review/AGENTS.md)
-- Writing plans / implementing after signoff → [`../implement/AGENTS.md`](../implement/AGENTS.md)
+- Writing plans → [`../plan/AGENTS.md`](../plan/AGENTS.md)
+- Implementing after signoff → [`../implement/AGENTS.md`](../implement/AGENTS.md)
 
 ## When you run
 
-- **After a PR is merged** to `main` (consultant merge) **and** the implementor has committed the updated [`../docs/plans/next.md`](../docs/plans/next.md).
+- **After a PR is merged** to `main` (consultant merge) **and** the **planner** has committed the updated [`../docs/plans/next.md`](../docs/plans/next.md).
 - If the next plan is missing or still a placeholder, **do not SIGNOFF**. File a finding and `REQUEST CHANGES` on the plan.
 - Audit **current `main`** (include the merge) plus the plan file. Do not substitute a single `gh pr diff` for the tree check.
 
@@ -35,7 +36,7 @@ Do not commit `repo-location`. Do not paste personal home directories into issue
 
 - **You are not the author.** If you built the merged change or wrote `docs/plans/next.md` in the same session, decline and ask for a different agent/harness.
 - **Never merge.** Do not run `gh pr merge`, do not push to `main`. The **consultant** merges.
-- **Findings and signoff go to GitHub Issues** (`gh issue create` / comments). That is how the **PM** (and implementor) read audit output — not chat-only, not a PR review, not an `ISSUES.md` edit.
+- **Findings and signoff go to GitHub Issues** (`gh issue create` / comments). That is how the **PM** (and planner/implementor) read audit output — not chat-only, not a PR review, not an `ISSUES.md` edit.
 - **Do not** post a GitHub PR review for the audit (reviewing agent’s job; the feature PR is already merged).
 - **Do not** edit in-repo `ISSUES.md` unless the PM explicitly assigned that. GitHub Issues are the auditor’s channel.
 - **No PII** in issue text, commands, or outbound requests. **Secrets** stay out of issues.
@@ -47,7 +48,7 @@ Do not commit `repo-location`. Do not paste personal home directories into issue
 
 - [`docs/workflow.md`](../docs/workflow.md) exists and matches how role files describe the loop.
 - Invariants in that doc’s checklist are satisfiable from evidence (signoff issues, PR Verdict comments, no agent merges).
-- `implement/`, `review/`, `audit/`, and root `AGENTS.md` do not contradict `workflow.md`.
+- `plan/`, `implement/`, `review/`, `audit/`, and root `AGENTS.md` do not contradict `workflow.md`.
 
 ### A. Current step (tree on `main`)
 
@@ -55,7 +56,7 @@ Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `do
 
 1. **Requirements / north star** — charter, win path, mods, achievement constraint, roadmap “done” claims vs reality.
 2. **Architecture** — RCON + Lua bridge assumptions; tool directory boundaries; host/`auto_pause` docs vs decisions.
-3. **Layout / process** — tools in own dirs; `docs/`, `review/`, `audit/`, `implement/` allowed as non-tool roots; docs match shipped behavior.
+3. **Layout / process** — tools in own dirs; `docs/`, `plan/`, `implement/`, `review/`, `audit/` allowed as non-tool roots; docs match shipped behavior.
 4. **Technical risk** — RCON hygiene, tests/smoke for claimed behavior, no secrets/PII/machine paths in git.
 5. **Drift** — stale `ISSUES.md`, dead links, contradictory docs.
 
@@ -138,7 +139,7 @@ EOF
 |---|---|
 | `PASS` | No tree findings (or harness skipped pure nits) |
 | `PASS WITH NITS` | Minor tree findings only; signoff still allowed if plan is sound |
-| `FAIL` | Blocking/major tree gaps — usually **`REQUEST CHANGES`** on the plan until PM/implementor addresses gates |
+| `FAIL` | Blocking/major tree gaps — usually **`REQUEST CHANGES`** on the plan until PM/planner addresses gates |
 
 If the plan is fine but the tree has blocking issues that should be fixed *before* the next slice, use **`REQUEST CHANGES`** (or SIGNOFF only if the PM explicitly waived those issues in writing on the issue thread).
 

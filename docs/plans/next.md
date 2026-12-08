@@ -1,12 +1,12 @@
 # Plan: (awaiting first post-merge cycle)
 
 **After merge:** _(none yet on this branch — replace after the next consultant merge)_
-**Roadmap slice:** _(set by implementor)_
+**Roadmap slice:** _(set by planner)_
 **Status:** draft
 
 ## Goal
 
-Placeholder. After a PR merges, the implementing agent replaces this file with the concrete next-slice plan per `implement/AGENTS.md`.
+Placeholder. After a PR merges, the planning agent replaces this file with the concrete next-slice plan per `plan/AGENTS.md`.
 
 ## In scope
 

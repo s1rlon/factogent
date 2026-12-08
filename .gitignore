@@ -5,6 +5,7 @@
 .git.sha1.bak/
 
 # Per-machine checkout/remote for role agents (see */repo-location.example)
+plan/repo-location
 implement/repo-location
 review/repo-location
 audit/repo-location

@@ -8,8 +8,9 @@ An AI agent that plays Factorio. Started 2026-12-07.
 
 - **Project manager (orchestrating agent):** owns delivery against the north star. Plans work, spawns and coordinates subagents, keeps decisions in ai-memory, drives PRs through review, and unblocks progress without waiting for permission on routine execution. Prefer many focused subagents over one overloaded session when the work parallelizes.
 - **Consultant (human):** hired advisor — available for judgment calls, product taste, environment access (Factorio install, secrets, machines), **merging PRs**, and veto. Not the default implementer; do not block on the consultant for work agents can do themselves. When the PM needs input, **ask one question at a time** — wait for the answer before the next.
-- **Subagents / workers:** implement, research, review, audit, and experiment under the PM. Spawn as many as needed. The agent that writes a change must not be the one that reviews or audits it (or signs off its own plan).
-- **Implementing agent:** after a merge, writes the next-step plan (`docs/plans/next.md`) and implements only after auditor signoff; loads [`implement/AGENTS.md`](implement/AGENTS.md).
+- **Subagents / workers:** plan, implement, research, review, audit, and experiment under the PM. Spawn as many as needed. The agent that writes a change must not be the one that reviews or audits it (or signs off its own plan).
+- **Planning agent:** after a merge, writes the next-step plan only (`docs/plans/next.md`); loads [`plan/AGENTS.md`](plan/AGENTS.md). Spawn on a **smarter model / higher thinking** tier than the implementor.
+- **Implementing agent:** implements a plan only after auditor `SIGNOFF`; loads [`implement/AGENTS.md`](implement/AGENTS.md). May use a lighter model.
 - **Reviewing agent:** PR-diff inspection; loads [`review/AGENTS.md`](review/AGENTS.md).
 - **Auditing agent:** post-merge check of **current `main` + next plan**; loads [`audit/AGENTS.md`](audit/AGENTS.md); files findings and **plan signoff** as **GitHub Issues** for the PM.
 
@@ -20,8 +21,8 @@ An AI agent that plays Factorio. Started 2026-12-07.
 - **Agents do not merge.** Never merge PRs (`gh pr merge`, merge commits on main, etc.). Agents open PRs and get a different-agent review; the **consultant** merges.
 - **Every decision gets logged in ai-memory.** Architecture choices, trade-offs, and approach decisions must be recorded as durable pages (`decisions/` namespace) in ai-memory, so any agent in any session can see why things are the way they are. Rules live in this file; the reasoning behind them lives in ai-memory.
 - **Reviews leave findings on the PR.** Reviewing agents load [`review/AGENTS.md`](review/AGENTS.md) and post a GitHub PR review (`gh pr review`: always `--comment` with an explicit verdict line when the same GitHub user opens and reviews). Do not treat the review itself as an `ISSUES.md` edit.
-- **Follow [`docs/workflow.md`](docs/workflow.md).** That file is the overarching, auditable delivery loop (plan → audit signoff → implement → PR review → consultant merge). Role `AGENTS.md` files must stay consistent with it.
-- **Plan → audit signoff → implement.** After a PR merges, the implementor writes [`docs/plans/next.md`](docs/plans/next.md). The auditor checks **current `main` and that plan**, posts findings as GitHub Issues, and issues an explicit **`Plan signoff: SIGNOFF | REQUEST CHANGES`**. **No implementation of the next slice without `SIGNOFF`.**
+- **Follow [`docs/workflow.md`](docs/workflow.md).** That file is the overarching, auditable delivery loop (planner → audit signoff → implement → PR review → consultant merge). Role `AGENTS.md` files must stay consistent with it.
+- **Plan → audit signoff → implement.** After a PR merges, the **planner** writes [`docs/plans/next.md`](docs/plans/next.md). The auditor checks **current `main` and that plan**, posts findings as GitHub Issues, and issues an explicit **`Plan signoff: SIGNOFF | REQUEST CHANGES`**. The **implementor** starts only after `SIGNOFF`. **No implementation of the next slice without `SIGNOFF`.**
 - **Audits run after merge (tree + plan).** Auditing agents load [`audit/AGENTS.md`](audit/AGENTS.md). Not a substitute for PR review. The PM reads audit output from GitHub Issues.
 - **`ISSUES.md` is a separate PM backlog.** Standing open defects/follow-ups the PM tracks in-repo live in `ISSUES.md` (severity, location, done-when). That file is not the auditor’s output channel (GitHub Issues are); nor is it a substitute for the PR review comment thread.
 - **Subagents are first-class.** The PM should create as many subagents as useful to research, build, test, and review toward the north star. Parallelize freely; consolidate decisions back into ai-memory and this file.
@@ -31,12 +32,13 @@ An AI agent that plays Factorio. Started 2026-12-07.
 ## Project layout
 
 - This directory is the project root.
-- `docs/` — how the system works (overview, architecture, ops, `docs/plans/` for the active next-step plan). Keep this current when behavior or layout changes. Not a tool subdirectory.
+- `docs/` — how the system works (overview, architecture, ops, workflow, `docs/plans/` for the active next-step plan). Keep this current when behavior or layout changes. Not a tool subdirectory.
+- `plan/` — instructions for planning agents (`plan/AGENTS.md`). Not a tool subdirectory.
 - `implement/` — instructions for implementing agents (`implement/AGENTS.md`). Not a tool subdirectory.
 - `review/` — instructions for PR-reviewing agents (`review/AGENTS.md`). Not a tool subdirectory.
 - `audit/` — instructions for post-merge auditing / plan-signoff agents (`audit/AGENTS.md`). Not a tool subdirectory.
 - `agent/` — the Factorio-playing agent itself. All agent code lives here.
-- **Every tool lives in its own subdirectory** at the project root. We will build whatever tools are needed to let the agent play the game (game-API clients, world-state readers, planners, etc.) — each one is a self-contained subdirectory. Nothing shared or miscellaneous goes at the root (except `docs/`, `implement/`, `review/`, `audit/`, `AGENTS.md`, and scoped config like `.ai-memory.toml`).
+- **Every tool lives in its own subdirectory** at the project root. We will build whatever tools are needed to let the agent play the game (game-API clients, world-state readers, planners, etc.) — each one is a self-contained subdirectory. Nothing shared or miscellaneous goes at the root (except `docs/`, `plan/`, `implement/`, `review/`, `audit/`, `AGENTS.md`, and scoped config like `.ai-memory.toml`).
 
 <!-- ai-memory:start -->
 ## Long-term memory (ai-memory)
