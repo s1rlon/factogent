@@ -154,4 +154,4 @@ Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathe
 
 ## Bootstrap note
 
-When creating or editing **role/process docs themselves**, the PM may author those PRs, but still must get a **different-agent** review and must not merge. Keep even docs PRs focused. That does not license skipping planner/auditor gates for Factorio feature slices.
+When creating or editing **role/process docs themselves**, the PM may author those PRs **without opening a GitHub Issue**, but still must get a **different-agent** review and must not merge. Keep even docs PRs focused. That does not license skipping planner/auditor gates for Factorio feature slices.

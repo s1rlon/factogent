@@ -20,7 +20,7 @@ There is **no** long-lived `next.md` as the source of truth. If a stub `next.md`
 
 Full loop: [`../workflow.md`](../workflow.md).
 
-1. Slice exists as a **GitHub Issue** (title preferably `feat:` / `docs:` / …).
+1. **Feature/product** slice exists as a **GitHub Issue** (title preferably `feat:` / `fix:` / …). **Docs/process PRs skip this** (no Issue, no plan file).
 2. After a merge (or when starting a slice), **planner** writes/updates `docs/plans/<n>-<slug>.md`.
 3. **Auditor** checks `main` + that plan file → GitHub Issues findings + **`Plan signoff`**.
 4. **Implementor** starts only after **`SIGNOFF`**, referencing the same issue number in the PR.
