@@ -1,40 +1,25 @@
 # Roadmap
 
-Delivery slices as PRs toward the north star. **Writer ≠ reviewer; consultant merges.**
+**Delivery sequencing lives in GitHub Issues**, not in this file.
 
-## Done
+- Open slices / standing work: https://github.com/s1rlon/factogent/issues
+- Prefer issue titles with a conventional-commit-style prefix (`feat:`, `docs:`, `fix:`, `chore:`, …).
+- Each slice that needs implementation gets a plan file: `docs/plans/<issue-number>-<slug>.md` (see [`plans/README.md`](plans/README.md)).
 
-| PR | Slice |
+Near-term open slices (seeded 2026-12-08; board may change):
+
+| Issue | Slice |
 |---|---|
-| #1 | `docs/` + `factorio-api` RCON smoke (`ping` / `get_state`) |
+| [#5](https://github.com/s1rlon/factogent/issues/5) | docs: ai-memory adoption |
+| [#6](https://github.com/s1rlon/factogent/issues/6) | feat: factorio-api action surface |
+| [#7](https://github.com/s1rlon/factogent/issues/7) | feat: world-state v0 |
+| [#8](https://github.com/s1rlon/factogent/issues/8) | feat: no-LLM mine-iron vertical slice |
+| [#9](https://github.com/s1rlon/factogent/issues/9) | chore: PII in git history (consultant-gated) |
+| [#10](https://github.com/s1rlon/factogent/issues/10) | feat: burner path skills |
+| [#11](https://github.com/s1rlon/factogent/issues/11) | feat: repl + agent skeleton |
+| [#12](https://github.com/s1rlon/factogent/issues/12) | feat: goal-stack + critic v0 |
+| [#13](https://github.com/s1rlon/factogent/issues/13) | feat: phase-0 red science (local) |
 
-## Near term (dev in this container)
+Windows final-validation host remains **later** (after local red-science); open a GitHub Issue when that slice is scheduled — do not treat an in-repo markdown table as the backlog.
 
-Local Factorio under `.cache/`, `auto_pause: false`. Iterate here before the Windows validation host.
-
-| Next | Slice | Done when |
-|---|---|---|
-| #2 | Housekeeping | ISSUES synced; roadmap present; `mod-list.json` normalized |
-| #3 | `factorio-api` action surface | observe / mine / place / craft; multi-packet RCON; tests or smoke script |
-| #4 | `world-state/` v0 | typed observations over the bridge |
-| #5 | No-LLM vertical slice | connect → observe → mine one iron ore |
-| #6 | Burner path skills | burner drill / furnace / fuel / plate loop |
-| #7 | `repl/` + `agent/` skeleton | code-exec loop calling the API |
-| #8 | `goal-stack/` + `critic/` v0 | red-science milestone; critic from live state |
-| #9 | Phase-0 gate | automate red science on the agent save (local) |
-
-## Later — final validation host
-
-**Windows laptop** (Steam + Factorio + Space Age already installed), same LAN as the NAT’d agent box:
-
-- Game + RCON bound on a LAN-reachable address (not loopback)
-- `auto_pause: true` (sim runs while a human Steam client is connected)
-- Consultant joins from Steam to watch progress
-- Agent drives the server over RCON (`FACTOGENT_RCON_HOST`)
-
-Not the next engineering slice; wire after the local red-science path is real.
-
-## Standing / consultant-gated
-
-- PII in git history (ISSUES #2): rewrite vs accept with rationale
-- Optional second GitHub identity for formal APPROVE/REQUEST_CHANGES
+This file is an **index pointer** only. Edit issues on GitHub; update the table here only when the PM wants a human-readable snapshot (optional).

@@ -20,7 +20,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 
 - **You are not the author.** If you wrote the PR (or co-authored it in the same session), decline and ask for a different agent.
 - **Never merge.** Do not run `gh pr merge`, do not push to `main`, do not land the PR. The **consultant** merges after review.
-- **Findings go on the PR.** Post a GitHub review with `gh pr review`. Do **not** use an `ISSUES.md` edit as a substitute for the review thread.
+- **Findings go on the PR.** Post a GitHub review with `gh pr review`. Do **not** use a backlog GitHub Issue as a substitute for the review thread.
 - **No PII** in review text, commands, or outbound requests (names, emails, identifying home paths, account IDs). Prefer role labels (`author`, `consultant`, `operator`).
 - **Secrets stay secret.** Do not paste RCON passwords, tokens, or `.cache/` contents into the PR.
 
@@ -71,4 +71,4 @@ Do not rubber-stamp. Do not demand out-of-scope rewrites. Do not start implement
 
 - Confirm `gh pr review` succeeded.
 - Report verdict + summary back to the PM (or the session that spawned you).
-- Stop. Merging and backlog updates (`ISSUES.md`) are not your job unless explicitly assigned later.
+- Stop. Merging and opening unrelated backlog Issues are not your job unless explicitly assigned later.

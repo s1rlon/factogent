@@ -1,30 +1,8 @@
-# Plan: (awaiting first post-merge cycle)
+# Active plan pointer
 
-**After merge:** _(none yet on this branch — replace after the next consultant merge)_
-**Roadmap slice:** _(set by planner)_
-**Status:** draft
+**Do not treat this file as the plan body.**
 
-## Goal
+Delivery board: [GitHub Issues](https://github.com/s1rlon/factogent/issues).  
+Plan files: `docs/plans/<issue-number>-<slug>.md` — see [`README.md`](README.md).
 
-Placeholder. After a PR merges, the planning agent replaces this file with the concrete next-slice plan per `plan/AGENTS.md`.
-
-## In scope
-
-- TBD
-
-## Out of scope
-
-- TBD
-
-## Steps
-
-1. TBD
-
-## Done when
-
-- [ ] Auditor has posted GitHub Issues for the post-merge tree check (if any findings).
-- [ ] This plan has **`Plan signoff: SIGNOFF`** before implementation starts.
-
-## Risks / open questions
-
-- None until a real plan is written.
+**Current slice:** [#5](https://github.com/s1rlon/factogent/issues/5) → [`5-ai-memory-adoption.md`](5-ai-memory-adoption.md)
