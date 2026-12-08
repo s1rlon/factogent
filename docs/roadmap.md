@@ -21,7 +21,7 @@ Agents: prefer `gh issue list` / milestone views over editing this file. Update 
 3. **`remote-harnesses`** — Cloud/remote delivery harnesses (Antigravity Remote Agents; Cursor Cloud already shipped).
 4. **`standing`** — Consultant-gated and utilization work off the critical path (e.g. PII history, audit nits).
 
-**Later (not a current milestone):** Windows final-validation host after local red science — open an Issue when scheduled.
+**Later (not a current milestone):** remote **Linux** final-validation host after local red science — SSH access; **Docker Compose only** (no host OS installs). Open an Issue when scheduled.
 
 ## Kind labels
 

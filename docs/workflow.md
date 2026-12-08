@@ -8,7 +8,8 @@ Binding rules still live in root [`../AGENTS.md`](../AGENTS.md).
 
 **Delivery board:** GitHub Issues (slices, standing work, audit findings, plan signoff).  
 **Plans in git:** `docs/plans/<issue-number>-<slug>.md` — see [`plans/README.md`](plans/README.md).  
-**Commits:** [conventional commits](process.md#conventional-commits).
+**Commits:** [conventional commits](process.md#conventional-commits).  
+**Docs exception:** documentation / process / role-contract PRs **do not need a GitHub Issue** or plan signoff (still: focused PR → different-agent Verdict → consultant merge).
 
 ## Roles (who does what)
 
@@ -42,7 +43,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 ### Step detail
 
 1. **Implement** the signed plan on a feature branch (`implement/AGENTS.md`). Scope changes require the **planner** to update `docs/plans/<n>-<slug>.md` and a **new** auditor `SIGNOFF` before continuing.
-2. **Open a PR** referencing the GitHub Issue. Everything in git; unfinished work is not done until committed. Use conventional commit messages.
+2. **Open a PR** referencing the GitHub Issue **for feature/product slices**. Docs/process-only PRs skip the Issue. Everything in git; unfinished work is not done until committed. Use conventional commit messages.
 3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, posts `gh pr review --comment` with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`). Same GitHub account as the opener cannot use `--approve` / `--request-changes`; the Verdict line is authoritative for the consultant.
 4. **Consultant merges.** Agents never merge (`gh pr merge`, push to `main`, etc.).
 5. **Next plan.** After merge, the **planner** adds/updates `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). Spawn the planner on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split).
@@ -70,6 +71,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 ## Invariants (audit these)
 
 - [ ] Delivery slices and signoff/findings use **GitHub Issues**; plans are `docs/plans/<n>-<slug>.md`.
+- [ ] **Docs/process PRs** may land without an Issue; they still need different-agent Verdict + consultant merge.
 - [ ] Commits on feature work follow conventional commit types (`feat`, `fix`, `docs`, …).
 - [ ] Planner and implementor are separate roles.
 - [ ] Planner sessions use a stronger / higher-thinking model preference than implementor sessions.
@@ -83,7 +85,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 ## Bootstrap / first slice
 
-Active example: issue #11 → [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md). **No `SIGNOFF` → no implementation.**
+Active example: issue #6 (MCP action surface) after #11 done. **No `SIGNOFF` → no feature implementation.** Docs/process PRs are outside that gate.
 
 ## Related docs
 

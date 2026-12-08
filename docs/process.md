@@ -4,11 +4,12 @@ Standing process notes. The **canonical delivery loop** is **[`workflow.md`](wor
 
 ## Delivery board (GitHub Issues)
 
-- **GitHub Issues** are the backlog for delivery slices, standing work, audit findings, and plan signoff.
+- **GitHub Issues** are the backlog for **delivery slices**, standing work, audit findings, and plan signoff.
 - Issue titles preferably use a conventional-commit-style prefix (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, …).
 - Implementation plans in git: `docs/plans/<issue-number>-<slug>.md` ([`plans/README.md`](plans/README.md)).
 - [`roadmap.md`](roadmap.md) is a stable phase map — **not** the live backlog (milestones / Status / labels on Issues are).
-- In-repo `ISSUES.md` is **deprecated** (historical); do not add new entries — open a GitHub Issue instead.
+- In-repo `ISSUES.md` is **deprecated** (historical); do not add new entries for delivery work — open a GitHub Issue instead.
+- **Docs / process / role-contract PRs do not need a GitHub Issue** (or plan signoff). They still need a focused PR, different-agent review, and consultant merge. Feature slices keep Issue → plan → `SIGNOFF`.
 
 ## Git and review
 
