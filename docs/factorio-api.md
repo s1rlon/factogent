@@ -11,16 +11,43 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost |
 
-## Remote API (v0)
+## Remote API (v0.2)
 
-- `factogent.ping` → `"pong"`
-- `factogent.get_state` → JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`)
+### Zero-argument calls
+
+| Function | Returns |
+|---|---|
+| `factogent.ping` | `"pong"` |
+| `factogent.get_state` | JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`) |
 
 Call pattern over RCON:
 
 ```text
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
+
+### Argument-carrying calls (v0.2)
+
+New actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
+
+| Function | Key args | Returns |
+|---|---|---|
+| `factogent.observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | `{ok=true, center, radius, entity_count, counts, entities}` |
+| `factogent.place` | `name`, `x`, `y` (required), `direction`, `surface`, `force` | `{ok=true, name, position}` or `{ok=false, error}` |
+
+Call pattern — the JSON arg is single-quoted (JSON only uses double quotes) so it cannot break out of the console command:
+
+```text
+/silent-command rcon.print(remote.call("factogent", "observe", helpers.json_to_table('{"x":0,"y":0,"radius":16}')))
+```
+
+**Result envelope:** every argument-carrying call returns either `{ok=true, ...}` on success or `{ok=false, error="<short>"}` on failure. The mod wraps calls in `pcall`; a bad argument returns `{ok=false, error="bad arguments"}` rather than throwing across RCON.
+
+**Injection safety (MCP server side):** the MCP server rejects any argument JSON that contains a single quote or exceeds a small byte cap (`invalid arguments`), so the console command string can never be broken out of.
+
+**v0.2 limitations:**
+- `place` creates entities directly (force-owned) without deducting items from any inventory. The headless actor/inventory model (#53) is unresolved; item cost belongs to the follow-up Issue.
+- `mine` and `craft` are hand/character actions not yet implemented (deferred to the #53 follow-up).
 
 ## Design rules
 
