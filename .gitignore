@@ -1,6 +1,10 @@
 # Local downloads and runtime artifacts (never commit)
 .cache/
 
+# Python bytecode cache (#57)
+__pycache__/
+*.pyc
+
 # Local-only git migration backup
 .git.sha1.bak/
 

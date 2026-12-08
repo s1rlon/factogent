@@ -12,7 +12,7 @@ See [factorio-api.md](factorio-api.md).
 
 What a human starts locally to tell an AI "complete Factorio". It has two parts (plan: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)):
 
-- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it: `ping` and `get_state` first, then the #6 action surface and #7 world-state reads.
+- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.2): `ping` and `get_state` (read-only); `observe` (bounded area scan, read-only, #6); `place` (create one entity, #6 — v0 does not consume items; no actor/inventory yet, #53). `mine`/`craft` wait on the headless actor/inventory model (#53) and ship in a named follow-up. World-state reads (#7) come next.
 - **`player/` — the workspace.** `player/instructions.md` is the client-neutral, always-on prompt (goal, rules, how to use the tools). `player/opencode.jsonc` wires it for **OpenCode** (the consultant's harness for the local model): it starts `factorio-mcp` and defines a `player` agent that may only call its tools. No code lives here.
 
 **Factorio MCP rules:**

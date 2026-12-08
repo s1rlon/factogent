@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local-only Factorio MCP server (stdio, stdlib). Read-only ping / get_state over RCON."""
+"""Local-only Factorio MCP server (stdio, stdlib). Tools: ping, get_state, observe, place."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ LOG = logging.getLogger("factogent.mcp")
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.1.0"}
-SERVER_INSTRUCTIONS = "Read-only Factorio tools over local RCON; trust live state."
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.2.0"}
+SERVER_INSTRUCTIONS = "Factorio tools over local RCON: read (ping, get_state, observe) and write (place)."
 
 ERR_UNREACHABLE = "rcon unreachable"
 ERR_AUTH = "rcon auth failed"
@@ -29,6 +29,12 @@ ERR_PASSWORD = "rcon password file missing"
 ERR_EMPTY = "empty reply (is factogent-api loaded?)"
 ERR_NOT_JSON = "get_state reply was not JSON"
 ERR_RCON = "rcon error"
+ERR_ARGS = "invalid arguments"
+ERR_ACTION = "action error"
+ERR_ACTION_NOT_JSON = "action reply was not JSON"
+
+# Max byte size for a JSON argument; keeps the console command manageable.
+_ARG_MAX_BYTES = 4096
 
 
 def _configure_logging() -> None:
@@ -73,6 +79,54 @@ def _remote_call(fn: str) -> str:
     return out
 
 
+def _remote_call_with_args(fn: str, args_json: str) -> str:
+    """One RCON connection for argument-carrying calls; retry once on empty body.
+
+    The JSON arg is single-quoted in the console command (JSON only uses double
+    quotes), so this is safe as long as the arg contains no single quote.
+    Callers must validate that before calling here.
+    """
+    password = load_password(None)  # may SystemExit → callers map to isError
+    host, port = _host_port()
+    cmd = (
+        f"/silent-command rcon.print(remote.call("
+        f'"factogent", "{fn}", helpers.json_to_table(\'{args_json}\')))'
+    )
+    with RconClient(host, port, password) as client:
+        out = client.command(cmd)
+        if not out.strip():
+            LOG.warning("empty RCON body; retrying once")
+            out = client.command(cmd)
+    return out
+
+
+def _validate_args_json(args_json: str) -> str | None:
+    """Return ERR_ARGS if the encoded args are unsafe or too large, else None."""
+    if "'" in args_json:
+        return ERR_ARGS
+    if len(args_json.encode()) > _ARG_MAX_BYTES:
+        return ERR_ARGS
+    return None
+
+
+def _decode_action_result(raw: str) -> dict[str, Any]:
+    """Decode a {ok,...} JSON result from the mod into a tool result dict."""
+    raw = raw.strip()
+    if not raw:
+        return _tool_result(ERR_EMPTY, is_error=True)
+    try:
+        obj = json.loads(raw)
+    except json.JSONDecodeError:
+        return _tool_result(ERR_ACTION_NOT_JSON, is_error=True)
+    if not isinstance(obj, dict) or "ok" not in obj:
+        return _tool_result(ERR_ACTION_NOT_JSON, is_error=True)
+    if not obj["ok"]:
+        # Surface the mod's short error string; clamp to 120 chars.
+        error_text = str(obj.get("error", ERR_ACTION))[:120]
+        return _tool_result(error_text, is_error=True)
+    return _tool_result(json.dumps(obj, separators=(",", ":")))
+
+
 def _tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
@@ -92,6 +146,22 @@ def _call_tool(fn: str) -> dict[str, Any]:
     return _tool_result(out.strip())
 
 
+def _call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Call an argument-carrying action tool (observe / place)."""
+    try:
+        args_json = json.dumps(arguments, separators=(",", ":"))
+    except (TypeError, ValueError):
+        return _tool_result(ERR_ARGS, is_error=True)
+    err = _validate_args_json(args_json)
+    if err:
+        return _tool_result(err, is_error=True)
+    try:
+        out = _remote_call_with_args(fn, args_json)
+    except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
+        return _tool_result(_map_exception(exc), is_error=True)
+    return _decode_action_result(out)
+
+
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "ping",
@@ -104,6 +174,55 @@ TOOLS: list[dict[str, Any]] = [
         "description": "Call factogent.get_state over RCON; returns compact JSON game state.",
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "observe",
+        "description": "Bounded area scan: entity counts and top-25 entities within radius around (x, y).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Center x coordinate."},
+                "y": {"type": "number", "description": "Center y coordinate."},
+                "radius": {
+                    "type": "number",
+                    "description": "Scan radius in tiles (default 16, max 64).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "place",
+        "description": "Create one entity on the map. v0: does not consume items (no actor/inventory yet — #53).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Entity prototype name."},
+                "x": {"type": "number", "description": "Position x."},
+                "y": {"type": "number", "description": "Position y."},
+                "direction": {
+                    "type": "number",
+                    "description": "Direction: 0, 2, 4, or 6 (default 0).",
+                    "enum": [0, 2, 4, 6],
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "force": {
+                    "type": "string",
+                    "description": "Force name (default player).",
+                },
+            },
+            "required": ["name", "x", "y"],
+            "additionalProperties": False,
+        },
     },
 ]
 
@@ -149,9 +268,13 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
         return _rpc_result(req_id, {"tools": TOOLS})
 
     if method == "tools/call":
-        name = (msg.get("params") or {}).get("name")
+        params = msg.get("params") or {}
+        name = params.get("name")
+        arguments = params.get("arguments") or {}
         if name in ("ping", "get_state"):
             return _rpc_result(req_id, _call_tool(name))
+        if name in ("observe", "place"):
+            return _rpc_result(req_id, _call_action_tool(name, arguments))
         return _rpc_result(req_id, _tool_result(f"unknown tool: {name}", is_error=True))
 
     return _rpc_error(req_id, -32601, f"Method not found: {method}")

@@ -2,7 +2,7 @@
 
 **GitHub issue:** #6
 **After merge:** #52 @ `0e47d97`
-**Status:** awaiting-audit
+**Status:** in-progress
 
 ## Goal
 
