@@ -2,7 +2,7 @@
 
 **GitHub issue:** #7
 **After merge:** #63 @ `405165c` (includes #61). Headless-character architecture text is on `main`.
-**Status:** awaiting-audit
+**Status:** in-progress
 
 ## Goal
 
