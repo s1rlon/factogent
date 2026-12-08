@@ -14,13 +14,14 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 - **Reviewing agent:** PR-diff findings on GitHub (`review/AGENTS.md`).
 - **Auditing agent:** post-merge tree + next-plan check (`audit/AGENTS.md`); findings and plan signoff → GitHub Issues for the PM.
 - **Delivery loop:** [`workflow.md`](workflow.md) (canonical; auditors check process against it).
+- **Role index:** [`roles.md`](roles.md) (contracts, required reading, done-when for every role).
 
 ## What’s in the repo today
 
 ```
 AGENTS.md          # binding project rules
 ISSUES.md          # PM backlog (separate from PR review threads)
-docs/              # how the system works (includes workflow + docs/plans/next.md)
+docs/              # how the system works (workflow, roles, plans, …)
 pm/                # project-manager agent instructions
 plan/              # planning agent instructions (stronger model preferred)
 implement/         # implementing agent instructions

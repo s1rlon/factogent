@@ -1,6 +1,6 @@
 # Process
 
-Standing process notes. The **canonical delivery loop** (plan → audit signoff → implement → PR review → merge → …) is documented in **[`workflow.md`](workflow.md)**. Keep this file and the role `AGENTS.md` files consistent with that document; auditors check workflow compliance against `workflow.md`.
+Standing process notes. The **canonical delivery loop** is **[`workflow.md`](workflow.md)**; the **role index** is **[`roles.md`](roles.md)**. Keep this file and the role `AGENTS.md` files consistent with those; auditors check workflow compliance against `workflow.md`.
 
 ## Git and review
 

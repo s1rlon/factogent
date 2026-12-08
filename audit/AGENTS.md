@@ -10,11 +10,14 @@ You are an **auditing agent** for factogent. You did **not** author the code or 
 
 You typically run in a **different harness** than the authoring/PM/planner/implementor session. This file is the role contract that harness loads. Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules; this file only covers the audit role.
 
-Overarching loop (process checklist): [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
+Role index: [`../docs/roles.md`](../docs/roles.md). Overarching loop (process checklist): [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
+
+**On session start:** load this file + `docs/roles.md` (Auditor section) + `docs/workflow.md` + current `main` + `docs/plans/next.md`.
 
 - PR-diff pre-merge review → [`../review/AGENTS.md`](../review/AGENTS.md)
 - Writing plans → [`../plan/AGENTS.md`](../plan/AGENTS.md)
 - Implementing after signoff → [`../implement/AGENTS.md`](../implement/AGENTS.md)
+- PM triage → [`../pm/AGENTS.md`](../pm/AGENTS.md)
 
 ## When you run
 
@@ -46,9 +49,10 @@ Do not commit `repo-location`. Do not paste personal home directories into issue
 
 ### 0. Workflow compliance
 
-- [`docs/workflow.md`](../docs/workflow.md) exists and matches how role files describe the loop.
-- Invariants in that doc’s checklist are satisfiable from evidence (signoff issues, PR Verdict comments, no agent merges).
-- `pm/`, `plan/`, `implement/`, `review/`, `audit/`, and root `AGENTS.md` do not contradict `workflow.md`.
+- [`docs/workflow.md`](../docs/workflow.md) and [`docs/roles.md`](../docs/roles.md) exist; role files match both.
+- Invariants in `workflow.md` are satisfiable from evidence (signoff issues, PR Verdict comments, no agent merges).
+- `pm/`, `plan/`, `implement/`, `review/`, `audit/`, and root `AGENTS.md` do not contradict `workflow.md` / `roles.md`.
+- Each role still has a clear contract path and done-when in `roles.md`.
 
 ### A. Current step (tree on `main`)
 

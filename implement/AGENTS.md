@@ -2,7 +2,9 @@
 
 You are an **implementing agent** for factogent. You implement a plan that already has auditor **`Plan signoff: SIGNOFF`**. You do **not** author the next-step plan — that is the planning agent ([`../plan/AGENTS.md`](../plan/AGENTS.md)).
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. PM orchestration: [`../pm/AGENTS.md`](../pm/AGENTS.md). Overarching loop: [`../docs/workflow.md`](../docs/workflow.md). PR review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
+Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
+
+**On session start:** load this file + `docs/roles.md` (Implementor section) + the signed `docs/plans/next.md` + the GitHub signoff Issue.
 
 ## Model / harness (preference)
 
@@ -37,10 +39,11 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 ## During implementation
 
 - Follow **In scope** / **Steps** / **Done when** in `docs/plans/next.md`.
+- **Update docs in the same PR** when behavior, APIs, ops, or layout change (`docs/`, tool READMEs). Do not ship behavior with “docs later.”
 - Update plan status to `in-progress` when you start (small commit or with the feature work) if the PM wants the file kept current.
-- Keep the PR reviewable; do not smuggle the next roadmap slice.
+- Keep the PR reviewable; do not smuggle the next roadmap slice. If the diff is ballooning, stop and ask the PM/planner to split.
 
 ## After implementation
 
-- Open a PR; a **different** agent reviews via `review/AGENTS.md`.
+- Open a PR whose description points at the plan + signoff Issue; a **different** agent reviews via `review/AGENTS.md`.
 - Do not merge. After consultant merge, the **planner** (not you, unless reassigned) writes the following `docs/plans/next.md`.

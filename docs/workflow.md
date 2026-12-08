@@ -2,6 +2,8 @@
 
 **Canonical delivery loop** for factogent. Role files (`pm/`, `plan/`, `implement/`, `review/`, `audit/`) and `docs/process.md` must stay consistent with this document. Auditors treat **this file** as the process checklist for “are we following the workflow?”
 
+**Who does what (index):** [`roles.md`](roles.md) — every role’s contract path, required reading, and done-when.
+
 Binding rules still live in root [`../AGENTS.md`](../AGENTS.md). Slice order lives in [`roadmap.md`](roadmap.md) when present. Active next plan: [`plans/next.md`](plans/next.md).
 
 ## Roles (who does what)
@@ -83,6 +85,7 @@ Until the first cycle has run on `main`, `docs/plans/next.md` may be a placehold
 
 | Doc | Role |
 |---|---|
+| [`roles.md`](roles.md) | Role index, required reading, done-when |
 | [`process.md`](process.md) | Git hygiene, memory vs docs, privacy, consultant communication |
 | [`plans/README.md`](plans/README.md) | Plan file convention |
 | [`roadmap.md`](roadmap.md) | Ordered delivery slices (when present) |
