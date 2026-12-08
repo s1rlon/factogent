@@ -83,7 +83,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 ## Bootstrap / first slice
 
-Active example: issue #18 → [`plans/18-cursor-cloud-env.md`](plans/18-cursor-cloud-env.md). **No `SIGNOFF` → no implementation.**
+Active example: issue #11 → [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md). **No `SIGNOFF` → no implementation.**
 
 ## Related docs
 
