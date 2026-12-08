@@ -7,7 +7,7 @@
 
 ## Goal
 
-Give `plan` / `implement` / `audit` (and `docs/roles.md`) an explicit **harness branch** so cloud sessions never stall on missing ai-memory MCP or invent tunnels: **local** reads/writes `decisions/` per [`docs/memory.md`](../memory.md); **cloud** stays **git + Issues only**, stages Decision/Why/Consequences for PM backport, and never wires LAN memory. Fold the **remaining** #26 gap (PM local session-start retrieval habit) into the same small docs PR.
+Give `plan` / `implement` / `audit` (and `docs/roles.md`) an explicit **harness branch** so cloud sessions never stall on missing ai-memory MCP or invent tunnels: **local** mostly **reads** `decisions/` per [`docs/memory.md`](../memory.md) (planner may file a new durable choice; implement/audit escalate writes to PM — do not invent a third write path); **cloud** stays **git + Issues only**, stages Decision/Why/Consequences for PM backport, and never wires LAN memory. Fold the **remaining** #26 gap (PM local session-start retrieval habit) into the same small docs PR.
 
 ## In scope
 
@@ -50,6 +50,7 @@ Give `plan` / `implement` / `audit` (and `docs/roles.md`) an explicit **harness 
 ## Risks / open questions
 
 - Keep wording parallel across role files so agents do not invent divergent “cloud memory” policies.
+- Preserve the `docs/memory.md` write matrix on implement: cloud staging is git/Issue text for PM backport, not a parallel memory-write channel.
 - Do not turn cloud “stage *why*” into a requirement to invent new `docs/staging-*.md` for every trivial choice — only durable decisions; prefer Issue comment or existing staging convention when thin.
 - #26’s broader Done-when was mostly landed by #29; if audit disagrees that residual belongs here, drop the PM retrieval bullets and leave a one-line Issue comment on #26 instead of bloating scope.
 - Planners do not close #22; PM should verify Done-when vs #29 and close when satisfied.
