@@ -62,7 +62,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 | **GitHub Issues** | Delivery board (slices), audit findings, plan signoff |
 | **PR review thread** (`gh pr review`) | Pre-merge diff findings + Verdict |
 | **`docs/plans/<n>-<slug>.md`** | Implementation plan body (in git; authored by planner; numbered by Issue) |
-| **PM status report (chat)** | Consultant-triggered executive snapshot — live from Issues/PRs/plans; format in [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report) |
+| **PM status report (chat)** | Consultant-triggered executive snapshot — live from Issues/PRs/plans; format in [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report). Grok `/next-steps` runs the same gather then recommends the next role/action |
 | **`docs/roadmap.md`** | Optional human snapshot only — not the backlog |
 | **ai-memory `decisions/`** | Why choices were made — see [`memory.md`](memory.md) |
 | **`ISSUES.md`** | **Deprecated** — do not use for new work |
