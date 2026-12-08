@@ -1,8 +1,8 @@
 # Plan: world-state v0 (typed observations + resource read path)
 
 **GitHub issue:** #7
-**After merge:** #63 @ `405165c` (includes #61). Headless-character architecture text is on `main`.
-**Status:** in-progress
+**After merge:** #69 @ `11c465a` (world-state v0 + observe resources). Follow-ups: #62, #66.
+**Status:** done
 
 ## Goal
 
