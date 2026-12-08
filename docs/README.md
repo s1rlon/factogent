@@ -8,6 +8,7 @@ How this project works, end to end. Start here.
 | [workflow.md](workflow.md) | **Canonical delivery loop** (PM orchestrates: plan → audit → implement → review → merge) |
 | [roles.md](roles.md) | **Role index** — what each role loads, does, and when they are done |
 | [memory.md](memory.md) | **ai-memory** — what each role writes vs reads (decisions vs hooks vs git) |
+| [roadmap.md](roadmap.md) | PR slices toward red science + Windows validation |
 | [architecture.md](architecture.md) | Agent loop, control style, planned tools |
 | [factorio-api.md](factorio-api.md) | Game bridge (Lua mod + RCON client) |
 | [operations.md](operations.md) | Install Factorio, run the dev server, smoke tests |

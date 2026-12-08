@@ -22,7 +22,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 ```
 AGENTS.md          # binding project rules
 ISSUES.md          # PM backlog (separate from PR review threads)
-docs/              # how the system works (workflow, roles, plans, …)
+docs/              # how the system works (workflow, roles, plans, roadmap, …)
 pm/                # project-manager agent instructions
 plan/              # planning agent instructions (stronger model preferred)
 implement/         # implementing agent instructions
@@ -34,3 +34,7 @@ factorio-api/      # game bridge tool (mod + RCON client)
 ```
 
 `agent/` is planned (orchestration loop) but not in the tree yet. Each **tool** is its own top-level subdirectory. `docs/`, `pm/`, `plan/`, `implement/`, `review/`, and `audit/` are role/docs layout, not tools. Runtime game files never go in git.
+
+## Delivery path
+
+See [roadmap.md](roadmap.md). Near-term work runs against **local Factorio in this container**. A **Windows laptop** (Steam client join + `auto_pause: true`) is the **final validation** host on the same LAN — not the next PR.
