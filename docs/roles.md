@@ -8,7 +8,7 @@ Every agent session for a named role **must load that role’s `AGENTS.md` first
 
 | Role | Contract | Does | Does not |
 |---|---|---|---|
-| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keep docs current; sequence small PRs; spawn roles; triage audit Issues; own GitHub Issues board | Merge; default implement/review/audit of a slice |
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keep docs current; sequence small PRs; spawn roles; triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice |
 | **Consultant** | (human; this doc + root `AGENTS.md`) | Merge PRs; veto; environment/secrets; judgment | Default implementer |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | Write `docs/plans/<n>-<slug>.md` after merge (stronger model) | Implement the slice; self-signoff |
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + plan; GitHub Issues + `Plan signoff` | PR review; merge; implement |
@@ -21,12 +21,12 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 ### PM
 
-1. [`../pm/AGENTS.md`](../pm/AGENTS.md)
+1. [`../pm/AGENTS.md`](../pm/AGENTS.md) (including **Status report** when asked)
 2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md)
 3. open GitHub Issues (slices + `audit:`) + active `docs/plans/<n>-<slug>.md`
 4. [`overview.md`](overview.md); issue board; root [`../AGENTS.md`](../AGENTS.md)
 
-**Done when:** next step in the loop is assigned to the right role; docs match reality; upcoming PR scopes stay reviewable; new durable choices have `decisions/` pages.
+**Done when:** next step in the loop is assigned to the right role; docs match reality; upcoming PR scopes stay reviewable; new durable choices have `decisions/` pages; status-report requests follow [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report) (live gather + fixed template).
 
 ### Consultant
 

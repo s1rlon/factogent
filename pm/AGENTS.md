@@ -92,11 +92,39 @@ Local checkout path and remote are **not** committed (hosts differ; avoids bakin
 
 Do not commit `repo-location`. No PII in prompts, issues, or commits.
 
+## Status report
+
+When the consultant asks for **status**, **status report**, **where are we**, **board status**, or an obvious variant: answer in chat with a short executive report. Do not invent progress from memory or prior chat.
+
+### Hard rules
+
+- Gather from **live** `gh` / `git` + open GitHub Issues + the active plan file — those are SoT, not ai-memory.
+- No PII, secrets, or owner/remote URLs in the reply.
+- Report only: do **not** spawn implementor / reviewer / auditor just to answer status unless the consultant also asks to start the next step.
+- Default depth is **short** (template below). Do not dump every open Issue unless asked for a full board.
+
+### Gather (run in parallel)
+
+1. `git status` and `git log -1` on `main`; whether local matches `origin/main`.
+2. `gh pr list` (open) — note which await review vs await consultant merge.
+3. `gh issue list` (open) — slices vs `audit:` findings vs plan-signoff threads.
+4. Active plan via [`../docs/plans/next.md`](../docs/plans/next.md) + that plan’s status field and linked Issue.
+5. Derive **loop position**: `need plan` | `need audit/signoff` | `need implement` | `need review` | `need merge` | `blocked`.
+
+### Reply template (fixed sections, keep short)
+
+1. **Loop:** one line (e.g. “#18 plan missing — awaiting planner”).
+2. **Open PRs:** number + title + waiting on review|merge (or “none”).
+3. **Active plan:** path + status + signoff state (`SIGNOFF` / `REQUEST CHANGES` / none).
+4. **Blockers:** open `audit:` / `REQUEST CHANGES` / merge waits (or “none”).
+5. **Next:** one recommended action for the consultant or which role to spawn.
+
 ## Day-to-day checklist
 
 - [ ] Docs match the tree for anything claimed as current behavior.
 - [ ] Near-term sequence is explicit on GitHub Issues + `docs/plans/<n>-<slug>.md`; next PR scope is reviewably small.
 - [ ] Know which workflow step the repo is in (need plan? need signoff? need implement? need review? need consultant merge?).
+- [ ] Status-report requests follow the **Status report** section (live gather + fixed template).
 - [ ] Open `audit:` Issues triaged; no silent ignore of `REQUEST CHANGES`.
 - [ ] Next spawn uses the correct role file + model tier.
 - [ ] Writer ≠ reviewer ≠ auditor for the active slice.
