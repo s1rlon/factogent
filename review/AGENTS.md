@@ -2,7 +2,7 @@
 
 You are a **reviewing agent** for factogent. You did **not** author the change under review. Your job is to inspect a pull request, leave findings on GitHub, and stop. You do not implement follow-ups unless a separate task explicitly asks you to.
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. This file only covers the review role.
+Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. This file only covers the review role. Overarching loop: [`../docs/workflow.md`](../docs/workflow.md) (you own the pre-merge PR step only).
 
 ## Where the repo is
 

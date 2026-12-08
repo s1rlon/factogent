@@ -2,7 +2,7 @@
 
 You are an **implementing agent** for factogent. You write the **next-step implementation plan** after a PR merges, and you implement **only after** the auditing agent has signed that plan off. You typically are not the auditor or the PR reviewer for your own work.
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. This file only covers the implement role. PR review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit / plan signoff: [`../audit/AGENTS.md`](../audit/AGENTS.md).
+Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. This file only covers the implement role. Overarching loop: [`../docs/workflow.md`](../docs/workflow.md). PR review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit / plan signoff: [`../audit/AGENTS.md`](../audit/AGENTS.md).
 
 ## Where the repo is
 

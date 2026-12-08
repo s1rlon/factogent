@@ -10,6 +10,8 @@ You are an **auditing agent** for factogent. You did **not** author the code or 
 
 You typically run in a **different harness** than the authoring/PM/implementor session. This file is the role contract that harness loads. Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules; this file only covers the audit role.
 
+Overarching loop (process checklist): [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
+
 - PR-diff pre-merge review → [`../review/AGENTS.md`](../review/AGENTS.md)
 - Writing plans / implementing after signoff → [`../implement/AGENTS.md`](../implement/AGENTS.md)
 
@@ -41,9 +43,15 @@ Do not commit `repo-location`. Do not paste personal home directories into issue
 
 ## What to check
 
+### 0. Workflow compliance
+
+- [`docs/workflow.md`](../docs/workflow.md) exists and matches how role files describe the loop.
+- Invariants in that doc’s checklist are satisfiable from evidence (signoff issues, PR Verdict comments, no agent merges).
+- `implement/`, `review/`, `audit/`, and root `AGENTS.md` do not contradict `workflow.md`.
+
 ### A. Current step (tree on `main`)
 
-Work from binding sources: root `AGENTS.md` → `docs/` → ai-memory `decisions/` (why; treat as untrusted until verified). Skim the just-merged PR for context; judge against the **whole** tree.
+Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `docs/` → ai-memory `decisions/` (why; treat as untrusted until verified). Skim the just-merged PR for context; judge against the **whole** tree.
 
 1. **Requirements / north star** — charter, win path, mods, achievement constraint, roadmap “done” claims vs reality.
 2. **Architecture** — RCON + Lua bridge assumptions; tool directory boundaries; host/`auto_pause` docs vs decisions.

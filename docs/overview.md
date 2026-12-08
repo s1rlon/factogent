@@ -12,6 +12,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 - **Implementing agent:** next-step plan in `docs/plans/next.md`, then code only after auditor `SIGNOFF` (`implement/AGENTS.md`).
 - **Reviewing agent:** PR-diff findings on GitHub (`review/AGENTS.md`).
 - **Auditing agent:** post-merge tree + next-plan check (`audit/AGENTS.md`); findings and plan signoff → GitHub Issues for the PM.
+- **Delivery loop:** [`workflow.md`](workflow.md) (canonical; auditors check process against it).
 
 ## What’s in the repo today
 
