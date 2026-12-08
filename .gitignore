@@ -4,5 +4,7 @@
 # Local-only git migration backup
 .git.sha1.bak/
 
-# Per-machine checkout/remote for reviewing agents (see review/repo-location.example)
+# Per-machine checkout/remote for role agents (see */repo-location.example)
 review/repo-location
+audit/repo-location
+

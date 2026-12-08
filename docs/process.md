@@ -3,9 +3,14 @@
 ## Git and review
 
 - All work lands in git; unfinished work is not “done” until committed.
-- Features go through a **PR reviewed by a different agent** than the author.
+- Features go through a **PR reviewed by a different agent** than the author (`review/AGENTS.md`).
 - **Agents never merge** PRs (or push straight to `main`). After review, the **consultant** merges.
 - Prefer a bot/generic commit identity if scrubbing author PII from history matters for this clone.
+
+## Audit (separate from PR review)
+
+- Whole-codebase architecture and requirements checks use `audit/AGENTS.md` (often a different harness than the authoring session).
+- Audits report to the PM; they do not replace PR review. Standing defects the audit finds are filed through `ISSUES.md` by the PM (or an explicitly assigned follow-up).
 
 ## Memory vs docs vs rules
 
