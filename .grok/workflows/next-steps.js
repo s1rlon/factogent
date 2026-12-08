@@ -40,12 +40,12 @@ const activeIssueNumber = (issuesJson) => {
 
 const listPlanFiles = async () => {
   try {
-    const page = await host.list("docs/plans");
+    // host.list returns an array-like page of name strings; more pages via .next()
     const names = [];
-    let cur = page;
+    let cur = await host.list("docs/plans");
     while (cur) {
-      for (const n of cur.names || []) names.push(n);
-      cur = cur.next ? await cur.next() : null;
+      for (const n of cur) names.push(n);
+      cur = typeof cur.next === "function" ? await cur.next() : null;
     }
     return names;
   } catch {
