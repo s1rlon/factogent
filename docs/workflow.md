@@ -8,7 +8,7 @@ Binding rules still live in root [`../AGENTS.md`](../AGENTS.md). Slice order liv
 
 | Role | Contract | Job in this loop | Model preference |
 |---|---|---|---|
-| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Orchestrates loop; spawns roles; reads/triages auditor GitHub Issues; owns `ISSUES.md`; does not merge | Strong enough to coordinate; not a substitute for planner tier |
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keeps docs current; sequences small reviewable PRs; orchestrates loop; triages audit Issues; owns `ISSUES.md`; does not merge | Strong enough to coordinate; not a substitute for planner tier |
 | **Consultant** | root `AGENTS.md` | Merges PRs; veto; environment access | — |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | After merge, writes `docs/plans/next.md` only (no feature coding) | **Smarter model + higher thinking** than implementor |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Implements a plan only after auditor `SIGNOFF` | May use lighter / faster model |
@@ -39,7 +39,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 2. **Open a PR.** Everything in git; unfinished work is not done until committed.
 3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, posts `gh pr review --comment` with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`). Same GitHub account as the opener cannot use `--approve` / `--request-changes`; the Verdict line is authoritative for the consultant.
 4. **Consultant merges.** Agents never merge (`gh pr merge`, push to `main`, etc.).
-5. **Next plan.** After merge, the **planner** replaces [`plans/next.md`](plans/next.md) with the concrete **next** roadmap slice (`plan/AGENTS.md`). Spawn the planner on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session.
+5. **Next plan.** After merge, the **planner** replaces [`plans/next.md`](plans/next.md) with the concrete **next** roadmap slice (`plan/AGENTS.md`). Spawn the planner on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split).
 6. **Audit (post-merge).** A different harness/agent loads `audit/AGENTS.md` and checks:
    - **Current step:** whole tree on `main` (requirements, architecture, layout, technical risk, drift, workflow compliance).
    - **Next plan:** `docs/plans/next.md` (concrete, one slice, feasible, aligned with roadmap/architecture).
@@ -64,6 +64,8 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 - [ ] Planner and implementor are separate roles; plan file authored under `plan/AGENTS.md`, code under `implement/AGENTS.md`.
 - [ ] Planner sessions use a stronger / higher-thinking model preference than implementor sessions (harness/PM responsibility; note if violated).
+- [ ] Docs match claimed behavior; PM has not left stale architecture/workflow/roadmap text after a merge.
+- [ ] Planned/landed PRs stay **reviewably small** (no ~5000+ line dumps; mixed concerns split).
 - [ ] No feature implementation without a prior **`Plan signoff: SIGNOFF`** for the active `docs/plans/next.md`.
 - [ ] Every feature PR has a **different-agent** review with an explicit Verdict before consultant merge.
 - [ ] Agents did not merge to `main`.

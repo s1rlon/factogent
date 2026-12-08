@@ -6,7 +6,7 @@ An AI agent that plays Factorio. Started 2026-12-07.
 
 ## Roles
 
-- **Project manager (orchestrating agent):** owns delivery against the north star; loads [`pm/AGENTS.md`](pm/AGENTS.md). Spawns and coordinates other roles, triages audit GitHub Issues, owns in-repo `ISSUES.md`, logs decisions — not the default planner/implementor/reviewer/auditor.
+- **Project manager (orchestrating agent):** loads [`pm/AGENTS.md`](pm/AGENTS.md). Main drive: **keep docs current** and **plan future work into small, reviewable PRs** (no megapr dumps). Spawns roles, triages audit GitHub Issues, owns in-repo `ISSUES.md`, logs decisions — not the default planner/implementor/reviewer/auditor.
 - **Consultant (human):** hired advisor — available for judgment calls, product taste, environment access (Factorio install, secrets, machines), **merging PRs**, and veto. Not the default implementer; do not block on the consultant for work agents can do themselves. When the PM needs input, **ask one question at a time** — wait for the answer before the next.
 - **Subagents / workers:** plan, implement, research, review, audit, and experiment under the PM. Spawn as many as needed. The agent that writes a change must not be the one that reviews or audits it (or signs off its own plan).
 - **Planning agent:** after a merge, writes the next-step plan only (`docs/plans/next.md`); loads [`plan/AGENTS.md`](plan/AGENTS.md). Spawn on a **smarter model / higher thinking** tier than the implementor.

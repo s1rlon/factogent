@@ -27,8 +27,9 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 1. `gh pr view <n>` and `gh pr diff <n>` (or the equivalent checkout of the PR branch against `main`).
 2. Root `AGENTS.md`, relevant `docs/`, and any touched tool README — docs must match behavior.
 3. Diff only: correctness, regressions, missing tests/smoke for new behavior, broken links, layout rules (tools in their own top-level dirs; no drive-by refactors).
-4. PII and secrets accidentally introduced in the diff.
-5. For `factorio-api/` / game bridge changes: RCON safety (no password logging), localhost/LAN assumptions, empty-body / multi-packet handling when relevant, mod/`remote` consistency with docs.
+4. **Reviewability / size:** if the PR is a megadump (~1000+ lines of mixed concern, or ~5000+), prefer **REQUEST CHANGES** (via Verdict line) to split — do not rubber-stamp unreviewable PRs.
+5. PII and secrets accidentally introduced in the diff.
+6. For `factorio-api/` / game bridge changes: RCON safety (no password logging), localhost/LAN assumptions, empty-body / multi-packet handling when relevant, mod/`remote` consistency with docs.
 
 ## How to post the review
 

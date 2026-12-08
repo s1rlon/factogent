@@ -40,6 +40,7 @@ If the auditor returns **`REQUEST CHANGES`**, you revise the plan (and only the 
 - **Plans live in git** under `docs/plans/` (active file: `docs/plans/next.md`).
 - **No PII** in plans or outbound requests. **Secrets** stay out of git and prompts.
 - Prefer **one** roadmap slice per plan (see `docs/roadmap.md` when present). Do not smuggle the next three slices into one plan.
+- **PR must be reviewable.** Scope the plan so the resulting feature PR stays small (aim ≪ 500 lines net churn; **~1000+ is a smell; 5000+ is forbidden** — split into sequenced plans). Docs/refactors/features are separate PRs when they would bloat one diff. The PM will reject megapr plans.
 
 ## What a plan must contain
 
@@ -57,9 +58,10 @@ One paragraph: what “done” means for this slice.
 
 ## In scope
 - Concrete deliverables (paths, APIs, docs, smoke/tests).
+- Why this fits in **one** reviewable PR (rough expected size / file set).
 
 ## Out of scope
-- Explicit non-goals for this PR/slice.
+- Explicit non-goals for this PR/slice (including work deferred to the next plan).
 
 ## Steps
 1. Ordered implementation steps (small enough to review).

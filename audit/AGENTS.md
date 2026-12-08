@@ -64,10 +64,11 @@ Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `do
 
 1. Plan exists, is not a placeholder, and matches the next roadmap slice (`docs/roadmap.md` when present).
 2. **Goal / in scope / out of scope / steps / done when** are concrete and reviewable.
-3. Scope is one slice — not a multi-PR dump; aligns with layout rules and architecture.
+3. Scope is one slice — not a multi-PR dump; aligns with layout rules and architecture; **expected PR size is reviewable** (no 5000+ line dumps planned).
 4. Calls out risks and any open `audit:` issues that must clear first.
 5. Feasible on current `main` (no dependencies on unmerged fiction).
 6. Metadata (`After merge`, roadmap slice, status) is accurate.
+7. Plan’s docs touch-list keeps `docs/` / role files honest for the slice (no “implement now, document later” for behavior the PR ships).
 
 ## How to post findings
 
