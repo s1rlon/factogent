@@ -8,14 +8,36 @@ External process talks to a **headless Factorio** server over **RCON**. A small 
 
 See [factorio-api.md](factorio-api.md).
 
-## Agent loop (planned)
+## Player harness
 
-**Voyager-shaped goals on an FLE-style code REPL** (“B-on-A”):
+What a human starts locally to tell an AI "complete Factorio". It has two parts (plan: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)):
 
-1. Hierarchical milestones (`goal-stack/`)
-2. LLM synthesizes or calls skills → execute in a sandbox (`repl/`)
-3. Critic checks live game state (`critic/`)
-4. Successful skills land in a library (`skill-library/`)
+- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it: `ping` and `get_state` first, then the #6 action surface and #7 world-state reads.
+- **`player/` — the workspace.** `player/instructions.md` is the client-neutral, always-on prompt (goal, rules, how to use the tools). `player/opencode.jsonc` wires it for **OpenCode** (the consultant's harness for the local model): it starts `factorio-mcp` and defines a `player` agent that may only call its tools. No code lives here.
+
+**Factorio MCP rules:**
+
+- One server serves every local MCP client (OpenCode today, any other later).
+- The RCON password stays server-side (`.cache/rcon.password`). It is never a tool argument, a prompt, or tool output.
+- Transport is local only: stdio; any later listener binds localhost/LAN, never public.
+- **Cloud delivery agents do not get this MCP.** RCON is private.
+
+**Where it runs:** locally only. RCON is bound to localhost or the private LAN and is never exposed to Cursor Cloud. Cloud Agents develop the repo; they do not run play sessions.
+
+**Model (preference):** a locally hosted **Qwen4-35B-A3B** on the LAN machine **basalt-ada**, driven from OpenCode. Cursor Cloud catalog models are for delivery-loop roles only, not the player. Provider and endpoint config stays in local OpenCode config or env, never in git. Wiring the model is a follow-up Issue; #11 verifies the MCP server and the OpenCode connection without a model turn.
+
+**Expected runtime characteristics** (design inputs, not gates): about **128k-token context** and about **90 tok/s** generation.
+
+- Keep tool outputs and observations compact and bounded.
+- Plan history clipping or summarization (OpenCode compaction, later `context/`) well before 128k.
+- Prefer short, tool-heavy turns; a 2k-token reply takes about 20 s.
+
+**Direction after #11 (Voyager-shaped):**
+
+1. Hierarchical milestones (`goal-stack/`).
+2. The player calls Factorio MCP tools and skills, not an in-process `exec` REPL.
+3. A critic checks live game state (`critic/`).
+4. Procedures that work are kept as skills (`skill-library/`, exposed through MCP or as client skills; decided per Issue).
 
 Classical production/tech planners come later, after the bridge and early skills work.
 
@@ -25,17 +47,19 @@ Classical production/tech planners come later, after the bridge and early skills
 - **Aliens:** automated defenses first (walls, turrets, ammo). Character combat only as fallback.
 - **Mods:** all four official expansion mods enabled (elevated-rails, quality, space-age, recycler).
 - **Win:** Space Age path (platform to Solar System Edge). Early gate: automate red science on Nauvis.
-- **Achievements:** Lua/console (`/c`, `/silent-command`) disables achievements on that save (Factorio logs a warning on first use). Use a disposable agent save; **`critic/` and win detection must use live game state, never achievements.**
+- **Achievements:** Lua/console (`/c`, `/silent-command`) disables achievements on that save (Factorio logs a warning on first use). Use a disposable dev save (`.cache/saves/agent.zip`; runtime filename only); **`critic/` and win detection must use live game state, never achievements.**
 
-## Planned top-level tools
+## Top-level dirs (tools + player)
 
 | Directory | Role |
 |---|---|
+| `player/` | Player workspace: instructions + OpenCode config, no code (planned, #11) |
 | `factorio-api/` | RCON + Lua bridge (exists) |
+| `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (planned, #11) |
 | `world-state/` | Observations / typed world model |
-| `repl/` | Policy execution sandbox |
 | `goal-stack/` | Milestones / curriculum |
 | `skill-library/` | Reusable skills |
 | `critic/` | Success checks from live state |
-| `context/` | History clip + summarization |
-| `agent/` | Orchestration loop |
+| `context/` | History clip + summarization (sized for a ~128k window) |
+
+There is no `repl/` or `agent/`, and no Node/TS harness. The in-process code-exec REPL and the hosted-model harness scaffold were dropped (consultant, 2026-12-08); why: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md#durable-why-staged-for-pm-backport).

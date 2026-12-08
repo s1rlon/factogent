@@ -1,6 +1,6 @@
 # factorio-api
 
-Bridge between agent code and Factorio.
+Bridge between Factorio and its local clients: the Factorio MCP server (`factorio-mcp/`, the player's game interface) and dev scripts.
 
 ## Pieces
 
