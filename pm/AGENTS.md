@@ -105,8 +105,8 @@ When the consultant asks for **status**, **status report**, **where are we**, **
 
 ### Gather (run in parallel)
 
-1. `git status` and `git log -1` on `main`; whether local matches `origin/main`.
-2. `gh pr list` (open) — note which await review vs await consultant merge.
+1. `git fetch origin main`, then `git status` and `git log -1` on `main` / `origin/main`. If the checkout is not on `main`, say so and still report the `origin/main` tip.
+2. `gh pr list --json number,title,reviewDecision,isDraft` (open); use `gh pr view` when needed — note which await review vs await consultant merge.
 3. `gh issue list` (open) — slices vs `audit:` findings vs plan-signoff threads.
 4. Active plan via [`../docs/plans/next.md`](../docs/plans/next.md) + that plan’s status field and linked Issue.
 5. Derive **loop position**: `need plan` | `need audit/signoff` | `need implement` | `need review` | `need merge` | `blocked`.
@@ -118,6 +118,8 @@ When the consultant asks for **status**, **status report**, **where are we**, **
 3. **Active plan:** path + status + signoff state (`SIGNOFF` / `REQUEST CHANGES` / none).
 4. **Blockers:** open `audit:` / `REQUEST CHANGES` / merge waits (or “none”).
 5. **Next:** one recommended action for the consultant or which role to spawn.
+
+Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathers the same live SoT, formats this status report, then recommends the next role/action. Still do not merge; still do not spawn implementor/reviewer/auditor unless the consultant also asks to start that step.
 
 ## Day-to-day checklist
 

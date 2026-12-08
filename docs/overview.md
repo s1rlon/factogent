@@ -6,7 +6,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 
 ## Roles
 
-- **Project manager (orchestrating agent):** keeps docs current; sequences small reviewable PRs; coordinates the loop (`pm/AGENTS.md`). Not the default implementer.
+- **Project manager (orchestrating agent):** keeps docs current; sequences small reviewable PRs; coordinates the loop; answers status reports on request (`pm/AGENTS.md`). Not the default implementer.
 - **Consultant (human):** judgment, veto, **merges**, environment access. Ask **one question at a time**.
 - **Subagents:** plan, implement, research, review, audit. Writer ≠ reviewer/auditor; no self-signoff on plans.
 - **Planning agent:** writes `docs/plans/<n>-<slug>.md` for the next GitHub Issue (`plan/AGENTS.md`); prefer smarter / higher-thinking models than implementor.
