@@ -1,5 +1,7 @@
 # Copy to `repo-location` (gitignored) and fill in for this machine.
 # Implementing agents read `repo-location` to find the checkout and remote.
+# Cursor Cloud: usually omit this file and use the workspace clone cwd instead.
+# Never commit real home paths or owner account URLs.
 
 checkout: /path/to/factogent
 remote: git@github.com:OWNER/factogent.git

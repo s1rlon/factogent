@@ -2,7 +2,7 @@
 
 **GitHub issue:** #18
 **After merge:** #33 @ `4a7830b`
-**Status:** awaiting-audit
+**Status:** in-progress
 **Prerequisites:** #22/#29 (PM cloud→memory backport); #25/#33 (role cloud/git memory harness). Memory posture is settled process — this slice is **env + docs**.
 
 ## Goal
