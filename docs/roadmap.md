@@ -11,8 +11,8 @@ Near-term open slices (seeded 2026-12-08; board may change):
 | Issue | Slice |
 |---|---|
 | #22 | docs: PM cloud→ai-memory backport (done on main via #29; PM may close) |
-| #25 | docs: role contracts cloud/git-only memory harness (active plan; folds #26 residual) |
-| #18 | feat: Cursor Cloud env |
+| #25 | docs: role contracts cloud/git-only memory harness (done on main via #33; PM may close) |
+| #18 | feat: Cursor Cloud env (active plan) |
 | #19 | feat: Antigravity Remote Agents |
 | #6 | feat: factorio-api action surface |
 | #7 | feat: world-state v0 |

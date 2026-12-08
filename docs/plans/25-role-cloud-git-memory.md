@@ -2,7 +2,7 @@
 
 **GitHub issue:** #25
 **After merge:** #29 @ `f84d8d6`
-**Status:** in-progress
+**Status:** done
 **Related:** #26 (fold residual only); #22 Done-when satisfied by #29 (PM may close); #27/#28 wait
 
 ## Goal
