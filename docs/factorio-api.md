@@ -11,7 +11,7 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost |
 
-## Remote API (v0.2)
+## Remote API (v0.2.1)
 
 ### Zero-argument calls
 
@@ -26,14 +26,16 @@ Call pattern over RCON:
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
 
-### Argument-carrying calls (v0.2)
+### Argument-carrying calls (v0.2.1)
 
 New actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
 
 | Function | Key args | Returns |
 |---|---|---|
-| `factogent.observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | `{ok=true, center, radius, entity_count, counts, entities}` |
+| `factogent.observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | `{ok=true, center, radius, entity_count, counts, entities}` plus optional `resources` |
 | `factogent.place` | `name`, `x`, `y` (required), `direction`, `surface`, `force` | `{ok=true, name, position}` or `{ok=false, error}` |
+
+**`observe` `resources` (v0.2.1):** optional, read-only list of resource patches in the scanned box. Each row is `{name, position={x,y}, amount}` (the resource entity's remaining richness). Capped to the top 25 by `amount` (same bound as `entities`); omitted when empty. Never creates or mutates resources.
 
 Call pattern — the JSON arg is single-quoted (JSON only uses double quotes) so it cannot break out of the console command:
 

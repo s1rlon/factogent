@@ -83,7 +83,26 @@ local function observe(args)
     top[i] = rows[i]
   end
 
+  -- Resource patches (read-only richness); top-N by amount; omit when empty.
+  local resource_ents = surface.find_entities_filtered({ area = area, type = "resource" })
+  local resource_rows = {}
+  for _, ent in pairs(resource_ents) do
+    resource_rows[#resource_rows + 1] = {
+      name = ent.name,
+      position = { x = ent.position.x, y = ent.position.y },
+      amount = ent.amount,
+    }
+  end
+  table.sort(resource_rows, function(a, b)
+    return (a.amount or 0) > (b.amount or 0)
+  end)
+  local resources = {}
+  for i = 1, math.min(#resource_rows, 25) do
+    resources[i] = resource_rows[i]
+  end
+
   local total = #entities
+  local resource_count = #resources
   flog(
     "observe x="
       .. tostring(x)
@@ -93,14 +112,20 @@ local function observe(args)
       .. tostring(radius)
       .. " entities="
       .. tostring(total)
+      .. " resources="
+      .. tostring(resource_count)
   )
-  return ok_result({
+  local result = {
     center = { x = x, y = y },
     radius = radius,
     entity_count = total,
     counts = counts,
     entities = top,
-  })
+  }
+  if resource_count > 0 then
+    result.resources = resources
+  end
+  return ok_result(result)
 end
 
 -- place(args) -- create one entity.
