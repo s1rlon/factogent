@@ -12,14 +12,14 @@ Near-term open slices (seeded 2026-12-08; board may change):
 |---|---|
 | #22 | docs: PM cloud→ai-memory backport (done on main via #29; PM may close) |
 | #25 | docs: role contracts cloud/git-only memory harness (done on main via #33; PM may close) |
-| #18 | feat: Cursor Cloud env (active plan) |
+| #18 | feat: Cursor Cloud env (done on main via #36; PM may close) |
 | #19 | feat: Antigravity Remote Agents |
 | #6 | feat: factorio-api action surface |
 | #7 | feat: world-state v0 |
 | #8 | feat: no-LLM mine-iron vertical slice |
 | #9 | chore: PII in git history (consultant-gated) |
 | #10 | feat: burner path skills |
-| #11 | feat: repl + agent skeleton |
+| #11 | feat: repl + player skeleton (active plan; Issue title still says `agent`, retitle pending) |
 | #12 | feat: goal-stack + critic v0 |
 | #13 | feat: phase-0 red science (local) |
 
