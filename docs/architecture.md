@@ -24,7 +24,7 @@ What a human starts locally to tell an AI "complete Factorio". It has two parts 
 
 **Where it runs:** locally only. RCON is bound to localhost or the private LAN and is never exposed to Cursor Cloud. Cloud Agents develop the repo; they do not run play sessions.
 
-**Model (preference):** a locally hosted **Qwen4-35B-A3B** on the LAN machine **basalt-ada**, driven from OpenCode. Cursor Cloud catalog models are for delivery-loop roles only, not the player. Provider and endpoint config stays in local OpenCode config or env, never in git. Wiring the model is a follow-up Issue; #11 verifies the MCP server and the OpenCode connection without a model turn.
+**Model (preference):** a locally hosted **Qwen4-35B-A3B** on the **local model host**, driven from OpenCode. Cursor Cloud catalog models are for delivery-loop roles only, not the player. Provider and endpoint config stays in local OpenCode config or env, never in git. Wiring the model is a follow-up Issue (#50); #11 verifies the MCP server and the OpenCode connection without a model turn.
 
 **Expected runtime characteristics** (design inputs, not gates): about **128k-token context** and about **90 tok/s** generation.
 

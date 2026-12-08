@@ -4,7 +4,7 @@
 
 An AI completes Factorio. A human starts the **player harness** (`player/`) and gives the AI one goal — **complete Factorio** — and it does it: mining, research, building, logistics, defense, and (with official expansion mods) the Space Age victory path, without hand-holding.
 
-The player runs **locally** against a **private** (LAN/localhost) RCON server, on a locally hosted model (preference: Qwen4-35B-A3B on basalt-ada, driven from OpenCode or another local MCP client). The roles below are the **delivery loop** that builds this repo (often as Cursor Cloud Agents on catalog models); they never play the game. Details: [architecture.md](architecture.md#player-harness).
+The player runs **locally** against a **private** (LAN/localhost) RCON server, on a locally hosted model (preference: Qwen4-35B-A3B on the local model host, driven from OpenCode or another local MCP client). The roles below are the **delivery loop** that builds this repo (often as Cursor Cloud Agents on catalog models); they never play the game. Details: [architecture.md](architecture.md#player-harness).
 
 ## Roles
 
@@ -43,4 +43,4 @@ factorio-mcp/      # local Factorio MCP server over factorio-api (exists, v0)
 
 ## Delivery path
 
-Delivery board: GitHub Issues (optional index: [roadmap.md](roadmap.md)). Near-term work runs against **local Factorio in this container**. A **Windows laptop** (Steam client join + `auto_pause: true`) is the **final validation** host on the same LAN — not the next PR.
+Delivery board: GitHub Issues (phase map: [roadmap.md](roadmap.md); live order via milestones / Status / labels). Near-term work runs against **local Factorio in this container**. A **Windows laptop** (Steam client join + `auto_pause: true`) is the **final validation** host on the same LAN — not the next PR.

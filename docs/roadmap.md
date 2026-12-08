@@ -1,29 +1,30 @@
 # Roadmap
 
-**Delivery sequencing lives in GitHub Issues**, not in this file.
+High-level delivery map. **Live sequencing is on GitHub Issues** — do not keep open-Issue / priority tables here.
 
-- Open slices / standing work: `gh issue list` (or the repo Issues tab)
-- Prefer issue titles with a conventional-commit-style prefix (`feat:`, `docs:`, `fix:`, `chore:`, …).
-- Each slice that needs implementation gets a plan file: `docs/plans/<issue-number>-<slug>.md` (see [`plans/README.md`](plans/README.md)).
+## Where to look (SoT)
 
-Near-term open slices (seeded 2026-12-08; board may change):
-
-| Issue | Slice |
+| Concern | Source |
 |---|---|
-| #22 | docs: PM cloud→ai-memory backport (done on main via #29; PM may close) |
-| #25 | docs: role contracts cloud/git-only memory harness (done on main via #33; PM may close) |
-| #18 | feat: Cursor Cloud env (done on main via #36; PM may close) |
-| #19 | feat: Antigravity Remote Agents |
-| #6 | feat: factorio-api action surface |
-| #7 | feat: world-state v0 |
-| #8 | feat: no-LLM mine-iron vertical slice |
-| #9 | chore: PII in git history (consultant-gated) |
-| #10 | feat: burner path skills |
-| #11 | feat: factorio MCP server + player workspace (local; active plan; Issue title still says `repl + agent`, retitle pending) |
-| *(to open)* | feat: player model on basalt-ada (local Qwen4-35B-A3B via OpenCode, ~128k ctx, ~90 tok/s) |
-| #12 | feat: goal-stack + critic v0 |
-| #13 | feat: phase-0 red science (local) |
+| Delivery board | GitHub Issues |
+| Wave / phase | Issue **milestones** (`play-loop-mcp`, `player-model`, `remote-harnesses`, `standing`) |
+| Workflow state | Issue **Status** (`Backlog` → `Todo` → `In progress` → `In review` → `Done`) |
+| Order inside a wave | Priority **labels** (`P1`…`P6`, `parallel`, `consultant-gated`, `P-low`) |
+| Active signed plan | [`plans/next.md`](plans/next.md) → `plans/<n>-<slug>.md` |
 
-Windows final-validation host remains **later** (after local red-science); open a GitHub Issue when that slice is scheduled — do not treat an in-repo markdown table as the backlog.
+Agents: prefer `gh issue list` / milestone views over editing this file. Update this page only when **phase names or the north-star path** change — not on every triage.
 
-This file is an **index pointer** only. Edit issues on GitHub; update the table here only when the PM wants a human-readable snapshot (optional).
+## Phases (stable)
+
+1. **`play-loop-mcp`** — Grow the local Factorio MCP + early play path through phase-0 red science (actions → world-state → mine-iron → burner skills → goal-stack/critic → red science).
+2. **`player-model`** — Wire the local OpenCode player model (parallel to the play loop; no secrets/hostnames in git).
+3. **`remote-harnesses`** — Cloud/remote delivery harnesses (Antigravity Remote Agents; Cursor Cloud already shipped).
+4. **`standing`** — Consultant-gated and utilization work off the critical path (e.g. PII history, audit nits).
+
+**Later (not a current milestone):** Windows final-validation host after local red science — open an Issue when scheduled.
+
+## Kind labels
+
+- `audit` — auditor findings / signoff threads (in addition to native Issue **Type**: Feature / Task / Bug).
+
+In-repo `ISSUES.md` remains deprecated. This file is a map, not the backlog.
