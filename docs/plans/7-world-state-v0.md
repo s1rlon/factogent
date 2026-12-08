@@ -1,7 +1,7 @@
 # Plan: world-state v0 (typed observations + resource read path)
 
 **GitHub issue:** #7
-**After merge:** #61 @ `16c3abd` (current `origin/main` tip). Docs PR #63 (headless-character architecture text + `next.md` → #7) was still **open** when this plan was written; this plan bases scope on `origin/main` and references the mod-spawned-character direction from the #63 branch for accuracy — see *Risks*.
+**After merge:** #63 @ `405165c` (includes #61). Headless-character architecture text is on `main`.
 **Status:** awaiting-audit
 
 ## Goal
@@ -79,7 +79,7 @@ Target ai-memory page: **`decisions/world-state-typed-contract.md`** (local harn
 
 ## Risks / open questions
 
-- **#63 overlap.** PR #63 (open at write time) also edits `docs/plans/next.md` and adds the *Headless actor (character)* section to `docs/architecture.md`. This plan branches from `origin/main` and updates `next.md` to point at #7; if #63 merges first, expect a trivial `next.md` rebase. The character text this plan references is read from the #63 branch for accuracy. Noted for the reviewer/consultant.
+- **#63 landed.** Character actor docs are on `main`; this plan branch was rebased after that merge.
 - **Resource amount vs. output size.** Many patches in a large radius could bloat `resources`; mitigation is the same top-N-by-`amount` cap as `entities` and clamped radius. The live smoke records the byte size.
 - **`find_entities_filtered` type name.** Resource entities are `type = "resource"`; the implementor should confirm against the installed Factorio version (base + four expansion mods) during the live smoke. If a surface has no resources in range, `resources` is simply absent.
 - **Ore presence is map-dependent.** The live smoke must not hard-require a specific ore name; it asserts typed parsing and (conditionally) the selection helpers, so it stays non-flaky across map gen / enabled-mod sets.
