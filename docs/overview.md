@@ -16,6 +16,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 AGENTS.md          # binding project rules
 ISSUES.md          # PM backlog (separate from PR review threads)
 docs/              # how the system works (this tree)
+review/            # PR-reviewing agent instructions (review/AGENTS.md)
 factorio-api/      # game bridge tool (mod + RCON client)
 .ai-memory.toml    # memory scope pin (default / factogent)
 .cache/            # local Factorio + secrets (gitignored)
