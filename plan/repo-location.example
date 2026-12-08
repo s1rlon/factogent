@@ -1,0 +1,5 @@
+# Copy to `repo-location` (gitignored) and fill in for this machine.
+# Planning agents read `repo-location` to find the checkout and remote.
+
+checkout: /path/to/factogent
+remote: git@github.com:OWNER/factogent.git
