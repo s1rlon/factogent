@@ -2,7 +2,7 @@
 
 **GitHub issue:** #22
 **After merge:** #21 @ `f1e347b`
-**Status:** awaiting-audit
+**Status:** in-progress
 
 ## Goal
 
@@ -39,12 +39,12 @@ Codify that the **PM/coordinator owns maximizing ai-memory** across harnesses: l
 
 ## Done when
 
-- [ ] Root `AGENTS.md` has cloud-no-LAN-memory + PM-backport binding rules.
-- [ ] `docs/memory.md` documents harness split, detect/backport path, staging convention.
-- [ ] `pm/AGENTS.md` states PM owns maximizing memory use and cloud backport.
-- [ ] Staging body for `decisions/cloud-harness-git-only.md` exists in git (and/or #22) for local ingest.
+- [x] Root `AGENTS.md` has cloud-no-LAN-memory + PM-backport binding rules.
+- [x] `docs/memory.md` documents harness split, detect/backport path, staging convention.
+- [x] `pm/AGENTS.md` states PM owns maximizing memory use and cloud backport.
+- [x] Staging body for `decisions/cloud-harness-git-only.md` exists in git (and/or #22) for local ingest.
 - [x] Pointer hygiene (`next.md` → #22; #5 plan `done`; workflow bootstrap; roadmap row) — landed in plan PR.
-- [ ] Feature PR stays small; auditor **`Plan signoff: SIGNOFF`** before implement.
+- [x] Feature PR stays small; auditor **`Plan signoff: SIGNOFF`** before implement ([#24](https://github.com/s1rlon/factogent/issues/24)).
 
 ## Risks / open questions
 

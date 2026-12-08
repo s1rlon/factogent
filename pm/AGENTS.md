@@ -61,6 +61,17 @@ Before spawning implementor (and when reviewing planner output):
 
 Reviewability beats landing speed.
 
+### 5. Maximize useful ai-memory (local) + backport from cloud
+
+When memory MCP is reachable (local/PM sessions):
+
+- Own **page inventory**, consolidation prompts (`_prompts/…`), and rules that keep `decisions/` useful without duplicating git docs.
+- Run the **detect / backport checklist** in [`docs/memory.md`](../docs/memory.md#pm-detect--backport-checklist): Issues, merged docs, plan/audit notes, and `docs/staging-*.md`.
+- File or patch missing `decisions/` pages from cloud-originated Decision/Why/Consequences blocks.
+- **Never** ask cloud agents to wire or tunnel ai-memory to the LAN — cloud stays git-only ([`../AGENTS.md`](../AGENTS.md)).
+
+Out-of-band after cloud docs land: ingest staging such as [`docs/staging-cloud-harness-git-only.md`](../docs/staging-cloud-harness-git-only.md) into `decisions/cloud-harness-git-only.md`.
+
 ## Other responsibilities
 
 1. **Drive the workflow loop** in `docs/workflow.md`: after merge → spawn planner → await audit Issues → gate on `SIGNOFF` → spawn implementor → spawn reviewer → hand merge to consultant → repeat.
@@ -68,7 +79,7 @@ Reviewability beats landing speed.
 3. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier.
 4. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
 5. **Own the GitHub Issues board** (slices + standing work + audit triage). In-repo `ISSUES.md` is deprecated.
-6. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`.
+6. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`. Prefer primary duty **§5** for the cloud-backport path.
 7. **Talk to the consultant** one question at a time; do not block on them for work agents can do. They merge and veto; you do not merge.
 8. **Unblock** routine execution without waiting for permission — within ground rules.
 
@@ -81,6 +92,7 @@ Reviewability beats landing speed.
 - **Do not treat chat as the audit channel** — GitHub Issues are authoritative for audit findings/signoff.
 - **Do not use Issues as a substitute for PR review**; auditor findings stay on their Issues, reviews on the PR.
 - **Do not greenlight megaprs** to “get it done” — split instead.
+- **Do not wire cloud sessions to LAN ai-memory** (no tunnels, no “temporary” MCP allowlists for memory).
 
 ## Where the repo is
 
@@ -131,6 +143,8 @@ Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathe
 - [ ] Next spawn uses the correct role file + model tier.
 - [ ] Writer ≠ reviewer ≠ auditor for the active slice.
 - [ ] Decisions that change architecture or process are in ai-memory; binding rules that changed are in root `AGENTS.md` / `docs/workflow.md`.
+- [ ] When memory is reachable: run detect/backport for cloud-originated *why* (Issues, merged docs, `docs/staging-*.md`); maximize useful pages/prompts without duplicating git.
+- [ ] Cloud spawn briefs stay git-only for memory (no LAN MCP wiring).
 
 ## Bootstrap note
 
