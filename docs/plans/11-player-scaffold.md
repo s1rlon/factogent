@@ -15,6 +15,8 @@ Land the first **player harness**: the thing a human starts locally and tells "c
 
 None of these steps runs a model turn, so this slice needs neither a Cursor credential nor a Cursor catalog model on the player path. Wiring the preferred local model (Qwen4-35B-A3B on basalt-ada) is a follow-up Issue ([Player model](#player-model-follow-up-issue)).
 
+The thin SDK tools here are a **first step**. The target for all game interaction is a first-class, local-only **Factorio MCP server** over `factorio-api`/RCON ([Direction after scaffold](#direction-after-scaffold-factorio-mcp)). This slice keeps its tool logic shaped so that the MCP server can absorb it.
+
 ## In scope
 
 - **`player/`** (new top-level dir, Agent SDK layout, Node 22.13+, never Bun):
@@ -37,8 +39,10 @@ None of these steps runs a model turn, so this slice needs neither a Cursor cred
     - It passes through `FACTOGENT_RCON_HOST` / `FACTOGENT_RCON_PORT` / `FACTOGENT_LOG_LEVEL` and uses a 15 s timeout.
     - It returns a JSON-shaped `type` alias (not an `interface`): `{ ok: true, stdout } | { ok: false, exitCode, error }`. `error` is the client's last stderr line, capped at 500 chars, or `"timeout"`. Exit codes keep the `rcon_client.py` meaning: 1 = connect/auth/RCON or missing password file, 2 = empty or non-JSON body.
     - It never reads, passes, or echoes the RCON password. The Python client loads it from `.cache/rcon.password` itself.
+    - It has **no Agent SDK imports**, so the future Factorio MCP server or a local runner can reuse or port it unchanged.
   - `bot/tools/factorio_ping.ts` and `bot/tools/factorio_state.ts`:
     - Both are `execution: "server"` (they run on the local serve host), take no input, and never throw.
+    - Their names and result shapes are the intended Factorio MCP tool names, so moving to MCP is a swap rather than a prompt rewrite.
     - `factorio_ping` returns `{ ok, output }`.
     - `factorio_state` parses the client's JSON and returns `{ ok, state }`, or `{ ok: false, ... }` on failure.
   - `README.md`:
@@ -56,6 +60,7 @@ None of these steps runs a model turn, so this slice needs neither a Cursor cred
 
 - **The model.** Wiring Qwen4-35B-A3B on basalt-ada, choosing any model id, or running a model turn belongs to a new follow-up Issue (below). The scaffold must not depend on a Cursor catalog model.
 - Action tools (place, mine, craft) and multi-arg remote calls (#6), world-state model (#7), goal-stack and critic (#12), and skills (`bot/skills/`) for burner or red science (#10, #13).
+- **The Factorio MCP server itself** (`bot/mcp-connections/`, a new tool dir). It is the follow-up Issue `feat: factorio MCP server (local RCON)` ([below](#direction-after-scaffold-factorio-mcp)).
 - Any in-process code-exec REPL. The old `repl/` design is dropped. If code synthesis is needed later, it becomes an isolated tool in its own Issue.
 - Channels (Slack, GitHub, HTTP), schedules, hosted deploy (`agent-sdk deploy`), evals (`evals/`), OTEL.
 - Changing `factorio-api/`, including the runtime save name `.cache/saves/agent.zip`.
@@ -82,12 +87,26 @@ None of these steps runs a model turn, so this slice needs neither a Cursor cred
 - [ ] `player/` exists with the files above. Neither an `agent/` nor a `repl/` dir exists.
 - [ ] `npm ci && npm run typecheck && npm run validate` passes in `player/`.
 - [ ] Live: `tool call factorio_ping` returns `pong` and `tool call factorio_state` returns an integer tick. With the server stopped, `factorio_ping` returns `ok: false, exitCode: 1`. The output is recorded on the PR.
-- [ ] Tools never throw and never surface the RCON password, and `bot/lib/rcon.ts` does not read the password file.
+- [ ] Tools never throw and never surface the RCON password. `bot/lib/rcon.ts` does not read the password file and imports nothing from the Agent SDK.
 - [ ] `bot/agent.ts` sets no Cursor catalog model id. No step of this slice's verification needs a Cursor credential or a model turn.
 - [ ] `bot/instructions.md` states the complete-the-game goal, the tools-only and live-state rules, and the "say what is missing" rule.
 - [ ] `factorio-api/` is unchanged.
 - [ ] Docs match: the root `AGENTS.md` and `docs/overview.md`/`architecture.md` describe `player/` as the local harness (from this plan PR, plus the implement-time touch-ups).
 - [ ] The PR is ≪ 500 lines net excluding the lockfile, and uses conventional commits. Auditor **`Plan signoff: SIGNOFF`** comes before coding.
+
+## Direction after scaffold: Factorio MCP
+
+This is binding product direction from the consultant (2026-12-08). It is not code in this slice.
+
+- **Target:** every game interaction by the local player goes through a first-class **Factorio MCP server** over `factorio-api`/RCON, starting with ping and state, then the #6 action surface and #7 world-state reads.
+  - Possible clients include the Agent SDK harness (`player/bot/mcp-connections/factorio.ts` with `advertiseTools: true`), a thin local Qwen runner, or any other local MCP client.
+- **Security:**
+  - The RCON password is loaded server-side from `.cache/rcon.password`. It is never a tool argument, a prompt, or tool output.
+  - The server runs on the local machine or LAN only. Prefer **stdio** transport; any network listener binds localhost/LAN, never public.
+- **Cloud delivery agents do not get this MCP.** Do not add it to `.cursor/` or any Cloud MCP config. Cloud Agents keep using `factorio-api` scripts against their own in-VM dev server for smoke tests.
+- **Placement:** the server is its own tool dir (suggested `factorio-mcp/`, reusing `factorio-api/rcon_client.py`). It is not under `player/`. The follow-up Issue decides the name and language.
+- **What happens to the scaffold tools:** once the MCP server lands, `player/bot/tools/factorio_*.ts` are removed in favor of the MCP connection. The names and shapes stay the same, so `bot/instructions.md` needs no rewrite.
+- **Follow-up Issue** (the PM opens it after `SIGNOFF` on this plan): `feat: factorio MCP server (local RCON)`.
 
 ## Player model (follow-up Issue)
 
@@ -98,10 +117,11 @@ The PM opens a new Issue, `feat: player model on basalt-ada (local Qwen4-35B-A3B
   - Tool outputs must stay compact; `get_state` and later observations are bounded.
   - Long sessions need history clipping or summarization (`context/`, later) well before 128k.
   - At about 90 tok/s, a 2k-token reply takes roughly 20 s, so favor short, tool-heavy turns over long prose.
-- **Known gap:** in `@grok/agent-sdk` 0.7.8, `defineAgent({ model })` takes a *Cursor model selection*. Its README says "Cursor runs the loop… Cursor's models", and its types and docs show no custom or local model endpoint. Options for that Issue to decide:
-  - SDK support for a self-hosted model, if it exists or lands.
-  - A thin local runner that reuses `player/bot/instructions.md` and `bot/lib/rcon.ts` against basalt-ada's model endpoint.
-  - Exposing the tools over MCP to a local client that drives Qwen.
+- **Known gap:** in `@grok/agent-sdk` 0.7.8, `defineAgent({ model })` takes a *Cursor model selection*. Its README says "Cursor runs the loop… Cursor's models", and its types and docs show no custom or local model endpoint.
+- **Preferred bridge while that gap exists: the Factorio MCP server** ([above](#direction-after-scaffold-factorio-mcp)). A local MCP client that drives Qwen on basalt-ada uses `player/bot/instructions.md` as its system prompt and the Factorio MCP server as its tools.
+- Alternatives for that Issue to weigh:
+  - SDK support for a self-hosted model, if it lands.
+  - A thin local runner that calls `bot/lib/rcon.ts` directly, without MCP.
 - **Constraint on this slice:** keep instructions in plain Markdown and the tool logic in `bot/lib/` so any of those options can reuse them. The model endpoint goes in local env (never committed). No host IPs or URLs go in git.
 
 ## Board cleanup (local/consultant)
@@ -110,24 +130,32 @@ Cloud agents get **403** on Issue edits, so these steps are queued for a local s
 
 - Retitle #11 to `feat: player harness scaffold (local Agent SDK)`. Change the body's done-when to: "`player/` Agent SDK harness validates, and `factorio_ping`/`factorio_state` tools reach local RCON; no model turn."
 - After a new auditor `SIGNOFF` on this plan, close #40, #41, and #42 as **obsolete** (superseded by this plan), and close #38 if the new signoff Issue replaces it.
-- Open the [player model](#player-model-follow-up-issue) Issue.
+- After `SIGNOFF`, open `feat: factorio MCP server (local RCON)` ([direction](#direction-after-scaffold-factorio-mcp)) and the [player model](#player-model-follow-up-issue) Issue. The model Issue depends on the MCP Issue when it takes the MCP bridge.
 
 ## Durable why (staged for PM backport)
 
 Target ai-memory page: **`decisions/player-harness-local-sdk.md`**. Cloud harness, git-only; the PM ingests it when a local session can reach ai-memory ([`docs/memory.md`](../memory.md)). It complements the staged `decisions/player-package-name.md` from #39 and supersedes that plan's REPL design.
 
-- **Decision:** `player/` is an Agent SDK project holding the play AI's instructions and harness. Tools live in tool dirs (`factorio-api/`, later `world-state/`, …) and are exposed to the player as SDK tools. The player runs **locally** against **private** RCON. Its model is a locally hosted Qwen4-35B-A3B on basalt-ada (about 128k context, about 90 tok/s), never a Cursor Cloud catalog model.
-- **Why:** consultant direction (PR #43 closed as wrong shape). The north star is a human starting the harness and telling an AI to finish the game. A Python `FilePolicy`/`exec` loop is not that product. Cloud Agents cannot and should not reach private LAN RCON.
+- **Decision:**
+  - `player/` is an Agent SDK project holding the play AI's instructions and harness. Tools live in tool dirs (`factorio-api/`, later `world-state/`, …).
+  - The target game interface is a local-only **Factorio MCP server** over `factorio-api`/RCON. The scaffold's thin SDK tools are a stepping stone.
+  - The player runs **locally** against **private** RCON. Its model is a locally hosted Qwen4-35B-A3B on basalt-ada (about 128k context, about 90 tok/s), never a Cursor Cloud catalog model.
+- **Why:**
+  - Consultant direction: PR #43 was closed as the wrong shape, and the MCP direction was given on 2026-12-08.
+  - The north star is a human starting the harness and telling an AI to finish the game. A Python `FilePolicy`/`exec` loop is not that product.
+  - One MCP server serves the SDK harness, a local Qwen runner, and other local clients, and it keeps the password server-side.
+  - Cloud Agents cannot and should not reach private LAN RCON.
 - **Consequences:**
   - The `repl/` tool and the `exec`-based plan are dropped.
   - #40, #41, and #42 are obsolete.
-  - Model wiring needs its own Issue, because SDK 0.7.8 has no local-model hook.
+  - Follow-up Issues are `feat: factorio MCP server (local RCON)` and the player-model Issue. MCP is the preferred Qwen bridge while SDK 0.7.8 has no local-model hook.
+  - Cloud delivery agents never get the Factorio MCP.
   - Observations must be designed for a 128k window.
 
 ## Risks / open questions
 
 - **SDK model coupling (biggest risk).** SDK 0.7.8 only selects Cursor models, and an omitted `model` falls back to the SDK `DEFAULT_MODEL`. Mitigation: this slice never runs a model turn, and the README says so. If no local-model path exists, the follow-up Issue may conclude that the SDK is only the authoring layout and a thin local runner is the play loop.
 - **`npm` in the Cursor Cloud image.** This cloud VM has `node` 22 but no `npm`. The implementor may need to install it ad hoc, or hand the validate and smoke steps to a local reviewer or the consultant. Do not change `.cursor/` in this slice.
-- **Python subprocess per tool call.** Each call is a new RCON connect, which is fine at scaffold scale. A persistent client or a TypeScript RCON can come with #6 if latency matters.
+- **Python subprocess per tool call.** Each call is a new RCON connect, which is fine at scaffold scale. The Factorio MCP server is the natural place for a persistent RCON connection.
 - **First-Lua-reply swallow.** This is handled by `rcon_client.py`'s retry-once, which the tool inherits.
 - **Lockfile size.** `package-lock.json` can be thousands of lines. It is generated, not reviewed line-by-line, and excluded from the budget by this plan.

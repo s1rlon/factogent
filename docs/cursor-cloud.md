@@ -2,7 +2,7 @@
 
 How to develop factogent from **Cursor Cloud** (cursor.com). Local Factorio ops remain in [`operations.md`](operations.md). Memory harness rules: [`memory.md`](memory.md).
 
-Cloud Agents **build** the repo. They may run the headless server inside their own VM for smoke tests, but they never run the **player harness** against the private LAN RCON. The player runs locally on a local model ([`architecture.md`](architecture.md#player-harness)).
+Cloud Agents **build** the repo. They may run the headless server inside their own VM for smoke tests, but they never run the **player harness** against the private LAN RCON, and they never get the local **Factorio MCP** server. The player runs locally on a local model ([`architecture.md`](architecture.md#player-harness)).
 
 ## Environment config
 
