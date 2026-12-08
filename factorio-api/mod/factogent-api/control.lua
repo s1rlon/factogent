@@ -311,16 +311,21 @@ local function place(args)
     return err_result(serr)
   end
 
-  local force, ferr = resolve_force(args.force)
+  -- Entity ownership force (placement only). Agent character is always force "player".
+  local place_force, ferr = resolve_force(args.force)
   if ferr then
     return err_result(ferr)
+  end
+  local agent_force, aferr = resolve_force("player")
+  if aferr then
+    return err_result(aferr)
   end
 
   if not prototypes.entity[ename] then
     return err_result("unknown entity")
   end
 
-  local character, cerr = ensure_agent_character(surface, force)
+  local character, cerr = ensure_agent_character(surface, agent_force)
   if cerr then
     return err_result(cerr)
   end
@@ -336,7 +341,12 @@ local function place(args)
   end
 
   local pos = { x = x, y = y }
-  if not surface.can_place_entity({ name = ename, position = pos, direction = direction, force = force }) then
+  if not surface.can_place_entity({
+    name = ename,
+    position = pos,
+    direction = direction,
+    force = place_force,
+  }) then
     return err_result("cannot place")
   end
 
@@ -352,7 +362,7 @@ local function place(args)
     name = ename,
     position = pos,
     direction = direction,
-    force = force,
+    force = place_force,
   })
   if not entity then
     inv.insert({ name = item_name, count = item_count })
