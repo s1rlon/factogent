@@ -1,108 +1,133 @@
-# Plan: player + repl scaffold (thin loop over factorio-api)
+# Plan: player harness scaffold (local Agent SDK, tools over factorio-api)
 
-**GitHub issue:** #11 (title/body still say `agent/` — see [Issue wording](#issue-wording))
-**After merge:** #36 @ `99e0c32`
+**GitHub issue:** #11 (title/body still say `repl` + `agent` — see [Board cleanup](#board-cleanup-localconsultant))
+**After merge:** #39 @ `daf1b71`
 **Status:** awaiting-audit
-**Gates:** resolves the plan gap in #37 (signoff tracker #38). No other `audit:` Issue blocks this slice.
+**Supersedes:** the #39 plan (Python `repl/` `exec` runner + `FilePolicy` loop) and its closed revision PR #43. The consultant rejected that shape. Audit findings #40 (exit codes) and #41 (sandbox wording), and signoff #42 (`REQUEST CHANGES`), target the old design and are **obsolete** under this plan.
 
 ## Goal
 
-Land the first runnable code path from a policy to the game: a **`repl/`** tool that executes a Python policy snippet with a bound `api` object backed by `factorio-api`, and a **`player/`** package (the Factorio-playing program, formerly planned as `agent/`) that runs a thin step loop over that REPL. Done means `python3 -m player --policy player/policies/smoke.py` connects over RCON, calls `factogent.ping` and `factogent.get_state` from inside a policy, prints per-step results, and exits 0. Offline unit tests cover the REPL and the loop without a server. Project docs and layout name the product package **`player/`** everywhere. Delivery-loop role names (PM, planner, implementing agent, reviewer, auditor, Cloud Agent) stay as they are.
+Land the first **player harness**: the thing a human starts locally and tells "complete Factorio". `player/` is an [Agent SDK](https://cursor.com/docs/agent-sdk) project. It holds the always-on instructions for the AI that plays, plus two read-only tools that call `factorio-api` over private RCON. Done means:
+
+- `agent-sdk validate` passes on `player/`.
+- `agent-sdk tool call factorio_ping` returns `pong` against a local headless server.
+- `agent-sdk tool call factorio_state` returns a live `tick`.
+
+None of these steps runs a model turn, so this slice needs neither a Cursor credential nor a Cursor catalog model on the player path. Wiring the preferred local model (Qwen4-35B-A3B on basalt-ada) is a follow-up Issue ([Player model](#player-model-follow-up-issue)).
 
 ## In scope
 
-- **`repl/`** (new top-level tool, stdlib Python 3.12, importable package):
-  - `repl/bridge.py`: `FactorioBridge` wraps `factorio-api/rcon_client.py`. Because `factorio-api/` has a hyphen, it adds that directory to `sys.path` in this one module and imports `RconClient`, `RconError`, and `load_password`. Host and port come from `FACTOGENT_RCON_HOST` / `FACTOGENT_RCON_PORT`, with the same defaults as the CLI. Methods:
-    - `rcon(cmd) -> str`: raw command.
-    - `remote(fn) -> str`: zero-arg `remote.call("factogent", fn)` via `/silent-command rcon.print(...)`. Retries once on an empty body, as the CLI does for the first-Lua-command swallow. Raises `RconError` if the body is still empty.
-    - `state() -> dict`: `json.loads(remote("get_state"))`.
-    - Context manager that closes the client.
-  - `repl/runner.py`: `run(source, api, *, filename="<policy>") -> ExecResult(ok, stdout, error)`. Compiles and `exec`s the source in a fresh namespace `{"api": api}`, captures stdout with `contextlib.redirect_stdout`, and turns any exception into `ok=False` plus a formatted traceback.
-  - `repl/README.md`: what the namespace exposes, and that this is **not a security sandbox** (it runs trusted, repo-authored policies in-process only).
-  - `repl/test_runner.py`: unittest cases for stdout capture, an exception becoming `ok=False` with a traceback, the `api` binding being visible, and namespace isolation between runs. A fake `api` stands in, so no network is needed.
-- **`player/`** (new top-level package, the orchestration loop; replaces planned `agent/`):
-  - `player/loop.py`:
-    - `Policy` protocol: `next_code(history) -> str | None`.
-    - `FilePolicy(path, steps)`: returns the file contents up to `steps` times, then `None`.
-    - `run_loop(policy, api, max_steps) -> list[StepRecord]`: calls `repl.runner.run` each step and stops on `None`, on the first `ok=False`, or at `max_steps`.
-    - The `Policy` seam is where #12 (goal-stack) and a later LLM policy plug in. No LLM in this slice.
-  - `player/__main__.py`: CLI `python3 -m player --policy FILE [--steps N] [-v|-vv]`. Prints one JSON line per step (`step`, `ok`, `stdout`, `error`). Logging uses factorio-api's `configure_logging`, so `-v` / `-vv` / `FACTOGENT_LOG_LEVEL` behave the same. Exit codes:
-    - `0`: all steps ok.
-    - `1`: a policy step failed.
-    - `2`: connect, auth, or RCON failure.
-  - `player/policies/smoke.py`: `print(api.remote("ping"))`, then `print(api.state()["tick"])`.
-  - `player/README.md`: run instructions, smoke, exit codes, and the `Policy` seam.
-  - `player/test_loop.py`: unittest cases with a fake api and a scripted policy. They cover step count, stop-on-error, stop-on-`None`, and `max_steps`.
-- **Docs: rename the product from `agent` to `player`** (layout and product naming only):
-  - Root `AGENTS.md`:
-    - The project layout bullet becomes `player/` — the Factorio-playing program; all player code lives here.
-    - The north-star sentence becomes "we give the **player** a goal".
-    - The one-line project description ("An AI agent that plays Factorio") may stay as generic English.
-  - `docs/architecture.md`:
-    - The "Agent loop (planned)" heading becomes "Player loop".
-    - The tools table row becomes `player/` | Orchestration loop.
-    - Mark `repl/` and `player/` as existing (v0).
-  - `docs/overview.md`:
-    - North star: "Give the **player** one goal".
-    - Add `repl/` and `player/` to the repo map.
-    - Replace the "`agent/` is planned" sentence.
-    - Also add the tracked `.grok/` dir to the map (#38 nit; one line).
-  - `docs/README.md`: the architecture row reads "Player loop, …".
-  - `docs/roadmap.md`: the #11 row reads `feat: repl + player skeleton` with an Issue-title-pending note.
-  - `docs/factorio-api.md`: one line saying `repl/bridge.py` is the in-repo consumer.
-- **Why one reviewable PR:** two small stdlib packages, their tests and READMEs, plus about 10 doc lines. Expected size is **about 300–400 lines net** (code about 150, tests about 80, READMEs and docs about 100). No changes to `factorio-api/` code or the mod.
+- **`player/`** (new top-level dir, Agent SDK layout, Node 22.13+, never Bun):
+  - `package.json`:
+    - `private: true`, `type: "module"`.
+    - `engines.node >= 22.13`.
+    - devDependencies `@grok/agent-sdk` pinned to **`0.7.8`** and `typescript`.
+    - Scripts `validate` (`agent-sdk validate`) and `typecheck` (`tsc --noEmit`). The SDK runs through tsx, which does not typecheck.
+  - `package-lock.json`: generated by `npm install` and committed for reproducibility. It is **excluded from the line budget**; say so in the PR.
+  - `tsconfig.json`: minimal, strict, `noEmit`, `module`/`moduleResolution` `NodeNext`.
+  - `bot/agent.ts`: `defineAgent({...})` with **no `model` id** hardcoded. Catalog model ids stay out of the player path; the model is chosen by the follow-up Issue.
+  - `bot/instructions.md`: the always-on prompt for the play AI, kept short. Contents:
+    - Goal: complete Factorio, with the Space Age victory path and all four official expansion mods.
+    - Act only through tools, and trust live game state over assumptions or memory. Win and progress checks come from live state, never achievements.
+    - Today's tools are read-only (`factorio_ping`, `factorio_state`). When the AI needs a capability it does not have, it says which one and stops; it does not improvise raw Lua.
+    - Keep tool outputs and replies terse, because the context budget is finite ([runtime characteristics](#player-model-follow-up-issue)).
+  - `bot/lib/rcon.ts` (import-only, not discovered):
+    - `callRcon(flag: "--ping" | "--state")` runs `python3 <repo>/factorio-api/rcon_client.py <flag>` through `execFile`. It does not reimplement RCON in TypeScript.
+    - The repo root is resolved from `import.meta.url`, not the cwd. The SDK may run with `local.cwd` under `~/.cache`.
+    - It passes through `FACTOGENT_RCON_HOST` / `FACTOGENT_RCON_PORT` / `FACTOGENT_LOG_LEVEL` and uses a 15 s timeout.
+    - It returns a JSON-shaped `type` alias (not an `interface`): `{ ok: true, stdout } | { ok: false, exitCode, error }`. `error` is the client's last stderr line, capped at 500 chars, or `"timeout"`. Exit codes keep the `rcon_client.py` meaning: 1 = connect/auth/RCON or missing password file, 2 = empty or non-JSON body.
+    - It never reads, passes, or echoes the RCON password. The Python client loads it from `.cache/rcon.password` itself.
+  - `bot/tools/factorio_ping.ts` and `bot/tools/factorio_state.ts`:
+    - Both are `execution: "server"` (they run on the local serve host), take no input, and never throw.
+    - `factorio_ping` returns `{ ok, output }`.
+    - `factorio_state` parses the client's JSON and returns `{ ok, state }`, or `{ ok: false, ... }` on failure.
+  - `README.md`:
+    - What the harness is, and that it runs **local only**: RCON is private, and Cloud Agents build this repo but never play it.
+    - Install (`npm ci`), `npm run validate`, `npm run typecheck`, and the two `tool call` smokes.
+    - That model turns (`agent-sdk run` / `chat` / `serve`) are **not supported** until the model Issue lands.
+    - A link to the runtime section in [`docs/architecture.md`](../architecture.md#player-harness).
+- **Root `.gitignore`:** add `player/node_modules/`.
+- **Docs touch-ups at implement time** (the binding rename and shape already landed in this plan PR):
+  - `docs/architecture.md`: the `player/` row says "exists (v0 scaffold)".
+  - `docs/overview.md`: the repo map drops "(planned, #11)" for `player/`.
+- **Why one reviewable PR:** about 8 small authored files. Expected size is **about 200–300 lines net excluding `package-lock.json`** (TypeScript about 90, instructions about 30, README about 60, config about 30). No change to `factorio-api/`.
 
 ## Out of scope
 
-- Real skills or a skill library, goal-stack, critic (#12), world-state model (#7), burner-path skills (#10), action surface or multi-arg remote calls (#6), Antigravity (#19).
-- Any LLM call, API keys, or prompt plumbing. The policy is a repo file.
-- Sandboxing, resource limits, or per-step timeouts for `exec`. The REPL is trusted-code only (see Risks).
-- Changing `factorio-api/` (client, mod, `start-server.sh`), including the runtime save name `.cache/saves/agent.zip` and the "disposable agent save" wording. That is a runtime artifact, not the package name. Rename it in a later `factorio-api` slice if the consultant wants.
-- Renaming delivery-loop roles or role dirs (`implement/` stays the "implementing agent", etc.) or "Cloud Agent" product terms.
-- Editing GitHub Issues from cloud (403). Board edits go to the cleanup log (below).
-- ai-memory writes from cloud, and any MCP tunnel to the LAN memory server.
+- **The model.** Wiring Qwen4-35B-A3B on basalt-ada, choosing any model id, or running a model turn belongs to a new follow-up Issue (below). The scaffold must not depend on a Cursor catalog model.
+- Action tools (place, mine, craft) and multi-arg remote calls (#6), world-state model (#7), goal-stack and critic (#12), and skills (`bot/skills/`) for burner or red science (#10, #13).
+- Any in-process code-exec REPL. The old `repl/` design is dropped. If code synthesis is needed later, it becomes an isolated tool in its own Issue.
+- Channels (Slack, GitHub, HTTP), schedules, hosted deploy (`agent-sdk deploy`), evals (`evals/`), OTEL.
+- Changing `factorio-api/`, including the runtime save name `.cache/saves/agent.zip`.
+- Adding `npm` to the Cursor Cloud image (`.cursor/`). If it is needed, the PM opens a separate `chore:` Issue.
+- Editing GitHub Issues from cloud (403), ai-memory writes from cloud, and any MCP tunnel to the LAN memory server.
 
 ## Steps
 
-1. Branch from `main`. Add `repl/runner.py` and `repl/test_runner.py`. `python3 -m unittest repl.test_runner` passes from the repo root.
-2. Add `repl/bridge.py` (sys.path shim to `factorio-api/`, `remote` with retry-once on an empty body, `state`), and `repl/README.md`.
-3. Add `player/loop.py`, `player/__main__.py`, `player/policies/smoke.py`, `player/test_loop.py`, and `player/README.md`. `python3 -m unittest repl.test_runner player.test_loop` passes.
-4. Live smoke, where a headless server is available (Cloud Build with Factorio, or local):
-   - Run `factorio-api/scripts/start-server.sh`, then `python3 -m player --policy player/policies/smoke.py`.
-   - Expect exit 0, a `pong` line, and an integer tick.
-   - Paste the redacted output into the PR body. If no binary is available in the implementing harness, say so in the PR, and a reviewer or consultant with a server runs the same command before merge.
-5. Docs rename pass (list above). Then run `rg -n '\bagent/' -g '!docs/plans/**'` and expect only delivery-loop or role-contract hits, no product-package references.
-6. Open a PR with a `feat:` commit referencing #11. Include the [cleanup log](#issue-wording) and the [staged decision](#durable-why-staged-for-pm-backport) pointer in the PR body. A different agent reviews, and the consultant merges.
+1. Branch from `main`. Create the `player/` package files (`package.json`, `tsconfig.json`) and the `.gitignore` line. Run `npm install` to produce `package-lock.json`.
+2. Add `bot/lib/rcon.ts`, `bot/tools/factorio_ping.ts`, and `bot/tools/factorio_state.ts`. `npm run typecheck` passes.
+3. Add `bot/agent.ts` (no model id) and `bot/instructions.md`. `npm run validate` exits 0 with no error diagnostics.
+4. Live smoke on a host with Factorio and Node (local machine, or a cloud Build that has the binary):
+   - Start the server with `factorio-api/scripts/start-server.sh`.
+   - `npx agent-sdk tool call factorio_ping` returns `ok: true` and `pong`.
+   - `npx agent-sdk tool call factorio_state` returns `ok: true` and an integer `state.tick`.
+   - Stop the server, then call `factorio_ping` again: it returns `ok: false` with `exitCode: 1`, and the password never appears.
+   - Paste the redacted output into the PR. If the implementing harness lacks Factorio or `npm`, say so, and a local reviewer or the consultant runs step 4 before merge.
+5. Add `player/README.md`, plus the two doc touch-ups.
+6. Run `rg -n '\bagent/|repl/' -g '!docs/plans/**'`. Expect no product-package hits; role, harness, and SDK path wording are fine.
+7. Open a PR with a `feat:` commit referencing #11. A different agent reviews, and the consultant merges.
 
 ## Done when
 
-- [ ] `repl/` and `player/` exist as top-level dirs with READMEs. No `agent/` dir exists.
-- [ ] `python3 -m unittest repl.test_runner player.test_loop` passes offline, with no server or network.
-- [ ] `python3 -m player --policy player/policies/smoke.py` exits 0 against a live headless server and prints `pong` plus a tick. The output is recorded on the PR, from the implementor or, if no server was available there, from the reviewer or consultant.
-- [ ] Exit codes are 0 for ok, 1 for a policy error, 2 for RCON/connect failure. The RCON password never appears in logs or output.
-- [ ] `factorio-api/` is unchanged. The bridge imports it through the single documented path shim.
-- [ ] Root `AGENTS.md`, `docs/architecture.md`, `docs/overview.md`, `docs/README.md`, and `docs/roadmap.md` name the product package `player/`. Role names are unchanged.
-- [ ] The PR is ≪ 500 lines net, stdlib-only, and uses conventional commits. Auditor **`Plan signoff: SIGNOFF`** comes before coding.
+- [ ] `player/` exists with the files above. Neither an `agent/` nor a `repl/` dir exists.
+- [ ] `npm ci && npm run typecheck && npm run validate` passes in `player/`.
+- [ ] Live: `tool call factorio_ping` returns `pong` and `tool call factorio_state` returns an integer tick. With the server stopped, `factorio_ping` returns `ok: false, exitCode: 1`. The output is recorded on the PR.
+- [ ] Tools never throw and never surface the RCON password, and `bot/lib/rcon.ts` does not read the password file.
+- [ ] `bot/agent.ts` sets no Cursor catalog model id. No step of this slice's verification needs a Cursor credential or a model turn.
+- [ ] `bot/instructions.md` states the complete-the-game goal, the tools-only and live-state rules, and the "say what is missing" rule.
+- [ ] `factorio-api/` is unchanged.
+- [ ] Docs match: the root `AGENTS.md` and `docs/overview.md`/`architecture.md` describe `player/` as the local harness (from this plan PR, plus the implement-time touch-ups).
+- [ ] The PR is ≪ 500 lines net excluding the lockfile, and uses conventional commits. Auditor **`Plan signoff: SIGNOFF`** comes before coding.
 
-## Issue wording
+## Player model (follow-up Issue)
 
-Issue #11's title (`feat: repl + agent skeleton`) and body (`agent/`) predate the rename. Cloud agents typically get **403** on Issue edits, so this slice does **not** block on fixing them.
+The PM opens a new Issue, `feat: player model on basalt-ada (local Qwen4-35B-A3B)`. It is **not** a gate for this scaffold.
 
-- **Implementor:** in the PR body, add a "Board cleanup (local/consultant)" note: retitle #11 to `feat: repl + player skeleton` and replace `agent/` with `player/` in the body. Close #37/#38 once a SIGNOFF for this plan lands.
-- **PM/consultant** (local ACL): apply that note. The plan filename `11-player-scaffold.md` is binding regardless of the Issue title.
+- **Preference:** a locally hosted **Qwen4-35B-A3B** on the LAN machine **basalt-ada**. Cloud catalog models are for delivery-loop agents (PM, planner, implementor, …) only, never the player.
+- **Expected runtime characteristics** (consultant, 2026-12-08): about **128k-token context** and about **90 tok/s** generation. They are design inputs, not acceptance gates:
+  - Tool outputs must stay compact; `get_state` and later observations are bounded.
+  - Long sessions need history clipping or summarization (`context/`, later) well before 128k.
+  - At about 90 tok/s, a 2k-token reply takes roughly 20 s, so favor short, tool-heavy turns over long prose.
+- **Known gap:** in `@grok/agent-sdk` 0.7.8, `defineAgent({ model })` takes a *Cursor model selection*. Its README says "Cursor runs the loop… Cursor's models", and its types and docs show no custom or local model endpoint. Options for that Issue to decide:
+  - SDK support for a self-hosted model, if it exists or lands.
+  - A thin local runner that reuses `player/bot/instructions.md` and `bot/lib/rcon.ts` against basalt-ada's model endpoint.
+  - Exposing the tools over MCP to a local client that drives Qwen.
+- **Constraint on this slice:** keep instructions in plain Markdown and the tool logic in `bot/lib/` so any of those options can reuse them. The model endpoint goes in local env (never committed). No host IPs or URLs go in git.
+
+## Board cleanup (local/consultant)
+
+Cloud agents get **403** on Issue edits, so these steps are queued for a local session. The PR body repeats them.
+
+- Retitle #11 to `feat: player harness scaffold (local Agent SDK)`. Change the body's done-when to: "`player/` Agent SDK harness validates, and `factorio_ping`/`factorio_state` tools reach local RCON; no model turn."
+- After a new auditor `SIGNOFF` on this plan, close #40, #41, and #42 as **obsolete** (superseded by this plan), and close #38 if the new signoff Issue replaces it.
+- Open the [player model](#player-model-follow-up-issue) Issue.
 
 ## Durable why (staged for PM backport)
 
-Target ai-memory page: **`decisions/player-package-name.md`**. Cloud harness, git-only. The PM ingests this when a local session can reach ai-memory ([`docs/memory.md`](../memory.md) staging convention).
+Target ai-memory page: **`decisions/player-harness-local-sdk.md`**. Cloud harness, git-only; the PM ingests it when a local session can reach ai-memory ([`docs/memory.md`](../memory.md)). It complements the staged `decisions/player-package-name.md` from #39 and supersedes that plan's REPL design.
 
-- **Decision:** the Factorio-playing program lives in **`player/`** and is called "the player" in docs. The planned `agent/` name is dropped. Delivery-loop roles keep "agent" (PM, planner, implementing/reviewing/auditing agents, Cloud Agents).
-- **Why:** this was consultant-directed. "Agent" already names the LLM coding roles that build this repo, so it is ambiguous for the product they build. "Player" keeps the program that plays Factorio distinct from the agents that develop it. (Rationale as relayed by the PM. The consultant may refine it at ingest.)
-- **Consequences:** layout docs and `AGENTS.md` say `player/`. Old Issues (#11, and any others that say `agent/`) are read as `player/`. Runtime names inside `factorio-api` (`agent.zip` save) are left alone until a factorio-api slice chooses to rename them.
+- **Decision:** `player/` is an Agent SDK project holding the play AI's instructions and harness. Tools live in tool dirs (`factorio-api/`, later `world-state/`, …) and are exposed to the player as SDK tools. The player runs **locally** against **private** RCON. Its model is a locally hosted Qwen4-35B-A3B on basalt-ada (about 128k context, about 90 tok/s), never a Cursor Cloud catalog model.
+- **Why:** consultant direction (PR #43 closed as wrong shape). The north star is a human starting the harness and telling an AI to finish the game. A Python `FilePolicy`/`exec` loop is not that product. Cloud Agents cannot and should not reach private LAN RCON.
+- **Consequences:**
+  - The `repl/` tool and the `exec`-based plan are dropped.
+  - #40, #41, and #42 are obsolete.
+  - Model wiring needs its own Issue, because SDK 0.7.8 has no local-model hook.
+  - Observations must be designed for a 128k window.
 
 ## Risks / open questions
 
-- **In-process `exec` is not a sandbox, and a policy can hang the loop.** That is acceptable for repo-authored policies. Before any LLM-generated code runs (#12 or later), move execution to a subprocess with a timeout. Flag that in the later plan rather than here.
-- **`sys.path` shim to `factorio-api/`.** This is a cross-tool import of a hyphenated directory. It is kept to one module and documented. If more tools need it, a later slice may make `factorio-api` importable (for example, a package dir or `pyproject`). Do not do that here.
-- **Empty-body retry duplicated in the bridge.** This mirrors CLI behavior without touching `factorio-api/`. Folding it into `RconClient` belongs to #6.
-- **Live smoke depends on the Factorio binary.** The cloud Build needs the consultant-injected download secret ([`docs/cursor-cloud.md`](../cursor-cloud.md)). Without it, live smoke moves to the reviewer or consultant, and offline tests still gate.
-- **Package names.** `repl` and `player` do not shadow stdlib modules on Python 3.12. Run from the repo root (`python3 -m player`).
+- **SDK model coupling (biggest risk).** SDK 0.7.8 only selects Cursor models, and an omitted `model` falls back to the SDK `DEFAULT_MODEL`. Mitigation: this slice never runs a model turn, and the README says so. If no local-model path exists, the follow-up Issue may conclude that the SDK is only the authoring layout and a thin local runner is the play loop.
+- **`npm` in the Cursor Cloud image.** This cloud VM has `node` 22 but no `npm`. The implementor may need to install it ad hoc, or hand the validate and smoke steps to a local reviewer or the consultant. Do not change `.cursor/` in this slice.
+- **Python subprocess per tool call.** Each call is a new RCON connect, which is fine at scaffold scale. A persistent client or a TypeScript RCON can come with #6 if latency matters.
+- **First-Lua-reply swallow.** This is handled by `rcon_client.py`'s retry-once, which the tool inherits.
+- **Lockfile size.** `package-lock.json` can be thousands of lines. It is generated, not reviewed line-by-line, and excluded from the budget by this plan.

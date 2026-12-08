@@ -1,6 +1,6 @@
 # factorio-api
 
-Bridge between agent code and Factorio.
+Bridge between the player harness (`player/` tools) and Factorio.
 
 ## Pieces
 

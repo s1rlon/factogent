@@ -1,8 +1,8 @@
 # factogent
 
-An AI agent that plays Factorio. Started 2026-12-07.
+An AI that plays Factorio. Started 2026-12-07.
 
-**North star:** we give the agent a goal — complete the game — and it does it. Everything in this project exists to move toward an agent that can autonomously set out to finish Factorio: mining, research, building, logistics, and defense, end to end, without hand-holding. Stack TBD; fill this in as decisions get made.
+**North star:** an AI completes Factorio. A human starts the **player harness** (`player/`) and tells the AI to finish the game, and it does: mining, research, building, logistics, and defense, end to end, without hand-holding. Everything in this project exists to move toward that. The player runs **locally** against **private** RCON; Cloud Agents build this repo but never play it. Stack: Agent SDK harness + `factorio-api` tools (see [`docs/architecture.md`](docs/architecture.md)).
 
 ## Roles
 
@@ -40,8 +40,8 @@ An AI agent that plays Factorio. Started 2026-12-07.
 - `implement/` — instructions for implementing agents (`implement/AGENTS.md`). Not a tool subdirectory.
 - `review/` — instructions for PR-reviewing agents (`review/AGENTS.md`). Not a tool subdirectory.
 - `audit/` — instructions for post-merge auditing / plan-signoff agents (`audit/AGENTS.md`). Not a tool subdirectory.
-- `agent/` — the Factorio-playing agent itself. All agent code lives here.
-- **Every tool lives in its own subdirectory** at the project root. We will build whatever tools are needed to let the agent play the game (game-API clients, world-state readers, planners, etc.) — each one is a self-contained subdirectory. Nothing shared or miscellaneous goes at the root (except `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, `AGENTS.md`, and scoped config like `.ai-memory.toml`).
+- `player/` — the **player harness**: instructions + harness for the AI that plays Factorio (Agent SDK layout: `player/bot/instructions.md`, `player/bot/tools/`). Runs locally only; RCON stays private (LAN). Its model is a locally hosted model (preference: Qwen4-35B-A3B on basalt-ada), not a Cloud catalog model. Game logic and bridges do not live here — they are tools.
+- **Every tool lives in its own subdirectory** at the project root (`factorio-api/`, later `world-state/`, …); the player calls them through its tools. We will build whatever tools are needed to let the player play the game (game-API clients, world-state readers, planners, etc.) — each one is a self-contained subdirectory. Nothing shared or miscellaneous goes at the root (except `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, `player/`, `AGENTS.md`, and scoped config like `.ai-memory.toml`, `.cursor/`, `.grok/`).
 
 <!-- ai-memory:start -->
 ## Long-term memory (ai-memory)

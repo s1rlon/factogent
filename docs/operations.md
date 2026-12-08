@@ -27,7 +27,7 @@ Creates (as needed):
 
 - `.cache/rcon.password` — random secret, mode `600`
 - `.cache/server-settings.json` — private, no public listing, no user verification
-- `.cache/saves/agent.zip` — agent save with `factogent-api` loaded
+- `.cache/saves/agent.zip` — disposable dev save with `factogent-api` loaded (filename is historical)
 
 **`auto_pause` must be `false` for this container (dev):** with no connected players, `true` freezes the simulation so factories/research/biters do not advance (RCON may still answer while `tick` barely moves). The Linux start-server template sets `false`. The **Windows final-validation host** will use `auto_pause: true` (human-gated; Steam client join on the same LAN) — schedule that host via a GitHub Issue when ready; local red-science comes first. The script does **not** overwrite an existing settings file — edit or delete `.cache/server-settings.json` after template changes.
 
@@ -58,6 +58,14 @@ python3 factorio-api/rcon_client.py -vv --state
 ```
 
 Mod-side lines contain `[factogent-api]` in `.cache/factorio-server.log` (and Factorio’s own log under `.cache/factorio/`).
+
+## Player harness (local)
+
+Planned in #11 ([`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)). Run `player/` only on the machine or LAN that hosts the private RCON server. Never expose RCON to Cursor Cloud or the public internet.
+
+- **Node 22.13+, never Bun** (Agent SDK requirement).
+- **Model host (preference):** Qwen4-35B-A3B, self-hosted on basalt-ada. Expect about **128k context** and about **90 tok/s**; these are planning numbers, not gates. Keep the endpoint and any keys in local env, never in git.
+- The first scaffold runs no model turns. It is verified with `agent-sdk validate` and `agent-sdk tool call` against the dev server above.
 
 ## Cursor Cloud
 
