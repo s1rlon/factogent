@@ -23,13 +23,41 @@ const readOr = async (path, fallback) => {
   }
 };
 
-const activePlanPath = (nextMd) => {
-  // Prefer "**Current slice:** … [`n-slug.md`](…)" — never the first README.md link.
-  const fromSlice = nextMd.match(/\*\*Current slice:\*\*[^\n]*\[`?(\d+-[\w.-]+\.md)`?\]/i);
-  const numbered = nextMd.match(/\[`?(\d+-[\w.-]+\.md)`?\]/);
-  const name = (fromSlice || numbered)?.[1];
-  if (!name) return null;
-  return name.startsWith("docs/") ? name : `docs/plans/${name}`;
+const activeIssueNumber = (issuesJson) => {
+  try {
+    const rows = JSON.parse(issuesJson);
+    if (!Array.isArray(rows)) return null;
+    const tagged = rows.filter((i) =>
+      (i.labels || []).some((l) => (typeof l === "string" ? l : l?.name) === "active-plan"),
+    );
+    if (tagged.length === 1) return tagged[0].number;
+    if (tagged.length > 1) return tagged[0].number; // PM should keep exactly one; report dump still lists all
+  } catch {
+    /* ignore */
+  }
+  return null;
+};
+
+const listPlanFiles = async () => {
+  try {
+    const page = await host.list("docs/plans");
+    const names = [];
+    let cur = page;
+    while (cur) {
+      for (const n of cur.names || []) names.push(n);
+      cur = cur.next ? await cur.next() : null;
+    }
+    return names;
+  } catch {
+    return [];
+  }
+};
+
+const planPathForIssue = (issueNumber, planNames) => {
+  if (!issueNumber) return null;
+  const prefix = `${issueNumber}-`;
+  const match = planNames.find((n) => n.startsWith(prefix) && n.endsWith(".md"));
+  return match ? `docs/plans/${match}` : null;
 };
 
 export default async function nextSteps(args) {
@@ -37,17 +65,26 @@ export default async function nextSteps(args) {
     [args?.query, args?.objective, args?.focus].find((v) => typeof v === "string" && v.trim())?.trim() ??
     null;
 
-  const [branch, fetchMain, mainTip, prs, issues, nextMd] = await Promise.all([
+  const [branch, fetchMain, mainTip, prs, issues] = await Promise.all([
     runText("git status -sb && git rev-parse --abbrev-ref HEAD && git rev-parse HEAD"),
     runText("git fetch origin main"),
-    runText("git log -1 --oneline origin/main; echo '---'; git rev-parse origin/main; echo '---'; git merge-base --is-ancestor HEAD origin/main; echo ancestor_exit:$?"),
-    runText("gh pr list --state open --limit 30 --json number,title,reviewDecision,isDraft,baseRefName,headRefName"),
-    runText("gh issue list --state open --limit 50 --json number,title,labels"),
-    readOr("docs/plans/next.md", "(missing docs/plans/next.md)"),
+    runText(
+      "git log -1 --oneline origin/main; echo '---'; git rev-parse origin/main; echo '---'; git merge-base --is-ancestor HEAD origin/main; echo ancestor_exit:$?",
+    ),
+    runText(
+      "gh pr list --state open --limit 30 --json number,title,reviewDecision,isDraft,baseRefName,headRefName",
+    ),
+    runText("gh issue list --state open --limit 50 --json number,title,labels,milestone"),
   ]);
 
-  const planPath = activePlanPath(nextMd);
-  const planBody = planPath ? await readOr(planPath, `(missing ${planPath})`) : "(no plan path resolved from next.md)";
+  const planNames = await listPlanFiles();
+  const activeNum = activeIssueNumber(issues.text);
+  const planPath = planPathForIssue(activeNum, planNames);
+  const planBody = planPath
+    ? await readOr(planPath, `(missing ${planPath})`)
+    : activeNum
+      ? `(no docs/plans/${activeNum}-*.md yet — need planner)`
+      : "(no Issue with label active-plan)";
   const pmContract = await readOr("pm/AGENTS.md", "(missing pm/AGENTS.md)");
   const workflowDoc = await readOr("docs/workflow.md", "(missing docs/workflow.md)");
 
@@ -63,8 +100,8 @@ export default async function nextSteps(args) {
     `exit=${prs.code}\n${prs.text || "(empty)"}`,
     "### open Issues (gh)",
     `exit=${issues.code}\n${issues.text || "(empty)"}`,
-    "### docs/plans/next.md",
-    nextMd,
+    "### active-plan label",
+    activeNum != null ? `Issue #${activeNum}` : "(none — PM should label exactly one open delivery slice)",
     planPath ? `### active plan (${planPath})` : "### active plan",
     planBody,
     focus ? `### consultant focus\n${focus}` : null,
@@ -82,8 +119,9 @@ export default async function nextSteps(args) {
         "Derive loop position: need plan | need audit/signoff | need implement | need review | need merge | blocked.",
         "If git status shows a branch other than main, say so explicitly while still reporting the origin/main tip.",
         "For open PRs: use reviewDecision/isDraft from the JSON to say await review vs await consultant merge.",
-        "For open Issues: group as delivery slices vs audit: findings vs plan-signoff threads (use labels/titles).",
-        "If next.md points at a finished/merged slice, say the pointer is stale.",
+        "For open Issues: group as delivery slices vs audit findings vs plan-signoff threads (use labels/titles).",
+        "Active slice = Issue with label active-plan; plan body = docs/plans/<n>-*.md. If the label is missing or the plan file is missing, say so.",
+        "There is no docs/plans/next.md — do not ask for it.",
         "",
         "--- pm/AGENTS.md (Status report section is binding) ---",
         pmContract.slice(0, 12000),
@@ -111,6 +149,7 @@ export default async function nextSteps(args) {
         "- Keep PRs reviewably small. Prefer docs/process cleanup only when it unblocks delivery.",
         "- Planned feature slices need Issue → docs/plans/<n>-<slug>.md → auditor SIGNOFF before implement.",
         "- Small process/docs PRs may proceed without a new Issue.",
+        "- Active slice is the Issue labeled active-plan (not next.md).",
         focus ? `- Consultant focus to honor if compatible: ${focus}` : "- No extra focus given; pick the highest-leverage unblocked step.",
         "",
         "Return exactly:",

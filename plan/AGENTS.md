@@ -35,7 +35,7 @@ Do not commit `repo-location`. Do not paste personal home directories into plans
 
 1. **Consultant merges** a PR to `main` (or the PM nominates the next GitHub Issue).
 2. Confirm (or ask PM to open) the **GitHub Issue** for the slice. Title preferably uses a conventional prefix (`feat:`, `docs:`, …).
-3. **You** write [`../docs/plans/<issue-number>-<slug>.md`](../docs/plans/README.md) and update the pointer in [`../docs/plans/next.md`](../docs/plans/next.md) if present. Commit with a `docs:` message (small plan PR).
+3. **You** write [`../docs/plans/<issue-number>-<slug>.md`](../docs/plans/README.md). Put label **`active-plan`** on that Issue (and ask PM to clear it from any other Issue). Do **not** create or update `docs/plans/next.md` (removed). Commit with a `docs:` message (small plan PR).
 4. Hand off to the **auditor**. Do not start feature coding. Do not self-signoff.
 
 If the auditor returns **`REQUEST CHANGES`**, you revise the plan file, then re-request audit.
