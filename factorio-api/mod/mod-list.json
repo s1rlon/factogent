@@ -1,33 +1,25 @@
-
 {
-  "mods": 
-  [
-    
+  "mods": [
     {
       "name": "base",
       "enabled": true
     },
-    
     {
       "name": "elevated-rails",
       "enabled": true
     },
-    
     {
       "name": "quality",
       "enabled": true
     },
-    
     {
       "name": "recycler",
       "enabled": true
     },
-    
     {
       "name": "space-age",
       "enabled": true
     },
-    
     {
       "name": "factogent-api",
       "enabled": true

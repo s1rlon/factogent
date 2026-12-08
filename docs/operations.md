@@ -29,7 +29,7 @@ Creates (as needed):
 - `.cache/server-settings.json` — private, no public listing, no user verification
 - `.cache/saves/agent.zip` — agent save with `factogent-api` loaded
 
-**`auto_pause` must be `false`** for agent use: with no connected players, `true` freezes the simulation so factories/research/biters do not advance (RCON may still answer while `tick` barely moves). The start-server template sets `false`. The script does **not** overwrite an existing settings file — edit or delete `.cache/server-settings.json` after template changes.
+**`auto_pause` must be `false` for this container (dev):** with no connected players, `true` freezes the simulation so factories/research/biters do not advance (RCON may still answer while `tick` barely moves). The Linux start-server template sets `false`. The **Windows final-validation host** will use `auto_pause: true` (human-gated) — see [roadmap.md](roadmap.md). The script does **not** overwrite an existing settings file — edit or delete `.cache/server-settings.json` after template changes.
 
 Listens on **localhost only**:
 
