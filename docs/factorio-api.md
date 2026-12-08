@@ -1,6 +1,6 @@
 # factorio-api
 
-Bridge between the player harness (`player/` tools) and Factorio.
+Bridge between Factorio and its local clients: the Factorio MCP server (`factorio-mcp/`, the player's game interface) and dev scripts.
 
 ## Pieces
 

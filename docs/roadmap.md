@@ -19,9 +19,8 @@ Near-term open slices (seeded 2026-12-08; board may change):
 | #8 | feat: no-LLM mine-iron vertical slice |
 | #9 | chore: PII in git history (consultant-gated) |
 | #10 | feat: burner path skills |
-| #11 | feat: player harness scaffold (local Agent SDK; active plan; Issue title still says `repl + agent`, retitle pending) |
-| *(to open)* | feat: factorio MCP server (local RCON) — target game interface for the player |
-| *(to open)* | feat: player model on basalt-ada (local Qwen4-35B-A3B, ~128k ctx, ~90 tok/s) |
+| #11 | feat: factorio MCP server + player workspace (local; active plan; Issue title still says `repl + agent`, retitle pending) |
+| *(to open)* | feat: player model on basalt-ada (local Qwen4-35B-A3B via OpenCode, ~128k ctx, ~90 tok/s) |
 | #12 | feat: goal-stack + critic v0 |
 | #13 | feat: phase-0 red science (local) |
 

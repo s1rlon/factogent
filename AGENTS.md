@@ -2,7 +2,7 @@
 
 An AI that plays Factorio. Started 2026-12-07.
 
-**North star:** an AI completes Factorio. A human starts the **player harness** (`player/`) and tells the AI to finish the game, and it does: mining, research, building, logistics, and defense, end to end, without hand-holding. Everything in this project exists to move toward that. The player runs **locally** against **private** RCON; Cloud Agents build this repo but never play it. Stack: Agent SDK harness + `factorio-api` tools (see [`docs/architecture.md`](docs/architecture.md)).
+**North star:** an AI completes Factorio. A human starts the **player harness** (`player/`) and tells the AI to finish the game, and it does: mining, research, building, logistics, and defense, end to end, without hand-holding. Everything in this project exists to move toward that. The player runs **locally** against **private** RCON; Cloud Agents build this repo but never play it. Stack: a local **Factorio MCP server** (`factorio-mcp/`) over `factorio-api`/RCON, driven by a local model through a local MCP client (OpenCode today) using `player/` instructions (see [`docs/architecture.md`](docs/architecture.md)).
 
 ## Roles
 
@@ -40,7 +40,7 @@ An AI that plays Factorio. Started 2026-12-07.
 - `implement/` — instructions for implementing agents (`implement/AGENTS.md`). Not a tool subdirectory.
 - `review/` — instructions for PR-reviewing agents (`review/AGENTS.md`). Not a tool subdirectory.
 - `audit/` — instructions for post-merge auditing / plan-signoff agents (`audit/AGENTS.md`). Not a tool subdirectory.
-- `player/` — the **player harness**: instructions + harness for the AI that plays Factorio (Agent SDK layout: `player/bot/instructions.md`, `player/bot/tools/`). Runs locally only; RCON stays private (LAN). Its model is a locally hosted model (preference: Qwen4-35B-A3B on basalt-ada), not a Cloud catalog model. Game logic and bridges do not live here — they are tools; the target game interface is a local-only **Factorio MCP server** over `factorio-api` (never given to Cloud delivery agents).
+- `player/` — the **player workspace**: client-neutral instructions for the AI that plays Factorio (`player/instructions.md`) plus local MCP-client config (OpenCode: `player/opencode.jsonc`). No code. Runs locally only; RCON stays private (LAN). Its model is a locally hosted model (preference: Qwen4-35B-A3B on basalt-ada), not a Cloud catalog model. Game logic and bridges do not live here — they are tools; the game interface is the local-only **Factorio MCP server** (`factorio-mcp/`, never given to Cloud delivery agents).
 - **Every tool lives in its own subdirectory** at the project root (`factorio-api/`, later `world-state/`, …); the player calls them through its tools. We will build whatever tools are needed to let the player play the game (game-API clients, world-state readers, planners, etc.) — each one is a self-contained subdirectory. Nothing shared or miscellaneous goes at the root (except `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, `player/`, `AGENTS.md`, and scoped config like `.ai-memory.toml`, `.cursor/`, `.grok/`).
 
 <!-- ai-memory:start -->
