@@ -1,6 +1,6 @@
 # factorio-api
 
-Game bridge for factogent: a small Lua mod (`factogent-api`) plus a stdlib Python RCON client.
+Game bridge for factogent: a small Lua mod (`factogent-api`) plus a stdlib Python RCON client. Consumed by the local Factorio MCP server (`factorio-mcp/`).
 
 Full picture: [docs/factorio-api.md](../docs/factorio-api.md), [docs/operations.md](../docs/operations.md).
 
