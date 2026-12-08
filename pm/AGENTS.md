@@ -28,7 +28,7 @@ Role contracts you spawn:
 
 When behavior, layout, workflow, or roadmap changes land (or are about to):
 
-- Update the matching `docs/` pages (`workflow.md`, `overview.md`, `architecture.md`, `operations.md`, tool docs). Keep GitHub Issues as the delivery board (optional snapshot in `docs/roadmap.md`).
+- Update the matching `docs/` pages (`workflow.md`, `overview.md`, `architecture.md`, `operations.md`, tool docs). Keep GitHub Issues as the delivery board (milestones / Status / priority labels). Touch `docs/roadmap.md` only when phase names or the north-star path change.
 - Keep role `*/AGENTS.md` files consistent with `docs/workflow.md`.
 - Keep root `AGENTS.md` ground rules accurate (rules here; why in ai-memory `decisions/`).
 - Treat stale docs that claim shipped behavior as a **PM defect** — fix or schedule a docs PR before the next feature dump.
@@ -124,7 +124,7 @@ When the consultant asks for **status**, **status report**, **where are we**, **
 
 1. `git fetch origin main`, then `git status` and `git log -1` on `main` / `origin/main`. If the checkout is not on `main`, say so and still report the `origin/main` tip.
 2. `gh pr list --json number,title,reviewDecision,isDraft` (open); use `gh pr view` when needed — note which await review vs await consultant merge.
-3. `gh issue list` (open) — slices vs `audit:` findings vs plan-signoff threads.
+3. `gh issue list` (open) — slices vs `audit` / findings vs plan-signoff; note **milestone**, **Status**, and priority labels (not `docs/roadmap.md` tables).
 4. Active plan via [`../docs/plans/next.md`](../docs/plans/next.md) + that plan’s status field and linked Issue.
 5. Derive **loop position**: `need plan` | `need audit/signoff` | `need implement` | `need review` | `need merge` | `blocked`.
 
@@ -141,7 +141,7 @@ Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathe
 ## Day-to-day checklist
 
 - [ ] Docs match the tree for anything claimed as current behavior.
-- [ ] Near-term sequence is explicit on GitHub Issues + `docs/plans/<n>-<slug>.md`; next PR scope is reviewably small.
+- [ ] Near-term sequence is explicit on GitHub Issues (milestones + Status + priority labels) + `docs/plans/<n>-<slug>.md`; next PR scope is reviewably small.
 - [ ] Know which workflow step the repo is in (need plan? need signoff? need implement? need review? need consultant merge?).
 - [ ] Status-report requests follow the **Status report** section (live gather + fixed template).
 - [ ] Open `audit:` Issues triaged; no silent ignore of `REQUEST CHANGES`.

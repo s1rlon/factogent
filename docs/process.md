@@ -7,7 +7,7 @@ Standing process notes. The **canonical delivery loop** is **[`workflow.md`](wor
 - **GitHub Issues** are the backlog for delivery slices, standing work, audit findings, and plan signoff.
 - Issue titles preferably use a conventional-commit-style prefix (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, …).
 - Implementation plans in git: `docs/plans/<issue-number>-<slug>.md` ([`plans/README.md`](plans/README.md)).
-- [`roadmap.md`](roadmap.md) is only an optional index pointer — **not** the source of truth.
+- [`roadmap.md`](roadmap.md) is a stable phase map — **not** the live backlog (milestones / Status / labels on Issues are).
 - In-repo `ISSUES.md` is **deprecated** (historical); do not add new entries — open a GitHub Issue instead.
 
 ## Git and review

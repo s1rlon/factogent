@@ -9,7 +9,7 @@ How this project works, end to end. Start here.
 | [roles.md](roles.md) | **Role index** — what each role loads, does, and when they are done |
 | [memory.md](memory.md) | **ai-memory** — what each role writes vs reads (decisions vs hooks vs git); local vs cloud harnesses |
 | [staging-cloud-harness-git-only.md](staging-cloud-harness-git-only.md) | Staging body for local ingest → `decisions/cloud-harness-git-only.md` |
-| [roadmap.md](roadmap.md) | Optional index of GitHub Issues (not the backlog SoT) |
+| [roadmap.md](roadmap.md) | Stable phase map; live order = Issues milestones / Status / labels |
 | [architecture.md](architecture.md) | Player harness (local Factorio MCP + `player/`), control style, planned tools |
 | [factorio-api.md](factorio-api.md) | Game bridge (Lua mod + RCON client) |
 | [operations.md](operations.md) | Install Factorio, run the dev server, smoke tests |

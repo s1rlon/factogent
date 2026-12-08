@@ -43,4 +43,4 @@ factorio-mcp/      # local Factorio MCP server over factorio-api (exists, v0)
 
 ## Delivery path
 
-Delivery board: GitHub Issues (optional index: [roadmap.md](roadmap.md)). Near-term work runs against **local Factorio in this container**. A **Windows laptop** (Steam client join + `auto_pause: true`) is the **final validation** host on the same LAN — not the next PR.
+Delivery board: GitHub Issues (phase map: [roadmap.md](roadmap.md); live order via milestones / Status / labels). Near-term work runs against **local Factorio in this container**. A **Windows laptop** (Steam client join + `auto_pause: true`) is the **final validation** host on the same LAN — not the next PR.

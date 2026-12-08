@@ -63,7 +63,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 | **PR review thread** (`gh pr review`) | Pre-merge diff findings + Verdict |
 | **`docs/plans/<n>-<slug>.md`** | Implementation plan body (in git; authored by planner; numbered by Issue) |
 | **PM status report (chat)** | Consultant-triggered executive snapshot — live from Issues/PRs/plans; format in [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report). Grok `/next-steps` runs the same gather then recommends the next role/action |
-| **`docs/roadmap.md`** | Optional human snapshot only — not the backlog |
+| **`docs/roadmap.md`** | Stable phase map only — live order is Issues (milestones / Status / labels) |
 | **ai-memory `decisions/`** | Why choices were made — see [`memory.md`](memory.md) |
 | **`ISSUES.md`** | **Deprecated** — do not use for new work |
 
@@ -92,7 +92,7 @@ Active example: issue #11 → [`plans/11-player-scaffold.md`](plans/11-player-sc
 | [`roles.md`](roles.md) | Role index, required reading, done-when |
 | [`process.md`](process.md) | Conventional commits, Issues board, privacy |
 | [`plans/README.md`](plans/README.md) | Plan file naming |
-| [`roadmap.md`](roadmap.md) | Optional issue index pointer |
+| [`roadmap.md`](roadmap.md) | Stable phase map (milestones); not the live backlog |
 | [`memory.md`](memory.md) | ai-memory write/read matrix |
 | [`overview.md`](overview.md) | North star and repo map |
 | [`architecture.md`](architecture.md) | Technical shape the plans must respect |
