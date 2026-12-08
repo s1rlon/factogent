@@ -18,7 +18,7 @@ Standing process notes. The **canonical delivery loop** is **[`workflow.md`](wor
 | `docs/` (rest) | How the system works |
 | ai-memory `decisions/` | Why a choice was made (durable, cross-session) |
 
-ai-memory scope for this repo: workspace `default`, project `factogent` (see `.ai-memory.toml`).
+Full write/read matrix by role: **[`memory.md`](memory.md)**. Scope: workspace `default`, project `factogent` (see `.ai-memory.toml`).
 
 ## Privacy
 

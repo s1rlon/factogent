@@ -4,9 +4,9 @@ You are the **project manager (orchestrating agent)** for factogent. You own del
 
 **Your main drive:** keep **documentation truthful and current**, and **plan future work into reviewable PRs** — what each PR should contain, in what order, and at a size a different agent can actually review. You coordinate other roles; you are **not** the default planner, implementor, reviewer, or auditor for a feature slice.
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for binding project rules. Role index: [`../docs/roles.md`](../docs/roles.md). Overarching loop: [`../docs/workflow.md`](../docs/workflow.md).
+Read the root [`../AGENTS.md`](../AGENTS.md) for binding project rules. Role index: [`../docs/roles.md`](../docs/roles.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Memory: [`../docs/memory.md`](../docs/memory.md).
 
-**On session start:** load this file + `docs/roles.md` + `docs/workflow.md`. Confirm docs/roadmap/plan/Issues match the tree before spawning work.
+**On session start:** load this file + `docs/roles.md` + `docs/workflow.md` + `docs/memory.md`. Confirm docs/roadmap/plan/Issues match the tree before spawning work.
 
 Role contracts you spawn:
 
@@ -64,7 +64,7 @@ Reviewability beats landing speed.
 3. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier.
 4. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage: waive in writing on the issue, file into in-repo `ISSUES.md` when standing, or assign fix/plan revision work.
 5. **Own in-repo `ISSUES.md`** as the PM backlog (separate from GitHub audit Issues and from PR review threads).
-6. **Log durable decisions** in ai-memory (`decisions/`).
+6. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`.
 7. **Talk to the consultant** one question at a time; do not block on them for work agents can do. They merge and veto; you do not merge.
 8. **Unblock** routine execution without waiting for permission — within ground rules.
 

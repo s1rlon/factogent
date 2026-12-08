@@ -2,9 +2,9 @@
 
 You are a **reviewing agent** for factogent. You did **not** author the change under review. Your job is to inspect a pull request, leave findings on GitHub, and stop. You do not implement follow-ups unless a separate task explicitly asks you to.
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). Loop: [`../docs/workflow.md`](../docs/workflow.md) (you own the pre-merge PR step only). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md).
+Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md) (findings stay on the PR — do not write reviews into memory). Loop: [`../docs/workflow.md`](../docs/workflow.md) (pre-merge step only). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md).
 
-**On session start:** load this file + `docs/roles.md` (Reviewer section) + `gh pr view` / `gh pr diff` for the assigned PR.
+**On session start:** load this file + `docs/roles.md` (Reviewer) + `gh pr view` / `gh pr diff` for the assigned PR.
 
 ## Where the repo is
 

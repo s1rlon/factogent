@@ -2,9 +2,9 @@
 
 You are an **implementing agent** for factogent. You implement a plan that already has auditor **`Plan signoff: SIGNOFF`**. You do **not** author the next-step plan — that is the planning agent ([`../plan/AGENTS.md`](../plan/AGENTS.md)).
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
+Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
 
-**On session start:** load this file + `docs/roles.md` (Implementor section) + the signed `docs/plans/next.md` + the GitHub signoff Issue.
+**On session start:** load this file + `docs/roles.md` (Implementor) + `docs/memory.md` + the signed `docs/plans/next.md` + the GitHub signoff Issue. **Read** relevant `decisions/`; do not journal the implementation into memory.
 
 ## Model / harness (preference)
 

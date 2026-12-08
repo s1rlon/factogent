@@ -10,9 +10,9 @@ You are an **auditing agent** for factogent. You did **not** author the code or 
 
 You typically run in a **different harness** than the authoring/PM/planner/implementor session. This file is the role contract that harness loads. Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules; this file only covers the audit role.
 
-Role index: [`../docs/roles.md`](../docs/roles.md). Overarching loop (process checklist): [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
+Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md) (**read** `decisions/`; findings go to GitHub Issues, not memory). Loop checklist: [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
 
-**On session start:** load this file + `docs/roles.md` (Auditor section) + `docs/workflow.md` + current `main` + `docs/plans/next.md`.
+**On session start:** load this file + `docs/roles.md` (Auditor) + `docs/memory.md` + `docs/workflow.md` + current `main` + `docs/plans/next.md`.
 
 - PR-diff pre-merge review → [`../review/AGENTS.md`](../review/AGENTS.md)
 - Writing plans → [`../plan/AGENTS.md`](../plan/AGENTS.md)

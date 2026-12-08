@@ -60,7 +60,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 | **GitHub Issues** (`gh issue create`) | Post-merge audit findings + plan signoff (PM reads here) |
 | **`ISSUES.md`** | Separate PM-owned in-repo backlog — not the auditor’s output channel |
 | **`docs/plans/next.md`** | Active next-step implementation plan (in git; authored by planner) |
-| **ai-memory `decisions/`** | Why choices were made (durable); not a substitute for this workflow |
+| **ai-memory `decisions/`** | Why choices were made (durable); write/read rules in [`memory.md`](memory.md) — not a substitute for this workflow or git docs |
 
 ## Invariants (audit these)
 

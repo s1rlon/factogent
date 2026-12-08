@@ -22,11 +22,11 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 ### PM
 
 1. [`../pm/AGENTS.md`](../pm/AGENTS.md)
-2. [`workflow.md`](workflow.md)
+2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md)
 3. [`plans/next.md`](plans/next.md) + open GitHub Issues matching `audit:`
 4. [`roadmap.md`](roadmap.md) when present; [`overview.md`](overview.md); root [`../AGENTS.md`](../AGENTS.md)
 
-**Done when:** next step in the loop is assigned to the right role; docs match reality; upcoming PR scopes stay reviewable.
+**Done when:** next step in the loop is assigned to the right role; docs match reality; upcoming PR scopes stay reviewable; new durable choices have `decisions/` pages.
 
 ### Consultant
 
@@ -39,16 +39,16 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 ### Planner
 
 1. [`../plan/AGENTS.md`](../plan/AGENTS.md)
-2. [`workflow.md`](workflow.md) + [`architecture.md`](architecture.md) + [`roadmap.md`](roadmap.md) when present
-3. Just-merged PR context + current `main`
+2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md) + [`architecture.md`](architecture.md) + [`roadmap.md`](roadmap.md) when present
+3. Just-merged PR context + current `main`; **read** ai-memory `decisions/` for the slice
 4. Open `audit:` Issues the PM says are gates
 
-**Done when:** `docs/plans/next.md` is concrete, one reviewable PR, status `awaiting-audit`, handed to PM/auditor. **No feature coding.**
+**Done when:** `docs/plans/next.md` is concrete, one reviewable PR, status `awaiting-audit`, handed to PM/auditor; any *new* architectural choice filed under `decisions/` (or flagged to PM). **No feature coding.**
 
 ### Auditor
 
 1. [`../audit/AGENTS.md`](../audit/AGENTS.md)
-2. [`workflow.md`](workflow.md) (workflow compliance checklist)
+2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md) (read `decisions/`; do not write findings to memory)
 3. Current `main` + [`plans/next.md`](plans/next.md)
 4. Root [`../AGENTS.md`](../AGENTS.md) + relevant `docs/`
 
@@ -58,15 +58,15 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 1. [`../implement/AGENTS.md`](../implement/AGENTS.md)
 2. Signed [`plans/next.md`](plans/next.md) + the signoff Issue (`Plan signoff: SIGNOFF`)
-3. Touched tool docs / [`architecture.md`](architecture.md) as needed for the slice
+3. Touched tool docs / [`architecture.md`](architecture.md); **read** relevant `decisions/` ([`memory.md`](memory.md))
 
-**Done when:** PR opened that matches the plan, docs updated for any behavior change, size still reviewable, handed to reviewer. **No merge.**
+**Done when:** PR opened that matches the plan, docs updated for any behavior change, size still reviewable, handed to reviewer. **No merge.** Do not journal the impl into memory.
 
 ### Reviewer
 
 1. [`../review/AGENTS.md`](../review/AGENTS.md)
 2. `gh pr view` / `gh pr diff` for the assigned PR
-3. Root [`../AGENTS.md`](../AGENTS.md) + docs for touched areas
+3. Root [`../AGENTS.md`](../AGENTS.md) + docs for touched areas ([`memory.md`](memory.md): findings stay on the PR)
 
 **Done when:** `gh pr review --comment` with **Verdict** line posted; summary back to PM. **No merge.**
 
@@ -74,8 +74,9 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 - **Everything in git** — work is not done until committed (and PRd when it is a change).
 - **No merge** except the consultant.
-- **No PII / no secrets** in git, Issues, PR text, or outbound prompts.
-- **Channels:** PR review thread ≠ GitHub audit Issues ≠ in-repo `ISSUES.md` — see [`workflow.md`](workflow.md).
+- **No PII / no secrets** in git, Issues, PR text, outbound prompts, or ai-memory pages.
+- **Channels:** PR review thread ≠ GitHub audit Issues ≠ in-repo `ISSUES.md` ≠ ai-memory — see [`workflow.md`](workflow.md) and [`memory.md`](memory.md).
+- **ai-memory:** follow [`memory.md`](memory.md) for what to write vs read; hooks capture session noise — do not hand-journal. Durable **why** → `decisions/`; **how it works** → `docs/`.
 - **Per-machine paths:** each role dir may have gitignored `repo-location` (see that dir’s `repo-location.example`).
 
 ## Where contracts live

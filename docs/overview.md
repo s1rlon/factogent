@@ -15,6 +15,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 - **Auditing agent:** post-merge tree + next-plan check (`audit/AGENTS.md`); findings and plan signoff → GitHub Issues for the PM.
 - **Delivery loop:** [`workflow.md`](workflow.md) (canonical; auditors check process against it).
 - **Role index:** [`roles.md`](roles.md) (contracts, required reading, done-when for every role).
+- **ai-memory:** [`memory.md`](memory.md) (what each role writes vs reads).
 
 ## What’s in the repo today
 

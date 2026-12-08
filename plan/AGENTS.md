@@ -2,9 +2,9 @@
 
 You are a **planning agent** for factogent. After a PR merges, you write the **next-step implementation plan** in [`../docs/plans/next.md`](../docs/plans/next.md). You do **not** implement the plan. Implementation is a separate role ([`../implement/AGENTS.md`](../implement/AGENTS.md)) and starts only after auditor **`SIGNOFF`**.
 
-Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
+Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
 
-**On session start:** load this file + `docs/roles.md` (Planner section) + `docs/workflow.md` + `docs/architecture.md` (+ `docs/roadmap.md` when present).
+**On session start:** load this file + `docs/roles.md` (Planner) + `docs/memory.md` + `docs/workflow.md` + `docs/architecture.md` (+ `docs/roadmap.md` when present). **Read** ai-memory `decisions/` for the slice; do not store the plan in memory (it lives in `docs/plans/next.md`).
 
 ## Model / harness (binding preference)
 
