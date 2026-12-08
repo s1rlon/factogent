@@ -29,6 +29,7 @@ implement/         # implementing agent instructions
 review/            # PR-reviewing agent instructions
 audit/             # post-merge audit + plan signoff instructions
 factorio-api/      # game bridge tool (mod + RCON client)
+.cursor/           # Cursor Cloud Agent env (Dockerfile + install)
 .ai-memory.toml    # memory scope pin (default / factogent)
 .cache/            # local Factorio + secrets (gitignored)
 ```

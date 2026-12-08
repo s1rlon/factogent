@@ -1,0 +1,74 @@
+# Cursor Cloud
+
+How to develop factogent from **Cursor Cloud** (cursor.com). Local Factorio ops remain in [`operations.md`](operations.md). Memory harness rules: [`memory.md`](memory.md).
+
+## Environment config
+
+Committed Cloud Agent config lives under [`.cursor/`](../.cursor/):
+
+| File | Role |
+|---|---|
+| `environment.json` | Names the Dockerfile + idempotent `install` hook |
+| `Dockerfile` | Base image tools (`python3`, `openssl`, `curl`, …). **Does not `COPY` app source** — the agent clones the repo |
+| `install.sh` | Idempotent prep: verify tools; download Factorio headless **2.1.25** into `.cache/factorio/` when missing |
+
+`install` runs during each **Build** (disk snapshot). It does **not** start the headless server — start on demand (below).
+
+### Saved vs repo `environment.json`
+
+A personal/team saved environment may still be dashboard-managed (`environmentJson: {}`) and ignore the committed file until the consultant points that environment at the repo file (or recreates the env so Builds read `.cursor/environment.json`). After this lands on `main`, trigger a Build from the dashboard if the binary/tools are not yet on the active snapshot.
+
+## Clone / branch / PR
+
+Cloud Agents already land in a workspace clone of this repo. Role contracts are unchanged (`*/AGENTS.md`):
+
+1. Branch from `main` (`cursor/<slug>-…` per Cloud Agent naming).
+2. Implement only with auditor **`Plan signoff: SIGNOFF`**.
+3. Open a PR with ManagePullRequest / `gh` as the harness allows.
+4. A **different** agent reviews; the **consultant** merges. Agents never merge.
+
+Do **not** commit machine paths or owner account URLs. For `*/repo-location`: cloud sessions use the workspace clone cwd; leave `repo-location` unset (or fill only if a role script requires it). Examples stay generic placeholders and remain gitignored when filled.
+
+## Factorio headless
+
+Binary contract (same as local ops):
+
+`.cache/factorio/bin/x64/factorio`
+
+Verified build: **2.1.25** (override with `FACTORIO_VERSION` only if ops docs change).
+
+Build `install.sh` downloads the public **headless** tarball when the binary is missing. Set `FACTORIO_SKIP_DOWNLOAD=1` to skip. If factorio.com is unreachable during Build, bake the extract into a snapshot manually — still **never** commit the binary.
+
+On-demand server (do not auto-start on every agent boot):
+
+```bash
+factorio-api/scripts/start-server.sh
+python3 factorio-api/rcon_client.py --ping
+python3 factorio-api/rcon_client.py --state
+```
+
+RCON password is generated under gitignored `.cache/rcon.password` (mode `600`) by the start script — not a dashboard secret.
+
+## Secrets (dashboard only)
+
+Inject via the Cloud Agents Secrets tab. Never commit values; never paste secrets into prompts, Issues, or PR text.
+
+| Secret | When |
+|---|---|
+| *(none required for headless download)* | Public headless URL works without an account |
+| `FACTORIO_USERNAME` + `FACTORIO_TOKEN` | Optional authenticated `get-download` path (Build or Runtime) |
+| `FACTORIO_SKIP_DOWNLOAD` | Set to `1` to skip install download |
+| `GH_TOKEN` | Optional fine-grained PAT when the built-in GitHub App token cannot write Issues / post PR reviews (project preference) |
+
+## No ai-memory (hard constraint)
+
+**ai-memory is unavailable from cloud by project policy — never wire or tunnel MCP to the LAN memory server.**
+
+Cloud sessions:
+
+- Skip ai-memory tools entirely.
+- Operate from **git only**: root `AGENTS.md`, `docs/`, `docs/plans/`, GitHub Issues.
+- Put durable *why* in git docs and/or Issue comments (Decision / Why / Consequences), then stage for local PM ingest — see [`memory.md`](memory.md) and [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md).
+- Do **not** invent harness-local wikis or claim “Cursor cannot run MCP.” Platform MCP is fine for other tools; **this project** keeps memory on the LAN.
+
+Closing GitHub Issues from cloud may 403 (App ACL). Leave board cleanup to a local session / the Project cleanup log — not a Done-when for env smoke.

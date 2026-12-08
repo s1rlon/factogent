@@ -58,3 +58,7 @@ python3 factorio-api/rcon_client.py -vv --state
 ```
 
 Mod-side lines contain `[factogent-api]` in `.cache/factorio-server.log` (and Factorio’s own log under `.cache/factorio/`).
+
+## Cursor Cloud
+
+Cloud Agent environment config (`.cursor/`), clone/branch/`gh`, secrets injection, `repo-location`/cwd, and the **no ai-memory** operating rules live in [`cursor-cloud.md`](cursor-cloud.md). Binary path, `start-server.sh`, and `--ping` / `--state` smoke above are the same contract on Cloud when the Build has prepared `.cache/factorio`.
