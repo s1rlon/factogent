@@ -66,7 +66,7 @@ Done means: `observe` additionally reports a bounded, capped list of resource pa
 
 ## Follow-ups (deferred, name the Issues)
 
-- **#62 — `feat: Factorio MCP mine/craft + mod-spawned character`** (actor direction decided (former #53 closed)): create/maintain the headless character and wire `mine`/`craft` + item-cost `place`. It consumes `world-state` typed `ResourcePatch` to choose a real ore target before mining — the sequencing the architecture requires (see *Headless actor (character)*, currently on PR #63).
+- **#62 — `feat: Factorio MCP mine/craft + mod-spawned character`** (actor direction decided (former #53 closed)): create/maintain the headless character and wire `mine`/`craft` + item-cost `place`. It consumes `world-state` typed `ResourcePatch` to choose a real ore target before mining — the sequencing the architecture requires (see *Headless actor (character)*, in `docs/architecture.md`).
 - **World-state search / durability (future Issue):** directed multi-box exploration / nearest-uncharted ore and any persistent cross-observation cache, if a later profiling need appears. Out of scope for v0.
 
 ## Durable why (staged for PM backport)
