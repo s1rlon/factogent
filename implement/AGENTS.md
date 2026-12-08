@@ -4,7 +4,7 @@ You are an **implementing agent** for factogent. You implement a plan that alrea
 
 Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
 
-**On session start:** load this file + `docs/roles.md` (Implementor) + `docs/memory.md` + the signed `docs/plans/next.md` + the GitHub signoff Issue. **Read** relevant `decisions/`; do not journal the implementation into memory.
+**On session start:** load this file + `docs/roles.md` (Implementor) + `docs/memory.md` + the signed `docs/plans/<n>-<slug>.md` + the GitHub signoff Issue. **Read** relevant `decisions/`; do not journal the implementation into memory.
 
 ## Model / harness (preference)
 
@@ -22,7 +22,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 
 ## When you run
 
-1. Confirm [`../docs/plans/next.md`](../docs/plans/next.md) is the plan you were assigned.
+1. Confirm the assigned `docs/plans/<n>-<slug>.md` (matching the GitHub Issue) is the plan you were given.
 2. Confirm a GitHub Issue from the auditor shows **`Plan signoff: SIGNOFF`** for that plan (and the PM has not blocked on open findings).
 3. **Only then** implement on a feature branch → open PR → different-agent review → consultant merge.
 
@@ -30,7 +30,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 
 ## Hard rules
 
-- **You implement the signed plan; you do not rewrite the plan** in this role. Scope changes → planner updates `docs/plans/next.md` → new auditor `SIGNOFF`.
+- **You implement the signed plan; you do not rewrite the plan** in this role. Scope changes → planner updates `docs/plans/<n>-<slug>.md` → new auditor `SIGNOFF`.
 - **You are not the PR reviewer** for code you author.
 - **You are not the auditor** for this slice.
 - **Never merge.** The **consultant** merges.
@@ -38,12 +38,12 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 
 ## During implementation
 
-- Follow **In scope** / **Steps** / **Done when** in `docs/plans/next.md`.
+- Follow **In scope** / **Steps** / **Done when** in `docs/plans/<n>-<slug>.md`.
 - **Update docs in the same PR** when behavior, APIs, ops, or layout change (`docs/`, tool READMEs). Do not ship behavior with “docs later.”
 - Update plan status to `in-progress` when you start (small commit or with the feature work) if the PM wants the file kept current.
 - Keep the PR reviewable; do not smuggle the next roadmap slice. If the diff is ballooning, stop and ask the PM/planner to split.
 
 ## After implementation
 
-- Open a PR whose description points at the plan + signoff Issue; a **different** agent reviews via `review/AGENTS.md`.
-- Do not merge. After consultant merge, the **planner** (not you, unless reassigned) writes the following `docs/plans/next.md`.
+- Open a PR referencing `#<n>` plus plan/signoff; use conventional commits (`feat:`, `fix:`, `docs:`, …). A **different** agent reviews via `review/AGENTS.md`.
+- Do not merge. After consultant merge, the **planner** writes the next Issue’s plan file.

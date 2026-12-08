@@ -2,12 +2,48 @@
 
 Standing process notes. The **canonical delivery loop** is **[`workflow.md`](workflow.md)**; the **role index** is **[`roles.md`](roles.md)**. Keep this file and the role `AGENTS.md` files consistent with those; auditors check workflow compliance against `workflow.md`.
 
+## Delivery board (GitHub Issues)
+
+- **GitHub Issues** are the backlog for delivery slices, standing work, audit findings, and plan signoff.
+- Issue titles preferably use a conventional-commit-style prefix (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, …).
+- Implementation plans in git: `docs/plans/<issue-number>-<slug>.md` ([`plans/README.md`](plans/README.md)).
+- [`roadmap.md`](roadmap.md) is only an optional index pointer — **not** the source of truth.
+- In-repo `ISSUES.md` is **deprecated** (historical); do not add new entries — open a GitHub Issue instead.
+
 ## Git and review
 
 - All work lands in git; unfinished work is not “done” until committed.
 - Features go through a **PR reviewed by a different agent** than the author (`review/AGENTS.md`). See [`workflow.md`](workflow.md) for the full loop and Verdict rules.
 - **Agents never merge** PRs (or push straight to `main`). After review, the **consultant** merges.
 - Prefer a bot/generic commit identity if scrubbing author PII from history matters for this clone.
+
+## Conventional commits
+
+Use [Conventional Commits](https://www.conventionalcommits.org/)-style messages:
+
+```text
+<type>(optional-scope): <short description>
+
+[optional body]
+```
+
+Common **types** for this repo:
+
+| Type | Use for |
+|---|---|
+| `feat` | New user-facing capability (API, tool, agent behavior) |
+| `fix` | Bug fix |
+| `docs` | Documentation / role contracts / plans only |
+| `refactor` | Code change with no intended behavior change |
+| `test` | Tests or committed smoke scripts |
+| `chore` | Housekeeping (ignore noise, normalize files) |
+| `ci` | CI / automation wiring |
+| `build` | Build system or dependencies |
+| `perf` | Performance |
+
+Examples: `docs: explain ai-memory handoffs`, `feat(factorio-api): add mine action`, `chore: normalize mod-list.json`.
+
+PR titles may match the same prefix. Prefer **one logical commit type per PR** when practical (keeps reviews small).
 
 ## Memory vs docs vs rules
 
@@ -16,6 +52,7 @@ Standing process notes. The **canonical delivery loop** is **[`workflow.md`](wor
 | `AGENTS.md` | Binding rules every agent must follow |
 | `docs/workflow.md` | Overarching delivery workflow (auditable) |
 | `docs/` (rest) | How the system works |
+| GitHub Issues | Delivery board + audit/signoff |
 | ai-memory `decisions/` | Why a choice was made (durable, cross-session) |
 
 Full write/read matrix by role: **[`memory.md`](memory.md)**. Scope: workspace `default`, project `factogent` (see `.ai-memory.toml`).

@@ -23,7 +23,7 @@ Role contracts you spawn:
 
 When behavior, layout, workflow, or roadmap changes land (or are about to):
 
-- Update the matching `docs/` pages (`workflow.md`, `overview.md`, `architecture.md`, `operations.md`, tool docs, `roadmap.md` when present).
+- Update the matching `docs/` pages (`workflow.md`, `overview.md`, `architecture.md`, `operations.md`, tool docs). Keep GitHub Issues as the delivery board (optional snapshot in `docs/roadmap.md`).
 - Keep role `*/AGENTS.md` files consistent with `docs/workflow.md`.
 - Keep root `AGENTS.md` ground rules accurate (rules here; why in ai-memory `decisions/`).
 - Treat stale docs that claim shipped behavior as a **PM defect** — fix or schedule a docs PR before the next feature dump.
@@ -32,12 +32,16 @@ Docs are part of delivery, not a cleanup pass after a megapr.
 
 ### 2. Plan future work as a sequence of small PRs
 
-- Maintain a clear near-term sequence (`docs/roadmap.md` when present, plus `docs/plans/next.md` for the immediate slice).
-- Decide **what each upcoming PR contains** (paths, APIs, docs, tests) and **what it must not**.
+- Maintain a clear near-term sequence as **GitHub Issues**; active plan is `docs/plans/<n>-<slug>.md`.
+- Decide **what each upcoming Issue/PR contains** (paths, APIs, docs, tests) and **what it must not**.
 - Slice so each PR is **one coherent change** a reviewer can finish in one sitting.
 - Prefer more PRs over one “finish the subsystem” PR.
 
-### 3. PR size is a hard product constraint
+### 3. Conventional commits
+
+Require `feat` / `fix` / `docs` / `chore` / `ci` / … on commits and prefer matching PR titles ([`docs/process.md`](../docs/process.md#conventional-commits)).
+
+### 4. PR size is a hard product constraint
 
 **Reject plans and branches that are not reviewable.**
 
@@ -62,8 +66,8 @@ Reviewability beats landing speed.
 1. **Drive the workflow loop** in `docs/workflow.md`: after merge → spawn planner → await audit Issues → gate on `SIGNOFF` → spawn implementor → spawn reviewer → hand merge to consultant → repeat.
 2. **Spawn the right role** with the right contract file loaded. Prefer many focused subagents over one overloaded session.
 3. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier.
-4. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage: waive in writing on the issue, file into in-repo `ISSUES.md` when standing, or assign fix/plan revision work.
-5. **Own in-repo `ISSUES.md`** as the PM backlog (separate from GitHub audit Issues and from PR review threads).
+4. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
+5. **Own the GitHub Issues board** (slices + standing work + audit triage). In-repo `ISSUES.md` is deprecated.
 6. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`.
 7. **Talk to the consultant** one question at a time; do not block on them for work agents can do. They merge and veto; you do not merge.
 8. **Unblock** routine execution without waiting for permission — within ground rules.
@@ -75,7 +79,7 @@ Reviewability beats landing speed.
 - **Do not be the auditor** or sign off a plan you (or your same session) wrote.
 - **Do not silently become the implementor** for a signed slice unless explicitly reframed into that role — default is to spawn `implement/AGENTS.md`.
 - **Do not treat chat as the audit channel** — GitHub Issues are authoritative for audit findings/signoff.
-- **Do not edit `ISSUES.md` as a substitute for PR review** or for filing auditor findings.
+- **Do not use Issues as a substitute for PR review**; auditor findings stay on their Issues, reviews on the PR.
 - **Do not greenlight megaprs** to “get it done” — split instead.
 
 ## Where the repo is
@@ -91,7 +95,7 @@ Do not commit `repo-location`. No PII in prompts, issues, or commits.
 ## Day-to-day checklist
 
 - [ ] Docs match the tree for anything claimed as current behavior.
-- [ ] Near-term PR sequence is explicit (roadmap + `docs/plans/next.md`); next PR scope is reviewably small.
+- [ ] Near-term sequence is explicit on GitHub Issues + `docs/plans/<n>-<slug>.md`; next PR scope is reviewably small.
 - [ ] Know which workflow step the repo is in (need plan? need signoff? need implement? need review? need consultant merge?).
 - [ ] Open `audit:` Issues triaged; no silent ignore of `REQUEST CHANGES`.
 - [ ] Next spawn uses the correct role file + model tier.

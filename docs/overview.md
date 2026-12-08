@@ -9,7 +9,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 - **Project manager (orchestrating agent):** keeps docs current; sequences small reviewable PRs; coordinates the loop (`pm/AGENTS.md`). Not the default implementer.
 - **Consultant (human):** judgment, veto, **merges**, environment access. Ask **one question at a time**.
 - **Subagents:** plan, implement, research, review, audit. Writer ≠ reviewer/auditor; no self-signoff on plans.
-- **Planning agent:** writes `docs/plans/next.md` only (`plan/AGENTS.md`); prefer smarter / higher-thinking models than implementor.
+- **Planning agent:** writes `docs/plans/<n>-<slug>.md` for the next GitHub Issue (`plan/AGENTS.md`); prefer smarter / higher-thinking models than implementor.
 - **Implementing agent:** codes a signed-off plan only (`implement/AGENTS.md`); may use a lighter model.
 - **Reviewing agent:** PR-diff findings on GitHub (`review/AGENTS.md`).
 - **Auditing agent:** post-merge tree + next-plan check (`audit/AGENTS.md`); findings and plan signoff → GitHub Issues for the PM.
@@ -21,7 +21,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 
 ```
 AGENTS.md          # binding project rules
-ISSUES.md          # PM backlog (separate from PR review threads)
+ISSUES.md          # deprecated (use GitHub Issues)
 docs/              # how the system works (workflow, roles, plans, roadmap, …)
 pm/                # project-manager agent instructions
 plan/              # planning agent instructions (stronger model preferred)
@@ -37,4 +37,4 @@ factorio-api/      # game bridge tool (mod + RCON client)
 
 ## Delivery path
 
-See [roadmap.md](roadmap.md). Near-term work runs against **local Factorio in this container**. A **Windows laptop** (Steam client join + `auto_pause: true`) is the **final validation** host on the same LAN — not the next PR.
+Delivery board: GitHub Issues (optional index: [roadmap.md](roadmap.md)). Near-term work runs against **local Factorio in this container**. A **Windows laptop** (Steam client join + `auto_pause: true`) is the **final validation** host on the same LAN — not the next PR.

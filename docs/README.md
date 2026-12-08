@@ -8,12 +8,12 @@ How this project works, end to end. Start here.
 | [workflow.md](workflow.md) | **Canonical delivery loop** (PM orchestrates: plan → audit → implement → review → merge) |
 | [roles.md](roles.md) | **Role index** — what each role loads, does, and when they are done |
 | [memory.md](memory.md) | **ai-memory** — what each role writes vs reads (decisions vs hooks vs git) |
-| [roadmap.md](roadmap.md) | PR slices toward red science + Windows validation |
+| [roadmap.md](roadmap.md) | Optional index of GitHub Issues (not the backlog SoT) |
 | [architecture.md](architecture.md) | Agent loop, control style, planned tools |
 | [factorio-api.md](factorio-api.md) | Game bridge (Lua mod + RCON client) |
 | [operations.md](operations.md) | Install Factorio, run the dev server, smoke tests |
-| [process.md](process.md) | Git hygiene, memory vs docs, privacy (points at workflow) |
-| [plans/](plans/) | Active next-step implementation plan (`next.md`) |
+| [process.md](process.md) | Conventional commits, Issues board, privacy |
+| [plans/](plans/) | Plans named `docs/plans/<issue>-<slug>.md` |
 
 **Start here for agents:** [roles.md](roles.md) → your `*/AGENTS.md` → [workflow.md](workflow.md).
 

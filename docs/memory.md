@@ -10,10 +10,9 @@ This doc is the **project override** for “what agents put in memory.” Role `
 |---|---|---|
 | Root `AGENTS.md` | Binding rules (“always / never”) | PM (via PR) |
 | `docs/` | How the system works *now* (workflow, roles, architecture, ops) | PM / implementor (in git PRs) |
-| GitHub Issues (`audit:`) | Post-merge audit findings + plan signoff | Auditor |
-| `ISSUES.md` | PM-owned standing backlog in git | PM |
+| GitHub Issues | Delivery board, standing work, audit findings (`audit:`), plan signoff | PM / auditor |
 | PR review thread | Pre-merge Verdict + diff findings | Reviewer |
-| `docs/plans/next.md` | Active next-slice plan | Planner |
+| `docs/plans/<n>-<slug>.md` | Implementation plan for GitHub Issue `#n` | Planner |
 | **ai-memory `decisions/`** | **Why** a durable choice was made | PM (default); planner when a plan *creates* a new architectural choice |
 | ai-memory other pages (`gotchas/`, `notes/`, …) | Cross-session pitfalls / research worth keeping | Any role when criteria below match — prefer PM consolidate |
 | ai-memory observations / sessions | Automatic session trail | **Hooks only** — agents do not write these by hand |
@@ -55,14 +54,14 @@ Static MCP clients pass `workspace: "default"` and `project: "factogent"` on eve
 | Do | Don’t |
 |---|---|
 | Own `decisions/` for process, hosting, architecture, and consultant calls | Mirror entire docs into memory |
-| After triage, optionally note standing gotchas if they are cross-session and not just an `ISSUES.md` row | File audit findings in memory instead of GitHub Issues |
+| After triage, optionally note standing gotchas if they are cross-session and not just a GitHub Issue row you forgot to triage | File audit findings in memory instead of GitHub Issues |
 | Ensure planner/implementor decisions they surface get a `decisions/` page if missing | Hand-write session observations |
 
 ### Planner ([`../plan/AGENTS.md`](../plan/AGENTS.md))
 
 | Do | Don’t |
 |---|---|
-| **Read** `decisions/` + docs before scoping | Dump the plan into memory — plan lives in `docs/plans/next.md` |
+| **Read** `decisions/` + docs before scoping | Dump the plan into memory — plan lives in `docs/plans/<n>-<slug>.md` |
 | If the plan **introduces a new durable choice** (new tool boundary, host mode, control-plane trade-off), file or ask PM to file `decisions/` **and** reflect it in git docs | Treat memory as the plan store |
 
 ### Implementor ([`../implement/AGENTS.md`](../implement/AGENTS.md))
@@ -77,7 +76,7 @@ Static MCP clients pass `workspace: "default"` and `project: "factogent"` on eve
 | Do | Don’t |
 |---|---|
 | **Read** nothing required from memory for a normal PR review (diff + git docs suffice) | Post review findings into memory |
-| Optionally note a recurring gotcha to PM if it should become `decisions/` or `ISSUES.md` | Replace `gh pr review` with a memory page |
+| Optionally note a recurring gotcha to PM if it should become `decisions/` or a GitHub Issue | Replace `gh pr review` with a memory page |
 
 ### Auditor ([`../audit/AGENTS.md`](../audit/AGENTS.md))
 
