@@ -1,94 +1,92 @@
-# Plan: Factorio MCP mine/craft + mod-spawned character
+# Plan: Factorio MCP mine/craft via real agent character
 
 **GitHub issue:** #62
-**After merge:** #69 @ `11c465a` (world-state v0 + observe resources). Actor direction decided (former #53 closed). Related (out of scope): #66.
+**After merge:** #69 @ `11c465a` (world-state v0 + observe resources). Actor direction refined (former #53): **real character + player-like APIs**, not script cheats. Related (out of scope): #66.
 **Status:** awaiting-audit
 
 ## Goal
 
-Give the player **hand actions** on the Factorio MCP server: a **mod-spawned agent character** with inventory, plus MCP tools **`mine`** and **`craft`**, and **item-cost `place`** that deducts from that character. Mining must deplete **real map resources** that were first located via `observe` → `world-state` selection helpers — never invent or free-spawn ore. The agent character is **create-if-missing**, script-owned, and **never** the connected human observer’s character when `player_count > 0`.
+Give the player **hand actions** that behave like a **real Factorio character**, not a fake inventory bot. The mod owns one **agent `character` entity** (create-if-missing, never the human observer). MCP tools **`mine`** and **`craft`** drive that character through **LuaControl / player-equivalent APIs** so yields, craft time, ingredient removal, and crafting queues match what a human player gets. Mining must target a **real map entity** first found via `observe` → `world-state` — never invent ore or choose an arbitrary loot count. **`place`** spends the matching item from that character’s inventory.
 
-Done means: the mod maintains one stable agent character; `mine` / `craft` are MCP tools with tests + docs; `place` consumes the matching place-result item from the agent inventory (or returns a fixed short error); the find-ore-before-mine path is documented and smokeable; outputs stay bounded; PR stays reviewably small.
+Done means: agent character exists; `mine` / `craft` use real character APIs (documented); no `amount=` loot knob; craft uses `begin_crafting` (real time / queue / ingredients); find-ore-before-mine path is smokeable; outputs stay bounded; PR stays reviewably small (split if needed).
+
+## Binding design (consultant)
+
+| Do | Don’t |
+|---|---|
+| Real `character` entity with real main inventory (and later armor/equipment) | Force-bank-only or parallel fake bags as the actor |
+| `mine` / chop → character mine APIs (`mine_entity` and/or `mining_state`); game decides drop | Caller picks how many ore/wood; manual `resource.amount` edit + `insert` |
+| `craft` → `begin_crafting` (time, ingredients, dependency queue) | Same-tick invent products / skip craft time |
+| Tools always target the **mod-managed agent** character | Hijack a connected human’s `LuaPlayer.character` |
+| Headless OK with script-spawned character | Require a second always-connected agent game client unless an API gap forces it later |
+
+**Why not a connected agent `LuaPlayer`?** Headless runs with `player_count == 0`; you cannot simulate a connected `LuaPlayer`. A mod-spawned **character entity** still exposes `LuaControl` (`mine_entity`, `begin_crafting`, inventories). Keep agent ≠ observer when a human joins.
 
 ## In scope
 
-- **`factorio-api/mod/factogent-api/control.lua`** — agent character + hand actions (mod version **0.3.0**):
-  - **Agent character (create-if-missing):** helpers that resolve a single mod-managed `character` entity for force `player` (default), stored under Factorio 2.x `storage` (e.g. unit number / surface + position recovery). On missing/invalid entity, spawn a new `character` on the default surface near map origin (or last known position) and record it. **Never** assign `game.players[n].character` or drive a connected player’s body. Log `[factogent-api]` when creating/recovering (tick + unit number; no payload dumps).
-  - **Coexistence:** when `#game.connected_players > 0`, tools still target only the mod-managed agent character. Document and test (offline with mocked paths / live note) that human observer characters are untouched.
-  - **`mine(args)`** — same-tick script mine into agent inventory. Args: `x`, `y` (required), optional `name` (resource prototype filter), optional `amount` (items to take; default 1, clamped to a small max e.g. 50), optional `surface`. Mod finds a **real** resource entity at/near that position (small search radius, e.g. ≤ 1 tile); if none (or name mismatch) → `{ok=false, error="no resource"}`. On success: reduce `entity.amount` (destroy when depleted), insert the mined item into the agent character’s main inventory, return `{ok=true, name, amount, position, inventory=…}` with a **capped** inventory summary (top-N stacks). **Refuse** if inventory cannot hold the items (`inventory full`). **Never** create resource entities.
-  - **`craft(args)`** — same-tick script craft (not multi-tick crafting queue). Args: `recipe` (required prototype name), optional `count` (default 1, clamped e.g. ≤ 50). Validate recipe; check agent main inventory for ingredients; remove ingredients; insert products (or `{ok=false, error="missing ingredients"}` / `"inventory full"` / `"unknown recipe"`). Return `{ok=true, recipe, count, inventory=…}` capped like mine.
-  - **`place` item cost:** before `create_entity`, look up the entity’s place-result / item-to-place, require that item in the **agent** character inventory, remove it, then place. On missing item → `{ok=false, error="missing items"}` (do not create the entity). Keep existing `can_place_entity` / unknown-entity errors. Drop the v0 “no inventory deduction” limitation.
-  - Reuse the existing `{ok,…}` / `pcall` / arg-table conventions from #6. Bump `info.json` **0.2.1 → 0.3.0**.
-- **`factorio-mcp/server.py`** — expose tools (no new transport):
-  - Add `mine` and `craft` to `TOOLS` with real `inputSchema` (`additionalProperties: false`); neither is `readOnlyHint`. Route via existing `_remote_call_with_args` + `_decode_action_result` / injection guards.
-  - `tools/list` becomes exactly: `ping`, `get_state`, `observe`, `place`, `mine`, `craft`.
-  - Bump server version / instructions string to mention mine/craft. Keep #11/#45 password/host leak guarantees.
-- **Find-ore-before-mine contract (player + docs, hard gate in mod):**
-  - Player / skills call `observe` → parse with `world-state` → `nearest_resource` / `richest_resource` → pass that patch’s `x`/`y` (and optional `name`) into `mine`.
-  - Mod is the hard gate: no resource entity at the coordinates → error. MCP does **not** invent coordinates. No free resources.
-  - Do **not** add a convenience “auto-find-and-mine” MCP tool in this slice (keeps one concern; #8 can compose later).
-- **`factorio-mcp/test_server.py`** — offline:
-  - `tools/list` set includes `mine`/`craft`; schemas present; injection-safe args; closed-port leak tests extended; decoder cases for new short errors (`no resource`, `missing ingredients`, `missing items`, …).
-  - `FACTOGENT_LIVE=1`: ensure character exists (implicit via mine); `observe` → parse resources with `world-state` when present → `mine` a real patch → assert inventory gained / resource amount dropped; `craft` a basic recipe when ingredients allow (or seed via mine); `place` fails without item then succeeds after craft/mine as appropriate. Ore presence remains map-tolerant (skip hard ore-name asserts when `resources` empty; still assert character + error paths).
-- **Docs (match behavior, in this PR):**
-  - `docs/factorio-api.md` — remote API **v0.3.0**: agent character, `mine` / `craft`, item-cost `place`; retire stale “#53 unresolved” wording.
-  - `factorio-mcp/README.md` — tools table + args + fixed errors + find-ore-before-mine note.
-  - `docs/architecture.md` — mark mine/craft/item-cost place as landed on the mod-spawned character; keep observer coexistence.
-  - `player/instructions.md` — list `mine`/`craft`; require observe → world-state → mine; place consumes agent inventory.
-  - `world-state/README.md` — one line that #62 `mine` consumes selected `ResourcePatch` coordinates (package code unchanged unless a tiny cross-link helps).
-- **Why one reviewable PR:** ~6–8 files, additive on the #6/#7 patterns. Rough size: `control.lua` +~180–220, `info.json` 1, `server.py` +~80–100, tests +~150–180, docs +~60–80 → **≈ 470–580 lines**. Target ≪ 500; if the implementor crosses ~500 before docs, **split**: (A) character + `mine` + docs for find-ore path; (B) `craft` + item-cost `place`. Prefer one PR when it stays reviewable.
+- **`factorio-api/mod/factogent-api/control.lua`** — agent character + player-like hand actions (mod **0.3.0**):
+  - **Agent character (create-if-missing):** resolve one mod-managed `character` for force `player` (default), stored in Factorio 2.x `storage` (unit number / surface + position recovery). Spawn near map origin (or last known position) when missing. **Never** assign `game.players[n].character` or drive a connected player’s body. Log create/recover with tick + unit number (no payload dumps).
+  - **Coexistence:** when `#game.connected_players > 0`, tools still target only the agent character.
+  - **`mine(args)`** — player-equivalent mine/chop of **one** real target. Args: `x`, `y` (required), optional `name` (entity/resource prototype filter), optional `surface`. **No `amount` argument.** Mod finds a real mineable entity at/near that position (small radius, e.g. ≤ 1 tile); missing / mismatch → `{ok=false, error="no resource"}` (or `"cannot mine"`). On success call the character API that matches vanilla mining (prefer `character.mine_entity(entity)` so drops/events match a player mine; if progressive `mining_state` is required for correct ore/tree behavior on this Factorio version, start mining and return a bounded in-progress status — do **not** invent loot). Return a compact `{ok=true, name, position, …}` plus a **capped** inventory summary. Refuse when the character cannot mine / inventory cannot hold (fixed short errors). **Never** create resource entities; **never** set `entity.amount` by hand.
+  - **`craft(args)`** — real crafting queue. Args: `recipe` (required), optional `count` (how many crafts to **queue**, default 1, clamped small e.g. ≤ 50 — this is queue depth, not “spawn N free items”). Call `character.begin_crafting{ recipe=…, count=… }` (or equivalent). Ingredients leave inventory and crafts take **game time** / queue deps as Factorio does. Return `{ok=true, recipe, queued, …}` and/or bounded queue/inventory snapshot; map failures to fixed short errors (`missing ingredients`, `unknown recipe`, …). **Do not** same-tick insert products.
+  - **Status surface (minimal):** extend `get_state` (or mine/craft results) with a **capped** craft-queue / mining-progress snippet so the player can poll while craft/mine runs across ticks. Keep payloads tiny.
+  - **`place` item cost:** require the place-result item in the **agent character** inventory, remove it, then place (or fail `missing items`). Prefer character-consistent placement checks; keep `can_place_entity` / unknown-entity errors. Drop the v0 free-place limitation.
+  - Reuse `{ok,…}` / `pcall` / arg-table conventions. Bump `info.json` **0.2.1 → 0.3.0**.
+- **`factorio-mcp/server.py`** — expose `mine` / `craft` (no new transport):
+  - Real `inputSchema`; neither is `readOnlyHint`. Route via existing arg remote helpers + injection guards.
+  - `tools/list`: `ping`, `get_state`, `observe`, `place`, `mine`, `craft`.
+  - Update server version / instructions. Keep #11/#45 leak guarantees.
+- **Find-ore-before-mine:** player calls `observe` → `world-state` → `nearest_resource` / `richest_resource` → `mine` with those coordinates. Mod hard-gates on a real entity. No auto-find-and-mine convenience tool in this slice.
+- **Tests:** offline schemas/errors/injection; `FACTOGENT_LIVE=1`: ensure character; observe → world-state → `mine` real target → inventory matches **vanilla-like** gain (not a caller-chosen count); `craft` queues and consumes ingredients (assert queue / missing-ingredients / later completion via get_state or wait); `place` fails without item then succeeds after craft. Map-tolerant when no nearby resources.
+- **Docs:** `docs/factorio-api.md` v0.3.0; `factorio-mcp/README.md`; `docs/architecture.md` (player-like character APIs + observer coexistence); `player/instructions.md`; scrub stale “#53 unresolved” / free-place / “same-tick craft” claims; one-line world-state pointer.
+- **Size:** target ≪ 500 lines. If over: **(A)** character + `mine` + get_state mining snippet + docs; **(B)** `craft` + item-cost `place` + queue snippet.
 
 ## Out of scope
 
-- **#66 — observe chart / fog filter.** Charted-chunk filtering of `observe` (no god-view peek into uncharted chunks) stays a **separate** Issue. Do not fold FoW filtering into this PR unless a one-line call is literally required for mine to compile (it is not). Mention #66 as related follow-up only.
-- **Pathfinding / walking / reach simulation.** v0 may teleport or act at the resource tile for same-tick mine; no navigation stack.
-- **Multi-tick crafting queue / crafting progress polls.** Same-tick script craft only; tick-accurate `begin_crafting` is a later Issue if needed.
-- **Force-bank-only inventory** or free `create_entity` / free item injection as the actor model (rejected; former #53).
-- **Auto-explore / multi-box ore search** beyond a single `observe` box (future; #8 may compose).
-- **New MCP tool for inventory-only read** (inventory summary rides on mine/craft/place results). Optional later.
-- **Cloud MCP / ai-memory tunnels.** Factorio MCP stays local-only.
-- **#8 mine-iron vertical slice**, burner skills, goal-stack/critic — consumers of this surface, not this PR.
+- **#66** observe chart / fog filter (separate).
+- **Pathfinding / walking / reach** — v0 may move the character to the target tile for mine range; no navigation skill stack.
+- **Dedicated always-on agent game client / connected agent `LuaPlayer`** — only reopen if character LuaControl proves insufficient.
+- **Armor / equipment UI tools** — character has the slots; dedicated MCP for armor can wait; do not fake a second inventory model.
+- **Force-bank-only inventory**, free `create_entity`, free item injection as the actor model.
+- **Auto-explore / multi-box ore search**; **#8** vertical slice; cloud MCP / ai-memory tunnels.
 
 ## Steps
 
-1. Branch from `main` (post-#69). In `control.lua`, add agent-character ensure/recover (storage-backed, never hijack connected players), then `mine` and `craft`, then item-cost on `place`. Bump `info.json` to `0.3.0`.
-2. In `server.py`, register `mine` / `craft` tools and routes; update version/instructions; keep arg validation and fixed error mapping.
-3. Extend `test_server.py` offline coverage; run `python3 -m unittest discover -s factorio-mcp -v` and `python3 -m unittest discover -s world-state -v` (world-state unchanged but still green).
-4. Live smoke (`FACTOGENT_LIVE=1`) with Factorio + updated mod: observe → world-state select (when resources present) → mine → craft/place item-cost paths; record redacted output + byte sizes on the PR. Confirm `player_count > 0` coexistence at least by code inspection + a short manual note if a second client is available (do not block on a second client if unavailable — document the verify gap).
-5. Update `docs/factorio-api.md`, `factorio-mcp/README.md`, `docs/architecture.md`, `player/instructions.md`, and the one-line world-state pointer. Scrub stale “#53 unresolved / place does not consume items” claims.
-6. Open a `feat:` PR referencing #62. Different-agent review; consultant merges. **Do not implement in the planning session.**
+1. Branch from `main`. Character ensure/recover; implement `mine` via character mine APIs (no amount knob; no manual resource edits); bump mod to `0.3.0`.
+2. Implement `craft` via `begin_crafting`; add capped queue/progress on `get_state` (or action results). Then item-cost `place`.
+3. MCP tools + offline tests; keep world-state tests green.
+4. Live smoke: observe → world-state → mine; craft queue + ingredient removal; place item-cost. Record redacted output. Note any dual-client observer check gap.
+5. Docs + scrub #53 / free-place / instant-craft language. Open `feat:` PR referencing #62. Do not implement in the planning session.
 
 ## Done when
 
-- [ ] Mod maintains a create-if-missing **agent character** (storage-backed); tools never drive a connected human’s character.
-- [ ] `factorio-mcp` exposes `mine` and `craft`; `tools/list` is exactly `ping`, `get_state`, `observe`, `place`, `mine`, `craft`.
-- [ ] `mine` only depletes a **real** resource entity at/near the given coordinates (mod hard gate); no resource creation; find-ore-before-mine path documented (`observe` → `world-state` → `mine`).
-- [ ] `craft` is same-tick script craft from agent inventory with fixed short errors.
-- [ ] `place` deducts the place-result item from the **agent** inventory (or `missing items`); v0 free-place limitation removed.
-- [ ] Offline unit tests pass without Factorio; live smoke recorded on the PR when Factorio is available.
-- [ ] Docs match (`docs/factorio-api.md` v0.3.0, MCP README, architecture, player instructions); #66 explicitly not swallowed.
-- [ ] PR ≪ 500 lines net (or split A/B as above); conventional commits; references #62. Auditor **`Plan signoff: SIGNOFF`** precedes implementation.
+- [ ] Mod maintains create-if-missing **agent character**; never drives a connected human’s character.
+- [ ] `mine` / `craft` exposed; `tools/list` is exactly `ping`, `get_state`, `observe`, `place`, `mine`, `craft`.
+- [ ] `mine` has **no yield-count argument**; depletes/mines only a real entity via character APIs; find-ore-before-mine documented.
+- [ ] `craft` uses **`begin_crafting`** (real time / ingredients / queue), not same-tick product insert.
+- [ ] `place` deducts from agent character inventory; v0 free-place gone.
+- [ ] Offline tests pass; live smoke recorded when Factorio is available.
+- [ ] Docs match; #66 not swallowed; PR ≪ 500 or split A/B; auditor **`SIGNOFF`** before implement.
 
-## Follow-ups (deferred, name the Issues)
+## Follow-ups
 
-- **#66 — `fix: observe respects force charting`** — filter observe/resources to charted chunks (related FoW correctness; separate plan/PR).
-- **#8 — mine-iron vertical slice** — compose observe → world-state → mine (and later craft/place) without new bridge primitives once #62 lands.
-- **Optional later:** inventory-only MCP read tool; tick-accurate crafting queue; pathfinding / reach without teleport.
+- **#66** — observe chart filter.
+- **#8** — mine-iron vertical slice composing these tools.
+- Optional later: inventory-only read tool; armor/equipment MCP; pathfinding/reach without teleport; agent `LuaPlayer` only if forced by API gaps.
 
 ## Durable why (staged for PM backport)
 
-Target ai-memory page: already filed as **`decisions/headless-character-actor.md`** (local). This plan stages git-side consequences only — no new decision page required unless implementor discovers a binding API choice (e.g. teleport-vs-reach) worth recording.
+Update ai-memory **`decisions/headless-character-actor.md`**: real mod-spawned character + **player-like** `mine_entity` / `begin_crafting` / inventories — not script loot cheats.
 
-- **Decision:** #62 implements create-if-missing mod-spawned agent character + same-tick `mine`/`craft` + item-cost `place` on that character’s inventory; mine targets coordinates from observe/world-state and the mod refuses absent resources.
-- **Why:** hand actions and Space Age flows need a character; human observers must not be hijacked; world-state already supplies typed ore targets so mine must not invent resources.
-- **Consequences:** unlocks #8+ play-loop slices; #66 remains separate FoW work; force-bank-only stays rejected.
+- **Decision:** #62 uses a mod-owned character entity and Factorio character APIs for mine/craft; place spends that inventory; mine targets observe/world-state coordinates.
+- **Why:** same limitations and affordances as a player (yields, craft time, gear later); headless + separate human observer.
+- **Consequences:** multi-tick craft/mine may need get_state polling; unlocks #8+; #66 remains separate; force-bank / instant craft rejected.
 
 ## Risks / open questions
 
-- **PR size.** Character + mine + craft + place-cost can nudge past ~500 lines — use the A/B split in In scope rather than shipping a megadump.
-- **Same-tick craft vs Factorio crafting queue.** Instant script craft is intentional for one-shot MCP calls; call it out in docs so auditors do not demand `begin_crafting` polling.
-- **Teleport / reach.** Headless mine without pathfinding may teleport the agent character to the resource; document as v0 embodiment detail, not a navigation skill.
-- **Ore / recipe map dependence.** Live smoke must tolerate maps with no nearby resources (assert error path + character ensure); when resources exist, assert deplete + inventory gain.
-- **Stale docs citing #53.** `docs/factorio-api.md` still says actor unresolved — this PR must fix that (also related to closed audit nit #67).
-- **#66 FoW cheat.** Until #66, `observe` can still return uncharted resources; mine could deplete god-view ore. Accept for this slice; do not expand scope — track on #66.
-- **Observer live verify.** Full two-client smoke may be unavailable; code-level guarantee (never touch `connected_players` characters) is the merge bar; note any skipped live dual-client check on the PR.
+- **`mine_entity` vs `mining_state`.** Implementor must verify on installed Factorio which call matches vanilla ore/tree behavior (one dig vs progressive). Prefer the API that yields player-equivalent results; document the choice in the PR.
+- **Multi-tick craft.** Player/MCP must poll; keep status capped. Do not block the RCON call for full craft duration.
+- **Reach / teleport.** Document v0 movement-to-target if needed for mine range.
+- **PR size.** Use A/B split rather than a megadump.
+- **#66 FoW.** Until #66, observe can still peek uncharted; accept for this slice.
+- **Observer live verify.** Code must never touch connected players’ characters; dual-client smoke optional note on PR.
