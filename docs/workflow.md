@@ -14,7 +14,7 @@ Binding rules still live in root [`../AGENTS.md`](../AGENTS.md).
 
 | Role | Contract | Job in this loop | Model preference |
 |---|---|---|---|
-| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keeps docs current; sequences small reviewable PRs via **GitHub Issues**; orchestrates loop; triages audit/signoff Issues; does not merge | Strong enough to coordinate; not a substitute for planner tier |
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keeps docs current; sequences small reviewable PRs via **GitHub Issues**; orchestrates loop; triages audit/signoff Issues; answers **status reports** from live Issues/PRs/plans (see `pm/AGENTS.md`); does not merge | Strong enough to coordinate; not a substitute for planner tier |
 | **Consultant** | root `AGENTS.md` | Merges PRs; veto; environment access | — |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | After merge, writes `docs/plans/<n>-<slug>.md` for the next Issue (no feature coding) | **Smarter model + higher thinking** than implementor |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Implements a plan only after auditor `SIGNOFF` | May use lighter / faster model |
@@ -62,6 +62,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 | **GitHub Issues** | Delivery board (slices), audit findings, plan signoff |
 | **PR review thread** (`gh pr review`) | Pre-merge diff findings + Verdict |
 | **`docs/plans/<n>-<slug>.md`** | Implementation plan body (in git; authored by planner; numbered by Issue) |
+| **PM status report (chat)** | Consultant-triggered executive snapshot — live from Issues/PRs/plans; format in [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report) |
 | **`docs/roadmap.md`** | Optional human snapshot only — not the backlog |
 | **ai-memory `decisions/`** | Why choices were made — see [`memory.md`](memory.md) |
 | **`ISSUES.md`** | **Deprecated** — do not use for new work |
