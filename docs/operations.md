@@ -65,7 +65,7 @@ Planned in #11 ([`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)). R
 
 - **Factorio MCP server:** `python3 factorio-mcp/server.py` over stdio (Python 3 stdlib only), launched by the MCP client, not by hand. It reads the password from `.cache/rcon.password` and honors `FACTOGENT_RCON_HOST` / `FACTOGENT_RCON_PORT`.
 - **Client (OpenCode):** start the dev server above, then `cd player && opencode`. `player/opencode.jsonc` starts the MCP server and selects the `player` agent. Check the connection with `opencode mcp list`.
-- **Model host (preference):** Qwen4-35B-A3B, self-hosted on basalt-ada. Expect about **128k context** and about **90 tok/s**; these are planning numbers, not gates. Keep the provider endpoint and any keys in your global OpenCode config or local env, never in git.
+- **Model host (preference):** Qwen4-35B-A3B, self-hosted on the **local model host**. Expect about **128k context** and about **90 tok/s**; these are planning numbers, not gates. Keep the provider endpoint and any keys in your global OpenCode config or local env, never in git.
 - #11 runs no model turns. It is verified with the `factorio-mcp` unit tests, a live `ping`/`get_state` run against the dev server above, and `opencode mcp list`.
 
 ## Cursor Cloud

@@ -4,7 +4,7 @@
 
 An AI completes Factorio. A human starts the **player harness** (`player/`) and gives the AI one goal — **complete Factorio** — and it does it: mining, research, building, logistics, defense, and (with official expansion mods) the Space Age victory path, without hand-holding.
 
-The player runs **locally** against a **private** (LAN/localhost) RCON server, on a locally hosted model (preference: Qwen4-35B-A3B on basalt-ada, driven from OpenCode or another local MCP client). The roles below are the **delivery loop** that builds this repo (often as Cursor Cloud Agents on catalog models); they never play the game. Details: [architecture.md](architecture.md#player-harness).
+The player runs **locally** against a **private** (LAN/localhost) RCON server, on a locally hosted model (preference: Qwen4-35B-A3B on the local model host, driven from OpenCode or another local MCP client). The roles below are the **delivery loop** that builds this repo (often as Cursor Cloud Agents on catalog models); they never play the game. Details: [architecture.md](architecture.md#player-harness).
 
 ## Roles
 

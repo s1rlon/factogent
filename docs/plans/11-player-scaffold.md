@@ -2,15 +2,15 @@
 
 **GitHub issue:** #11 (title/body still say `repl` + `agent` — see [Board cleanup](#board-cleanup-localconsultant))
 **After merge:** #39 @ `daf1b71`
-**Status:** in-progress
-**Supersedes:** the #39 plan (Python `repl/` `exec` runner + `FilePolicy` loop), its closed revision PR #43, and the first revision of PR #44 (a Node/TS Agent SDK scaffold). The consultant rejected both shapes. The Agent SDK is out because it only runs Cursor-hosted models, and the player's model runs locally on basalt-ada. Audit findings #40 (exit codes) and #41 (sandbox wording), and signoff #42 (`REQUEST CHANGES`), target the old design and are **obsolete** under this plan.
+**Status:** done
+**Supersedes:** the #39 plan (Python `repl/` `exec` runner + `FilePolicy` loop), its closed revision PR #43, and the first revision of PR #44 (a Node/TS Agent SDK scaffold). The consultant rejected both shapes. The Agent SDK is out because it only runs Cursor-hosted models, and the player's model runs locally on the local model host (role label; no private hostname in git). Audit findings #40 (exit codes) and #41 (sandbox wording), and signoff #42 (`REQUEST CHANGES`), target the old design and are **obsolete** under this plan.
 
 ## Goal
 
 Land the player's **game interface** and its **workspace**, both local only:
 
 - **`factorio-mcp/`**: a local **Factorio MCP server** over `factorio-api`/RCON, with two read-only tools, `ping` and `get_state`. Any local MCP client can launch it over stdio.
-- **`player/`**: the instructions for the AI that plays, plus an OpenCode project config. That config starts the Factorio MCP server and defines a `player` agent that may use only those tools. OpenCode is the consultant's harness for talking to the local model on basalt-ada. The instructions are plain Markdown, so any other local MCP client can reuse them.
+- **`player/`**: the instructions for the AI that plays, plus an OpenCode project config. That config starts the Factorio MCP server and defines a `player` agent that may use only those tools. OpenCode is the consultant's harness for talking to the model on the local model host. The instructions are plain Markdown, so any other local MCP client can reuse them.
 
 Done means the MCP server passes its stdlib tests without Factorio and answers `ping` → `pong` and `get_state` → a live `tick` against a local headless server. From `player/`, `opencode mcp list` shows `factorio` connected.
 
@@ -45,7 +45,7 @@ A real play turn on Qwen4-35B-A3B is a follow-up Issue ([Player model](#player-m
     - `mcp.servers.factorio`: `type: "local"`, `command: ["python3", "../factorio-mcp/server.py"]`, `protocol: "legacy"`, `codemode: false`. Codemode is off so the small local model sees plain tools.
     - `agents.player`: `mode: "primary"`, `system: "{file:./instructions.md}"`. Its `permissions` deny `*` and then allow `factorio_*`. The player cannot edit, run shell commands, or fetch from the web.
     - `default_agent: "player"`.
-    - **No `model`, provider, endpoint, or key.** The basalt-ada provider lives in the consultant's global OpenCode config or local env, never in git.
+    - **No `model`, provider, endpoint, or key.** The local model-host provider lives in the consultant's global OpenCode config or local env, never in git.
   - `README.md`: what `player/` is, and the **local only** rule. It covers how to start a session (start the Factorio server, then `cd player && opencode`, which picks the `player` agent and the local model), and the `opencode mcp list` check. It also says how another MCP client reuses `instructions.md` and the server command, and links [`docs/architecture.md`](../architecture.md#player-harness).
 - **Docs touch-ups at implement time** (the binding rename and shape already landed in this plan PR):
   - In `docs/architecture.md` and `docs/overview.md`, mark `player/` and `factorio-mcp/` as "exists (v0)".
@@ -54,7 +54,7 @@ A real play turn on Qwen4-35B-A3B is a follow-up Issue ([Player model](#player-m
 
 ## Out of scope
 
-- **The model.** Configuring the basalt-ada provider, choosing a model id, and running a real play turn on Qwen4-35B-A3B all belong to the follow-up Issue (below).
+- **The model.** Configuring the local model-host provider, choosing a model id, and running a real play turn on Qwen4-35B-A3B all belong to the follow-up Issue (below / #50).
 - Action tools (place, mine, craft) and multi-arg remote calls (#6), the world-state model (#7), goal-stack and critic (#12), and skills for burner or red science (#10, #13). The Factorio MCP server grows to carry #6 and #7.
 - A persistent RCON connection, Streamable HTTP or LAN listeners, and MCP protocol `2026-07-28`. Stdio plus the legacy handshake is enough for local clients.
 - Any **Agent SDK / Node / TypeScript** harness (`package.json`, lockfile, `tsconfig.json`, `bot/`). It is dropped, not deferred.
@@ -93,9 +93,9 @@ A real play turn on Qwen4-35B-A3B is a follow-up Issue ([Player model](#player-m
 
 ## Player model (follow-up Issue)
 
-The PM opens a new Issue, `feat: player model on basalt-ada (local Qwen4-35B-A3B via OpenCode)`. It is **not** a gate for this slice.
+The PM opens a new Issue, `feat: player model on the local model host (Qwen4-35B-A3B via OpenCode)` — filed as **#50**. It is **not** a gate for this slice.
 
-- **Preference:** a locally hosted **Qwen4-35B-A3B** on the LAN machine **basalt-ada**, driven from **OpenCode** with `player/` as the workspace. Cloud catalog models are for delivery-loop agents (PM, planner, implementor, …) only, never the player.
+- **Preference:** a locally hosted **Qwen4-35B-A3B** on the **local model host**, driven from **OpenCode** with `player/` as the workspace. Cloud catalog models are for delivery-loop agents (PM, planner, implementor, …) only, never the player.
 - **Expected runtime characteristics** (consultant, 2026-12-08): about **128k-token context** and about **90 tok/s** generation. They are design inputs, not acceptance gates:
   - MCP tool outputs must stay compact; `get_state` and later observations are bounded.
   - Long sessions need history clipping or summarization (OpenCode `compaction`, later `context/`) well before 128k.
@@ -122,7 +122,7 @@ Target ai-memory page: **`decisions/player-harness-local-mcp.md`**. Cloud harnes
 - **Decision:**
   - The player's game interface is a local-only **Factorio MCP server** (`factorio-mcp/`, Python stdlib, stdio) over `factorio-api`/RCON.
   - `player/` holds client-neutral instructions plus an OpenCode project config. OpenCode is the consultant's harness for the local model.
-  - The model is a locally hosted Qwen4-35B-A3B on basalt-ada (about 128k context, about 90 tok/s), never a Cloud catalog model.
+  - The model is a locally hosted Qwen4-35B-A3B on the local model host (about 128k context, about 90 tok/s), never a Cloud catalog model. Do not commit private hostnames.
   - No Agent SDK is used.
 - **Why:**
   - The Agent SDK only runs Cursor-hosted models, and the player's model is local (consultant review on PR #44).
@@ -142,4 +142,4 @@ Target ai-memory page: **`decisions/player-harness-local-mcp.md`**. Cloud harnes
 - **Hand-rolled MCP subset.** A stdlib server can drift from the spec. Mitigations: implement only the tools subset, test the handshake, pin `protocol: "legacy"`, and switch to the official Python SDK only if a later Issue needs HTTP or `2026-07-28`.
 - **One RCON connection per call.** This is fine at two read-only tools. #6 is the place for a persistent connection.
 - **First-Lua-reply swallow.** It is handled by the same retry-once as `rcon_client.py`.
-- **Cloud verification gap.** Cloud can run the unit tests, and the live tests too when the Build has Factorio, but it cannot run OpenCode against basalt-ada. Step 5 is a local check before merge.
+- **Cloud verification gap.** Cloud can run the unit tests, and the live tests too when the Build has Factorio, but it cannot run OpenCode against the local model host. Step 5 is a local check before merge.
