@@ -12,7 +12,7 @@ See [factorio-api.md](factorio-api.md).
 
 What a human starts locally to tell an AI "complete Factorio". It has two parts (plan: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)):
 
-- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.2): `ping` and `get_state` (read-only); `observe` (bounded area scan, read-only, #6); `place` (create one entity, #6 — v0 does not consume items yet). **`mine` / `craft` / item-cost `place`** wait on #62 after the headless character exists. **World-state (#7)** comes next so the agent can find ore and other entities before mining (no creating resources from thin air).
+- **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.2): `ping` and `get_state` (read-only); `observe` (bounded area scan, read-only, #6; optional capped `resources` richness in v0.2.1); `place` (create one entity, #6 — v0 does not consume items yet). **`mine` / `craft` / item-cost `place`** wait on #62 after the headless character exists. The player/critic and #62 mine consume `world-state` typed patches to find ore; nothing in observe/world-state creates resources.
 - **`player/` — the workspace.** `player/instructions.md` is the client-neutral, always-on prompt (goal, rules, how to use the tools). `player/opencode.jsonc` wires it for **OpenCode** (the consultant's harness for the local model): it starts `factorio-mcp` and defines a `player` agent that may only call its tools. No code lives here.
 
 ### Headless actor (character)
@@ -65,7 +65,7 @@ Classical production/tech planners come later, after the bridge and early skills
 | `player/` | Player workspace: instructions + OpenCode config, no code (exists, v0) |
 | `factorio-api/` | RCON + Lua bridge (exists) |
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
-| `world-state/` | Observations / typed world model |
+| `world-state/` | Typed observation layer over `observe` (v0, #7) |
 | `goal-stack/` | Milestones / curriculum |
 | `skill-library/` | Reusable skills |
 | `critic/` | Success checks from live state |

@@ -31,14 +31,16 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 |---|---|---|
 | `ping` | — | text `pong` |
 | `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`) |
-| `observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | compact JSON: `center`, `radius`, `entity_count`, `counts` (name→count), `entities` (top-25 rows) |
+| `observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | compact JSON: `center`, `radius`, `entity_count`, `counts` (name→count), `entities` (top-25 rows), optional `resources` (top-25 by amount: `{name, position, amount}`) |
 | `place` | `name`, `x`, `y` (required), `direction` (0/2/4/6, default 0), `surface` (default `nauvis`), `force` (default `player`) | compact JSON `{ok, name, position}` or `isError` |
 
 `observe` has `readOnlyHint: true`. `place` does not (it mutates the world).
 
+**`resources`:** read-only richness data from the mod (`factogent-api` v0.2.1+). Capped like `entities` (top 25 by `amount`); omitted when empty. The MCP `observe` `inputSchema` and `server.py` are unchanged — the field is a pure pass-through of the mod JSON.
+
 **v0 limitation:** `place` creates the entity directly (force-owned) and does not deduct items from any inventory. There is no headless actor/inventory model yet (#53). `mine` and `craft` are deferred to the follow-up Issue that resolves #53.
 
-Output caps: `observe` returns at most 25 entity rows and clamps radius to 64. This keeps output bounded for the ~128k player context window.
+Output caps: `observe` returns at most 25 entity rows and at most 25 resource rows, and clamps radius to 64. This keeps output bounded for the ~128k player context window.
 
 Failures return `isError: true` with a fixed short text (never a JSON-RPC error, never the password or an absolute host path):
 
