@@ -104,6 +104,8 @@ Start the body with an `# H1` title (ai-memory derives the page title from it). 
 
 ## By role — what to put in ai-memory
 
+Memory-tool rows below apply when MCP is reachable (**local**). **Cloud** follows [Harnesses](#harnesses-local-vs-cloud): git + Issues only; stage Decision/Why/Consequences for PM backport; never LAN tunnels. Role contracts mirror that branch.
+
 ### PM ([`../pm/AGENTS.md`](../pm/AGENTS.md))
 
 | Do | Don’t |
@@ -118,15 +120,15 @@ Start the body with an `# H1` title (ai-memory derives the page title from it). 
 
 | Do | Don’t |
 |---|---|
-| **Read** `decisions/` + docs before scoping | Dump the plan into memory — plan lives in `docs/plans/<n>-<slug>.md` |
-| If the plan **introduces a new durable choice** (new tool boundary, host mode, control-plane trade-off), file or ask PM to file `decisions/` **and** reflect it in git docs | Treat memory as the plan store |
+| **Read** `decisions/` + docs before scoping (local); cloud uses git/Issues only | Dump the plan into memory — plan lives in `docs/plans/<n>-<slug>.md` |
+| If the plan **introduces a new durable choice** (new tool boundary, host mode, control-plane trade-off), file or ask PM to file `decisions/` **and** reflect it in git docs (cloud: stage *why* for PM) | Treat memory as the plan store; tunnel LAN MCP from cloud |
 
 ### Implementor ([`../implement/AGENTS.md`](../implement/AGENTS.md))
 
 | Do | Don’t |
 |---|---|
-| **Read** relevant `decisions/` when implementing | Write the implementation log into memory |
-| If coding forces a new trade-off not in the plan, stop → planner/PM + `decisions/` + plan amend + re-signoff | “Document only in memory” while skipping `docs/` |
+| **Read** relevant `decisions/` when implementing (local); cloud uses git/Issues only | Write the implementation log into memory |
+| If coding forces a new trade-off not in the plan, stop → planner/PM + `decisions/` + plan amend + re-signoff (cloud: stage *why* for PM) | “Document only in memory” while skipping `docs/`; invent a third write path |
 
 ### Reviewer ([`../review/AGENTS.md`](../review/AGENTS.md))
 
@@ -139,8 +141,8 @@ Start the body with an `# H1` title (ai-memory derives the page title from it). 
 
 | Do | Don’t |
 |---|---|
-| **Read** `decisions/` as evidence of *why* (verify against tree) | Write audit findings into memory |
-| Flag missing `decisions/` for choices that only exist in chat/docs contradiction (as a GitHub Issue) | Use memory as the signoff channel |
+| **Read** `decisions/` as evidence of *why* when reachable (verify against tree); cloud uses git/staging/Issues | Write audit findings into memory |
+| Flag missing `decisions/` for choices that only exist in chat/docs contradiction (as a GitHub Issue) | Use memory as the signoff channel; tunnel LAN MCP from cloud |
 
 ### Consultant
 
