@@ -15,6 +15,25 @@ factogent uses **one** ai-memory project for all roles (PM, planner, implementor
 
 Rationale: ai-memory `decisions/ai-memory-adoption.md`.
 
+## Harnesses: local vs cloud
+
+| Harness | ai-memory | Operating SoT |
+|---|---|---|
+| **Local** (operator LAN; memory MCP reachable) | Read/write `default` / `factogent` | Git + ai-memory `decisions/` |
+| **Cloud** (Cursor Cloud, Antigravity Remote Agents, …) | **Unavailable by policy** — never wire/tunnel MCP to the LAN memory server | **Git only** (`AGENTS.md`, `docs/`, plans, GitHub Issues) |
+
+This is a **project policy** choice, not a claim that cloud platforms cannot run MCP or private networking in general (see Issue #18 research note). We keep memory on the LAN side to avoid exposing private infrastructure.
+
+### Durable why (git mirror; ingest to ai-memory when local)
+
+**Decision:** Cloud sessions do not use ai-memory. Durable choices made in cloud go into **git docs and/or GitHub Issue comments**. The **PM**, in a session that can reach ai-memory, **detects** those artifacts and **backports** them into `decisions/` (and other pages as needed). The PM also owns maximizing useful memory use: page inventory, consolidation prompts, and related rules.
+
+**Why:** Coupling cloud agents to LAN memory expands ops/attack surface and makes cloud work depend on private reachability. Git remains the clone-truth for “how it works.” Rejected: HTTP/stdio MCP from cloud to LAN memory.
+
+**Consequences:** Cloud agents skip memory tools and never invent a second wiki. Local/PM sessions file missing `decisions/` from cloud-originated Issues/docs. Full PM detect/backport checklist lands via Issue [#22](https://github.com/s1rlon/factogent/issues/22) after plan SIGNOFF. Staging for `decisions/cloud-harness-git-only.md` lives on that Issue until a local session writes the page.
+
+Related slices: cloud env setup [#18](https://github.com/s1rlon/factogent/issues/18) / [#19](https://github.com/s1rlon/factogent/issues/19) stay separate; memory **process** ownership is #22.
+
 ## Split of concerns (do not duplicate)
 
 | Store | Holds | Who writes |
@@ -65,6 +84,8 @@ Start the body with an `# H1` title (ai-memory derives the page title from it). 
 | Do | Don’t |
 |---|---|
 | Own `decisions/` for process, hosting, architecture, and consultant calls | Mirror entire docs into memory |
+| Own maximizing ai-memory use (pages, consolidation prompts, rules) when memory is reachable | Wire cloud sessions to LAN memory MCP |
+| Detect cloud-originated decisions/facts (Issues, merged docs, plan notes) and backport into `decisions/` | Leave durable *why* only in cloud chat with no git/Issue trail |
 | After triage, optionally note standing gotchas if they are cross-session and not just a GitHub Issue row you forgot to triage | File audit findings in memory instead of GitHub Issues |
 | Ensure planner/implementor decisions they surface get a `decisions/` page if missing | Hand-write session observations |
 
