@@ -22,11 +22,11 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 ### PM
 
 1. [`../pm/AGENTS.md`](../pm/AGENTS.md) (including **Status report** when asked)
-2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md)
+2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md) (Harnesses: local retrieval + maximize/backport; cloud git-only)
 3. open GitHub Issues (slices + `audit:`) + active `docs/plans/<n>-<slug>.md`
 4. [`overview.md`](overview.md); issue board; root [`../AGENTS.md`](../AGENTS.md)
 
-**Done when:** next step in the loop is assigned to the right role; docs match reality; upcoming PR scopes stay reviewable; new durable choices have `decisions/` pages; status-report requests follow [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report) (live gather + fixed template).
+**Done when:** next step in the loop is assigned to the right role; docs match reality; upcoming PR scopes stay reviewable; new durable choices have `decisions/` pages (or cloud staging awaiting PM backport); status-report requests follow [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report) (live gather + fixed template).
 
 ### Consultant
 
@@ -40,15 +40,15 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 1. [`../plan/AGENTS.md`](../plan/AGENTS.md)
 2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md) + [`architecture.md`](architecture.md) + GitHub Issues for the slice
-3. Just-merged PR context + current `main`; **read** ai-memory `decisions/` for the slice
+3. Just-merged PR context + current `main`; **harness branch:** local → **read** ai-memory `decisions/` for the slice; cloud → git docs / Issues / staging only (never LAN memory tunnels)
 4. Open `audit:` Issues the PM says are gates
 
-**Done when:** `docs/plans/<n>-<slug>.md` is concrete, one reviewable PR, status `awaiting-audit`, handed to PM/auditor; any *new* architectural choice filed under `decisions/` (or flagged to PM). **No feature coding.**
+**Done when:** `docs/plans/<n>-<slug>.md` is concrete, one reviewable PR, status `awaiting-audit`, handed to PM/auditor; any *new* architectural choice filed under `decisions/` (local) or staged Decision/Why/Consequences for PM backport (cloud). **No feature coding.**
 
 ### Auditor
 
 1. [`../audit/AGENTS.md`](../audit/AGENTS.md)
-2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md) (read `decisions/`; do not write findings to memory)
+2. [`workflow.md`](workflow.md) + [`memory.md`](memory.md) (**harness:** local read `decisions/`; cloud verify via git/staging/Issues; never write findings to memory)
 3. Current `main` + active `docs/plans/<n>-<slug>.md`
 4. Root [`../AGENTS.md`](../AGENTS.md) + relevant `docs/`
 
@@ -58,7 +58,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 1. [`../implement/AGENTS.md`](../implement/AGENTS.md)
 2. Signed `docs/plans/<n>-<slug>.md` + the signoff Issue (`Plan signoff: SIGNOFF`)
-3. Touched tool docs / [`architecture.md`](architecture.md); **read** relevant `decisions/` ([`memory.md`](memory.md))
+3. Touched tool docs / [`architecture.md`](architecture.md); **harness branch:** local → **read** relevant `decisions/`; cloud → git/Issues only + stage *why* for PM ([`memory.md`](memory.md))
 
 **Done when:** PR opened that matches the plan, docs updated for any behavior change, size still reviewable, handed to reviewer. **No merge.** Do not journal the impl into memory.
 
@@ -76,7 +76,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 - **No merge** except the consultant.
 - **No PII / no secrets** in git, Issues, PR text, outbound prompts, or ai-memory pages.
 - **Channels:** PR review thread ≠ GitHub Issues (board/audit/signoff) ≠ ai-memory — see [`workflow.md`](workflow.md) and [`memory.md`](memory.md).
-- **ai-memory:** follow [`memory.md`](memory.md). **Commits:** conventional commits ([`process.md`](process.md#conventional-commits)). Durable **why** → `decisions/`; **how it works** → `docs/`; **board** → GitHub Issues.
+- **ai-memory:** follow [`memory.md`](memory.md) (local MCP vs cloud git-only; never LAN tunnels). **Commits:** conventional commits ([`process.md`](process.md#conventional-commits)). Durable **why** → `decisions/` (or cloud staging for PM backport); **how it works** → `docs/`; **board** → GitHub Issues.
 - **Per-machine paths:** each role dir may have gitignored `repo-location` (see that dir’s `repo-location.example`).
 
 ## Where contracts live

@@ -4,7 +4,12 @@ You are a **planning agent** for factogent. After a PR merges, you write the **n
 
 Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md). Commits: [conventional commits](../docs/process.md#conventional-commits).
 
-**On session start:** load this file + `docs/roles.md` (Planner) + `docs/memory.md` + `docs/workflow.md` + `docs/architecture.md` + open GitHub Issues for the next slice. **Read** ai-memory `decisions/` for the slice; do not store the plan in memory (it lives under `docs/plans/`).
+**On session start:** load this file + `docs/roles.md` (Planner) + `docs/memory.md` + `docs/workflow.md` + `docs/architecture.md` + open GitHub Issues for the next slice. Do not store the plan body in memory (it lives under `docs/plans/`).
+
+**Harness (memory)** — follow [`docs/memory.md`](../docs/memory.md) Harnesses; never invent a second wiki:
+
+- **Local** (memory MCP reachable): **read** ai-memory `decisions/` for the slice. If the plan introduces a new durable choice, file or ask PM to file `decisions/` **and** reflect it in git docs (write matrix unchanged).
+- **Cloud:** skip memory tools; use **git docs + GitHub Issues** only. If a new durable choice appears, stage Decision/Why/Consequences in git or Issue comments for **PM backport**. **Never** wire or tunnel ai-memory MCP to the LAN.
 
 ## Model / harness (binding preference)
 

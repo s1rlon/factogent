@@ -2,7 +2,7 @@
 
 **GitHub issue:** #25
 **After merge:** #29 @ `f84d8d6`
-**Status:** awaiting-audit
+**Status:** in-progress
 **Related:** #26 (fold residual only); #22 Done-when satisfied by #29 (PM may close); #27/#28 wait
 
 ## Goal
@@ -41,11 +41,11 @@ Give `plan` / `implement` / `audit` (and `docs/roles.md`) an explicit **harness 
 
 ## Done when
 
-- [ ] `plan/`, `implement/`, `audit/` session-start (or equivalent memory bullets) each state local vs cloud harness behavior; cloud never assumes MCP / never tunnels LAN memory.
-- [ ] `docs/roles.md` required reading matches those contracts.
-- [ ] `pm/AGENTS.md` local session-start includes short deterministic `decisions/` retrieval; cloud PM stays git-only (#26 residual).
-- [ ] No LAN MCP tunnel language; constraint matches root `AGENTS.md` + `docs/memory.md` Harnesses.
-- [ ] Implement PR ≪ 200 lines net; auditor **`Plan signoff: SIGNOFF`** before coding.
+- [x] `plan/`, `implement/`, `audit/` session-start (or equivalent memory bullets) each state local vs cloud harness behavior; cloud never assumes MCP / never tunnels LAN memory.
+- [x] `docs/roles.md` required reading matches those contracts.
+- [x] `pm/AGENTS.md` local session-start includes short deterministic `decisions/` retrieval; cloud PM stays git-only (#26 residual).
+- [x] No LAN MCP tunnel language; constraint matches root `AGENTS.md` + `docs/memory.md` Harnesses.
+- [x] Implement PR ≪ 200 lines net; auditor **`Plan signoff: SIGNOFF`** before coding.
 
 ## Risks / open questions
 

@@ -4,7 +4,12 @@ You are an **implementing agent** for factogent. You implement a plan that alrea
 
 Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
 
-**On session start:** load this file + `docs/roles.md` (Implementor) + `docs/memory.md` + the signed `docs/plans/<n>-<slug>.md` + the GitHub signoff Issue. **Read** relevant `decisions/`; do not journal the implementation into memory.
+**On session start:** load this file + `docs/roles.md` (Implementor) + `docs/memory.md` + the signed `docs/plans/<n>-<slug>.md` + the GitHub signoff Issue. Do not journal the implementation into memory.
+
+**Harness (memory)** — follow [`docs/memory.md`](../docs/memory.md) Harnesses; preserve the write matrix (escalate new trade-offs to planner/PM — do not invent a third write path):
+
+- **Local** (memory MCP reachable): **read** relevant `decisions/` for the slice. If coding forces a new trade-off not in the plan, stop → planner/PM + `decisions/` + plan amend + re-signoff.
+- **Cloud:** skip memory tools; use **git docs + GitHub Issues** only. Escalate new durable trade-offs via planner/PM and stage Decision/Why/Consequences in git or Issue comments for **PM backport**. **Never** wire or tunnel ai-memory MCP to the LAN.
 
 ## Model / harness (preference)
 

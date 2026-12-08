@@ -8,6 +8,11 @@ Read the root [`../AGENTS.md`](../AGENTS.md) for binding project rules. Role ind
 
 **On session start:** load this file + `docs/roles.md` + `docs/workflow.md` + `docs/memory.md`. Confirm docs/roadmap/plan/Issues match the tree before spawning work.
 
+**Harness (memory)** — follow [`docs/memory.md`](../docs/memory.md) Harnesses:
+
+- **Local** (memory MCP reachable): before spawning work, run a short deterministic retrieval — `memory_briefing` and/or `memory_recent` with `path_prefix: "decisions/"` — then apply §5 maximize/backport as needed.
+- **Cloud:** stay **git-only** for memory (no LAN MCP wiring); operate from git docs + GitHub Issues only.
+
 Role contracts you spawn:
 
 | Role | Contract |
@@ -143,6 +148,7 @@ Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathe
 - [ ] Next spawn uses the correct role file + model tier.
 - [ ] Writer ≠ reviewer ≠ auditor for the active slice.
 - [ ] Decisions that change architecture or process are in ai-memory; binding rules that changed are in root `AGENTS.md` / `docs/workflow.md`.
+- [ ] Local session start: short `decisions/` retrieval (`memory_briefing` / `memory_recent`) before spawning when MCP reachable.
 - [ ] When memory is reachable: run detect/backport for cloud-originated *why* (Issues, merged docs, `docs/staging-*.md`); maximize useful pages/prompts without duplicating git.
 - [ ] Cloud spawn briefs stay git-only for memory (no LAN MCP wiring).
 

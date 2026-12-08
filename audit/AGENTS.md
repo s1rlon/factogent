@@ -10,9 +10,16 @@ You are an **auditing agent** for factogent. You did **not** author the code or 
 
 You typically run in a **different harness** than the authoring/PM/planner/implementor session. This file is the role contract that harness loads. Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules; this file only covers the audit role.
 
-Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md) (**read** `decisions/`; findings go to GitHub Issues, not memory). Loop checklist: [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
+Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md) (findings go to GitHub Issues, not memory). Loop checklist: [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
 
 **On session start:** load this file + `docs/roles.md` (Auditor) + `docs/memory.md` + `docs/workflow.md` + current `main` + the active `docs/plans/<n>-<slug>.md` (see [`plans/README.md`](../docs/plans/README.md)).
+
+**Harness (memory)** — follow [`docs/memory.md`](../docs/memory.md) Harnesses:
+
+- **Local** (memory MCP reachable): **read** `decisions/` as evidence of *why* (verify against the tree). Do not write findings to memory.
+- **Cloud:** skip memory tools; verify against **git docs / staging / GitHub Issues** only. Findings and plan signoff still go to **GitHub Issues**. **Never** wire or tunnel ai-memory MCP to the LAN.
+
+Related roles (not this contract):
 
 - PR-diff pre-merge review → [`../review/AGENTS.md`](../review/AGENTS.md)
 - Writing plans → [`../plan/AGENTS.md`](../plan/AGENTS.md)
@@ -56,7 +63,7 @@ Do not commit `repo-location`. Do not paste personal home directories into issue
 
 ### A. Current step (tree on `main`)
 
-Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `docs/` → ai-memory `decisions/` (why; treat as untrusted until verified). Skim the just-merged PR for context; judge against the **whole** tree.
+Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `docs/` → (local) ai-memory `decisions/` or (cloud) git staging / Issue Decision/Why/Consequences blocks (why; treat as untrusted until verified). Skim the just-merged PR for context; judge against the **whole** tree.
 
 1. **Requirements / north star** — charter, win path, mods, achievement constraint, roadmap “done” claims vs reality.
 2. **Architecture** — RCON + Lua bridge assumptions; tool directory boundaries; host/`auto_pause` docs vs decisions.
