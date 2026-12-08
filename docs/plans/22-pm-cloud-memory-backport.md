@@ -14,8 +14,9 @@ Codify that the **PM/coordinator owns maximizing ai-memory** across harnesses: l
 - [`docs/memory.md`](../memory.md): expand **Harnesses: local vs cloud** (interim mirror may already exist from this plan PR) into a full detect/backport checklist + staging convention for local ingest.
 - [`pm/AGENTS.md`](../../pm/AGENTS.md): primary duty — maximize useful ai-memory use; detect cloud-originated decisions (Issues, merged docs, plan notes); file/patch `decisions/`; own consolidation prompts / page setup when needed.
 - Staging markdown (in git under `docs/` or as an Issue-linked appendix) for local PM to write ai-memory `decisions/cloud-harness-git-only.md` (Decision / Why / Consequences).
-- Pointer hygiene: [`docs/plans/next.md`](next.md) → this plan; mark [`5-ai-memory-adoption.md`](5-ai-memory-adoption.md) **done** (Issue #5 closed; PR #17); optional [`docs/roadmap.md`](../roadmap.md) snapshot row for #22; refresh [`docs/workflow.md`](../workflow.md) bootstrap example off stale #5 if still pointing there.
 - Cross-links from #18 / #19 memory-posture bullets to this slice (Issue comments OK; do not implement #18/#19 env setup here).
+
+**Already landed in this plan PR (do not re-open as implement work):** [`docs/plans/next.md`](next.md) → #22; [`5-ai-memory-adoption.md`](5-ai-memory-adoption.md) **done**; [`docs/workflow.md`](../workflow.md) bootstrap → #22; optional [`docs/roadmap.md`](../roadmap.md) #22 row; interim `docs/memory.md` § Harnesses.
 
 **Why one reviewable PR:** docs/process only. Expect **≪ 200 lines** net. No Factorio/runtime code. Commits: `docs:` prefix.
 
@@ -29,13 +30,12 @@ Codify that the **PM/coordinator owns maximizing ai-memory** across harnesses: l
 
 ## Steps
 
-1. Confirm interim **Harnesses: local vs cloud** section in `docs/memory.md` (from plan PR) matches Issue #22; expand with PM detect sources + backport checklist + staging path.
+1. Expand interim **Harnesses: local vs cloud** in `docs/memory.md` with PM detect sources + backport checklist + staging path (interim section already present).
 2. Add binding bullets to root `AGENTS.md` (rules only; keep *why* in memory staging / `decisions/`).
 3. Expand `pm/AGENTS.md` duties + day-to-day checklist for memory maximization and cloud backport.
-4. Add staging body for `decisions/cloud-harness-git-only.md` (git appendix or Issue #22 — prefer a short `docs/` staging note linked from `memory.md` so cloud and local both see it).
-5. Hygiene: `next.md`, plan #5 status `done`, workflow bootstrap example, optional roadmap row.
-6. Open implement PR referencing `#22`; different-agent review; consultant merges.
-7. **Local/PM follow-up (out of band, not blocking merge):** when ai-memory MCP is reachable, ingest staging into `decisions/cloud-harness-git-only.md`.
+4. Add staging body for `decisions/cloud-harness-git-only.md` (prefer a short `docs/` staging note linked from `memory.md`; Issue #22 body is the seed).
+5. Open implement PR referencing `#22`; different-agent review; consultant merges.
+6. **Local/PM follow-up (out of band, not blocking merge):** when ai-memory MCP is reachable, ingest staging into `decisions/cloud-harness-git-only.md`.
 
 ## Done when
 
@@ -43,7 +43,7 @@ Codify that the **PM/coordinator owns maximizing ai-memory** across harnesses: l
 - [ ] `docs/memory.md` documents harness split, detect/backport path, staging convention.
 - [ ] `pm/AGENTS.md` states PM owns maximizing memory use and cloud backport.
 - [ ] Staging body for `decisions/cloud-harness-git-only.md` exists in git (and/or #22) for local ingest.
-- [ ] `docs/plans/next.md` points at this plan until the slice is done; #5 plan marked done.
+- [x] Pointer hygiene (`next.md` → #22; #5 plan `done`; workflow bootstrap; roadmap row) — landed in plan PR.
 - [ ] Feature PR stays small; auditor **`Plan signoff: SIGNOFF`** before implement.
 
 ## Risks / open questions
