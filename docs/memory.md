@@ -22,17 +22,42 @@ Rationale: ai-memory `decisions/ai-memory-adoption.md`.
 | **Local** (operator LAN; memory MCP reachable) | Read/write `default` / `factogent` | Git + ai-memory `decisions/` |
 | **Cloud** (Cursor Cloud, Antigravity Remote Agents, …) | **Unavailable by policy** — never wire/tunnel MCP to the LAN memory server | **Git only** (`AGENTS.md`, `docs/`, plans, GitHub Issues) |
 
-This is a **project policy** choice, not a claim that cloud platforms cannot run MCP or private networking in general (see Issue #18 research note). We keep memory on the LAN side to avoid exposing private infrastructure.
+This is a **project policy** choice, not a claim that cloud platforms cannot run MCP or private networking in general (see Issue [#18](https://github.com/s1rlon/factogent/issues/18) research note). We keep memory on the LAN side to avoid exposing private infrastructure. Env setup for those harnesses stays on [#18](https://github.com/s1rlon/factogent/issues/18) / [#19](https://github.com/s1rlon/factogent/issues/19); **memory process** ownership is [#22](https://github.com/s1rlon/factogent/issues/22).
 
-### Durable why (git mirror; ingest to ai-memory when local)
+### Cloud agents (git-only)
 
-**Decision:** Cloud sessions do not use ai-memory. Durable choices made in cloud go into **git docs and/or GitHub Issue comments**. The **PM**, in a session that can reach ai-memory, **detects** those artifacts and **backports** them into `decisions/` (and other pages as needed). The PM also owns maximizing useful memory use: page inventory, consolidation prompts, and related rules.
+- Skip ai-memory tools. Do not invent a harness-local wiki for project facts.
+- Put durable *why* in **git docs** and/or **GitHub Issue comments** so a later local PM can ingest.
+- Prefer a short Decision / Why / Consequences block (same shape as `decisions/` pages) when the choice is new.
 
-**Why:** Coupling cloud agents to LAN memory expands ops/attack surface and makes cloud work depend on private reachability. Git remains the clone-truth for “how it works.” Rejected: HTTP/stdio MCP from cloud to LAN memory.
+### Staging convention (git → local ingest)
 
-**Consequences:** Cloud agents skip memory tools and never invent a second wiki. Local/PM sessions file missing `decisions/` from cloud-originated Issues/docs. Full PM detect/backport checklist lands via Issue [#22](https://github.com/s1rlon/factogent/issues/22) after plan SIGNOFF. Staging for `decisions/cloud-harness-git-only.md` lives on that Issue until a local session writes the page.
+When cloud (or any session without memory MCP) records durable *why* in git:
 
-Related slices: cloud env setup [#18](https://github.com/s1rlon/factogent/issues/18) / [#19](https://github.com/s1rlon/factogent/issues/19) stay separate; memory **process** ownership is #22.
+1. Land a staging note under `docs/` (or an Issue body/comment with the same shape).
+2. Name the intended ai-memory path in the note (e.g. `decisions/cloud-harness-git-only.md`).
+3. Link the staging note from this file or from the owning Issue.
+4. **Local/PM** (memory reachable) copies or patches that body into ai-memory, then marks the staging note ingested (or deletes it in a follow-up docs PR if it would duplicate git “how it works”).
+
+Canonical staging body for the cloud-git-only decision: [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md) → ingest as `decisions/cloud-harness-git-only.md`. Seed also lives on Issue [#22](https://github.com/s1rlon/factogent/issues/22).
+
+### PM detect / backport checklist
+
+When the PM runs in a session that can reach ai-memory, scan for cloud-originated *why* that is not yet in `decisions/`:
+
+| Detect source | What to look for |
+|---|---|
+| Open / recently closed Issues | “Durable why”, Decision/Why/Consequences blocks, consultant constraints from cloud |
+| Merged docs PRs | New process/hosting trade-offs in `docs/`, `AGENTS.md`, plans |
+| Plan notes / audit Issues | Architecture choices stated only in plan Risks or signoff notes |
+| Staging files | Paths matching `docs/staging-*.md` or notes that name a target `decisions/` page |
+
+**Backport steps:**
+
+1. Confirm the choice is durable and not already a `decisions/` page (query/`memory_recent` with `path_prefix: "decisions/"`).
+2. File or patch `decisions/<topic>.md` using the Decision / Why / Consequences shape.
+3. Keep binding “always/never” rules in root `AGENTS.md`; keep “how it works” in `docs/` — do not move those into memory-only.
+4. If staging git text would duplicate after ingest, schedule a small docs cleanup (optional; not a merge blocker for the originating PR).
 
 ## Split of concerns (do not duplicate)
 
@@ -158,3 +183,4 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Delivery loop: [`workflow.md`](workflow.md)
 - Role index: [`roles.md`](roles.md)
 - Conventional commits + Issues board: [`process.md`](process.md)
+- Staging for cloud-git-only decision: [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md)
