@@ -10,7 +10,7 @@ Give the agent one goal — **complete Factorio** — and it does it: mining, re
 - **Consultant (human):** judgment, veto, environment access. Not the default implementer. Ask **one question at a time**.
 - **Subagents:** research, implement, review, audit. Writer ≠ reviewer/auditor.
 - **Reviewing agent:** PR-diff findings on GitHub (`review/AGENTS.md`).
-- **Auditing agent:** whole-codebase architecture/requirements pass (`audit/AGENTS.md`); often a different harness.
+- **Auditing agent:** post-merge whole-codebase architecture/requirements pass (`audit/AGENTS.md`); often a different harness; findings → GitHub Issues for the PM.
 
 ## What’s in the repo today
 

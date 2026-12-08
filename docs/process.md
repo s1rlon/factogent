@@ -9,8 +9,8 @@
 
 ## Audit (separate from PR review)
 
-- Whole-codebase architecture and requirements checks use `audit/AGENTS.md` (often a different harness than the authoring session).
-- Audits report to the PM; they do not replace PR review. Standing defects the audit finds are filed through `ISSUES.md` by the PM (or an explicitly assigned follow-up).
+- After a PR merges, a whole-codebase architecture/requirements pass uses `audit/AGENTS.md` (often a different harness than the authoring session).
+- Audits do not replace PR review. The auditor **creates GitHub Issues** for findings; the **PM reads them there**, triages, and opens fix work. In-repo `ISSUES.md` remains a separate PM-owned backlog.
 
 ## Memory vs docs vs rules
 
