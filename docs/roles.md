@@ -43,7 +43,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 3. Just-merged PR context + current `main`; **harness branch:** local → **read** ai-memory `decisions/` for the slice; cloud → git docs / Issues / staging only (never LAN memory tunnels)
 4. Open `audit:` Issues the PM says are gates
 
-**Done when:** `docs/plans/<n>-<slug>.md` is concrete, one reviewable PR, status `awaiting-audit`, handed to PM/auditor; any *new* architectural choice filed under `decisions/` (local) or staged Decision/Why/Consequences for PM backport (cloud). **No feature coding.**
+**Done when:** `docs/plans/<n>-<slug>.md` is concrete, one reviewable PR, Issue `#n` has `active-plan` + Status `Todo`, handed to PM/auditor; any *new* architectural choice filed under `decisions/` (local) or staged Decision/Why/Consequences for PM backport (cloud). **No feature coding.**
 
 ### Auditor
 

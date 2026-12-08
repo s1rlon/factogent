@@ -125,7 +125,7 @@ When the consultant asks for **status**, **status report**, **where are we**, **
 1. `git fetch origin main`, then `git status` and `git log -1` on `main` / `origin/main`. If the checkout is not on `main`, say so and still report the `origin/main` tip.
 2. `gh pr list --json number,title,reviewDecision,isDraft` (open); use `gh pr view` when needed — note which await review vs await consultant merge.
 3. `gh issue list` (open) — slices vs `audit` / findings vs plan-signoff; note **milestone**, **Status**, and priority labels (not `docs/roadmap.md` tables).
-4. Active plan: open Issue with label **`active-plan`**, then `docs/plans/<n>-*.md` + that file’s status field (`awaiting-audit` / `in-progress` / …).
+4. Active plan: open Issue with label **`active-plan`**, its Issue **Status**, and `docs/plans/<n>-*.md` (no plan-file Status line).
 5. Derive **loop position**: `need plan` | `need audit/signoff` | `need implement` | `need review` | `need merge` | `blocked`.
 
 ### Reply template (fixed sections, keep short)

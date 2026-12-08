@@ -45,7 +45,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 
 - Follow **In scope** / **Steps** / **Done when** in `docs/plans/<n>-<slug>.md`.
 - **Update docs in the same PR** when behavior, APIs, ops, or layout change (`docs/`, tool READMEs). Do not ship behavior with “docs later.”
-- Update plan status to `in-progress` when you start (small commit or with the feature work) if the PM wants the file kept current.
+- Move the slice Issue **Status** to `In progress` / `In review` via GitHub (Projects Status). Plan files have no Status line ([`../docs/plans/README.md`](../docs/plans/README.md)).
 - Keep the PR reviewable; do not smuggle the next roadmap slice. If the diff is ballooning, stop and ask the PM/planner to split.
 
 ## After implementation

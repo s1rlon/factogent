@@ -35,7 +35,7 @@ Do not commit `repo-location`. Do not paste personal home directories into plans
 
 1. **Consultant merges** a PR to `main` (or the PM nominates the next GitHub Issue).
 2. Confirm (or ask PM to open) the **GitHub Issue** for the slice. Title preferably uses a conventional prefix (`feat:`, `docs:`, …).
-3. **You** write [`../docs/plans/<issue-number>-<slug>.md`](../docs/plans/README.md). Put label **`active-plan`** on that Issue (and ask PM to clear it from any other Issue). Do **not** create or update `docs/plans/next.md` (removed). Commit with a `docs:` message (small plan PR).
+3. **You** write [`../docs/plans/<issue-number>-<slug>.md`](../docs/plans/README.md). Put label **`active-plan`** on that Issue (and ask PM to clear it from any other Issue). Set Issue **Status** to `Todo`. Do **not** create or update `docs/plans/next.md` (removed). Do **not** open follow-up PRs just to flip a plan-file status line — lifecycle SoT is the Issue ([`../docs/plans/README.md`](../docs/plans/README.md)). Commit with a `docs:` message (small plan PR).
 4. Hand off to the **auditor**. Do not start feature coding. Do not self-signoff.
 
 If the auditor returns **`REQUEST CHANGES`**, you revise the plan file, then re-request audit.
@@ -59,7 +59,8 @@ Write `docs/plans/<n>-<slug>.md` with at least:
 
 **GitHub issue:** #<n>
 **After merge:** #<merged-pr> @ <main-sha>
-**Status:** draft | awaiting-audit | signed-off | in-progress | done
+
+(No `**Status:**` line — lifecycle is Issue Status + `active-plan` + auditor signoff.)
 
 ## Goal
 One paragraph: what “done” means for this slice.
@@ -85,6 +86,6 @@ Keep it short and testable. Link related GitHub Issues (including open `audit:` 
 
 ## After the plan is committed
 
-- Set status to `awaiting-audit` when handing off.
+- Issue Status is `Todo` + `active-plan` (no plan-file Status line).
 - Tell the PM/harness that `docs/plans/<n>-<slug>.md` is ready for audit.
-- Stop. The implementor waits for **`Plan signoff: SIGNOFF`** before coding.
+- Stop. The implementor waits for **`Plan signoff: SIGNOFF`** before coding. Do not file a later “mark plan done” docs PR.

@@ -8,24 +8,36 @@ Plans are tied to **GitHub Issues** (the delivery board):
 docs/plans/<issue-number>-<short-slug>.md
 ```
 
-Examples: `5-ai-memory-adoption.md`, `6-factorio-mcp-actions.md`, `7-world-state-v0.md`.
+Examples: `5-ai-memory-adoption.md`, `6-factorio-mcp-actions.md`, `7-world-state-v0.md`, `62-mcp-mine-craft-actor.md`.
 
 - `<issue-number>` = the GitHub issue for that slice (required).
 - `<short-slug>` = kebab-case hint (optional clarity; do not reuse numbers).
-- Keep finished plans in git for history.
+- Keep finished plans in git for history (do **not** open PRs just to flip a status line).
 
 There is **no** `next.md`. The active slice is the open GitHub Issue with the **`active-plan`** label. Its plan file is `docs/plans/<that-number>-*.md` when the planner has written one.
+
+## Lifecycle (GitHub Issues are SoT)
+
+Plan progress lives on the **Issue**, not in markdown churn:
+
+| Stage | Issue **Status** | Also |
+|---|---|---|
+| Planning / awaiting auditor | `Todo` | label `active-plan`; plan file on `main` or in plan PR |
+| Implementing | `In progress` | auditor signoff Issue shows `SIGNOFF` |
+| Feature PR open | `In review` | |
+| Shipped | `Done` (close Issue) | PM removes `active-plan`; nominate next |
+
+Do **not** put a `**Status:**` line in plan markdown (and do not open docs PRs to flip one). Issue Status + `active-plan` + the auditor’s signoff Issue are enough.
 
 ## Loop
 
 Full loop: [`../workflow.md`](../workflow.md).
 
-1. **Feature/product** slice exists as a **GitHub Issue** (title preferably `feat:` / `fix:` / …). **Docs/process PRs skip this** (no Issue, no plan file).
-2. After a merge (or when starting a slice), **planner** writes/updates `docs/plans/<n>-<slug>.md`, sets plan **Status** in that file to `awaiting-audit`, and ensures Issue `#n` has label **`active-plan`** (remove it from any other Issue). Prefer Issue **Status** `Todo` while awaiting plan/signoff, then `In progress` / `In review` during implement.
+1. **Feature/product** slice exists as a **GitHub Issue**. **Docs/process PRs skip this** (no Issue, no plan file).
+2. **Planner** writes `docs/plans/<n>-<slug>.md`, labels Issue `#n` **`active-plan`**, sets Issue Status to `Todo`.
 3. **Auditor** checks `main` + that plan file → GitHub Issues findings + **`Plan signoff`**.
-4. **Implementor** starts only after **`SIGNOFF`**, referencing the same issue number in the PR.
-5. Commits use [conventional commits](../process.md#conventional-commits).
-6. When the slice Issue closes, remove **`active-plan`** (PM) and point it at the next Issue when nominating.
+4. **Implementor** starts only after **`SIGNOFF`**; moves Issue Status to `In progress` / `In review` (via `gh` / Projects — not a plan-file edit).
+5. After the feature PR merges, **PM** closes the slice Issue (`Done`) and retargets **`active-plan`**.
 
 ## Active
 
