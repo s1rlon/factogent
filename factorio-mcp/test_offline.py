@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from mcp_test_support import McpSession, free_port, load_server
+from mcp_test_support import ROOT, McpSession, free_port, load_server
 
 
 class TestServer(unittest.TestCase):
@@ -214,6 +214,37 @@ class TestServer(unittest.TestCase):
         result5 = mod._decode_action_result("   ")
         self.assertTrue(result5["isError"])
         self.assertEqual(result5["content"][0]["text"], mod.ERR_EMPTY)
+
+    def test_create_only_starter_contract_in_agent_lua(self) -> None:
+        """Offline guard for #102: create-path grant + gun slot + no re-grant wording."""
+        agent_lua = (ROOT / "factorio-api" / "mod" / "factogent-api" / "agent.lua").read_text(
+            encoding="utf-8"
+        )
+        info = json.loads(
+            (ROOT / "factorio-api" / "mod" / "factogent-api" / "info.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(info["version"], "0.3.3")
+        self.assertIn("FALLBACK_CREATED_ITEMS", agent_lua)
+        self.assertIn('["burner-mining-drill"] = 1', agent_lua)
+        self.assertIn('["stone-furnace"] = 1', agent_lua)
+        self.assertIn('["pistol"] = 1', agent_lua)
+        self.assertIn("get_created_items", agent_lua)
+        self.assertIn("character_guns", agent_lua)
+        self.assertIn("character_ammo", agent_lua)
+        self.assertIn("starters granted", agent_lua)
+        # Grant call sits on the create path after create_entity; find never grants.
+        ensure_fn = agent_lua.find("function agent.ensure_agent_character")
+        find_fn = agent_lua.find("function agent.find_agent_character")
+        self.assertGreater(ensure_fn, 0)
+        self.assertGreater(find_fn, 0)
+        ensure_body = agent_lua[ensure_fn:]
+        create_idx = ensure_body.find("create_entity")
+        grant_call_idx = ensure_body.find("grant_starter_inventory(character)")
+        self.assertGreater(create_idx, 0)
+        self.assertGreater(grant_call_idx, create_idx)
+        self.assertNotIn("grant_starter_inventory", agent_lua[find_fn:ensure_fn])
 
 
 if __name__ == "__main__":
