@@ -10,4 +10,4 @@ The RCON bridge mod is **not** on the Factorio mod portal — “sync mods with 
 2. Unzip / drop the `factogent-api_<version>/` folder into your desktop Factorio `mods/` directory and enable the mod.
 3. Desktop Factorio must match the demo host `FACTORIO_VERSION` (default **2.1.25**) and Space Age expansion mods (`elevated-rails`, `quality`, `recycler`, `space-age`).
 
-Join-and-watch client prep and LAN Compose: [`docs/operations.md`](docs/operations.md#join-and-watch-demos-capability-gates).
+Join-and-watch client prep and LAN Compose: [`docs/operations.md`](docs/operations.md#join-and-watch-demos-capability-gates). Automated Releases: push to `main` that touches the mod tree or `.github/workflows/release-factogent-api.yml` (version bump, or unchanged version with missing tag); optional Actions **workflow_dispatch** for the same recovery path.
