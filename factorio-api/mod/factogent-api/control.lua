@@ -10,6 +10,7 @@ local move = require("move")
 local mine = require("mine")
 local craft = require("craft")
 local craft_queue = require("craft_queue")
+local inventory = require("inventory")
 local tick = require("tick")
 
 local function register_interface()
@@ -127,6 +128,15 @@ local function register_interface()
       if not ok then
         util.flog("get_craft_queue pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    get_inventory = function()
+      local ok, result = pcall(inventory.run)
+      if not ok then
+        util.flog("get_inventory pcall error: " .. tostring(result))
+        return util.err_result("inventory error")
       end
       return result
     end,

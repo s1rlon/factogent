@@ -6,12 +6,15 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.1"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.2"}
 SERVER_INSTRUCTIONS = (
-    "Factorio tools over local RCON: read (ping, get_state, observe, get_craft_queue) and "
-    "write (place, mine, craft, move) on the visible mod-managed agent character. "
+    "Factorio tools over local RCON: read (ping, get_state, get_inventory, observe, "
+    "get_craft_queue) and write (place, mine, craft, move) on the visible mod-managed "
+    "agent character. "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
     "optional nested mine.move still walks then mines if in range; never teleport. "
+    "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
+    "inventory contents matter. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters."
 )
@@ -26,6 +29,7 @@ ERR_ARGS = "invalid arguments"
 ERR_ACTION = "action error"
 ERR_ACTION_NOT_JSON = "action reply was not JSON"
 ERR_QUEUE_INCOMPLETE = "craft queue incomplete"
+ERR_INVENTORY_INCOMPLETE = "inventory incomplete"
 
 # Max byte size for a JSON argument; keeps the console command manageable.
 ARG_MAX_BYTES = 4096
@@ -46,6 +50,20 @@ TOOLS: list[dict[str, Any]] = [
             "plus optional capped agent inventory/crafting_queue/mining when the character exists."
         ),
         "inputSchema": {"type": "object", "properties": {}},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "get_inventory",
+        "description": (
+            "Full uncapped inventories for the mod-managed agent character "
+            "(main, guns, ammo, armor, trash — every stack; not the capped "
+            "get_state.agent.inventory snippet). Does not spawn the character."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
         "annotations": {"readOnlyHint": True},
     },
     {
