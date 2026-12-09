@@ -7,7 +7,7 @@
 
 Establish **join-and-watch demos** as the standing **milestone verification gate**: when a capability lands, a demo proves it in a world the consultant can **join and observe**. This Issue bootstraps that **open-ended pattern** and ships the **first concrete gates** for capabilities already on `main` — **`move`** and **`mine`** — with RCON kept private.
 
-Done means: docs describe the repeatable pattern (examples + room for more); a join recipe exists; at least one no-LLM MCP demo loop exercises move and/or mine while a human can see the AI character; later gates (build, shoot, ship, planet, …) are named as examples only and deferred to future Issues.
+Done means: docs describe the repeatable pattern (examples + room for more); a join recipe exists; no-LLM MCP demo(s) exercise **both** `move` and `mine` while a human can see the AI character (barren-map exception below); later gates (build, shoot, ship, planet, …) are named as examples only and deferred to future Issues.
 
 ## Standing pattern (product rule)
 
@@ -20,7 +20,7 @@ Not a one-off. For each **capability milestone** (open-ended list — we do not 
 
 **Example gates (non-exhaustive):** move · mine · build/place · shoot/combat · go on a ship · move to a different planet · *(add more as milestones appear)*. Early through late-game — same pattern.
 
-**This PR implements only:** pattern docs + join recipe + **move/mine** first demo(s).
+**This slice’s feature PR (after SIGNOFF) implements only:** pattern docs + join recipe + **move/mine** first demo(s). (This plan PR is docs-only.)
 
 ## In scope
 
@@ -35,7 +35,7 @@ Not a one-off. For each **capability milestone** (open-ended list — we do not 
   - Coexistence: tools always target the mod-managed agent character; never the human’s character (shipped — document for the demo path).
 - **First demo script loop(s)** under `factorio-mcp/` (new small module — do not grow `server.py`):
   - No-LLM; MCP stdio `McpSession` / `tools/call` (same pattern as `smoke_mine_iron.py` / `smoke_move.py`).
-  - Cover **move** and **mine** (one combined loop or two entrypoints/flags is fine): e.g. explore waypoints + iron/coal mine cycle; reuse smoke helpers where practical.
+  - Cover **both** **move** and **mine** (one combined loop or two entrypoints/flags is fine): e.g. explore waypoints + iron/coal mine cycle; reuse smoke helpers where practical. On a barren map with no nearby ore, a clear non-zero mine failure **plus** a successful watchable `move` explore still satisfies Done when (document that fallback).
   - Human-facing entrypoint (documented command); do not redefine Cloud `FACTOGENT_LIVE` unittest recipe as the observer story.
   - Redacted stdout (tick, position, inventory snippet, loop count) — never password or absolute host paths.
   - Thin offline test for loop/MCP call sequence.
@@ -63,11 +63,11 @@ Not a one-off. For each **capability milestone** (open-ended list — we do not 
 
 - [ ] Docs describe the **standing join-and-watch gate pattern** (open-ended; examples include move/mine/build/shoot/ship/planet; room for more).
 - [ ] Documented **join recipe** lets the consultant join local/LAN Factorio and observe; **RCON remains private**.
-- [ ] At least one demo script **loop** exercises current **move** and/or **mine** via Factorio MCP stdio (no-LLM).
+- [ ] Demo script(s) exercise **both** current **move** and **mine** via Factorio MCP stdio (no-LLM) — combined loop or two entrypoints; barren-map fallback: watchable `move` + explicit mine failure message still counts.
 - [ ] AI character is **visible** to the joined human; tools do not drive the human’s character.
 - [ ] Docs distinguish this path from **Cloud headless e2e** and from **`player/`/OpenCode**.
-- [ ] Later gates explicitly deferred (not implemented in this PR).
-- [ ] No new MCP tool required; `server.py` stays thin; PR ≪ 500 lines net (target ≪ 350); conventional commits; auditor **`SIGNOFF`** consumed before coding.
+- [ ] Later gates explicitly deferred (not implemented in the feature PR).
+- [ ] No new MCP tool required; `server.py` stays thin; feature PR ≪ 500 lines net (target ≪ 350); conventional commits; auditor **`SIGNOFF`** consumed before coding.
 
 ## Follow-ups
 
@@ -85,7 +85,7 @@ Not a one-off. For each **capability milestone** (open-ended list — we do not 
 
 - **Existing `.cache/server-settings.json`:** operators may have `max_players: 0` — docs + non-clobbering refresh behavior.
 - **LAN bind security:** keep `visibility.public: false`; document trust boundary; never bind RCON publicly for demos.
-- **Map/resources:** mine loops may fail on barren maps — clear failure; `move` explore remains a watchable fallback.
+- **Map/resources:** mine loops may fail on barren maps — clear non-zero failure message; successful `move` explore remains a watchable fallback that still meets Done when with that explicit mine failure.
 - **Open-ended list vs roadmap:** do not turn the example table into a fake milestone schedule in `docs/roadmap.md`; keep live sequencing on GitHub Issues.
 - **Issue Status `Todo`:** label `active-plan` on #93. Cloud tokens often lack project Status write — **PM/consultant** set Status if needed.
 - **Parallel to #8:** #93 is `parallel`; consultant may prioritize this gate ahead of other play-loop work — PM sequences; do not silently block #8 unless instructed.
