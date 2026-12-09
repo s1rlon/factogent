@@ -4,6 +4,54 @@ local util = require("util")
 
 local agent = {}
 
+-- Vanilla freeplay created_items fallback when freeplay remote is absent.
+local FALLBACK_CREATED_ITEMS = {
+  ["iron-plate"] = 8,
+  ["wood"] = 1,
+  ["pistol"] = 1,
+  ["firearm-magazine"] = 10,
+  ["burner-mining-drill"] = 1,
+  ["stone-furnace"] = 1,
+}
+
+local function resolve_created_items()
+  local ok, items = pcall(function()
+    if remote.interfaces.freeplay and remote.interfaces.freeplay.get_created_items then
+      return remote.call("freeplay", "get_created_items")
+    end
+    return nil
+  end)
+  if ok and type(items) == "table" then
+    return items
+  end
+  return FALLBACK_CREATED_ITEMS
+end
+
+-- Create-time grant only: guns → weapon slot, ammo → ammo, else main (insert_safe spirit).
+local function grant_starter_inventory(character)
+  local items = resolve_created_items()
+  local guns = character.get_inventory(defines.inventory.character_guns)
+  local ammo = character.get_inventory(defines.inventory.character_ammo)
+  local main = character.get_main_inventory()
+
+  for name, count in pairs(items) do
+    if type(name) == "string" and type(count) == "number" and count > 0 then
+      local proto = prototypes.item[name]
+      if proto then
+        if proto.type == "gun" and guns then
+          guns.insert({ name = name, count = count })
+        elseif proto.type == "ammo" and ammo then
+          ammo.insert({ name = name, count = count })
+        elseif main then
+          main.insert({ name = name, count = count })
+        else
+          character.insert({ name = name, count = count })
+        end
+      end
+    end
+  end
+end
+
 -- Capped main-inventory summary for tool payloads.
 function agent.inventory_summary(character)
   local inv = character.get_main_inventory()
@@ -137,13 +185,16 @@ function agent.ensure_agent_character(surface, force)
   storage.agent_character_unit_number = character.unit_number
   storage.agent_character_surface = spawn_surface.name
   storage.agent_character_position = { x = character.position.x, y = character.position.y }
+  grant_starter_inventory(character)
   util.flog(
     "agent character created tick="
       .. tostring(game.tick)
       .. " unit="
       .. tostring(character.unit_number)
+      .. " starters granted"
   )
   return character
 end
+
 
 return agent

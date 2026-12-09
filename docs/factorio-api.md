@@ -12,7 +12,7 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost; creates saves with peaceful biters |
 | `factorio-api/map-gen-settings.dev.json` | Map-gen for `--create`: `peaceful_mode: true` until combat [#97](https://github.com/s1rlon/factogent/issues/97) |
 
-## Remote API (v0.3.2)
+## Remote API (v0.3.3)
 
 ### Zero-argument calls
 
@@ -27,9 +27,9 @@ Call pattern over RCON:
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
 
-**`get_state` `agent` (v0.3.2):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position` `{x,y}` (SoT for verifying walk), capped `inventory` (top 20 by count), capped `crafting_queue` (`size`, `progress`, up to 10 items), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk goal / pathing), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
+**`get_state` `agent` (v0.3.3):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position` `{x,y}` (SoT for verifying walk), capped `inventory` (top 20 by count from **main** inventory — gun/ammo slots are omitted here), capped `crafting_queue` (`size`, `progress`, up to 10 items), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk goal / pathing), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
 
-### Argument-carrying calls (v0.3.2)
+### Argument-carrying calls (v0.3.3)
 
 Actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
 
@@ -41,7 +41,9 @@ Actions take a **single Lua table** (decoded from a JSON string) and return a JS
 | `factogent.mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds, default 1, max 30), `move` `{x,y}` | `{ok=true, status, name, position, …}` or `{ok=false, error}` |
 | `factogent.craft` | `recipe` (required), optional `count` (queue depth, default 1, max 50), `surface` | `{ok=true, recipe, queued, inventory, crafting_queue}` or `{ok=false, error}` |
 
-**Agent character (v0.3.2):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
+**Agent character (v0.3.3):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
+
+**Create-time starters ([#102](https://github.com/s1rlon/factogent/issues/102)):** on **first create** only (including stale-`unit_number` recreate), the mod grants vanilla freeplay-equivalent items — prefer `remote.call("freeplay", "get_created_items")` when that interface exists, else the freeplay default table (`iron-plate`×8, `wood`×1, `pistol`×1, `firearm-magazine`×10, `burner-mining-drill`×1, `stone-furnace`×1). Guns go into `character_guns` (pistol equipped in the weapon slot); ammo into `character_ammo`; the rest into main. Find / ensure-after-find / save→load **do not** wipe or re-grant. Burner path skills remain [#10](https://github.com/s1rlon/factogent/issues/10).
 
 **`move` (binding [#89](https://github.com/s1rlon/factogent/issues/89)):** first-class walk/explore. Ensures the agent character, cancels any in-flight walk **or mine**, then pathfinds to `(x, y)` via in-mod **AAI-style** `surface.request_path` + per-tick `walking_state` (**no teleport**). Returns promptly with `status=moving`. Verify with **`get_state.agent.position`** (and optional `agent.moving` / `last_error`). Factorio 2.1 path shape lives in `move.request_walk` (origin-centered box, layers, `entity_to_ignore`, `PATH_TRY_AGAIN_MAX`). Errors: `bad arguments`, `unreachable` (async on `last_error`). A new `move` cancels an in-flight mine; a new `mine` may still nest walk.
 

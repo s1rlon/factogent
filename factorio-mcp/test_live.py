@@ -7,8 +7,69 @@ import json
 import os
 import sys
 import unittest
+from typing import Any
 
 from mcp_test_support import ROOT, McpSession
+
+def _inv_count(inventory: Any, name: str) -> int:
+    if not isinstance(inventory, list):
+        return 0
+    total = 0
+    for row in inventory:
+        if isinstance(row, dict) and row.get("name") == name:
+            total += int(row.get("count") or 0)
+    return total
+
+
+def _rcon_exec(body: str) -> str:
+    """One-shot RCON for live asserts (gun slot / recreate). Never log the password."""
+    sys.path.insert(0, str(ROOT / "factorio-api"))
+    from rcon_client import RconClient, load_password  # type: ignore
+
+    host = os.environ.get("FACTOGENT_RCON_HOST", "127.0.0.1")
+    port = int(os.environ.get("FACTOGENT_RCON_PORT", "27015"))
+    with RconClient(host, port, load_password(None)) as client:
+        return client.command(body)
+
+
+def _force_recreate_agent_character() -> None:
+    """Destroy existing agent character + clear unit so next ensure is a create grant."""
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "if unit and surf then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force='player'}) do "
+        "if e.valid and e.unit_number==unit then e.destroy() end end end;"
+        "storage.agent_character_unit_number=nil;"
+        "rcon.print('ok')"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"recreate prep failed: {out!r}"
+
+
+def _gun_ammo_counts() -> dict[str, int]:
+    """Inspect character gun/ammo slots via RCON (main get_state inventory omits them)."""
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local pistol,mag=0,0;"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        "local guns=e.get_inventory(defines.inventory.character_guns);"
+        "local ammo=e.get_inventory(defines.inventory.character_ammo);"
+        "if guns then pistol=guns.get_item_count('pistol') end;"
+        "if ammo then mag=ammo.get_item_count('firearm-magazine') end;"
+        "break end end end;"
+        "rcon.print(helpers.table_to_json({pistol=pistol,magazine=mag}))"
+    )
+    raw = _rcon_exec(f"/silent-command {lua}")
+    return json.loads(raw)
 
 
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
@@ -27,20 +88,109 @@ class TestLive(unittest.TestCase):
             session.close()
 
     def test_place_requires_items(self) -> None:
-        """place without inventory items fails missing items (no free-place)."""
+        """place of a non-starter entity fails missing items (no free-place; #102)."""
         session = McpSession()
         try:
             session.initialize()
+            # transport-belt is not in freeplay starters — proves item-cost place.
             place_result = session.request(
                 "tools/call",
                 {
                     "name": "place",
-                    "arguments": {"name": "stone-furnace", "x": 100, "y": 100},
+                    "arguments": {"name": "transport-belt", "x": 100, "y": 100},
                 },
             )
             pr = place_result["result"]
             self.assertTrue(pr.get("isError", False), f"expected missing items: {pr}")
             self.assertEqual(pr["content"][0]["text"], "missing items")
+        finally:
+            session.close()
+
+    def test_freeplay_starter_inventory(self) -> None:
+        """Create grants starters + gun-slot pistol; ensure-after-find does not re-grant (#102)."""
+        _force_recreate_agent_character()
+        session = McpSession()
+        try:
+            session.initialize()
+            # First ensure via move → create + grant.
+            move1 = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 1, "y": 0}},
+            )["result"]
+            self.assertFalse(move1.get("isError", False), f"move failed: {move1}")
+
+            state1 = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            self.assertFalse(state1["result"].get("isError", False))
+            agent1 = json.loads(state1["result"]["content"][0]["text"]).get("agent") or {}
+            inv1 = agent1.get("inventory")
+            print(f"\n[live] starters after create inv={inv1}")
+            for name in ("burner-mining-drill", "stone-furnace", "iron-plate"):
+                self.assertGreaterEqual(
+                    _inv_count(inv1, name),
+                    1,
+                    f"expected starter {name} after create: {inv1}",
+                )
+            furnace_before = _inv_count(inv1, "stone-furnace")
+            drill_before = _inv_count(inv1, "burner-mining-drill")
+            plate_before = _inv_count(inv1, "iron-plate")
+
+            guns = _gun_ammo_counts()
+            print(f"[live] gun/ammo slots={guns}")
+            self.assertGreaterEqual(guns.get("pistol", 0), 1, f"pistol not in gun slot: {guns}")
+            self.assertGreaterEqual(
+                guns.get("magazine", 0), 1, f"magazines not in ammo slot: {guns}"
+            )
+
+            # Second ensure-after-find must not double-grant.
+            move2 = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2, "y": 0}},
+            )["result"]
+            self.assertFalse(move2.get("isError", False), f"move2 failed: {move2}")
+            state2 = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            inv2 = (json.loads(state2["result"]["content"][0]["text"]).get("agent") or {}).get(
+                "inventory"
+            )
+            self.assertEqual(_inv_count(inv2, "stone-furnace"), furnace_before)
+            self.assertEqual(_inv_count(inv2, "burner-mining-drill"), drill_before)
+            self.assertEqual(_inv_count(inv2, "iron-plate"), plate_before)
+            guns2 = _gun_ammo_counts()
+            self.assertEqual(guns2.get("pistol"), guns.get("pistol"))
+
+            # Spend one starter; re-ensure must not restore it.
+            place = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": 4, "y": 0},
+                },
+            )["result"]
+            if place.get("isError", False):
+                # Map-tolerant: cannot place at that tile — still prove no re-grant below.
+                print(f"[live] place stone-furnace skipped: {place['content'][0]['text']}")
+                spent = False
+            else:
+                spent = True
+                self.assertTrue(json.loads(place["content"][0]["text"])["ok"])
+
+            move3 = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 3, "y": 0}},
+            )["result"]
+            self.assertFalse(move3.get("isError", False), f"move3 failed: {move3}")
+            state3 = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            inv3 = (json.loads(state3["result"]["content"][0]["text"]).get("agent") or {}).get(
+                "inventory"
+            )
+            if spent:
+                self.assertEqual(
+                    _inv_count(inv3, "stone-furnace"),
+                    furnace_before - 1,
+                    f"re-grant after spend: {inv3}",
+                )
+            else:
+                self.assertEqual(_inv_count(inv3, "stone-furnace"), furnace_before)
+            print(f"[live] after ensure-after-spend inv={inv3} spent={spent}")
         finally:
             session.close()
 
