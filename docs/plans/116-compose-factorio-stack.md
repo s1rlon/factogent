@@ -59,7 +59,7 @@ Durable *why* for the host choice already lives in ai-memory `decisions/remote-f
 3. Wire volumes: bind-mount `../mod` (ro) + `../map-gen-settings.dev.json` (ro); named volume for save/config/password.
 4. Wire env-driven ports/binds; keep RCON off any public interface; default `auto_pause: false`, `max_players: 2`, `visibility.public: false`.
 5. Update `docs/operations.md` (and a one-line `architecture.md` cross-link if needed) to make Compose the concrete deliverable with `<demo-host>` placeholders and the demo-run RCON env; keep LXC labeled smoke-only.
-6. Verify locally on the LXC/dev box as a **smoke** (image builds, container starts, `python3 factorio-api/rcon_client.py --ping`/`--state` against the published RCON) — this is build validation only, **not** the consultant join-and-watch (game port not joinable from the dev env). The real join-and-watch verification is the consultant on the LAN host.
+6. **Smoke (conditional):** if the LXC/dev box already has Docker, build/start there and run `python3 factorio-api/rcon_client.py --ping`/`--state` against the published RCON — build validation only, **not** consultant join-and-watch (game port not joinable from the dev env). If Docker is unavailable in the coding env, skip that local smoke; the first real verification is on the LAN demo host. Join-and-watch sign-off remains the consultant Direct-connecting on that host.
 7. Open a small `feat:` PR referencing #116. Different-agent review; consultant merges. Do not merge; do not self-signoff.
 
 ## Done when
