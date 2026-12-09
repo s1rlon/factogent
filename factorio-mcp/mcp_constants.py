@@ -6,17 +6,19 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.2"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.3"}
 SERVER_INSTRUCTIONS = (
-    "Factorio tools over local RCON: read (ping, get_state, get_inventory, observe, "
-    "get_craft_queue) and write (place, mine, craft, move) on the visible mod-managed "
-    "agent character. "
+    "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
+    "observe_counts, observe, get_craft_queue) and write (place, mine, craft, move) "
+    "on the visible mod-managed agent character. "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
     "optional nested mine.move still walks then mines if in range; never teleport. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
     "inventory contents matter. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
-    "when the full craft queue matters."
+    "when the full craft queue matters. "
+    "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
+    "until has_more and resource_has_more are false for positions/ghosts."
 )
 
 ERR_UNREACHABLE = "rcon unreachable"
@@ -34,7 +36,60 @@ ERR_INVENTORY_INCOMPLETE = "inventory incomplete"
 # Max byte size for a JSON argument; keeps the console command manageable.
 ARG_MAX_BYTES = 4096
 
-ACTION_TOOLS = frozenset({"observe", "place", "mine", "craft", "move"})
+ACTION_TOOLS = frozenset({"observe", "observe_counts", "place", "mine", "craft", "move"})
+
+_STRING_OR_STRING_ARRAY: dict[str, Any] = {
+    "oneOf": [
+        {"type": "string"},
+        {
+            "type": "array",
+            "items": {"type": "string"},
+            "minItems": 1,
+            "maxItems": 32,
+        },
+    ]
+}
+
+_OBSERVE_FILTER_PROPERTIES: dict[str, Any] = {
+    "x": {"type": "number", "description": "Center x coordinate."},
+    "y": {"type": "number", "description": "Center y coordinate."},
+    "radius": {
+        "type": "number",
+        "description": "Scan radius in tiles (default 16, max 64).",
+    },
+    "surface": {
+        "type": "string",
+        "description": "Surface name (default nauvis).",
+    },
+    "type": {
+        **_STRING_OR_STRING_ARRAY,
+        "description": "Entity type filter (string or short array; OR within key).",
+    },
+    "name": {
+        **_STRING_OR_STRING_ARRAY,
+        "description": "Entity name filter (string or short array; OR within key).",
+    },
+    "ghost_name": {
+        **_STRING_OR_STRING_ARRAY,
+        "description": "Ghost inner prototype filter (string or short array).",
+    },
+    "ghost": {
+        "type": "boolean",
+        "description": "true = only ghosts; false = exclude ghosts; omit = both.",
+    },
+    "force": {
+        "type": "string",
+        "description": "Optional force name filter (no default force restriction).",
+    },
+    "resource_name": {
+        **_STRING_OR_STRING_ARRAY,
+        "description": "Resource-side name filter (string or short array).",
+    },
+    "status": {
+        **_STRING_OR_STRING_ARRAY,
+        "description": "Post-filter on stable entity status names (string or short array).",
+    },
+}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -67,23 +122,44 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {"readOnlyHint": True},
     },
     {
+        "name": "observe_counts",
+        "description": (
+            "Cheap area aggregates only: matched entity counts, status_counts, optional "
+            "ghost_counts / resource_counts / resource_amounts. No entity or resource rows. "
+            "Use for machine-health / ghost tallies; use observe (+ paging) for positions."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": dict(_OBSERVE_FILTER_PROPERTIES),
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
         "name": "observe",
         "description": (
-            "Bounded area scan: entity counts, top-25 entities, and optional resource "
-            "richness within radius around (x, y). Find ore here (then world-state) before mine."
+            "Filtered, paginated area detail: entity rows (type/ghost/status/health) and "
+            "resource patches. Same offset/limit applied independently to both lists; page "
+            "until has_more and resource_has_more are false (nothing silently dropped). "
+            "Tallies live on observe_counts. Find ore here (then world-state) before mine."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "x": {"type": "number", "description": "Center x coordinate."},
-                "y": {"type": "number", "description": "Center y coordinate."},
-                "radius": {
-                    "type": "number",
-                    "description": "Scan radius in tiles (default 16, max 64).",
+                **_OBSERVE_FILTER_PROPERTIES,
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": (
+                        "Page offset (default 0), applied independently to entities and resources."
+                    ),
                 },
-                "surface": {
-                    "type": "string",
-                    "description": "Surface name (default nauvis).",
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Page size only (default 50, max 100).",
                 },
             },
             "required": ["x", "y"],

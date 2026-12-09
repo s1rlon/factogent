@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Local-only Factorio MCP server (stdio, stdlib).
 
-Tools: ping, get_state, get_inventory, observe, place, mine, craft, move, get_craft_queue.
+Tools: ping, get_state, get_inventory, observe_counts, observe, place, mine, craft,
+move, get_craft_queue.
 """
 
 from __future__ import annotations

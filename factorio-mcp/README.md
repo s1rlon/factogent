@@ -1,6 +1,6 @@
 # factorio-mcp
 
-Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Nine tools: `ping`, `get_state` (read-only), `get_inventory` (full inventory read), `observe` (read-only area scan), `get_craft_queue` (full craft-queue read), `place`, `mine`, `craft`, and `move` (writes on the mod-managed agent character).
+Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Ten tools: `ping`, `get_state` (read-only), `get_inventory` (full inventory read), `observe_counts` (read-only aggregates), `observe` (read-only paginated area detail), `get_craft_queue` (full craft-queue read), `place`, `mine`, `craft`, and `move` (writes on the mod-managed agent character).
 
 **Local only.** RCON is private (localhost/LAN). Cloud delivery agents never get this MCP. The RCON password stays in `.cache/rcon.password` (or `FACTOGENT_RCON_PASSWORD`); it is never a tool argument or tool output.
 
@@ -49,14 +49,15 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 | `ping` | — | text `pong` |
 | `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 | `get_inventory` | — | `{ok, unit_number, tick, inventories}` **full** five inventories (every stack) or `isError` — not the capped `get_state` snippet |
-| `observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | compact JSON: `center`, `radius`, `entity_count`, `counts`, `entities` (top-25), optional `resources` (top-25 by amount) |
+| `observe_counts` | `x`, `y` (required) + shared filters (`type`/`name`/`ghost`/`ghost_name`/`force`/`resource_name`/`status`, `radius`, `surface`) | aggregates only: `matched`, `counts`, `status_counts`, optional `ghost_counts` / resource tallies — **no** row arrays |
+| `observe` | same filters + `offset` (default 0) + `limit` (default 50, max 100) | paginated detail: `matched`/`returned`/`has_more`/`next_offset?` + `entities` (type/ghost/status/…); resource twins; page until both `has_more` and `resource_has_more` are false |
 | `place` | `name`, `x`, `y` (required), `direction` (0/2/4/6), `surface`, `force` | `{ok, name, position, inventory}` or `isError` (spends agent inventory) |
 | `mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds), nested `move` `{x,y}` | `{ok, status, …}` or `isError` — time-gated; **no amount/loot**; **no teleport** |
 | `craft` | `recipe` (required), optional `count` (queue depth ≤50), `surface` | `{ok, recipe, queued, inventory, crafting_queue}` or `isError` |
 | `move` | `x`, `y` (required), optional `surface` | `{ok, status="moving", move, …}` or `isError` — path/walk explore; **no teleport** |
 | `get_craft_queue` | — | `{ok, entries, size, progress, total_count, items}` **full** queue (every entry) or `isError` — not the capped `get_state` snippet |
 
-`observe` / `ping` / `get_state` / `get_inventory` / `get_craft_queue` have `readOnlyHint: true`. `place`, `mine`, `craft`, and `move` do not.
+`observe_counts` / `observe` / `ping` / `get_state` / `get_inventory` / `get_craft_queue` have `readOnlyHint: true`. `place`, `mine`, `craft`, and `move` do not.
 
 **Full vs capped inventory:** `get_state.agent.inventory` (and write-tool `inventory` snippets) stay capped at top-20 **main** only for compact polling. Prefer **`get_inventory`** when full contents matter (main/guns/ammo/armor/trash); the MCP layer rejects a truncated payload (`inventory incomplete`).
 
@@ -64,13 +65,13 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 **Explore / position:** call standalone **`move`**, then poll **`get_state.agent.position`** (optional `agent.moving` / `last_error`). Compose `move` then `place` or `mine` when in range. Nested `mine.move` remains a short-term shim over the same shared walk.
 
-**Find ore before mine:** `observe` → `world-state` (`nearest_resource` / `richest_resource`) → `move` (or nested `mine.move`) near the patch → duration `mine` + **`get_state` poll**. The mod only mines a real entity at/near that point and only when in range.
+**Find ore before mine:** `observe` (filter `resource_name` and/or page via `world-state.collect_observe`) → `nearest_resource` / `richest_resource` → `move` (or nested `mine.move`) near the patch → duration `mine` + **`get_state` poll**. Prefer **`observe_counts`** for tallies / status / ghost counts. The mod only mines a real entity at/near that point and only when in range.
 
-**`resources`:** read-only richness from the mod (`factogent-api` v0.2.1+). Capped like `entities`; omitted when empty.
+**`resources`:** read-only richness from the mod. Paginated with the same `offset`/`limit` as entities (independent windows); never silently truncated. Use filters / `collect_observe` so coal cannot hide iron.
 
-**Agent character (`factogent-api` v0.3.5):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_inventory`** returns all five character inventories without spawning ([#105](https://github.com/s1rlon/factogent/issues/105)); **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); `place` deducts inventory (compose with `move`). Burner skills [#10](https://github.com/s1rlon/factogent/issues/10) still open. Chart/fog filter is **#66** (out of scope here).
+**Agent character (`factogent-api` v0.3.6):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_inventory`** returns all five character inventories without spawning ([#105](https://github.com/s1rlon/factogent/issues/105)); **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); `place` deducts inventory (compose with `move`). Observe split [#100](https://github.com/s1rlon/factogent/issues/100). Burner skills [#10](https://github.com/s1rlon/factogent/issues/10) still open. Chart/fog filter is **#66** (out of scope here).
 
-Output caps: `observe` returns at most 25 entity rows and at most 25 resource rows, and clamps radius to 64.
+Output bounds: `observe` page size max 100; radius max 64. Completeness is pagination (`has_more`), not a hard row cap.
 
 Failures return `isError: true` with a fixed short text (never a JSON-RPC error, never the password or an absolute host path):
 
@@ -95,11 +96,12 @@ Failures return `isError: true` with a fixed short text (never a JSON-RPC error,
 No-LLM operator/CI proof that the **player interface** is Factorio MCP tools (not raw `rcon_client.py`):
 
 ```text
-ping / get_state → observe → world-state nearest_resource(..., name="iron-ore")
+ping / get_state → observe(resource_name=iron-ore) + collect_observe
+  → nearest_resource(..., name="iron-ore")
   → mine(name="iron-ore", duration, move) → get_state poll until inventory has iron-ore
 ```
 
-`world-state` runs **in-process** over observe JSON only. The smoke spawns `server.py` over stdio (`McpSession`) and drives tools with JSON-RPC `tools/call` (unprefixed server names: `observe`, `mine`, …).
+`world-state` runs **in-process** over observe JSON only (`collect_observe` pages detail to completion). The smoke spawns `server.py` over stdio (`McpSession`) and drives tools with JSON-RPC `tools/call` (unprefixed server names: `observe`, `mine`, …).
 
 ```bash
 # offline sequence/filter tests (no Factorio)
@@ -111,7 +113,7 @@ python3 factorio-mcp/smoke_mine_iron.py
 FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
 ```
 
-Iron search: `observe` at `(0,0)` radius 64, then a fixed 9-point grid with centers `|x|,|y| ≤ 128` (still radius ≤ 64). Note: observe `resources` is top-25 by amount, so rich coal can hide iron at large radius — the grid is what surfaces iron. `mine` `move` aims just short of the patch (reach range), not onto the resource tile. Exit `0` only when inventory gains `iron-ore`; otherwise a fixed short stderr reason (`no iron nearby`, `mine refused`, …). Map-gen without nearby iron is an explicit failure — the smoke never invents ore.
+Iron search: `observe` with `resource_name="iron-ore"` + `collect_observe` at `(0,0)` radius 64, then a fixed 9-point grid with centers `|x|,|y| ≤ 128` (still radius ≤ 64). Filters / paging keep iron findable among other ores. `mine` `move` aims just short of the patch (reach range), not onto the resource tile. Exit `0` only when inventory gains `iron-ore`; otherwise a fixed short stderr reason (`no iron nearby`, `mine refused`, …). Map-gen without nearby iron is an explicit failure — the smoke never invents ore.
 
 ## Standalone move (#89)
 

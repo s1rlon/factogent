@@ -30,16 +30,22 @@ def _err(text: str) -> dict[str, Any]:
 
 
 def _ok_observe(x: float, y: float, resources: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    res = resources or []
     body: dict[str, Any] = {
         "ok": True,
         "center": {"x": x, "y": y},
         "radius": smoke.OBSERVE_RADIUS,
-        "entity_count": 0,
-        "counts": {},
+        "matched": 0,
+        "offset": 0,
+        "returned": 0,
+        "has_more": False,
         "entities": [],
+        "resource_matched": len(res),
+        "resource_offset": 0,
+        "resource_returned": len(res),
+        "resource_has_more": False,
+        "resources": res,
     }
-    if resources is not None:
-        body["resources"] = resources
     return _ok_json(body)
 
 
