@@ -1,7 +1,8 @@
 # Plan: MCP machine inventory insert / take / read
 
 **GitHub issue:** [#135](https://github.com/s1rlon/factogent/issues/135)
-**After merge:** [#158](https://github.com/s1rlon/factogent/pull/158) @ `7e70546` (`main`; mod `factogent-api` **0.3.6** — `observe_counts` + paginated `observe`, [#100](https://github.com/s1rlon/factogent/issues/100)). Prior character inventory: [#105](https://github.com/s1rlon/factogent/issues/105) `get_inventory`. **Enables** [#10](https://github.com/s1rlon/factogent/issues/10) (burner skills consume these primitives; do **not** implement #10 here).
+**After merge:** [#160](https://github.com/s1rlon/factogent/pull/160) plan on `main` @ `dc59c79` (tree baseline still mod **0.3.6** / ten MCP tools from [#158](https://github.com/s1rlon/factogent/pull/158) @ `7e70546`). Prior character inventory: [#105](https://github.com/s1rlon/factogent/issues/105) `get_inventory`. **Enables** [#10](https://github.com/s1rlon/factogent/issues/10) (burner skills consume these primitives; do **not** implement #10 here).
+**Amend:** Addresses auditor [#161](https://github.com/s1rlon/factogent/issues/161) / signoff [#162](https://github.com/s1rlon/factogent/issues/162) (`REQUEST CHANGES`) — module inventory **explicitly out of scope**; follow-up [#163](https://github.com/s1rlon/factogent/issues/163).
 
 (No `**Status:**` line — lifecycle is Issue Status + `active-plan` + auditor signoff.)
 
@@ -9,7 +10,7 @@
 
 Add three Factorio MCP tools so the mod-managed agent character can **insert** items into a reachable machine inventory, **take** items out into character main, and **read** that machine’s inventories — enough for a no-raw-RCON path that fuels a **burner mining drill** and loads/unloads a **stone furnace** (ore + fuel in, plates out). Done means: `tools/list` exposes the three tools; live/offline tests prove fuel + furnace round-trip without `/c` inventory cheats in the player path; docs teach `get_inventory` (character) vs machine tools. **Agents do not merge.**
 
-## Today on `main` (`7e70546`)
+## Today on `main` (`dc59c79`; feature baseline `7e70546`)
 
 | Piece | Behavior |
 |---|---|
@@ -29,7 +30,7 @@ Add three Factorio MCP tools so the mod-managed agent character can **insert** i
 3. **Writes (`insert` / `take`):** `agent.ensure_agent_character(surface, force)` (same as place/mine). **Read (`get_entity_inventory`):** `agent.find_agent_character` only — **never spawn** (same as `get_inventory`).
 4. Find target entity nearest to `(x, y)` within **`util.MINE_RADIUS`** (same area style as `mine.find_mine_target`). Optional `name` string filters by prototype name. Skip invalid ents and `character`. Prefer entities that expose at least one of fuel / input / output inventories (below); if none in range → `no entity`.
 5. **Ownership:** `entity.force == character.force` (player). Otherwise `wrong force` (do not touch observer-owned or enemy machines).
-6. **Reach (writes only):** `character.can_reach_entity(entity)` else `out of range`. Read may skip reach (observe-like) **or** require reach — **require reach** for consistency with hand interaction and so the player must `move` first (compose `move` then read/insert/take; **no** nested `move` arg).
+6. **Reach (insert / take / read):** `character.can_reach_entity(entity)` else `out of range`. Require reach on **all three** tools for consistency with hand interaction so the player must `move` first (compose `move` then read/insert/take; **no** nested `move` arg). Do not treat read as observe-like unlimited range.
 7. No teleport; no free items; no observer hijack.
 
 ### Inventory keys (stable MCP names → Factorio 2.1)
@@ -42,6 +43,8 @@ Add three Factorio MCP tools so the mod-managed agent character can **insert** i
 
 Missing / nil Lua inventory for the requested key → `no inventory`. Unknown `inventory` string → `bad arguments`.
 
+**Module inventory is explicitly out of scope for #135** (see Out of scope + Follow-ups [#163](https://github.com/s1rlon/factogent/issues/163)). Do **not** add MCP key `module`, call `get_module_inventory()`, or return a `module` entry from `get_entity_inventory` in this slice. Burner drill / stone furnace have no module slots; keep the PR on `fuel` / `input` / `output` only.
+
 **Early-game mapping (must work):**
 
 | Machine | fuel | input | output |
@@ -49,7 +52,7 @@ Missing / nil Lua inventory for the requested key → `no inventory`. Unknown `i
 | `burner-mining-drill` | wood/coal/… | n/a (`no inventory` if requested) | mined ore buffer |
 | `stone-furnace` | wood/coal/… | ore | plates |
 
-Generalize to any entity where those Factorio APIs return a non-nil inventory (chests via `chest` only if exposed as `output` through `get_output_inventory` / `chest` — **do not** invent a fourth MCP key in this slice).
+Generalize to any entity where those Factorio APIs return a non-nil inventory (chests via `chest` only if exposed as `output` through `get_output_inventory` / `chest`). **Do not** invent a fourth MCP key (`module` or otherwise) in this slice — that is [#163](https://github.com/s1rlon/factogent/issues/163).
 
 ### `insert` (write)
 
@@ -97,7 +100,7 @@ Args identical to `insert` (`item`, `inventory`, `count`, …). Flow: resolve �
 | `name` | optional entity filter |
 | `surface` | optional |
 
-No `inventory` arg — return **every** of `fuel` / `input` / `output` that resolves non-nil. Each present key uses the same completeness object as character `get_inventory`:
+No `inventory` arg — return **every** of `fuel` / `input` / `output` that resolves non-nil. **Never** include `module` / `get_module_inventory()` here (#163). Each present key uses the same completeness object as character `get_inventory`:
 
 `{slots, free_slots, distinct, count, items:[{name, count, quality?}]}`  
 (`quality` only when not `"normal"`; sorted by name then quality; empty `items` → Lua `{}` normalized to `[]` in MCP).
@@ -136,7 +139,7 @@ Omit keys whose Lua inventory is nil (burner drill has no `input`). MCP decoder:
 
 ## In scope
 
-- **New mod module** [`factorio-api/mod/factogent-api/entity_inventory.lua`](../../factorio-api/mod/factogent-api/) (~150–200 lines): shared resolve + `insert` / `take` / `get` runners; inventory key map above; reuse or lightly extract `full_contents` (prefer extract `util.inventory_contents(inv)` used by both `inventory.lua` and this module — tiny shared helper, no megafile).
+- **New mod module** `factorio-api/mod/factogent-api/entity_inventory.lua` (create in this feature PR; ~150–200 lines): shared resolve + `insert` / `take` / `get` runners; inventory key map above; reuse or lightly extract `full_contents` (prefer extract `util.inventory_contents(inv)` used by both `inventory.lua` and this module — tiny shared helper, no megafile).
 - **`control.lua`:** register `insert`, `take`, `get_entity_inventory` with `pcall` → `entity inventory error` on panic.
 - **Mod version:** `info.json` **0.3.6 → 0.3.7**.
 - **`factorio-mcp/`:**
@@ -149,12 +152,13 @@ Omit keys whose Lua inventory is nil (burner drill has no `input`). MCP decoder:
 
 ## Out of scope
 
+- **Machine module inventory** — MCP key `module`, `entity.get_module_inventory()` / crafter module defines, and any insert/take/read of module slots. Tracked as follow-up [#163](https://github.com/s1rlon/factogent/issues/163) (auditor [#161](https://github.com/s1rlon/factogent/issues/161) / signoff [#162](https://github.com/s1rlon/factogent/issues/162); consultant: not on critical path for burner drill + stone furnace).
 - **[#10](https://github.com/s1rlon/factogent/issues/10) burner-path skills / policy** — consumes these tools later; not this PR.
 - Logistics / construction bots / requester chests as a network.
 - Blueprint paste ([#96](https://github.com/s1rlon/factogent/issues/96)).
 - Character `get_inventory` changes ([#105](https://github.com/s1rlon/factogent/issues/105) shipped).
 - Craftable listing ([#134](https://github.com/s1rlon/factogent/issues/134)).
-- Setting furnace/assembler **recipes**, modules, circuits, wires, filters, trash slots as first-class tools.
+- Setting furnace/assembler **recipes**, circuits, wires, filters, trash slots as first-class tools (distinct from module *inventory* slots — those are [#163](https://github.com/s1rlon/factogent/issues/163)).
 - Nested `move` on insert/take (compose standalone `move`).
 - Quality-aware insert/take args (normal-quality early game; read may still echo non-normal `quality` if present).
 - Vehicle / armor-grid / character inventories via these tools.
@@ -183,15 +187,17 @@ Omit keys whose Lua inventory is nil (burner drill has no `input`). MCP decoder:
 
 ## Follow-ups
 
+- [#163](https://github.com/s1rlon/factogent/issues/163) — **module inventory** MCP `module` key (`get_module_inventory` / crafter modules) for insert/take/read on module-capable machines. **Required** deferred work from audit [#161](https://github.com/s1rlon/factogent/issues/161); not implemented in #135.
 - [#10](https://github.com/s1rlon/factogent/issues/10) burner skills / player procedures calling `insert` / `take` / `get_entity_inventory` (+ existing place/mine/craft).
-- Optional later: chests as explicit `chest` key; recipe set; quality args; assembling-machine full loop.
+- Optional later: chests as explicit `chest` key; recipe set; quality args; assembling-machine full loop (beyond module slots).
 
 ## Risks / open questions
 
 - **Drill output define:** prefer `get_output_inventory()` then `crafter_output` / `chest` — live test must prove burner drill buffer works; if engine returns unexpected nil, fix mapping in the same PR (still one inventory key: `output`).
 - **Partial stack / filtered slots:** furnace fuel rejects ore — must surface `cannot insert`, not silent zero.
 - **Count cap 1000:** keeps RCON args bounded; skills can loop if ever needed.
-- **Issue Status / labels:** planner sets `#135` Status `Todo` + `active-plan`, clears `active-plan` from `#100`.
+- **Modules:** closed for this plan — OOS + [#163](https://github.com/s1rlon/factogent/issues/163); implementors must not sneak in `module` / `get_module_inventory`.
+- **Issue Status / labels:** `#135` remains `Todo` + sole `active-plan` (re-audit after this amend; no feature coding until `SIGNOFF`).
 
 ## Durable why (staged for PM backport)
 
