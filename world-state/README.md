@@ -1,6 +1,6 @@
 # world-state
 
-Typed observation layer over Factorio MCP `observe`. Stdlib Python only — no Factorio import, no I/O.
+Typed observation layer over Factorio MCP `observe` / `observe_counts`. Stdlib Python only — no Factorio import, no I/O.
 
 ## Contract
 
@@ -9,11 +9,19 @@ Frozen dataclasses:
 | Type | Fields |
 |---|---|
 | `Position` | `x`, `y` |
-| `EntityRef` | `name`, `position` |
+| `EntityRef` | `name`, `position`, optional `type` / `ghost` / `ghost_name` / `force` / `health_ratio` / `status` |
 | `ResourcePatch` | `name`, `position`, `amount` |
-| `Observation` | `center`, `radius`, `entity_count`, `counts`, `entities`, `resources` |
+| `Observation` | detail page or fully collected set: `center`, `radius`, `matched`, paging fields, `entities`, `resources` (+ resource paging twins) |
+| `ObservationCounts` | aggregates only: `matched`, `counts`, `status_counts`, optional `ghost_counts` / resource tallies |
 
-Parser: `observation_from_result(dict)` / `observation_from_text(str)` validate the `{ok,...}` envelope and raise `WorldStateError` on `ok=false`, malformed, or missing fields. A missing or empty `resources` list is fine (becomes `()`).
+Parsers:
+
+- `observation_from_result(dict)` / `observation_from_text(str)` — **detail** `observe` envelope (rejects aggregate maps smuggled onto detail)
+- `observation_counts_from_result` / `observation_counts_from_text` — **`observe_counts`** (rejects `entities` / `resources` row dumps)
+
+Raise `WorldStateError` on `ok=false`, malformed, or missing fields. Empty Lua `{}` list fields normalize to `()`.
+
+**Pager:** `collect_observe(fetch_page, x=…, y=…, …)` calls `fetch_page` with shared `offset`/`limit` until both `has_more` and `resource_has_more` are false. Use this (or a single complete page) before `nearest_resource` / `richest_resource`.
 
 Selection helpers (pure; only return patches that were observed):
 
@@ -24,10 +32,11 @@ Selection helpers (pure; only return patches that were observed):
 ## Read path
 
 ```text
-player → MCP observe → world-state parse → selection helper → MCP mine (ResourcePatch coords)
+player → MCP observe_counts (tallies)
+       → MCP observe (+ collect_observe) → nearest_resource → MCP mine
 ```
 
-**Reads real entities only; never invents resources.** World-state does not create, spawn, or persist ore — it only types what `observe` already returned. Hand `nearest_resource` / `richest_resource` coordinates to MCP `mine` (#62). The no-LLM mine-iron vertical (#8) consumes `nearest_resource(..., name="iron-ore")` in-process over observe JSON (`factorio-mcp/smoke_mine_iron.py`).
+**Reads real entities only; never invents resources.** Prefer `resource_name` filters so other ores cannot hide the target. Hand `nearest_resource` / `richest_resource` coordinates to MCP `mine` (#62). The no-LLM mine-iron vertical (#8) uses `collect_observe` + `resource_name="iron-ore"` (`factorio-mcp/smoke_mine_iron.py`).
 
 ## Tests
 

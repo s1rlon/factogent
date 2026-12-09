@@ -411,29 +411,63 @@ class TestLive(unittest.TestCase):
             session.close()
 
     def test_mine_craft_place_smoke(self) -> None:
-        """observe → optional move → time-gated mine + get_state poll; craft; place."""
+        """observe_counts + observe → optional move → mine + get_state; craft; place."""
         import time
 
         sys.path.insert(0, str(ROOT / "world-state"))
-        from parse import observation_from_result  # type: ignore
+        from collect import collect_observe  # type: ignore
         from find import nearest_resource  # type: ignore
 
         session = McpSession()
         try:
             session.initialize()
-            obs_result = session.request(
+            counts_result = session.request(
                 "tools/call",
-                {"name": "observe", "arguments": {"x": 0, "y": 0, "radius": 64}},
+                {"name": "observe_counts", "arguments": {"x": 0, "y": 0, "radius": 64}},
+            )["result"]
+            self.assertFalse(
+                counts_result.get("isError", False), f"observe_counts failed: {counts_result}"
             )
-            obs = obs_result["result"]
-            self.assertFalse(obs.get("isError", False), f"observe failed: {obs}")
-            obs_data = json.loads(obs["content"][0]["text"])
-            self.assertTrue(obs_data["ok"])
-            print(f"\n[live] observe resources={len(obs_data.get('resources') or [])}")
+            counts_data = json.loads(counts_result["content"][0]["text"])
+            self.assertTrue(counts_data["ok"])
+            self.assertIn("matched", counts_data)
+            self.assertIn("counts", counts_data)
+            self.assertNotIn("entities", counts_data)
+            self.assertNotIn("resources", counts_data)
+            print(
+                f"\n[live] observe_counts matched={counts_data.get('matched')} "
+                f"status_keys={list((counts_data.get('status_counts') or {}).keys())[:5]}"
+            )
+
+            def fetch_page(args: dict) -> dict:
+                reply = session.request("tools/call", {"name": "observe", "arguments": dict(args)})
+                result = reply["result"]
+                self.assertFalse(result.get("isError", False), f"observe failed: {result}")
+                return json.loads(result["content"][0]["text"])
+
+            # Small limit forces paging when the area is dense (#100 completeness).
+            typed = collect_observe(fetch_page, x=0, y=0, radius=64, limit=25)
+            self.assertEqual(len(typed.entities), typed.matched)
+            self.assertEqual(len(typed.resources), typed.resource_matched)
+            print(
+                f"[live] observe collected entities={typed.matched} "
+                f"resources={typed.resource_matched}"
+            )
+            iron_only = fetch_page(
+                {"x": 0, "y": 0, "radius": 64, "resource_name": "iron-ore", "limit": 100}
+            )
+            self.assertTrue(iron_only.get("ok"))
+            for row in iron_only.get("resources") or []:
+                self.assertEqual(row.get("name"), "iron-ore")
+            # Ghost filter (map-tolerant): pages must only contain ghosts when requested.
+            ghost_page = fetch_page({"x": 0, "y": 0, "radius": 64, "ghost": True, "limit": 50})
+            self.assertTrue(ghost_page.get("ok"))
+            for ent in ghost_page.get("entities") or []:
+                self.assertTrue(ent.get("ghost"), f"non-ghost in ghost=true page: {ent}")
+                self.assertIn("ghost_name", ent)
 
             mined_ok = False
-            if obs_data.get("resources"):
-                typed = observation_from_result(obs_data)
+            if typed.resources:
                 patch = nearest_resource(typed)
                 if patch is not None:
                     # Without move, far ore should be out of range (no teleport).

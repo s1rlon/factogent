@@ -26,7 +26,6 @@ for path in (MCP_DIR, WS_DIR):
 
 from find import nearest_resource  # type: ignore  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
-from parse import observation_from_result  # type: ignore  # noqa: E402
 import smoke_mine_iron as mine_smoke  # noqa: E402
 
 ORE_PREF = ("iron-ore", "coal")
@@ -134,12 +133,25 @@ def explore_move(session: Session, *, sleep_fn=time.sleep) -> dict[str, Any]:
 
 
 def find_ore(session: Session) -> Any | None:
+    from collect import collect_observe  # type: ignore
+
+    def fetch_page(args: dict[str, Any]) -> dict[str, Any]:
+        result = tool_call(session, "observe", dict(args))
+        if result.get("isError"):
+            raise RuntimeError("mcp failed")
+        return json.loads(tool_text(result))
+
     for ore_name in ORE_PREF:
         for x, y in mine_smoke.OBSERVE_CENTERS:
-            result = tool_call(session, "observe", {"x": x, "y": y, "radius": mine_smoke.OBSERVE_RADIUS})
-            if result.get("isError"):
-                raise RuntimeError("mcp failed")
-            patch = nearest_resource(observation_from_result(json.loads(tool_text(result))), name=ore_name)
+            obs = collect_observe(
+                fetch_page,
+                x=x,
+                y=y,
+                radius=mine_smoke.OBSERVE_RADIUS,
+                resource_name=ore_name,
+                limit=100,
+            )
+            patch = nearest_resource(obs, name=ore_name)
             if patch is not None:
                 return patch
     return None

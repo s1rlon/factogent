@@ -22,9 +22,9 @@ for path in (MCP_DIR, WS_DIR):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
+from collect import collect_observe  # type: ignore  # noqa: E402
 from find import nearest_resource  # type: ignore  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
-from parse import observation_from_result  # type: ignore  # noqa: E402
 
 IRON = "iron-ore"
 OBSERVE_RADIUS = 64
@@ -105,13 +105,27 @@ def approach_move(origin: tuple[float, float], patch: Any) -> dict[str, float]:
 
 
 def find_iron(session: Session) -> Any | None:
-    """Observe a fixed spawn-neighborhood grid; return nearest iron-ore or None."""
-    for x, y in OBSERVE_CENTERS:
-        result = tool_call(session, "observe", {"x": x, "y": y, "radius": OBSERVE_RADIUS})
+    """Observe a fixed spawn-neighborhood grid; return nearest iron-ore or None.
+
+    Uses ``resource_name`` + ``collect_observe`` so coal/trees cannot hide iron
+    behind a page window (#100).
+    """
+
+    def fetch_page(args: dict[str, Any]) -> dict[str, Any]:
+        result = tool_call(session, "observe", dict(args))
         if result.get("isError"):
             raise RuntimeError("mcp failed")
-        data = json.loads(tool_text(result))
-        obs = observation_from_result(data)
+        return json.loads(tool_text(result))
+
+    for x, y in OBSERVE_CENTERS:
+        obs = collect_observe(
+            fetch_page,
+            x=x,
+            y=y,
+            radius=OBSERVE_RADIUS,
+            resource_name=IRON,
+            limit=100,
+        )
         patch = nearest_resource(obs, name=IRON)
         if patch is not None:
             return patch

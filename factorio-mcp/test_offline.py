@@ -30,14 +30,15 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly ping, get_state, get_inventory, observe, place, mine,
-            # craft, move, get_craft_queue (in that order).
+            # Must be exactly ping, get_state, get_inventory, observe_counts, observe,
+            # place, mine, craft, move, get_craft_queue (in that order).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
                     "ping",
                     "get_state",
                     "get_inventory",
+                    "observe_counts",
                     "observe",
                     "place",
                     "mine",
@@ -46,12 +47,13 @@ class TestServer(unittest.TestCase):
                     "get_craft_queue",
                 ],
             )
-            # readOnly: ping/get_state/get_inventory/observe/get_craft_queue;
+            # readOnly: ping/get_state/get_inventory/observe_counts/observe/get_craft_queue;
             # place/mine/craft/move are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_inventory"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["observe_counts"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
             inv_schema = tool_map["get_inventory"]["inputSchema"]
@@ -60,6 +62,21 @@ class TestServer(unittest.TestCase):
             cq_schema = tool_map["get_craft_queue"]["inputSchema"]
             self.assertEqual(cq_schema.get("properties"), {})
             self.assertFalse(cq_schema.get("additionalProperties", True))
+            counts_schema = tool_map["observe_counts"]["inputSchema"]
+            self.assertFalse(counts_schema.get("additionalProperties", True))
+            self.assertEqual(counts_schema["required"], ["x", "y"])
+            self.assertNotIn("offset", counts_schema["properties"])
+            self.assertNotIn("limit", counts_schema["properties"])
+            for key in ("type", "name", "ghost_name", "ghost", "force", "resource_name", "status"):
+                self.assertIn(key, counts_schema["properties"])
+            obs_schema = tool_map["observe"]["inputSchema"]
+            self.assertFalse(obs_schema.get("additionalProperties", True))
+            self.assertEqual(obs_schema["required"], ["x", "y"])
+            self.assertIn("offset", obs_schema["properties"])
+            self.assertIn("limit", obs_schema["properties"])
+            self.assertEqual(obs_schema["properties"]["limit"].get("maximum"), 100)
+            for key in ("type", "name", "ghost_name", "ghost", "force", "resource_name", "status"):
+                self.assertIn(key, obs_schema["properties"])
             for write_name in ("place", "mine", "craft", "move"):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
@@ -288,7 +305,7 @@ class TestServer(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(info["version"], "0.3.5")
+        self.assertEqual(info["version"], "0.3.6")
         self.assertIn("FALLBACK_CREATED_ITEMS", agent_lua)
         self.assertIn('["burner-mining-drill"] = 1', agent_lua)
         self.assertIn('["stone-furnace"] = 1', agent_lua)
@@ -524,6 +541,59 @@ class TestServer(unittest.TestCase):
         self.assertIn("get_inventory", control_lua)
         self.assertIn('require("inventory")', control_lua)
         self.assertIn("inventory error", control_lua)
+
+    def test_observe_lua_contract(self) -> None:
+        """Static guard: no top-25 / frequency sort; observe_counts registered; 0.3.6."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        observe_lua = (mod_dir / "observe.lua").read_text(encoding="utf-8")
+        counts_lua = (mod_dir / "observe_counts.lua").read_text(encoding="utf-8")
+        common_lua = (mod_dir / "observe_common.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
+        self.assertEqual(info["version"], "0.3.6")
+        self.assertIn("observe_counts", control_lua)
+        self.assertIn('require("observe_counts")', control_lua)
+        self.assertIn('require("observe_common")', observe_lua)
+        self.assertIn("page_rows", common_lua)
+        self.assertIn("has_more", observe_lua)
+        self.assertIn("ghost_name", common_lua)
+        self.assertNotIn("math.min(#rows, 25)", observe_lua)
+        self.assertNotIn("math.min(#resource_rows, 25)", observe_lua)
+        # Detail path must not attach aggregate maps.
+        self.assertNotIn("status_counts", observe_lua)
+        self.assertNotIn("entity_count", observe_lua)
+        self.assertIn("status_counts", counts_lua)
+        self.assertIn("ghost_counts", counts_lua)
+        # Aggregates only — no row-array fields on the result payload.
+        self.assertNotIn("result.entities", counts_lua)
+        self.assertNotIn("result.resources", counts_lua)
+        self.assertNotIn("entities =", counts_lua)
+
+    def test_observe_empty_list_normalization(self) -> None:
+        """decode_action_result: Lua {} entities/resources → []."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "center": {"x": 0, "y": 0},
+                "radius": 16,
+                "matched": 0,
+                "offset": 0,
+                "returned": 0,
+                "has_more": False,
+                "entities": {},
+                "resource_matched": 0,
+                "resource_offset": 0,
+                "resource_returned": 0,
+                "resource_has_more": False,
+                "resources": {},
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["entities"], [])
+        self.assertEqual(parsed["resources"], [])
 
 
 if __name__ == "__main__":

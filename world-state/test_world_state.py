@@ -4,32 +4,82 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import FrozenInstanceError
+from typing import Any
 
+from collect import collect_observe
 from find import nearest_resource, richest_resource, resources_by_name
-from models import EntityRef, Observation, Position, ResourcePatch
-from parse import WorldStateError, observation_from_result, observation_from_text
+from models import EntityRef, Observation, ObservationCounts, Position, ResourcePatch
+from parse import (
+    WorldStateError,
+    observation_counts_from_result,
+    observation_from_result,
+    observation_from_text,
+)
 
 
 def _canned_observe(*, with_resources: bool = True) -> dict:
-    payload = {
+    payload: dict[str, Any] = {
         "ok": True,
         "center": {"x": 0, "y": 0},
         "radius": 16,
-        "entity_count": 3,
-        "counts": {"iron-ore": 2, "stone-furnace": 1},
+        "matched": 3,
+        "offset": 0,
+        "returned": 3,
+        "has_more": False,
         "entities": [
-            {"name": "iron-ore", "position": {"x": 2.5, "y": 1.0}},
-            {"name": "iron-ore", "position": {"x": 4.0, "y": 1.0}},
-            {"name": "stone-furnace", "position": {"x": 0.0, "y": 0.0}},
+            {
+                "name": "iron-ore",
+                "type": "resource",
+                "position": {"x": 2.5, "y": 1.0},
+                "ghost": False,
+            },
+            {
+                "name": "iron-ore",
+                "type": "resource",
+                "position": {"x": 4.0, "y": 1.0},
+                "ghost": False,
+            },
+            {
+                "name": "stone-furnace",
+                "type": "furnace",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+                "force": "player",
+                "health_ratio": 1.0,
+                "status": "no_fuel",
+            },
         ],
     }
     if with_resources:
-        payload["resources"] = [
-            {"name": "iron-ore", "position": {"x": 10.0, "y": 0.0}, "amount": 100},
-            {"name": "iron-ore", "position": {"x": 3.0, "y": 4.0}, "amount": 500},
-            {"name": "copper-ore", "position": {"x": 1.0, "y": 1.0}, "amount": 50},
-        ]
+        payload.update(
+            {
+                "resource_matched": 3,
+                "resource_offset": 0,
+                "resource_returned": 3,
+                "resource_has_more": False,
+                "resources": [
+                    {"name": "iron-ore", "position": {"x": 10.0, "y": 0.0}, "amount": 100},
+                    {"name": "iron-ore", "position": {"x": 3.0, "y": 4.0}, "amount": 500},
+                    {"name": "copper-ore", "position": {"x": 1.0, "y": 1.0}, "amount": 50},
+                ],
+            }
+        )
     return payload
+
+
+def _canned_counts() -> dict:
+    return {
+        "ok": True,
+        "center": {"x": 0, "y": 0},
+        "radius": 16,
+        "matched": 5,
+        "counts": {"stone-furnace": 1, "tree-01": 4},
+        "status_counts": {"no_fuel": 1},
+        "ghost_counts": {"burner-mining-drill": 2},
+        "resource_matched": 2,
+        "resource_counts": {"iron-ore": 2},
+        "resource_amounts": {"iron-ore": 900},
+    }
 
 
 class ParseTests(unittest.TestCase):
@@ -37,9 +87,10 @@ class ParseTests(unittest.TestCase):
         obs = observation_from_result(_canned_observe(with_resources=True))
         self.assertEqual(obs.center, Position(0.0, 0.0))
         self.assertEqual(obs.radius, 16.0)
-        self.assertEqual(obs.entity_count, 3)
-        self.assertEqual(obs.counts["iron-ore"], 2)
+        self.assertEqual(obs.matched, 3)
         self.assertEqual(len(obs.entities), 3)
+        self.assertEqual(obs.entities[2].status, "no_fuel")
+        self.assertEqual(obs.entities[2].force, "player")
         self.assertEqual(len(obs.resources), 3)
         self.assertEqual(obs.resources[1].amount, 500)
         self.assertIsInstance(obs.resources[0], ResourcePatch)
@@ -47,12 +98,41 @@ class ParseTests(unittest.TestCase):
     def test_parse_without_resources(self) -> None:
         obs = observation_from_result(_canned_observe(with_resources=False))
         self.assertEqual(obs.resources, ())
+        self.assertEqual(obs.resource_matched, 0)
 
     def test_parse_empty_resources_list(self) -> None:
         payload = _canned_observe(with_resources=False)
         payload["resources"] = []
+        payload["resource_matched"] = 0
+        payload["resource_offset"] = 0
+        payload["resource_returned"] = 0
+        payload["resource_has_more"] = False
         obs = observation_from_result(payload)
         self.assertEqual(obs.resources, ())
+
+    def test_parse_ghost_row(self) -> None:
+        payload = _canned_observe(with_resources=False)
+        payload["entities"] = [
+            {
+                "name": "entity-ghost",
+                "type": "entity-ghost",
+                "position": {"x": 1.0, "y": 2.0},
+                "ghost": True,
+                "ghost_name": "burner-mining-drill",
+                "force": "player",
+            }
+        ]
+        payload["matched"] = 1
+        payload["returned"] = 1
+        obs = observation_from_result(payload)
+        self.assertTrue(obs.entities[0].ghost)
+        self.assertEqual(obs.entities[0].ghost_name, "burner-mining-drill")
+
+    def test_reject_counts_on_detail(self) -> None:
+        payload = _canned_observe()
+        payload["counts"] = {"tree-01": 1}
+        with self.assertRaises(WorldStateError):
+            observation_from_result(payload)
 
     def test_observation_from_text(self) -> None:
         import json
@@ -72,7 +152,7 @@ class ParseTests(unittest.TestCase):
 
     def test_missing_field_raises(self) -> None:
         payload = _canned_observe()
-        del payload["entity_count"]
+        del payload["matched"]
         with self.assertRaises(WorldStateError):
             observation_from_result(payload)
 
@@ -86,6 +166,80 @@ class ParseTests(unittest.TestCase):
             obs.radius = 99  # type: ignore[misc]
         with self.assertRaises(FrozenInstanceError):
             obs.resources[0].amount = 1  # type: ignore[misc]
+
+    def test_counts_envelope(self) -> None:
+        counts = observation_counts_from_result(_canned_counts())
+        self.assertIsInstance(counts, ObservationCounts)
+        self.assertEqual(counts.matched, 5)
+        self.assertEqual(counts.counts["tree-01"], 4)
+        self.assertEqual(counts.status_counts["no_fuel"], 1)
+        assert counts.ghost_counts is not None
+        self.assertEqual(counts.ghost_counts["burner-mining-drill"], 2)
+        self.assertEqual(counts.resource_matched, 2)
+
+    def test_counts_rejects_row_dump(self) -> None:
+        payload = _canned_counts()
+        payload["entities"] = []
+        with self.assertRaises(WorldStateError):
+            observation_counts_from_result(payload)
+
+
+class CollectTests(unittest.TestCase):
+    def test_multi_page_union_complete(self) -> None:
+        """matched > limit → two pages; union length == matched; no drops/dupes."""
+        entities = [
+            {
+                "name": f"e{i:02d}",
+                "type": "container",
+                "position": {"x": float(i), "y": 0.0},
+                "ghost": False,
+            }
+            for i in range(7)
+        ]
+        resources = [
+            {"name": "iron-ore", "position": {"x": float(i), "y": 1.0}, "amount": 10 + i}
+            for i in range(3)
+        ]
+
+        def fetch(args: dict[str, Any]) -> dict[str, Any]:
+            offset = int(args["offset"])
+            limit = int(args["limit"])
+            ent_page = entities[offset : offset + limit]
+            res_page = resources[offset : offset + limit]
+            ent_returned = len(ent_page)
+            res_returned = len(res_page)
+            has_more = offset + ent_returned < len(entities)
+            resource_has_more = offset + res_returned < len(resources)
+            body: dict[str, Any] = {
+                "ok": True,
+                "center": {"x": 0, "y": 0},
+                "radius": 16,
+                "matched": len(entities),
+                "offset": offset,
+                "returned": ent_returned,
+                "has_more": has_more,
+                "entities": ent_page,
+                "resource_matched": len(resources),
+                "resource_offset": offset,
+                "resource_returned": res_returned,
+                "resource_has_more": resource_has_more,
+                "resources": res_page,
+            }
+            if has_more:
+                body["next_offset"] = offset + ent_returned
+            if resource_has_more:
+                body["resource_next_offset"] = offset + res_returned
+            return body
+
+        obs = collect_observe(fetch, x=0, y=0, limit=3)
+        self.assertEqual(obs.matched, 7)
+        self.assertEqual(len(obs.entities), 7)
+        self.assertEqual(len(obs.resources), 3)
+        names = [e.name for e in obs.entities]
+        self.assertEqual(names, [f"e{i:02d}" for i in range(7)])
+        self.assertEqual(len(set(names)), 7)
+        self.assertFalse(obs.has_more)
+        self.assertFalse(obs.resource_has_more)
 
 
 class FindTests(unittest.TestCase):

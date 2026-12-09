@@ -1,11 +1,17 @@
-"""Parse Factorio observe {ok,...} JSON into typed Observation objects."""
+"""Parse Factorio observe / observe_counts {ok,...} JSON into typed objects."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 
-from models import EntityRef, Observation, Position, ResourcePatch
+from models import (
+    EntityRef,
+    Observation,
+    ObservationCounts,
+    Position,
+    ResourcePatch,
+)
 
 
 class WorldStateError(ValueError):
@@ -25,9 +31,55 @@ def _require_number(obj: dict[str, Any], key: str) -> float:
     return float(val)
 
 
+def _require_nonneg_int(obj: dict[str, Any], key: str) -> int:
+    val = obj.get(key)
+    if not isinstance(val, (int, float)) or isinstance(val, bool):
+        raise WorldStateError(f"missing or invalid field: {key}")
+    if int(val) != val or val < 0:
+        raise WorldStateError(f"missing or invalid field: {key}")
+    return int(val)
+
+
+def _optional_nonneg_int(obj: dict[str, Any], key: str) -> int | None:
+    if key not in obj or obj.get(key) is None:
+        return None
+    return _require_nonneg_int(obj, key)
+
+
+def _require_bool(obj: dict[str, Any], key: str) -> bool:
+    val = obj.get(key)
+    if not isinstance(val, bool):
+        raise WorldStateError(f"missing or invalid field: {key}")
+    return val
+
+
 def _parse_position(obj: Any, what: str) -> Position:
     data = _require_dict(obj, what)
     return Position(x=_require_number(data, "x"), y=_require_number(data, "y"))
+
+
+def _parse_str_int_map(obj: Any, what: str) -> dict[str, int]:
+    if not isinstance(obj, dict):
+        raise WorldStateError(f"missing or invalid field: {what}")
+    out: dict[str, int] = {}
+    for key, val in obj.items():
+        if not isinstance(key, str):
+            raise WorldStateError(f"missing or invalid field: {what}")
+        if not isinstance(val, (int, float)) or isinstance(val, bool):
+            raise WorldStateError(f"missing or invalid field: {what}")
+        if int(val) != val:
+            raise WorldStateError(f"missing or invalid field: {what}")
+        out[key] = int(val)
+    return out
+
+
+def _normalize_list(raw: Any, what: str) -> list[Any]:
+    # Lua empty array may arrive as {}.
+    if isinstance(raw, dict) and len(raw) == 0:
+        return []
+    if not isinstance(raw, list):
+        raise WorldStateError(f"missing or invalid field: {what}")
+    return raw
 
 
 def _parse_entity(obj: Any) -> EntityRef:
@@ -35,7 +87,43 @@ def _parse_entity(obj: Any) -> EntityRef:
     name = data.get("name")
     if not isinstance(name, str) or not name:
         raise WorldStateError("missing or invalid field: name")
-    return EntityRef(name=name, position=_parse_position(data.get("position"), "position"))
+
+    ent_type = data.get("type")
+    if ent_type is not None and not isinstance(ent_type, str):
+        raise WorldStateError("missing or invalid field: type")
+
+    ghost = data.get("ghost")
+    if ghost is not None and not isinstance(ghost, bool):
+        raise WorldStateError("missing or invalid field: ghost")
+
+    ghost_name = data.get("ghost_name")
+    if ghost_name is not None and not isinstance(ghost_name, str):
+        raise WorldStateError("missing or invalid field: ghost_name")
+
+    force = data.get("force")
+    if force is not None and not isinstance(force, str):
+        raise WorldStateError("missing or invalid field: force")
+
+    health_ratio = data.get("health_ratio")
+    if health_ratio is not None:
+        if not isinstance(health_ratio, (int, float)) or isinstance(health_ratio, bool):
+            raise WorldStateError("missing or invalid field: health_ratio")
+        health_ratio = float(health_ratio)
+
+    status = data.get("status")
+    if status is not None and not isinstance(status, str):
+        raise WorldStateError("missing or invalid field: status")
+
+    return EntityRef(
+        name=name,
+        position=_parse_position(data.get("position"), "position"),
+        type=ent_type,
+        ghost=ghost,
+        ghost_name=ghost_name,
+        force=force,
+        health_ratio=health_ratio,
+        status=status,
+    )
 
 
 def _parse_resource(obj: Any) -> ResourcePatch:
@@ -55,9 +143,7 @@ def _parse_resource(obj: Any) -> ResourcePatch:
     )
 
 
-def observation_from_result(obj: dict[str, Any]) -> Observation:
-    """Validate an observe result dict and return a typed Observation."""
-    data = _require_dict(obj, "observe result")
+def _require_ok(data: dict[str, Any]) -> None:
     ok = data.get("ok")
     if ok is False:
         err = data.get("error")
@@ -66,49 +152,111 @@ def observation_from_result(obj: dict[str, Any]) -> Observation:
     if ok is not True:
         raise WorldStateError("missing or invalid field: ok")
 
+
+def observation_from_result(obj: dict[str, Any]) -> Observation:
+    """Validate an observe *detail* result dict and return a typed Observation."""
+    data = _require_dict(obj, "observe result")
+    _require_ok(data)
+
     center = _parse_position(data.get("center"), "center")
     radius = _require_number(data, "radius")
-    entity_count_raw = data.get("entity_count")
-    if not isinstance(entity_count_raw, (int, float)) or isinstance(entity_count_raw, bool):
-        raise WorldStateError("missing or invalid field: entity_count")
-    entity_count = int(entity_count_raw)
+    matched = _require_nonneg_int(data, "matched")
+    offset = _require_nonneg_int(data, "offset") if "offset" in data else 0
+    returned = _require_nonneg_int(data, "returned") if "returned" in data else matched
+    has_more = _require_bool(data, "has_more") if "has_more" in data else False
+    next_offset = _optional_nonneg_int(data, "next_offset")
 
-    counts_raw = data.get("counts")
-    if not isinstance(counts_raw, dict):
-        raise WorldStateError("missing or invalid field: counts")
-    counts: dict[str, int] = {}
-    for key, val in counts_raw.items():
-        if not isinstance(key, str):
-            raise WorldStateError("missing or invalid field: counts")
-        if not isinstance(val, (int, float)) or isinstance(val, bool):
-            raise WorldStateError("missing or invalid field: counts")
-        counts[key] = int(val)
-
-    entities_raw = data.get("entities")
-    if not isinstance(entities_raw, list):
-        raise WorldStateError("missing or invalid field: entities")
+    entities_raw = _normalize_list(data.get("entities"), "entities")
     entities = tuple(_parse_entity(item) for item in entities_raw)
 
+    resource_matched = _optional_nonneg_int(data, "resource_matched")
     resources_raw = data.get("resources")
     if resources_raw is None:
         resources: tuple[ResourcePatch, ...] = ()
-    elif not isinstance(resources_raw, list):
-        raise WorldStateError("missing or invalid field: resources")
+        if resource_matched is None:
+            resource_matched = 0
     else:
-        resources = tuple(_parse_resource(item) for item in resources_raw)
+        resources = tuple(_parse_resource(item) for item in _normalize_list(resources_raw, "resources"))
+        if resource_matched is None:
+            resource_matched = len(resources)
+
+    resource_offset = _optional_nonneg_int(data, "resource_offset")
+    if resource_offset is None:
+        resource_offset = offset
+    resource_returned = _optional_nonneg_int(data, "resource_returned")
+    if resource_returned is None:
+        resource_returned = len(resources)
+    if "resource_has_more" in data:
+        resource_has_more = _require_bool(data, "resource_has_more")
+    else:
+        resource_has_more = False
+    resource_next_offset = _optional_nonneg_int(data, "resource_next_offset")
+
+    # Aggregates belong on observe_counts — reject if smuggled onto detail.
+    for forbidden in ("counts", "status_counts", "ghost_counts", "entity_count"):
+        if forbidden in data:
+            raise WorldStateError(f"unexpected field on observe detail: {forbidden}")
 
     return Observation(
         center=center,
         radius=radius,
-        entity_count=entity_count,
-        counts=counts,
+        matched=matched,
         entities=entities,
         resources=resources,
+        offset=offset,
+        returned=returned,
+        has_more=has_more,
+        next_offset=next_offset,
+        resource_matched=resource_matched,
+        resource_offset=resource_offset,
+        resource_returned=resource_returned,
+        resource_has_more=resource_has_more,
+        resource_next_offset=resource_next_offset,
+    )
+
+
+def observation_counts_from_result(obj: dict[str, Any]) -> ObservationCounts:
+    """Validate an observe_counts result dict (aggregates only)."""
+    data = _require_dict(obj, "observe_counts result")
+    _require_ok(data)
+
+    for forbidden in ("entities", "resources"):
+        if forbidden in data:
+            raise WorldStateError(f"unexpected row dump on observe_counts: {forbidden}")
+
+    center = _parse_position(data.get("center"), "center")
+    radius = _require_number(data, "radius")
+    matched = _require_nonneg_int(data, "matched")
+    counts = _parse_str_int_map(data.get("counts"), "counts")
+    status_counts = _parse_str_int_map(data.get("status_counts"), "status_counts")
+
+    ghost_counts = None
+    if "ghost_counts" in data and data.get("ghost_counts") is not None:
+        ghost_counts = _parse_str_int_map(data.get("ghost_counts"), "ghost_counts")
+
+    resource_matched = _optional_nonneg_int(data, "resource_matched")
+    resource_counts = None
+    resource_amounts = None
+    if "resource_counts" in data and data.get("resource_counts") is not None:
+        resource_counts = _parse_str_int_map(data.get("resource_counts"), "resource_counts")
+    if "resource_amounts" in data and data.get("resource_amounts") is not None:
+        resource_amounts = _parse_str_int_map(data.get("resource_amounts"), "resource_amounts")
+
+    return ObservationCounts(
+        center=center,
+        radius=radius,
+        matched=matched,
+        counts=counts,
+        status_counts=status_counts,
+        ghost_counts=ghost_counts,
+        resource_matched=resource_matched,
+        resource_counts=resource_counts,
+        resource_amounts=resource_amounts,
     )
 
 
 def observation_from_text(text: str) -> Observation:
-    """Parse JSON text into a typed Observation."""
+    """Parse JSON text into a typed Observation (detail)."""
     if not isinstance(text, str) or not text.strip():
         raise WorldStateError("observe text must be non-empty JSON")
     try:
@@ -118,3 +266,16 @@ def observation_from_text(text: str) -> Observation:
     if not isinstance(obj, dict):
         raise WorldStateError("observe result must be a dict")
     return observation_from_result(obj)
+
+
+def observation_counts_from_text(text: str) -> ObservationCounts:
+    """Parse JSON text into typed ObservationCounts."""
+    if not isinstance(text, str) or not text.strip():
+        raise WorldStateError("observe_counts text must be non-empty JSON")
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise WorldStateError("observe_counts text was not JSON") from exc
+    if not isinstance(obj, dict):
+        raise WorldStateError("observe_counts result must be a dict")
+    return observation_counts_from_result(obj)

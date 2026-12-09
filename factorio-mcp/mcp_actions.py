@@ -65,12 +65,22 @@ def _parse_ok_envelope(raw: str) -> tuple[dict[str, Any] | None, dict[str, Any] 
     return obj, None
 
 
+def _normalize_empty_list_field(obj: dict[str, Any], key: str) -> None:
+    """Lua helpers.table_to_json encodes empty arrays as {}; normalize to []."""
+    val = obj.get(key)
+    if isinstance(val, dict) and len(val) == 0:
+        obj[key] = []
+
+
 def decode_action_result(raw: str) -> dict[str, Any]:
     """Decode a {ok,...} JSON result from the mod into a tool result dict."""
     obj, err = _parse_ok_envelope(raw)
     if err is not None:
         return err
     assert obj is not None
+    # observe detail pages; harmless no-ops for other action tools.
+    _normalize_empty_list_field(obj, "entities")
+    _normalize_empty_list_field(obj, "resources")
     return tool_result(json.dumps(obj, separators=(",", ":")))
 
 
@@ -113,7 +123,7 @@ def call_tool(fn: str) -> dict[str, Any]:
 
 
 def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Call an argument-carrying action tool (observe / place / mine / craft / move)."""
+    """Call an argument-carrying action tool (observe / observe_counts / place / …)."""
     try:
         args_json = json.dumps(arguments, separators=(",", ":"))
     except (TypeError, ValueError):
