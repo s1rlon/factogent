@@ -13,7 +13,9 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `mcp_rcon.py` | Host/port, remote.call wrappers, arg validation, exception map |
 | `mcp_actions.py` | Tool result decode + `call_tool` / `call_action_tool` |
 | `mcp_test_support.py` | Shared offline/live test session helpers |
+| `smoke_mine_iron.py` | No-LLM mine-iron vertical (#8): MCP stdio smoke |
 | `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
+| `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
 
 ## Run
 
@@ -53,7 +55,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 **`resources`:** read-only richness from the mod (`factogent-api` v0.2.1+). Capped like `entities`; omitted when empty.
 
-**Agent character (`factogent-api` v0.3.0):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**); `craft` uses `begin_crafting`; `place` deducts inventory. Chart/fog filter is **#66** (out of scope here).
+**Agent character (`factogent-api` v0.3.1):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`); `craft` uses `begin_crafting`; `place` deducts inventory. Chart/fog filter is **#66** (out of scope here).
 
 Output caps: `observe` returns at most 25 entity rows and at most 25 resource rows, and clamps radius to 64.
 
@@ -71,6 +73,29 @@ Failures return `isError: true` with a fixed short text (never a JSON-RPC error,
 | `action reply was not JSON` | action returned non-JSON or missing `ok` field |
 | `action error` | mod returned `{ok=false}` with no error string |
 | `<short mod error>` | mod returned `{ok=false, error="<text>"}` (clamped to 120 chars) — e.g. `missing items`, `no resource`, `missing ingredients` |
+
+## Mine-iron vertical (#8)
+
+No-LLM operator/CI proof that the **player interface** is Factorio MCP tools (not raw `rcon_client.py`):
+
+```text
+ping / get_state → observe → world-state nearest_resource(..., name="iron-ore")
+  → mine(name="iron-ore", duration, move) → get_state poll until inventory has iron-ore
+```
+
+`world-state` runs **in-process** over observe JSON only. The smoke spawns `server.py` over stdio (`McpSession`) and drives tools with JSON-RPC `tools/call` (unprefixed server names: `observe`, `mine`, …).
+
+```bash
+# offline sequence/filter tests (no Factorio)
+python3 -m unittest discover -s factorio-mcp -v
+
+# live entrypoint (headless already up; same RCON env as the server)
+python3 factorio-mcp/smoke_mine_iron.py
+# or the live unittest (skips unless FACTOGENT_LIVE=1):
+FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
+```
+
+Iron search: `observe` at `(0,0)` radius 64, then a fixed 9-point grid with centers `|x|,|y| ≤ 128` (still radius ≤ 64). Note: observe `resources` is top-25 by amount, so rich coal can hide iron at large radius — the grid is what surfaces iron. `mine` `move` aims just short of the patch (reach range), not onto the resource tile. Exit `0` only when inventory gains `iron-ore`; otherwise a fixed short stderr reason (`no iron nearby`, `mine refused`, …). Map-gen without nearby iron is an explicit failure — the smoke never invents ore.
 
 ## Tests
 

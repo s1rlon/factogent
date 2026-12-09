@@ -17,14 +17,39 @@ function tick.register()
     local force = game.forces["player"]
     local character = surface and force and agent.find_agent_character(surface, force)
     if not event.path then
+      util.flog(
+        "path request failed id="
+          .. tostring(event.id)
+          .. " try_again="
+          .. tostring(event.try_again_later)
+      )
+      local tries = storage.agent_path_try_again or 0
+      if (
+        event.try_again_later
+        and character
+        and character.valid
+        and storage.agent_pending_move
+        and tries < util.PATH_TRY_AGAIN_MAX
+      ) then
+        -- Pathfinder asked for a retry; re-issue with the same pending goal/mine.
+        storage.agent_path_try_again = tries + 1
+        storage.agent_path_request_id = mine.request_walk(
+          character,
+          surface,
+          force,
+          storage.agent_pending_move
+        )
+        return
+      end
       storage.agent_pending_mine = nil
       storage.agent_pending_move = nil
+      storage.agent_path_try_again = 0
       storage.agent_last_error = "unreachable"
-      util.flog("path request failed id=" .. tostring(event.id))
       return
     end
     local goal = storage.agent_pending_move or { x = 0, y = 0 }
     storage.agent_pending_move = nil
+    storage.agent_path_try_again = 0
     storage.agent_walk = {
       path = event.path,
       index = 1,
