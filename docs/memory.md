@@ -46,6 +46,7 @@ Canonical staging bodies:
 - [`staging-module-shape.md`](staging-module-shape.md) → ingest as `decisions/module-shape.md` (domain modules over megafiles; complements PR-size ≪ 500).
 - [`staging-burner-skills-opencode-client.md`](staging-burner-skills-opencode-client.md) → ingest as `decisions/burner-skills-opencode-client.md` (OpenCode client skills for burner path #10; no composite MCP tools).
 - [`staging-goal-stack-critic-opencode-skills.md`](staging-goal-stack-critic-opencode-skills.md) → ingest as `decisions/goal-stack-critic-opencode-skills.md` (goal-stack + critic v0 via OpenCode skills #12; live MCP critic, no new tools).
+- [`staging-phase-0-red-science-local-skills.md`](staging-phase-0-red-science-local-skills.md) → ingest as `decisions/phase-0-red-science-local-skills.md` (phase-0 red science via OpenCode skills #13; packs held, no new MCP tools).
 
 ### PM detect / backport checklist
 

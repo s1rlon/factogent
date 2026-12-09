@@ -1,4 +1,4 @@
-"""v0 curriculum milestones (through burner iron plates)."""
+"""v0 curriculum milestones (through local phase-0 red science)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ class Milestone:
     burner_skills: tuple[str, ...]
 
 
-# Ordered early path only — red science deferred to #13.
+# Ordered early path — append after iron plates; do not renumber shipped ids.
 MILESTONES: tuple[Milestone, ...] = (
     Milestone(
         id="agent-alive",
@@ -43,6 +43,27 @@ MILESTONES: tuple[Milestone, ...] = (
         summary="Character holds ≥1 iron-plate via get_inventory.",
         mcp_reads=("get_inventory",),
         burner_skills=("burner-iron-plates", "smelt-in-stone-furnace"),
+    ),
+    Milestone(
+        id="copper-ore-in-hand-or-sight",
+        title="Copper ore available",
+        summary="Holds copper-ore or observe finds it (never invent).",
+        mcp_reads=("get_inventory", "observe", "observe_counts"),
+        burner_skills=("setup-burner-drill", "burner-copper-plates"),
+    ),
+    Milestone(
+        id="copper-plates-held",
+        title="Copper plates in hand",
+        summary="Character holds ≥1 copper-plate via get_inventory.",
+        mcp_reads=("get_inventory",),
+        burner_skills=("burner-copper-plates", "smelt-in-stone-furnace"),
+    ),
+    Milestone(
+        id="automation-science-held",
+        title="Red science packs held",
+        summary="Character holds ≥1 automation-science-pack via get_inventory.",
+        mcp_reads=("get_inventory",),
+        burner_skills=("make-red-science", "burner-copper-plates", "burner-iron-plates"),
     ),
 )
 

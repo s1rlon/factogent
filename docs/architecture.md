@@ -13,7 +13,7 @@ See [factorio-api.md](factorio-api.md).
 What a human starts locally to tell an AI "complete Factorio". It has two parts (plan: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)):
 
 - **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.3): `ping` and `get_state` (read-only); **`get_inventory`** (full uncapped five-inventory read, #105; prefer over the capped `get_state.agent.inventory` snippet); **`get_entity_inventory`** / **`insert`** / **`take`** (reachable machine fuel/input/output, #135; module slots deferred #163); **`observe_counts`** (cheap aggregates) + **`observe`** (filtered paginated detail, #100; prefer counts for tallies, page detail until `has_more` false); **`get_craft_queue`** (full uncapped craft-queue read, #106; prefer over the capped `get_state.agent.crafting_queue` snippet); `place` (item-cost from agent inventory); `mine` / `craft` on the mod-managed character via player-like APIs (#62); standalone **`move`** for explore/walk (#89; verify via `get_state.agent.position`; nested `mine.move` is a shared-walk shim). Find ore with `observe` → `world-state.collect_observe` → `move`/`mine`; nothing in observe/world-state creates resources. Chart/fog filter remains #66. First no-LLM vertical play proof (#8): MCP stdio + in-process `nearest_resource(..., name="iron-ore")` (`factorio-mcp/smoke_mine_iron.py`) — not raw RCON CLI. Consultant join-and-watch packaging for move+mine: `factorio-mcp/demo_join_watch_move_mine.py` (#93; see [`operations.md`](operations.md#join-and-watch-demos-capability-gates)).
-- **`player/` — the workspace.** `player/instructions.md` is the client-neutral, always-on prompt (goal, rules, how to use the tools). `player/opencode.jsonc` wires it for **OpenCode** (the consultant's harness for the local model): it starts `factorio-mcp`, discovers **`../skill-library`** OpenCode client skills (burner path #10; goal-stack + critic #12; allowlisted `skill` IDs only), and defines a `player` agent that may call `factorio_*` plus those skills. No code lives here.
+- **`player/` — the workspace.** `player/instructions.md` is the client-neutral, always-on prompt (goal, rules, how to use the tools). `player/opencode.jsonc` wires it for **OpenCode** (the consultant's harness for the local model): it starts `factorio-mcp`, discovers **`../skill-library`** OpenCode client skills (burner path #10; goal-stack + critic #12; phase-0 red science #13; allowlisted `skill` IDs only), and defines a `player` agent that may call `factorio_*` plus those skills. No code lives here.
 
 ### Headless actor (character)
 
@@ -45,10 +45,10 @@ The agent’s body is a real Factorio **`character` entity**, **spawned and owne
 
 **Direction after #11 (Voyager-shaped):**
 
-1. Hierarchical milestones (`goal-stack/` — **v0** curriculum through burner iron plates, #12).
+1. Hierarchical milestones (`goal-stack/` — **v0** curriculum through local phase-0 red science / `automation-science-held`, #12/#13).
 2. The player calls Factorio MCP tools and skills, not an in-process `exec` REPL.
-3. A critic checks live game state (`critic/` — **v0** predicates over MCP snapshots, #12; never achievements).
-4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12).
+3. A critic checks live game state (`critic/` — **v0** predicates over MCP snapshots, #12/#13; never achievements).
+4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12/#13).
 
 Classical production/tech planners come later, after the bridge and early skills work.
 
@@ -68,9 +68,9 @@ Classical production/tech planners come later, after the bridge and early skills
 | `factorio-api/` | RCON + Lua bridge (exists) |
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
 | `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |
-| `goal-stack/` | Milestones / curriculum (v0 through iron plates, #12) |
-| `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + goal-stack/critic-check #12 — not MCP tools) |
-| `critic/` | Success checks from live MCP state (v0, #12; never achievements) |
+| `goal-stack/` | Milestones / curriculum (v0 through red science packs held, #12/#13) |
+| `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + goal-stack/critic-check #12 — not MCP tools) |
+| `critic/` | Success checks from live MCP state (v0 through `automation-science-held`, #12/#13; never achievements) |
 | `context/` | History clip + summarization (sized for a ~128k window) |
 
 There is no `repl/` or `agent/`, and no Node/TS harness. The in-process code-exec REPL and the hosted-model harness scaffold were dropped (consultant, 2026-12-08); why: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md#durable-why-staged-for-pm-backport).

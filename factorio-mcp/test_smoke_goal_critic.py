@@ -67,14 +67,25 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
         rows = smoke.evaluate_ordered(
             {
                 "state": {"agent": {"position": {"x": 0, "y": 0}}},
-                "inventory": _inventory(**{"iron-ore": 1, "iron-plate": 2}),
+                "inventory": _inventory(
+                    **{
+                        "iron-ore": 1,
+                        "iron-plate": 2,
+                        "copper-ore": 1,
+                        "copper-plate": 1,
+                        "automation-science-pack": 1,
+                    }
+                ),
                 "observe": _observe(
                     entities=_machines(),
-                    resources=[{"name": "iron-ore", "amount": 10}],
+                    resources=[
+                        {"name": "iron-ore", "amount": 10},
+                        {"name": "copper-ore", "amount": 10},
+                    ],
                 ),
             }
         )
-        self.assertEqual(len(rows), 4)
+        self.assertEqual(len(rows), 7)
         self.assertTrue(all(r["ok"] for r in rows))
 
     def test_evaluate_stops_on_first_fail(self) -> None:
@@ -86,8 +97,26 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
         ok_script = [
             _pong(),
             _ok({"tick": 1, "agent": {"position": {"x": 0, "y": 0}}}),
-            _ok(_inventory(**{"iron-ore": 2, "iron-plate": 1})),
-            _ok(_observe(entities=_machines(), resources=[{"name": "iron-ore", "amount": 100}])),
+            _ok(
+                _inventory(
+                    **{
+                        "iron-ore": 2,
+                        "iron-plate": 1,
+                        "copper-ore": 1,
+                        "copper-plate": 1,
+                        "automation-science-pack": 1,
+                    }
+                )
+            ),
+            _ok(
+                _observe(
+                    entities=_machines(),
+                    resources=[
+                        {"name": "iron-ore", "amount": 100},
+                        {"name": "copper-ore", "amount": 50},
+                    ],
+                )
+            ),
             _ok({"ok": True, "counts": {"burner-mining-drill": 1, "stone-furnace": 1}}),
         ]
         fail_script = [
@@ -104,7 +133,7 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
         play(ok_script)
         code, summary = smoke.run_vertical(session)
         self.assertEqual(code, smoke.EXIT_OK)
-        self.assertEqual(len(summary["checks"]), 4)
+        self.assertEqual(len(summary["checks"]), 7)
 
         play(fail_script)
         code, summary = smoke.run_vertical(session)
