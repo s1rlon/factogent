@@ -29,11 +29,11 @@ Done means: visible agent character exists; `mine` / `craft` use real character 
 
 **Why not a connected agent `LuaPlayer`?** Headless runs with `player_count == 0`; you cannot simulate a connected `LuaPlayer`. A mod-spawned **character entity** still exposes `LuaControl` (`mining_state`, `begin_crafting`, inventories). Keep agent ≠ observer when a human joins — and keep the agent **visible** so a joining human can watch it act.
 
-## Relationship to open PRs
+## Relationship to PRs (historical)
 
-- **[#76](https://github.com/s1rlon/factogent/pull/76)** — APPROVED implement of the **pre-amend** plan (teleport-for-reach + preferred one-shot `mine_entity`). **Hold merge.** After this amended plan gets auditor **re-SIGNOFF**, prefer **amending #76** on its branch to match this binding; else open a redesign PR and leave #76 closed/superseded. Craft / create-if-missing visible character / item-cost place intent still stands.
-- **[#78](https://github.com/s1rlon/factogent/pull/78)** — staging `docs/staging-headless-character-actor.md` + `memory.md` link for PM → `decisions/headless-character-actor.md`. Coordinate / rebase if both land near the same time; do not duplicate the staging body in this plan PR.
-- **[#74](https://github.com/s1rlon/factogent/issues/74)** — prior plan **SIGNOFF** is **invalidated** for implement by this material mine/reach/move change. Auditor must re-check `main` + this amended plan.
+- **[#76](https://github.com/s1rlon/factogent/pull/76)** — first tip was pre-amend (teleport + one-shot `mine_entity`); held until amended to this binding, then **merged**. Craft / create-if-missing visible character / item-cost place intent stood throughout.
+- **[#78](https://github.com/s1rlon/factogent/pull/78)** — staging `docs/staging-headless-character-actor.md` + `memory.md` link for PM → `decisions/headless-character-actor.md` (**merged**).
+- **[#74](https://github.com/s1rlon/factogent/issues/74)** — prior SIGNOFF invalidated by the mine/reach/move amend; superseded by re-SIGNOFF [#82](https://github.com/s1rlon/factogent/issues/82).
 
 ## In scope
 
@@ -75,7 +75,7 @@ Done means: visible agent character exists; `mine` / `craft` use real character 
 2. Cap mining progress on **`get_state`**. Implement `craft` via `begin_crafting`; add capped craft queue on `get_state`. Then item-cost `place`.
 3. MCP tools + schemas (including `move` / duration) + offline tests; keep world-state tests green.
 4. Live smoke: observe → world-state → optional `move` → duration `mine` + `get_state` poll; craft queue + ingredient removal; place item-cost; note observer **visibility** (dual-client when available). Record redacted output.
-5. Docs + scrub #53 / free-place / instant-craft / teleport / one-shot-mine language. Align with staging [#78](https://github.com/s1rlon/factogent/pull/78). Open/update `feat:` PR referencing #62 + #77. Do not implement in the planning session. Do not merge #76 while out of date.
+5. Docs + scrub #53 / free-place / instant-craft / teleport / one-shot-mine language. Align with staging [#78](https://github.com/s1rlon/factogent/pull/78). Open/update `feat:` PR referencing #62 + #77. (Do not implement in the planning session.)
 
 ## Done when
 
@@ -86,7 +86,7 @@ Done means: visible agent character exists; `mine` / `craft` use real character 
 - [ ] `craft` uses **`begin_crafting`** (real time / ingredients / queue), not same-tick product insert.
 - [ ] `place` deducts from agent character inventory; v0 free-place gone.
 - [ ] Offline tests pass; live smoke recorded when Factorio is available.
-- [ ] Docs match; #66 not swallowed; PR ≪ 500 or split A/B; **[#76](https://github.com/s1rlon/factogent/pull/76) not merged** until this binding is met; auditor **re-SIGNOFF** on this amended plan before implement resumes.
+- [x] Docs match; #66 not swallowed; PR reviewable (or A/B); [#76](https://github.com/s1rlon/factogent/pull/76) amended to this binding then merged; re-SIGNOFF [#82](https://github.com/s1rlon/factogent/issues/82) consumed.
 
 ## Follow-ups
 
@@ -100,14 +100,14 @@ Patch ai-memory **`decisions/headless-character-actor.md`** via staging from [#7
 
 - **Decision:** #62 uses a mod-owned **visible** character entity and Factorio character APIs for mine/craft; **mine** is duration + `mining_state`-style with `get_state` poll; **no teleport**; optional AAI `move` then mine-if-in-range; place spends that inventory; mine targets observe/world-state coordinates.
 - **Why:** same limitations and affordances as a player (reach, walk time, mining duration, yields, craft time, gear later); headless + separate human observer who can **see** the AI act.
-- **Consequences:** multi-tick craft/mine need get_state polling; AAI-style walk is in scope when `move` is set; unlocks #8+; #66 remains separate; force-bank / instant craft / teleport reach / one-shot deplete-as-done / invisible actors rejected; hold [#76](https://github.com/s1rlon/factogent/pull/76) until redesign.
+- **Consequences:** multi-tick craft/mine need get_state polling; AAI-style walk is in scope when `move` is set; unlocks #8+; #66 remains separate; force-bank / instant craft / teleport reach / one-shot deplete-as-done / invisible actors rejected; [#76](https://github.com/s1rlon/factogent/pull/76) amended then shipped.
 
 ## Risks / open questions
 
 - **`mining_state` duration unit.** Seconds vs ticks — pick one, clamp, document; keep RCON non-blocking.
 - **AAI move-character dependency.** Confirm how much of AAI Programmable Vehicles / movers must ship with the mod pack vs a minimal in-mod path/walk port of that logic. Prefer smallest surface that walks a character to `{x,y}` without teleport; document the choice in the PR.
 - **Multi-tick craft/mine.** Player/MCP must poll `get_state`; keep status capped. Do not block the RCON call for full duration.
-- **Amending #76 vs new PR.** Prefer amend-in-place after re-SIGNOFF to avoid two competing implement stacks; PM/consultant choose if #76 is too far from this binding.
+- **Amending #76 vs new PR.** (Resolved: amended in place after re-SIGNOFF, then merged.)
 - **PR size.** Use A/B split rather than a megadump if walk + mine + craft + place blow the budget.
 - **#66 FoW.** Until #66, observe can still peek uncharted; accept for this slice.
 - **Observer live verify.** Code must never touch connected players’ characters; dual-client smoke optional but visibility is a **done-when**, not a soft note.
