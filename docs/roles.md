@@ -13,7 +13,7 @@ Every agent session for a named role **must load that role’s `AGENTS.md` first
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | Write `docs/plans/<n>-<slug>.md` after merge (stronger model) | Implement the slice; self-signoff |
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + plan; GitHub Issues + `Plan signoff` | PR review; merge; implement |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Code a **SIGNOFF**’d plan; keep PR small; update docs with behavior | Write the plan; review own PR; merge |
-| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR diff + Verdict comment | Merge; implement fixes in-session |
+| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR diff + Verdict (App `--approve` / `--request-changes` when credentials exist) | Merge; implement fixes in-session |
 
 Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. PM is not the default stand-in for those roles.
 
@@ -32,7 +32,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 1. Root [`../AGENTS.md`](../AGENTS.md) (agents do not merge — you do)
 2. [`workflow.md`](workflow.md) (when to merge: after different-agent Verdict)
-3. PR thread Verdict line + any blocking audit Issues the PM flags
+3. PR thread Verdict line (and formal App review state when present) + any blocking audit Issues the PM flags
 
 **Done when:** you have merged, vetoed, or asked one clarifying question.
 
@@ -68,7 +68,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 2. `gh pr view` / `gh pr diff` for the assigned PR
 3. Root [`../AGENTS.md`](../AGENTS.md) + docs for touched areas ([`memory.md`](memory.md): findings stay on the PR)
 
-**Done when:** `gh pr review --comment` with **Verdict** line posted; summary back to PM. **No merge.**
+**Done when:** review posted with **Verdict** line (App formal state preferred; same-account `--comment` fallback if App secrets missing; draft-to-PM on harness write-deny); summary back to PM. **No merge.**
 
 ## Shared obligations (all roles)
 
@@ -76,6 +76,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 - **No merge** except the consultant.
 - **No PII / no secrets** in git, Issues, PR text, outbound prompts, or ai-memory pages.
 - **Channels:** PR review thread ≠ GitHub Issues (board/audit/signoff) ≠ ai-memory — see [`workflow.md`](workflow.md) and [`memory.md`](memory.md).
+- **GitHub identity split:** author side = human / default `gh` (or Cursor); reviewer/auditor prefer `donotmakemistake[bot]` via [`../scripts/gh-app-token`](../scripts/gh-app-token). Missing App secrets → same-account Verdict/`gh` fallback. Harness write-deny → draft + hand to PM/local (no raw API bypass).
 - **ai-memory:** follow [`memory.md`](memory.md) (local MCP vs cloud git-only; never LAN tunnels). **Commits:** conventional commits ([`process.md`](process.md#conventional-commits)). Durable **why** → `decisions/` (or cloud staging for PM backport); **how it works** → `docs/`; **board** → GitHub Issues.
 - **Per-machine paths:** each role dir may have gitignored `repo-location` (see that dir’s `repo-location.example`).
 

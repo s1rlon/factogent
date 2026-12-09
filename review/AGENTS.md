@@ -22,21 +22,47 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 - **Never merge.** Do not run `gh pr merge`, do not push to `main`, do not land the PR. The **consultant** merges after review.
 - **Findings go on the PR.** Post a GitHub review with `gh pr review`. Do **not** use a backlog GitHub Issue as a substitute for the review thread.
 - **No PII** in review text, commands, or outbound requests (names, emails, identifying home paths, account IDs). Prefer role labels (`author`, `consultant`, `operator`).
-- **Secrets stay secret.** Do not paste RCON passwords, tokens, or `.cache/` contents into the PR.
+- **Secrets stay secret.** Do not paste RCON passwords, tokens, App PEM material, or `.secrets/` / `.cache/` contents into the PR.
+
+## Identity (two modes + write-deny)
+
+- **App mode (default):** when App credentials are available (local `.secrets/donotmakemistake.env` **or** Cloud env vars `DONOTMAKEMISTAKE_APP_ID` + `DONOTMAKEMISTAKE_INSTALLATION_ID` + PEM — see [`../docs/cursor-cloud.md`](../docs/cursor-cloud.md)), mint a token and post as `donotmakemistake[bot]` so `--approve` / `--request-changes` are real GitHub review states:
+
+  ```bash
+  GH_TOKEN="$(scripts/gh-app-token)" gh pr review <n> --approve --body "…"
+  # or: --request-changes / --comment (for non-blocking COMMENT)
+  ```
+
+- **Same-account fallback:** if App credentials are missing, author and reviewer share one GitHub user, so GitHub rejects formal reviews. **Use `--comment`** with an explicit **Verdict** line (below). Prefer optional `GH_TOKEN` PAT only for write ACL when App secrets are absent — still same-account review semantics.
+- **Harness write-deny:** if this session forbids `gh` writes (or `gh pr review` fails with a harness/ACL deny), **do not** call the raw GitHub HTTP API to bypass. Draft the full review body (including **Verdict**) and hand it to the PM / a local session that can post as the App. Say so in your report.
 
 ## What to inspect
 
 1. `gh pr view <n>` and `gh pr diff <n>` (or the equivalent checkout of the PR branch against `main`).
 2. Root `AGENTS.md`, relevant `docs/`, and any touched tool README — docs must match behavior.
 3. Diff only: correctness, regressions, missing tests/smoke for new behavior, broken links, layout rules (tools in their own top-level dirs; no drive-by refactors).
-4. **Reviewability / size:** if the PR is a megadump (~1000+ lines of mixed concern, or ~5000+), prefer **REQUEST CHANGES** (via Verdict line) to split — do not rubber-stamp unreviewable PRs.
+4. **Reviewability / size:** if the PR is a megadump (~1000+ lines of mixed concern, or ~5000+), prefer **REQUEST CHANGES** to split — do not rubber-stamp unreviewable PRs.
 5. **Module shape:** flag new megafile growth, unrelated domains crammed into one file, or layout inconsistency vs peer tools ([`../docs/architecture.md`](../docs/architecture.md#code-structure-module-shape)). PR-size ≪ 500 does not excuse catch-all modules — prefer **REQUEST CHANGES** when the file is already hard to edit.
 6. PII and secrets accidentally introduced in the diff.
 7. For `factorio-api/` / game bridge changes: RCON safety (no password logging), localhost/LAN assumptions, empty-body / multi-packet handling when relevant, mod/`remote` consistency with docs.
 
 ## How to post the review
 
-**Always use `--comment`.** In this project the same GitHub user typically opens the PR and runs the review bot login, so GitHub rejects `--approve` and `--request-changes`. Do not bother with those flags.
+App mode (default):
+
+```bash
+GH_TOKEN="$(scripts/gh-app-token)" gh pr review <n> --approve --body "$(cat <<'EOF'
+**Verdict:** APPROVE | COMMENT | REQUEST CHANGES
+
+Findings:
+- ...
+EOF
+)"
+```
+
+Use `--request-changes` when blocking; `--comment` when the Verdict is `COMMENT` only. Keep the **Verdict** line in the body in every mode so the consultant has one authoritative string.
+
+Same-account fallback (App credentials missing):
 
 ```bash
 gh pr review <n> --comment --body "$(cat <<'EOF'
@@ -48,15 +74,13 @@ EOF
 )"
 ```
 
-Put the real verdict in the body on the **Verdict** line:
-
 | Verdict line | Meaning |
 |---|---|
 | `APPROVE` | Good to merge as-is |
 | `COMMENT` | Nits or questions; not blocking |
 | `REQUEST CHANGES` | Blocking; author must fix before merge |
 
-The consultant treats that line as the review outcome (GitHub’s formal review state will just show “commented”).
+In App mode, GitHub’s formal review state matches the flag; in the same-account fallback, GitHub shows “commented” and the Verdict line is authoritative for the consultant.
 
 ## Review body shape
 
@@ -70,6 +94,6 @@ Do not rubber-stamp. Do not demand out-of-scope rewrites. Do not start implement
 
 ## After posting
 
-- Confirm `gh pr review` succeeded.
+- Confirm `gh pr review` succeeded (or that you handed a draft to PM/local under write-deny).
 - Report verdict + summary back to the PM (or the session that spawned you).
 - Stop. Merging and opening unrelated backlog Issues are not your job unless explicitly assigned later.

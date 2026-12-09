@@ -48,6 +48,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 - Move the slice Issue **Status** to `In progress` / `In review` via GitHub (Projects Status). Plan files have no Status line ([`../docs/plans/README.md`](../docs/plans/README.md)).
 - Keep the PR reviewable; do not smuggle the next roadmap slice. If the diff is ballooning, stop and ask the PM/planner to split.
 - Prefer **domain modules** over megafiles; extract helpers instead of copy-paste; keep package layout consistent ([`../docs/architecture.md`](../docs/architecture.md#code-structure-module-shape)). A small PR that only fattens a hard-to-edit catch-all still violates shape — split the file when needed.
+- **Author identity:** open PRs and push as the human / default `gh` (or Cursor) identity. Do **not** set `GH_TOKEN` from `scripts/gh-app-token` for authoring — the App is for reviewer/auditor only so formal reviews stay valid.
 
 ## After implementation
 

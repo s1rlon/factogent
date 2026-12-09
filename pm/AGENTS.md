@@ -80,13 +80,14 @@ Out-of-band after cloud docs land: ingest staging such as [`docs/staging-cloud-h
 ## Other responsibilities
 
 1. **Drive the workflow loop** in `docs/workflow.md`: after merge → spawn planner → await audit Issues → gate on `SIGNOFF` → spawn implementor → spawn reviewer → hand merge to consultant → repeat.
-2. **Spawn the right role** with the right contract file loaded. Prefer many focused subagents over one overloaded session.
-3. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier.
-4. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
-5. **Own the GitHub Issues board** (slices + standing work + audit triage). In-repo `ISSUES.md` is deprecated.
-6. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`. Prefer primary duty **§5** for the cloud-backport path.
-7. **Talk to the consultant** one question at a time; do not block on them for work agents can do. They merge and veto; you do not merge.
-8. **Unblock** routine execution without waiting for permission — within ground rules.
+2. **GitHub identity duty:** ensure reviewer/auditor sessions prefer the `donotmakemistake` App (`scripts/gh-app-token`) when secrets exist; keep author/PR-open identity off the App. When a Cloud harness write-denies `gh`, accept drafted review/Issue bodies from agents and post (or spawn a local session) — do not ask them to raw-API around the deny.
+3. **Spawn the right role** with the right contract file loaded. Prefer many focused subagents over one overloaded session.
+4. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier.
+5. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
+6. **Own the GitHub Issues board** (slices + standing work + audit triage). In-repo `ISSUES.md` is deprecated.
+7. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`. Prefer primary duty **§5** for the cloud-backport path.
+8. **Talk to the consultant** one question at a time; do not block on them for work agents can do. They merge and veto; you do not merge.
+9. **Unblock** routine execution without waiting for permission — within ground rules.
 
 ## Explicit non-responsibilities
 
