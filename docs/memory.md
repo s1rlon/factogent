@@ -189,3 +189,4 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Role index: [`roles.md`](roles.md)
 - Conventional commits + Issues board: [`process.md`](process.md)
 - Staging for cloud-git-only decision: [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md)
+- Staging for headless character actor (#62): [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → `decisions/headless-character-actor.md`
