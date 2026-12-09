@@ -15,7 +15,9 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `setup-burner-drill` | Place + fuel drill on a real ore patch (#10) |
 | `smelt-in-stone-furnace` | Place/fuel furnace, load ore, take plates (#10) |
 | `burner-iron-plates` | Early iron-plate loop (#10) |
-| `goal-stack` | v0 curriculum through iron plates (#12) |
-| `critic-check` | Verify active milestone from live MCP state (#12) |
+| `burner-copper-plates` | Early copper-plate loop (#13) |
+| `make-red-science` | Plates → gear → `automation-science-pack` (#13) |
+| `goal-stack` | v0 curriculum through red science packs held (#12/#13) |
+| `critic-check` | Verify active milestone from live MCP state (#12/#13) |
 
-Deny-`*` except `factorio_*` and these five skill IDs — not `skill` / `*` broadly. Packages: [`goal-stack/`](../goal-stack/), [`critic/`](../critic/). Smokes: `smoke_burner_plates.py`, `smoke_goal_critic.py`.
+Deny-`*` except `factorio_*` and these seven skill IDs — not `skill` / `*` broadly. Packages: [`goal-stack/`](../goal-stack/), [`critic/`](../critic/). Smokes: `smoke_burner_plates.py`, `smoke_goal_critic.py`, `smoke_red_science.py`.

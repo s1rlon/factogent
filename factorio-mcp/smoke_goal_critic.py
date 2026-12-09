@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""No-LLM goal-stack + critic smoke (#12): MCP reads → ordered milestone checks."""
+"""No-LLM goal-stack + critic smoke (#12/#13): MCP reads → ordered milestone checks."""
 
 from __future__ import annotations
 
@@ -86,7 +86,11 @@ def run_vertical(session: Any) -> tuple[int, dict[str, Any]]:
         results = evaluate_ordered(snapshots)
         summary["checks"] = results
         summary["milestones"] = [m.id for m in list_milestones()]
-        if results and results[-1].get("check") == "iron-plates-held" and results[-1].get("ok"):
+        if (
+            results
+            and results[-1].get("check") == "automation-science-held"
+            and results[-1].get("ok")
+        ):
             summary["status"] = "ok"
             return EXIT_OK, summary
         summary["status"] = "milestone failed"

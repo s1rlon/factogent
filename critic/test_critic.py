@@ -7,7 +7,10 @@ from typing import Any
 
 from predicates import (
     check_agent_alive,
+    check_automation_science_held,
     check_burner_machines_placed,
+    check_copper_ore_in_hand_or_sight,
+    check_copper_plates_held,
     check_iron_ore_in_hand_or_sight,
     check_iron_plates_held,
     evaluate_milestone,
@@ -84,8 +87,30 @@ class TestCriticPredicates(unittest.TestCase):
             ).ok
         )
 
+        self.assertTrue(check_copper_ore_in_hand_or_sight(inventory=_inv(**{"copper-ore": 1})).ok)
+        self.assertTrue(
+            check_copper_ore_in_hand_or_sight(
+                observe=_obs(resources=[{"name": "copper-ore", "amount": 10}])
+            ).ok
+        )
+        self.assertFalse(check_copper_ore_in_hand_or_sight(inventory=_inv(), observe=_obs()).ok)
+
+        self.assertTrue(check_copper_plates_held(inventory=_inv(**{"copper-plate": 1})).ok)
+        self.assertFalse(check_copper_plates_held(inventory=_inv()).ok)
+
+        self.assertTrue(
+            check_automation_science_held(inventory=_inv(**{"automation-science-pack": 1})).ok
+        )
+        self.assertFalse(check_automation_science_held(inventory=_inv()).ok)
+
         self.assertTrue(evaluate_milestone("agent-alive", state={"agent": {"x": 0}}).ok)
-        unknown = evaluate_milestone("red-science")
+        self.assertTrue(
+            evaluate_milestone(
+                "automation-science-held",
+                inventory=_inv(**{"automation-science-pack": 2}),
+            ).ok
+        )
+        unknown = evaluate_milestone("lab-fed")
         self.assertFalse(unknown.ok)
         self.assertEqual(unknown.detail.get("error"), "unknown milestone")
 

@@ -13,5 +13,8 @@ Ask **did that work?** Mirrors `critic/` predicates. Call only the MCP tools nee
 | `iron-ore-in-hand-or-sight` | `get_inventory` / `observe` / `observe_counts` | ore held or in sight |
 | `burner-machines-placed` | `observe` / `observe_counts` (+ optional `get_entity_inventory`) | player drill **and** furnace |
 | `iron-plates-held` | `get_inventory` | ≥1 `iron-plate` |
+| `copper-ore-in-hand-or-sight` | `get_inventory` / `observe` / `observe_counts` | copper ore held or in sight |
+| `copper-plates-held` | `get_inventory` | ≥1 `copper-plate` |
+| `automation-science-held` | `get_inventory` | ≥1 `automation-science-pack` |
 
-On fail, do not fake success. Ghosts / enemy force do not count. No new MCP tools; red-science checks → #13.
+On fail, do not fake success. Ghosts / enemy force do not count. No new MCP tools. Lab feed / Windows checks stay out of scope.

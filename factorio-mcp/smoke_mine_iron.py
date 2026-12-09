@@ -104,11 +104,11 @@ def approach_move(origin: tuple[float, float], patch: Any) -> dict[str, float]:
     }
 
 
-def find_iron(session: Session) -> Any | None:
-    """Observe a fixed spawn-neighborhood grid; return nearest iron-ore or None.
+def find_resource(session: Session, name: str) -> Any | None:
+    """Observe a fixed spawn-neighborhood grid; return nearest named resource or None.
 
-    Uses ``resource_name`` + ``collect_observe`` so coal/trees cannot hide iron
-    behind a page window (#100).
+    Uses ``resource_name`` + ``collect_observe`` so other entities cannot hide the
+    target behind a page window (#100).
     """
 
     def fetch_page(args: dict[str, Any]) -> dict[str, Any]:
@@ -123,13 +123,18 @@ def find_iron(session: Session) -> Any | None:
             x=x,
             y=y,
             radius=OBSERVE_RADIUS,
-            resource_name=IRON,
+            resource_name=name,
             limit=100,
         )
-        patch = nearest_resource(obs, name=IRON)
+        patch = nearest_resource(obs, name=name)
         if patch is not None:
             return patch
     return None
+
+
+def find_iron(session: Session) -> Any | None:
+    """Nearest iron-ore in the spawn-neighborhood observe grid."""
+    return find_resource(session, IRON)
 
 
 def poll_until_iron(

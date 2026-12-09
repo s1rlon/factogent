@@ -34,4 +34,4 @@ Same as sibling skills: `out of range` → `move`; `missing items` → gather; `
 
 ## Out of scope here
 
-Goal-stack/critic (#12), red science (#13), module inventory (#163), and unbounded “produce N plates forever” daemons — stop after one successful plate take (or a clear bounded failure).
+Module inventory (#163) and unbounded “produce N plates forever” daemons — stop after one successful plate take (or a clear bounded failure). Red packs: compose `make-red-science`.

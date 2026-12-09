@@ -8,7 +8,10 @@ from entities import counts_name, entity_present, resource_counts_name, resource
 from inventory import capped_agent_item_count, main_item_count
 from result import CheckResult
 
-DRILL, FURNACE, IRON, PLATE = "burner-mining-drill", "stone-furnace", "iron-ore", "iron-plate"
+DRILL, FURNACE = "burner-mining-drill", "stone-furnace"
+IRON, PLATE = "iron-ore", "iron-plate"
+COPPER, COPPER_PLATE = "copper-ore", "copper-plate"
+RED_PACK = "automation-science-pack"
 
 
 def check_agent_alive(state: Any) -> CheckResult:
@@ -68,11 +71,56 @@ def check_iron_plates_held(*, inventory: Any = None, state: Any = None) -> Check
     )
 
 
+def check_copper_ore_in_hand_or_sight(
+    *,
+    inventory: Any = None,
+    state: Any = None,
+    observe: Any = None,
+    observe_counts: Any = None,
+) -> CheckResult:
+    held = main_item_count(inventory, COPPER) or capped_agent_item_count(state, COPPER)
+    sight = resource_present(observe, COPPER) or resource_counts_name(observe_counts, COPPER)
+    return CheckResult(
+        ok=held > 0 or sight,
+        check="copper-ore-in-hand-or-sight",
+        detail={"held": held, "in_sight": sight},
+    )
+
+
+def check_copper_plates_held(*, inventory: Any = None, state: Any = None) -> CheckResult:
+    held = main_item_count(inventory, COPPER_PLATE)
+    source = "get_inventory"
+    if held <= 0:
+        held = capped_agent_item_count(state, COPPER_PLATE)
+        source = "get_state.agent.inventory"
+    return CheckResult(
+        ok=held >= 1,
+        check="copper-plates-held",
+        detail={"held": held, "source": source},
+    )
+
+
+def check_automation_science_held(*, inventory: Any = None, state: Any = None) -> CheckResult:
+    held = main_item_count(inventory, RED_PACK)
+    source = "get_inventory"
+    if held <= 0:
+        held = capped_agent_item_count(state, RED_PACK)
+        source = "get_state.agent.inventory"
+    return CheckResult(
+        ok=held >= 1,
+        check="automation-science-held",
+        detail={"held": held, "source": source},
+    )
+
+
 PREDICATES = {
     "agent-alive": check_agent_alive,
     "iron-ore-in-hand-or-sight": check_iron_ore_in_hand_or_sight,
     "burner-machines-placed": check_burner_machines_placed,
     "iron-plates-held": check_iron_plates_held,
+    "copper-ore-in-hand-or-sight": check_copper_ore_in_hand_or_sight,
+    "copper-plates-held": check_copper_plates_held,
+    "automation-science-held": check_automation_science_held,
 }
 
 
@@ -99,4 +147,12 @@ def evaluate_milestone(
         )
     if milestone_id == "iron-plates-held":
         return check_iron_plates_held(inventory=inventory, state=state)
+    if milestone_id == "copper-ore-in-hand-or-sight":
+        return check_copper_ore_in_hand_or_sight(
+            inventory=inventory, state=state, observe=observe, observe_counts=observe_counts
+        )
+    if milestone_id == "copper-plates-held":
+        return check_copper_plates_held(inventory=inventory, state=state)
+    if milestone_id == "automation-science-held":
+        return check_automation_science_held(inventory=inventory, state=state)
     return CheckResult(ok=False, check=milestone_id, detail={"error": "unknown milestone"})

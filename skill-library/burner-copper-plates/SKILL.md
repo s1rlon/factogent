@@ -1,0 +1,26 @@
+---
+name: burner-copper-plates
+description: Early copper-plate loop — drill or hand-mine copper-ore, smelt in a stone furnace, take copper-plate via Factorio MCP (or sibling skills).
+---
+
+# Burner copper plates
+
+Produce **`copper-plate`**. Prefer machines; never invent ore/plates.
+
+## When
+
+Need copper for red science. Compose `setup-burner-drill` (on **`copper-ore`**), `smelt-in-stone-furnace`, or inline the same `factorio_*` calls. One starter drill may already sit on iron — craft a second drill or hand-`mine`.
+
+## Workflow
+
+1. **`get_inventory`** — note drill/furnace/fuel/`copper-ore`/`copper-plate`.
+2. Ore: `setup-burner-drill` on copper **or** hand-`mine` (`observe` + `mine` + poll). **`take`** ore from drill `output` when ready.
+3. Smelt via `smelt-in-stone-furnace`; confirm with **`get_inventory`**.
+
+## Errors
+
+`out of range` → `move`; `missing items` → gather; no copper on map → stop (never fake ore).
+
+## Out of scope
+
+Pack crafting (`make-red-science`), lab/research, factory belts.
