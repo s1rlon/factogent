@@ -43,4 +43,4 @@ factorio-mcp/      # local Factorio MCP server over factorio-api (exists, v0)
 
 ## Delivery path
 
-Delivery board: GitHub Issues (phase map: [roadmap.md](roadmap.md); live order via milestones / Status / labels). Near-term work runs against **local Factorio in this container**. A **remote Linux box** (SSH; **Docker Compose only** — no host installs) is the **final validation** host later — not the next PR. Docs/process PRs do **not** need a GitHub Issue.
+Delivery board: GitHub Issues (phase map: [roadmap.md](roadmap.md); live order via milestones / Status / labels). Day-to-day coding/smoke uses **local Factorio in this container**. **Join-and-watch demos** (and later final validation) run on a dedicated **LAN Linux** host via **Docker Compose only** — no packages on the host OS; hostname stays out of git ([`operations.md`](operations.md#join-and-watch-demos-capability-gates)). Docs/process PRs do **not** need a GitHub Issue.

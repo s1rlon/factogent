@@ -31,7 +31,7 @@ Creates (as needed):
 
 **Peaceful biters (consultant binding until combat [#97](https://github.com/s1rlon/factogent/issues/97)):** all demos and live tests run in a world with **biters on peaceful** (present, but they do not attack until provoked). `start-server.sh` passes the committed map-gen settings only when **creating** the save. An older non-peaceful `.cache/saves/agent.zip` will not pick this up — **delete the save** (and let the script recreate it) before join-and-watch demos or `FACTOGENT_LIVE=1` smokes. Combat tools / non-peaceful demo worlds are deferred to #97 and a later shoot join-and-watch gate.
 
-**`auto_pause` must be `false` for this container (dev):** with no connected players, `true` freezes the simulation so factories/research/biters do not advance (RCON may still answer while `tick` barely moves). The Linux start-server template sets `false`. The later **remote Linux final-validation host** (SSH + **Docker Compose only**, no packages on the host OS) also defaults to `auto_pause: false` for unattended agent work — schedule that host via a GitHub Issue when ready; local red-science comes first. The script does **not** overwrite an existing settings file — edit or delete `.cache/server-settings.json` after template changes (e.g. old files may still have `max_players: 0`).
+**`auto_pause` must be `false` for this container (dev):** with no connected players, `true` freezes the simulation so factories/research/biters do not advance (RCON may still answer while `tick` barely moves). The Linux start-server template sets `false`. The **LAN Linux demo/validation host** (SSH + **Docker Compose only**, no packages on the host OS) also defaults to `auto_pause: false` for unattended agent work — see [Join-and-watch demos](#join-and-watch-demos-capability-gates). The script does **not** overwrite an existing settings file — edit or delete `.cache/server-settings.json` after template changes (e.g. old files may still have `max_players: 0`).
 
 Default listen (same-machine join):
 
@@ -44,29 +44,41 @@ Use `--rcon-bind` alone (not together with `--rcon-port`). RCON password appears
 
 **Standing pattern:** whenever a **capability** lands (character can do X), a **join-and-watch demo** is how the consultant **verifies** it — not a one-off show-and-tell. The capability list is **open-ended** (examples: move, mine, build/place, shoot/combat, board a ship, move to another planet, …). New gates get their own GitHub Issues when those milestones exist; do not treat the example list as a closed roadmap.
 
+### Where demos run
+
+**Host:** a dedicated **LAN Linux** box (SSH-reachable; concrete hostname stays **out of git** — ask the consultant or use local ai-memory). The consultant’s Factorio desktop client Direct-connects to that host’s game port and watches the visible AI character.
+
+**Hard constraint:** on that host, **Docker Compose only** — **do not** install Factorio, mods, Python tooling, or other packages on the host OS. Headless Factorio, mods, saves, and RCON live in Compose services/volumes. Agent/demo scripts talk to RCON from a machine that can reach the published RCON port (or from another Compose service on that host); never expose RCON beyond the trusted LAN, and never to Cloud/public internet.
+
+**Not demo hosts:**
+
+- **Isolated LXC/container dev env** (`/code/factogent` agent coding host): headless Factorio may run there for RCON/MCP smoke via `start-server.sh`, but the game port is **not** reachable from outside — a human cannot join and watch.
+- **Cursor Cloud VMs:** headless e2e only (`FACTOGENT_LIVE=1`) — never a joinable demo ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)).
+
+**Prerequisite:** a committed Compose stack for headless Factorio on the LAN demo host (not shipped yet). Until that exists, join-and-watch demos cannot actually start there — do not treat the LXC `start-server.sh` path as a substitute for consultant observation.
+
 For each gate:
 
 1. Capability ships on `main` (MCP/mod/tools as needed).
-2. A join-and-watch demo slice proves it with a human observer.
-3. Reuse this **join recipe** (local/LAN; **RCON private**).
+2. A join-and-watch demo slice proves it with a human observer on the **LAN Compose host**.
+3. Reuse this **join recipe** (Compose on that host; **RCON private to the LAN**).
 4. A no-LLM MCP demo script drives the **mod-managed AI character**; the human joins on their **own** character and watches (tools never hijack the observer; the AI character stays **visible**).
 
 ### Distinct from
 
 | Path | What it is |
 |---|---|
-| **This path** | Local/LAN Factorio; consultant joins; scripted Factorio MCP demos; human watches |
+| **Join-and-watch demos** | Dedicated LAN Linux host via **Docker Compose only**; consultant joins; scripted Factorio MCP demos; human watches |
+| **Dev env (LXC/container)** | Agent coding host; `start-server.sh` smoke/RCON only — game port **not** joinable from outside |
 | **Cloud headless e2e** | In-VM Factorio + `FACTOGENT_LIVE=1` unittest smoke ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)); no joinable consultant session; Factorio MCP is never a Cloud agent tool |
 | **`player/` / OpenCode** | Local LLM play harness ([#50](https://github.com/s1rlon/factogent/issues/50)); different from no-LLM verification demos |
 
-### Join recipe (prefer same-machine first)
+### Join recipe (LAN Compose host)
 
-1. Ensure `.cache/server-settings.json` allows a second player (`max_players` ≥ 2). New templates use `4`. If an older file still has `0`, edit it or delete the file and re-run `start-server.sh` (the script never clobbers an existing settings file). Keep `visibility.public: false`.
-2. Ensure the save is peaceful (see binding above). If unsure, delete `.cache/saves/agent.zip` so `start-server.sh` recreates it with `peaceful_mode: true`.
-3. Start the headless server: `factorio-api/scripts/start-server.sh`.
-4. On the **same machine**, open a Factorio desktop client → Multiplayer → Direct connect → `127.0.0.1:34197` (or `FACTOGENT_GAME_PORT`). You should see the mod-managed AI character in-world.
-5. **Optional LAN join** (trusted LAN only): set `FACTOGENT_GAME_BIND` to the LAN interface (or `0.0.0.0`), set `"visibility": { "public": false, "lan": true }` in server-settings, restart. Connect from another machine to `host:34197`. **Do not** open RCON beyond localhost; **do not** enable public listing.
-6. Run the demo (separate shell; RCON stays on the operator machine):
+1. On the LAN demo host, bring up the Factorio Compose stack (when committed — headless + mods + peaceful save; `max_players` ≥ 2; `visibility.public: false`; prefer LAN visibility for Direct-connect). **No host OS installs.**
+2. Keep **RCON on the trusted LAN only** (not public; not Cloud). Password stays out of docs, prompts, and demo stdout.
+3. On the consultant’s desktop, open Factorio → Multiplayer → Direct connect → `<demo-host>:34197` (or the published game port; hostname from local ops knowledge, not from git). You should see the mod-managed AI character in-world.
+4. From a machine that can reach that stack’s RCON (operator laptop or Compose sidecar — not the LXC-only loopback), run:
 
 ```bash
 python3 factorio-mcp/demo_join_watch_move_mine.py
@@ -74,6 +86,8 @@ python3 factorio-mcp/demo_join_watch_move_mine.py
 ```
 
 Stdout is redacted JSON (tick / positions / inventory snippet / loop status). First concrete gates (#93): **move** + **mine** (iron/coal). On a barren map, a watchable `move` plus an explicit `no_ore_nearby` mine failure still counts for this gate. Later capabilities (build, shoot, ship, planet, …) are **follow-up Issues** — not implemented here.
+
+**Dev-env note:** `factorio-api/scripts/start-server.sh` remains the **LXC/dev smoke** path (localhost bind). It is **not** the join-and-watch demo host.
 
 ## Smoke test
 
