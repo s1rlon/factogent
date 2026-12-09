@@ -42,6 +42,6 @@ Reuse `instructions.md` as the system prompt. Launch the server with:
 python3 <repo>/factorio-mcp/server.py
 ```
 
-**No-LLM reference path (#8):** operator/CI proof of the same MCP tool sequence the player must use — `factorio-mcp/smoke_mine_iron.py` (`observe` → world-state iron find → `mine` → `get_state` poll). Not an RCON CLI bypass; see [`factorio-mcp/README.md`](../factorio-mcp/README.md#mine-iron-vertical-8).
+**No-LLM reference paths:** `#89` walk-without-mine — `factorio-mcp/smoke_move.py` (`move` → `get_state.agent.position`); `#8` iron vertical — `factorio-mcp/smoke_mine_iron.py` (`observe` → world-state iron find → `mine` → `get_state` poll). Not an RCON CLI bypass; see [`factorio-mcp/README.md`](../factorio-mcp/README.md).
 
 Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness).

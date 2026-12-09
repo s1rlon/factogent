@@ -6,12 +6,12 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 
 | Path | Role |
 |---|---|
-| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`observe`/`place`/`mine`/`craft`/`tick`) |
+| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`observe`/`place`/`move`/`mine`/`craft`/`tick`) |
 | `factorio-api/mod/mod-list.json` | Enables official mods + `factogent-api` (Factorio may rewrite whitespace on server start — content matters, formatting does not) |
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost |
 
-## Remote API (v0.3.1)
+## Remote API (v0.3.2)
 
 ### Zero-argument calls
 
@@ -26,9 +26,9 @@ Call pattern over RCON:
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
 
-**`get_state` `agent` (v0.3.1):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position`, capped `inventory` (top 20 by count), capped `crafting_queue` (`size`, `progress`, up to 10 items), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
+**`get_state` `agent` (v0.3.2):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position` `{x,y}` (SoT for verifying walk), capped `inventory` (top 20 by count), capped `crafting_queue` (`size`, `progress`, up to 10 items), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk goal / pathing), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
 
-### Argument-carrying calls (v0.3.1)
+### Argument-carrying calls (v0.3.2)
 
 Actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
 
@@ -36,23 +36,26 @@ Actions take a **single Lua table** (decoded from a JSON string) and return a JS
 |---|---|---|
 | `factogent.observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | `{ok=true, center, radius, entity_count, counts, entities}` plus optional `resources` |
 | `factogent.place` | `name`, `x`, `y` (required), `direction`, `surface`, `force` | `{ok=true, name, position, inventory}` or `{ok=false, error}` |
+| `factogent.move` | `x`, `y` (required), optional `surface` | `{ok=true, status="moving", move={x,y}, …}` or `{ok=false, error}` |
 | `factogent.mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds, default 1, max 30), `move` `{x,y}` | `{ok=true, status, name, position, …}` or `{ok=false, error}` |
 | `factogent.craft` | `recipe` (required), optional `count` (queue depth, default 1, max 50), `surface` | `{ok=true, recipe, queued, inventory, crafting_queue}` or `{ok=false, error}` |
 
-**Agent character (v0.3.1):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
+**Agent character (v0.3.2):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
+
+**`move` (binding [#89](https://github.com/s1rlon/factogent/issues/89)):** first-class walk/explore. Ensures the agent character, cancels any in-flight walk **or mine**, then pathfinds to `(x, y)` via in-mod **AAI-style** `surface.request_path` + per-tick `walking_state` (**no teleport**). Returns promptly with `status=moving`. Verify with **`get_state.agent.position`** (and optional `agent.moving` / `last_error`). Factorio 2.1 path shape lives in `move.request_walk` (origin-centered box, layers, `entity_to_ignore`, `PATH_TRY_AGAIN_MAX`). Errors: `bad arguments`, `unreachable` (async on `last_error`). A new `move` cancels an in-flight mine; a new `mine` may still nest walk.
 
 **`mine` (binding [#77](https://github.com/s1rlon/factogent/issues/77)):** finds a real mineable entity within ≤1 tile of `(x, y)` (optional `name` filter). Starts progressive **`mining_state`** for **`duration` seconds** (default 1, max 30 → ticks via ×60); returns promptly (`status=mining` or `moving`). **Do not** block RCON for the full duration — poll **`get_state.agent.mining`** (`remaining_ticks`, position, name). **No `amount` argument**; never invents loot or edits `entity.amount`; never teleports.
 
-- **Reach:** without `move`, requires `can_reach_entity` else `{ok=false, error="out of range"}`.
-- **Optional `move` `{x,y}`:** minimal in-mod **AAI-style** walk — `surface.request_path` + per-tick `walking_state` (no AAI mod dependency, no teleport). Factorio 2.1 path requests use an **origin-centered** collision box, explicit player/train/`is_object` layers, and `entity_to_ignore` = the agent (`mine.request_walk`); `try_again_later` is re-issued with a small retry cap. After arrival, mines only if in range; path failure → `unreachable` (surfaced on later `get_state.agent.last_error` when async).
+- **Reach:** without nested `move`, requires `can_reach_entity` else `{ok=false, error="out of range"}`.
+- **Optional nested `move` `{x,y}`:** compatibility **shim** over the same shared walk API as `factogent.move` (not a second pathfinder). Prefer standalone `move` for exploration, then `mine` when already in range. After arrival, mines only if in range; path failure → `unreachable` (surfaced on later `get_state.agent.last_error` when async).
 
 Errors: `no resource`, `out of range`, `bad arguments`, `unreachable` (async).
 
 **`craft`:** calls `character.begin_crafting` so ingredients leave inventory and crafts take game time / queue deps. `count` is queue depth, not free items. Errors: `unknown recipe`, `missing ingredients`, `bad arguments`. Poll `get_state.agent.crafting_queue` (or craft result) across ticks.
 
-**`place`:** requires the place-result item in the agent character inventory, removes it, then places (or fails `missing items` / rolls back on place failure). Keeps `can_place_entity` / `unknown entity` / `cannot place`. Agent character is always force `player`; `force` arg only owns the placed entity.
+**`place`:** requires the place-result item in the agent character inventory, removes it, then places (or fails `missing items` / rolls back on place failure). Keeps `can_place_entity` / `unknown entity` / `cannot place`. Agent character is always force `player`; `force` arg only owns the placed entity. No nested `place.move` — **compose** `move` then `place`.
 
-**`observe` `resources`:** optional, read-only list of resource patches in the scanned box. Each row is `{name, position={x,y}, amount}` (remaining richness). Capped to the top 25 by `amount`; omitted when empty. Never creates or mutates resources. Find ore with `observe` → `world-state` helpers, then `mine` (optionally with `move` near the patch) + `get_state` poll.
+**`observe` `resources`:** optional, read-only list of resource patches in the scanned box. Each row is `{name, position={x,y}, amount}` (remaining richness). Capped to the top 25 by `amount`; omitted when empty. Never creates or mutates resources. Find ore with `observe` → `world-state` helpers, then `move` (or nested `mine.move`) near the patch → `mine` + `get_state` poll.
 
 Call pattern — the JSON arg is single-quoted (JSON only uses double quotes) so it cannot break out of the console command:
 

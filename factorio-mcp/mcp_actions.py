@@ -69,7 +69,7 @@ def call_tool(fn: str) -> dict[str, Any]:
 
 
 def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Call an argument-carrying action tool (observe / place / mine / craft)."""
+    """Call an argument-carrying action tool (observe / place / mine / craft / move)."""
     try:
         args_json = json.dumps(arguments, separators=(",", ":"))
     except (TypeError, ValueError):

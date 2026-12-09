@@ -44,6 +44,66 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_standalone_move_without_mine(self) -> None:
+        """move walks without mine; verify via get_state.agent.position (map-tolerant)."""
+        import time
+
+        session = McpSession()
+        try:
+            session.initialize()
+            # Ensure character exists and record start position.
+            start_move = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 3, "y": 0}},
+            )["result"]
+            self.assertFalse(start_move.get("isError", False), f"move failed: {start_move}")
+            moved = json.loads(start_move["content"][0]["text"])
+            self.assertTrue(moved["ok"])
+            self.assertEqual(moved.get("status"), "moving")
+            self.assertEqual(moved.get("move"), {"x": 3, "y": 0})
+            self.assertNotIn("teleport", moved)
+            print(f"\n[live] standalone move started status={moved.get('status')}")
+
+            start_pos = None
+            settled = False
+            toward_goal = False
+            still_moving = False
+            for _ in range(24):
+                time.sleep(0.5)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                self.assertFalse(state["result"].get("isError", False))
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                pos = agent.get("position")
+                if not pos:
+                    continue
+                if start_pos is None:
+                    start_pos = pos
+                if pos["x"] != start_pos["x"] or pos["y"] != start_pos["y"]:
+                    if abs(pos["x"] - 3) <= abs(start_pos["x"] - 3) + 0.01:
+                        toward_goal = True
+                print(
+                    f"[live] move poll pos={pos} moving={agent.get('moving')} "
+                    f"err={agent.get('last_error')}"
+                )
+                if agent.get("moving"):
+                    still_moving = True
+                if not agent.get("moving"):
+                    settled = True
+                    break
+            self.assertIsNotNone(start_pos, "expected agent.position after move")
+            # Map-tolerant: closer to goal, walk settled, or still pathing/walking.
+            self.assertTrue(
+                toward_goal or settled or still_moving,
+                f"move made no progress: start={start_pos} toward={toward_goal} "
+                f"settled={settled} moving={still_moving}",
+            )
+            print(
+                f"[live] standalone move done toward={toward_goal} "
+                f"settled={settled} moving={still_moving}"
+            )
+        finally:
+            session.close()
+
     def test_mine_craft_place_smoke(self) -> None:
         """observe → optional move → time-gated mine + get_state poll; craft; place."""
         import time

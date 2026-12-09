@@ -2,6 +2,7 @@
 
 local util = require("util")
 local agent = require("agent")
+local move = require("move")
 local mine = require("mine")
 
 local tick = {}
@@ -33,7 +34,7 @@ function tick.register()
       ) then
         -- Pathfinder asked for a retry; re-issue with the same pending goal/mine.
         storage.agent_path_try_again = tries + 1
-        storage.agent_path_request_id = mine.request_walk(
+        storage.agent_path_request_id = move.request_walk(
           character,
           surface,
           force,
@@ -82,7 +83,7 @@ function tick.register()
     if walk and walk.path then
       local idx = walk.index or 1
       if idx > #walk.path then
-        mine.stop_walking(character)
+        move.stop_walking(character)
         storage.agent_walk = nil
         storage.agent_character_position = { x = character.position.x, y = character.position.y }
         mine.try_start_pending_mine(character, surface)

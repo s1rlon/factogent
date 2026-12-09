@@ -1,6 +1,6 @@
 # factorio-mcp
 
-Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Six tools: `ping`, `get_state` (read-only), `observe` (read-only area scan), `place`, `mine`, and `craft` (writes on the mod-managed agent character).
+Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Seven tools: `ping`, `get_state` (read-only), `observe` (read-only area scan), `place`, `mine`, `craft`, and `move` (writes on the mod-managed agent character).
 
 **Local only.** RCON is private (localhost/LAN). Cloud delivery agents never get this MCP. The RCON password stays in `.cache/rcon.password` (or `FACTOGENT_RCON_PASSWORD`); it is never a tool argument or tool output.
 
@@ -14,8 +14,10 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `mcp_actions.py` | Tool result decode + `call_tool` / `call_action_tool` |
 | `mcp_test_support.py` | Shared offline/live test session helpers |
 | `smoke_mine_iron.py` | No-LLM mine-iron vertical (#8): MCP stdio smoke |
+| `smoke_move.py` | No-LLM standalone walk (#89): `move` → poll `get_state.agent.position` |
 | `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
 | `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
+| `test_smoke_move.py` | Offline + live smoke for standalone `move` |
 
 ## Run
 
@@ -46,16 +48,19 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 | `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 | `observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | compact JSON: `center`, `radius`, `entity_count`, `counts`, `entities` (top-25), optional `resources` (top-25 by amount) |
 | `place` | `name`, `x`, `y` (required), `direction` (0/2/4/6), `surface`, `force` | `{ok, name, position, inventory}` or `isError` (spends agent inventory) |
-| `mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds), `move` `{x,y}` | `{ok, status, …}` or `isError` — time-gated; **no amount/loot**; **no teleport** |
+| `mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds), nested `move` `{x,y}` | `{ok, status, …}` or `isError` — time-gated; **no amount/loot**; **no teleport** |
 | `craft` | `recipe` (required), optional `count` (queue depth ≤50), `surface` | `{ok, recipe, queued, inventory, crafting_queue}` or `isError` |
+| `move` | `x`, `y` (required), optional `surface` | `{ok, status="moving", move, …}` or `isError` — path/walk explore; **no teleport** |
 
-`observe` / `ping` / `get_state` have `readOnlyHint: true`. `place`, `mine`, and `craft` do not.
+`observe` / `ping` / `get_state` have `readOnlyHint: true`. `place`, `mine`, `craft`, and `move` do not.
 
-**Find ore before mine:** `observe` → `world-state` (`nearest_resource` / `richest_resource`) → optional `mine` with `move` near the patch → duration `mine` + **`get_state` poll**. The mod only mines a real entity at/near that point and only when in range.
+**Explore / position:** call standalone **`move`**, then poll **`get_state.agent.position`** (optional `agent.moving` / `last_error`). Compose `move` then `place` or `mine` when in range. Nested `mine.move` remains a short-term shim over the same shared walk.
+
+**Find ore before mine:** `observe` → `world-state` (`nearest_resource` / `richest_resource`) → `move` (or nested `mine.move`) near the patch → duration `mine` + **`get_state` poll**. The mod only mines a real entity at/near that point and only when in range.
 
 **`resources`:** read-only richness from the mod (`factogent-api` v0.2.1+). Capped like `entities`; omitted when empty.
 
-**Agent character (`factogent-api` v0.3.1):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`); `craft` uses `begin_crafting`; `place` deducts inventory. Chart/fog filter is **#66** (out of scope here).
+**Agent character (`factogent-api` v0.3.2):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; `place` deducts inventory (compose with `move`). Chart/fog filter is **#66** (out of scope here).
 
 Output caps: `observe` returns at most 25 entity rows and at most 25 resource rows, and clamps radius to 64.
 
@@ -96,6 +101,20 @@ FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
 ```
 
 Iron search: `observe` at `(0,0)` radius 64, then a fixed 9-point grid with centers `|x|,|y| ≤ 128` (still radius ≤ 64). Note: observe `resources` is top-25 by amount, so rich coal can hide iron at large radius — the grid is what surfaces iron. `mine` `move` aims just short of the patch (reach range), not onto the resource tile. Exit `0` only when inventory gains `iron-ore`; otherwise a fixed short stderr reason (`no iron nearby`, `mine refused`, …). Map-gen without nearby iron is an explicit failure — the smoke never invents ore.
+
+## Standalone move (#89)
+
+No-LLM walk-without-mine proof:
+
+```text
+ping → move(x, y) → poll get_state.agent.position until closer to goal / settled
+```
+
+```bash
+python3 factorio-mcp/smoke_move.py
+# or:
+FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.test_smoke_move -v
+```
 
 ## Tests
 

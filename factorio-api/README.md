@@ -9,8 +9,8 @@ Full picture: [docs/factorio-api.md](../docs/factorio-api.md), [docs/operations.
 - `mod/factogent-api/` — Factorio mod exposing `remote` interface `factogent`
   - `control.lua` — remote registration + lifecycle; requires domain modules
   - `util.lua`, `agent.lua` — shared helpers / mod-owned character
-  - `observe.lua`, `place.lua`, `mine.lua`, `craft.lua` — remote action bodies
-  - `tick.lua` — path-finish + per-tick walk/mine drivers (`mine.request_walk` for Factorio 2.1 `request_path`)
+  - `observe.lua`, `place.lua`, `move.lua`, `mine.lua`, `craft.lua` — remote action bodies
+  - `tick.lua` — path-finish + per-tick walk/mine drivers (`move.request_walk` for Factorio 2.1 `request_path`)
 - `rcon_client.py` — Source-RCON client (`--ping`, `--state`, or raw commands)
 - Runtime (gitignored): Factorio under `../.cache/factorio/`, RCON password in `../.cache/rcon.password`
 

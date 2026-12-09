@@ -1,16 +1,11 @@
--- Time-gated mining_state; optional AAI-style move; never teleports.
+-- Time-gated mining_state; optional nested move delegates to shared walk; never teleports.
 -- Duration unit: seconds (default 1, max 30). No amount= loot knob.
 
 local util = require("util")
 local agent = require("agent")
+local move = require("move")
 
 local mine = {}
-
-function mine.stop_walking(character)
-  if character and character.valid then
-    character.walking_state = { walking = false, direction = defines.direction.north }
-  end
-end
 
 function mine.stop_mining(character)
   if character and character.valid then
@@ -106,26 +101,6 @@ function mine.try_start_pending_mine(character, surface)
   mine.start_mining_job(character, target, pending.duration_ticks)
 end
 
--- Factorio 2.1 request_path needs an origin-centered box table + entity_to_ignore.
-function mine.request_walk(character, surface, force, goal)
-  local box = character.prototype.collision_box
-  return surface.request_path({
-    bounding_box = {
-      left_top = { x = box.left_top.x, y = box.left_top.y },
-      right_bottom = { x = box.right_bottom.x, y = box.right_bottom.y },
-    },
-    collision_mask = {
-      layers = { player = true, train = true, is_object = true },
-      consider_tile_transitions = true,
-    },
-    start = { x = character.position.x, y = character.position.y },
-    goal = goal,
-    force = force,
-    radius = 1.5,
-    entity_to_ignore = character,
-  })
-end
-
 function mine.run(args)
   local x = args.x
   local y = args.y
@@ -147,9 +122,9 @@ function mine.run(args)
   duration = math.min(math.max(duration, 0.05), util.MINE_DURATION_MAX)
   local duration_ticks = math.max(1, math.floor(duration * 60 + 0.5))
 
-  local move = args.move
-  if move ~= nil then
-    if type(move) ~= "table" or type(move.x) ~= "number" or type(move.y) ~= "number" then
+  local move_arg = args.move
+  if move_arg ~= nil then
+    if type(move_arg) ~= "table" or type(move_arg.x) ~= "number" or type(move_arg.y) ~= "number" then
       return util.err_result("bad arguments")
     end
   end
@@ -168,15 +143,8 @@ function mine.run(args)
     return util.err_result(cerr)
   end
 
-  -- Cancel prior walk/mine jobs for a fresh command.
-  mine.stop_walking(character)
-  mine.stop_mining(character)
-  storage.agent_walk = nil
-  storage.agent_path_request_id = nil
-  storage.agent_pending_mine = nil
-  storage.agent_pending_move = nil
-  storage.agent_path_try_again = 0
-  storage.agent_last_error = nil
+  -- Cancel prior walk/mine jobs for a fresh command (shared with factogent.move).
+  move.cancel_jobs(character)
 
   local target = mine.find_mine_target(surface, x, y, name_filter)
   if not target then
@@ -186,25 +154,16 @@ function mine.run(args)
   local tname = target.name
   local tpos = { x = target.position.x, y = target.position.y }
 
-  if move then
-    local goal = { x = move.x, y = move.y }
+  if move_arg then
+    -- Nested mine.move is a compatibility shim over shared walk (durable UX: MCP move).
+    local goal = { x = move_arg.x, y = move_arg.y }
     storage.agent_pending_mine = {
       x = x,
       y = y,
       name = name_filter,
       duration_ticks = duration_ticks,
     }
-    storage.agent_pending_move = goal
-    local req_id = mine.request_walk(character, surface, force, goal)
-    storage.agent_path_request_id = req_id
-    util.flog(
-      "mine move requested id="
-        .. tostring(req_id)
-        .. " goal="
-        .. tostring(goal.x)
-        .. ","
-        .. tostring(goal.y)
-    )
+    move.begin_walk(character, surface, force, goal)
     return util.ok_result({
       status = "moving",
       name = tname,
