@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Print a GitHub App installation token for the donotmakemistake App.
+#
+# Exchanges an RS256-signed JWT for a short-lived (~1h) installation token
+# and caches it under .secrets/ keyed by installation ID (reuse while fresh).
+# Requires: openssl, curl.
+#
+# Modes:
+#   Local file: source .secrets/donotmakemistake.env (or DONOTMAKEMISTAKE_ENV)
+#     and use DONOTMAKEMISTAKE_APP_KEY_PATH for the PEM file.
+#   Cloud / env-only: no env file required. Read DONOTMAKEMISTAKE_APP_ID,
+#     DONOTMAKEMISTAKE_INSTALLATION_ID, and PEM material from the environment:
+#       DONOTMAKEMISTAKE_APP_PRIVATE_KEY      — PEM body (preferred)
+#       DONOTMAKEMISTAKE_APP_PRIVATE_KEY_B64  — optional base64 of the PEM
+#     Writes a mode-600 temp key and deletes it on exit (never logs PEM).
+#
+# Grand historical names (GRAND_*) are accepted as aliases when the factogent
+# names are unset, for operators copying from a grand machine.
+#
+# Usage:
+#   GH_TOKEN="$(scripts/gh-app-token)" gh pr review <n> --request-changes ...
+#   GH_TOKEN="$(scripts/gh-app-token)" gh issue create ...
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="${DONOTMAKEMISTAKE_ENV:-${GRAND_BOT_ENV:-$ROOT/.secrets/donotmakemistake.env}}"
+TMP_KEY=""
+
+cleanup() {
+  if [ -n "${TMP_KEY}" ] && [ -f "${TMP_KEY}" ]; then
+    rm -f "${TMP_KEY}"
+  fi
+}
+trap cleanup EXIT
+
+b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+
+# Normalize PEM text from dashboard secrets: honor literal \n sequences and
+# ensure a trailing newline. Never echo the result.
+normalize_pem() {
+  local pem="$1"
+  # shellcheck disable=SC2001
+  pem="$(printf '%s' "$pem" | sed 's/\\n/\n/g')"
+  printf '%s\n' "$pem"
+}
+
+write_temp_key() {
+  local pem_body="$1"
+  umask 077
+  TMP_KEY="$(mktemp "${TMPDIR:-/tmp}/donotmakemistake-key.XXXXXX")"
+  normalize_pem "$pem_body" >"$TMP_KEY"
+  chmod 600 "$TMP_KEY"
+}
+
+# Optional local env file (not required in Cloud when vars are already exported).
+if [ -f "$ENV_FILE" ]; then
+  # shellcheck source=/dev/null
+  . "$ENV_FILE"
+fi
+
+# Factogent names first; grand aliases second.
+APP_ID="${DONOTMAKEMISTAKE_APP_ID:-${GRAND_APP_ID:-}}"
+INSTALLATION_ID="${DONOTMAKEMISTAKE_INSTALLATION_ID:-${GRAND_INSTALLATION_ID:-}}"
+KEY_PATH="${DONOTMAKEMISTAKE_APP_KEY_PATH:-${GRAND_APP_KEY_PATH:-}}"
+PRIVATE_KEY="${DONOTMAKEMISTAKE_APP_PRIVATE_KEY:-}"
+PRIVATE_KEY_B64="${DONOTMAKEMISTAKE_APP_PRIVATE_KEY_B64:-}"
+
+if [ -z "$APP_ID" ] || [ -z "$INSTALLATION_ID" ]; then
+  echo "donotmakemistake: need DONOTMAKEMISTAKE_APP_ID and DONOTMAKEMISTAKE_INSTALLATION_ID" >&2
+  echo "(optional local file: $ENV_FILE — see scripts/donotmakemistake.env.example)" >&2
+  exit 1
+fi
+
+CACHE_FILE="$ROOT/.secrets/.installation-token-${INSTALLATION_ID}"
+
+# Reuse a cached token while it is fresh (installation tokens live ~60 min;
+# refresh at 50 min to be safe). Hit cache *before* resolving key material so
+# a warm Cloud/local cache does not require a readable PEM / temp key write.
+if [ -f "$CACHE_FILE" ]; then
+  now=$(date +%s)
+  mtime=$(stat -c %Y "$CACHE_FILE" 2>/dev/null || stat -f %m "$CACHE_FILE")
+  if [ $(( now - mtime )) -lt 3000 ]; then
+    cat "$CACHE_FILE"
+    exit 0
+  fi
+fi
+
+if [ -n "$KEY_PATH" ]; then
+  if [ ! -r "$KEY_PATH" ]; then
+    echo "donotmakemistake: unreadable private key at configured key path" >&2
+    exit 1
+  fi
+elif [ -n "$PRIVATE_KEY" ]; then
+  write_temp_key "$PRIVATE_KEY"
+  KEY_PATH="$TMP_KEY"
+elif [ -n "$PRIVATE_KEY_B64" ]; then
+  # Decode without printing; openssl base64 -d handles whitespace.
+  if ! decoded="$(printf '%s' "$PRIVATE_KEY_B64" | openssl base64 -d -A 2>/dev/null)"; then
+    echo "donotmakemistake: failed to decode DONOTMAKEMISTAKE_APP_PRIVATE_KEY_B64" >&2
+    exit 1
+  fi
+  write_temp_key "$decoded"
+  KEY_PATH="$TMP_KEY"
+else
+  echo "donotmakemistake: need DONOTMAKEMISTAKE_APP_KEY_PATH, DONOTMAKEMISTAKE_APP_PRIVATE_KEY, or DONOTMAKEMISTAKE_APP_PRIVATE_KEY_B64" >&2
+  exit 1
+fi
+
+now=$(date +%s)
+header=$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | b64url)
+payload=$(printf '%s' "{\"iat\":$((now - 60)),\"exp\":$((now + 540)),\"iss\":\"$APP_ID\"}" | b64url)
+signature=$(printf '%s' "${header}.${payload}" | openssl dgst -sha256 -sign "$KEY_PATH" | b64url)
+jwt="${header}.${payload}.${signature}"
+
+if ! response=$(curl -fsS -X POST \
+  -H "Accept: application/vnd.github+json" \
+  -H "Authorization: Bearer ${jwt}" \
+  "https://api.github.com/app/installations/${INSTALLATION_ID}/access_tokens" 2>/dev/null); then
+  echo "donotmakemistake: token exchange failed (network error, or bad App ID / installation ID / key)" >&2
+  exit 1
+fi
+
+token=$(printf '%s' "$response" | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+if [ -z "$token" ]; then
+  echo "donotmakemistake: token exchange failed (check App ID / installation ID / key)" >&2
+  exit 1
+fi
+
+umask 077
+mkdir -p "$(dirname "$CACHE_FILE")"
+printf '%s' "$token" >"$CACHE_FILE"
+chmod 600 "$CACHE_FILE" 2>/dev/null || true
+printf '%s' "$token"

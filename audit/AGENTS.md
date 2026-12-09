@@ -42,14 +42,25 @@ Local checkout path and remote are **not** committed (hosts differ; avoids bakin
 
 Do not commit `repo-location`. Do not paste personal home directories into issue text.
 
+## Identity (App preferred + write-deny)
+
+- **App mode (default):** when App credentials are available (local `.secrets/donotmakemistake.env` **or** Cloud `DONOTMAKEMISTAKE_*` secrets — [`../docs/cursor-cloud.md`](../docs/cursor-cloud.md)), file Issues as `donotmakemistake[bot]`:
+
+  ```bash
+  GH_TOKEN="$(scripts/gh-app-token)" gh issue create --title "…" --body "…"
+  ```
+
+- **Fallback:** if App secrets are missing, use the active `gh` identity (optional PAT `GH_TOKEN` for write ACL). Prefer App whenever secrets exist.
+- **Harness write-deny:** if this session forbids `gh` writes (or Issue create/comment fails with a harness/ACL deny), **do not** bypass with the raw GitHub HTTP API. Draft the finding / signoff bodies and hand them to the PM / a local session that can post as the App. Say so in your report.
+
 ## Hard rules
 
 - **You are not the author.** If you built the merged change or wrote `docs/plans/<n>-<slug>.md` in the same session, decline and ask for a different agent/harness.
 - **Never merge.** Do not run `gh pr merge`, do not push to `main`. The **consultant** merges.
-- **Findings and signoff go to GitHub Issues** (`gh issue create` / comments). That is how the **PM** (and planner/implementor) read audit output — not chat-only, not a PR review, not an in-repo backlog file edit.
+- **Findings and signoff go to GitHub Issues** (`gh issue create` / comments, prefer App token above). That is how the **PM** (and planner/implementor) read audit output — not chat-only, not a PR review, not an in-repo backlog file edit.
 - **Do not** post a GitHub PR review for the audit (reviewing agent’s job; the feature PR is already merged).
 - Do not use deprecated in-repo `ISSUES.md`. GitHub Issues are the auditor’s channel.
-- **No PII** in issue text, commands, or outbound requests. **Secrets** stay out of issues.
+- **No PII** in issue text, commands, or outbound requests. **Secrets** stay out of issues (no PEM, tokens, or App IDs pasted into bodies).
 - **Do not implement** the plan or fix findings in the audit session unless given a separate task.
 
 ## What to check
@@ -67,7 +78,7 @@ Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `do
 
 1. **Requirements / north star** — charter, win path, mods, achievement constraint, roadmap “done” claims vs reality.
 2. **Architecture** — RCON + Lua bridge assumptions; tool directory boundaries; host/`auto_pause` docs vs decisions.
-3. **Layout / process** — tools in own dirs; `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/` allowed as non-tool roots; docs match shipped behavior.
+3. **Layout / process** — tools in own dirs; `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, `scripts/` (delivery helpers) allowed as non-tool roots; docs match shipped behavior.
 4. **Technical risk** — RCON hygiene, tests/smoke for claimed behavior, no secrets/PII/machine paths in git.
 5. **Drift** — stale GitHub Issues vs tree, dead links, contradictory docs, leftover `ISSUES.md` misuse.
 
@@ -94,7 +105,7 @@ Reuse/comment when it is the same defect.
 ### Finding issue
 
 ```bash
-gh issue create --title "audit: <short problem>" --body "$(cat <<'EOF'
+GH_TOKEN="$(scripts/gh-app-token)" gh issue create --title "audit: <short problem>" --body "$(cat <<'EOF'
 ## Audit finding
 
 **Severity:** blocking | major | minor
@@ -111,12 +122,14 @@ EOF
 )"
 ```
 
+(Omit the `GH_TOKEN="$(scripts/gh-app-token)"` prefix only when App credentials are missing — same-account / PAT fallback. On harness write-deny, draft the body instead of calling raw APIs.)
+
 ### Plan signoff issue (always)
 
 Always open (or update) **one** signoff issue. Implementors must not code until this shows **`SIGNOFF`**.
 
 ```bash
-gh issue create --title "audit: plan signoff after #<merged-pr>" --body "$(cat <<'EOF'
+GH_TOKEN="$(scripts/gh-app-token)" gh issue create --title "audit: plan signoff after #<merged-pr>" --body "$(cat <<'EOF'
 ## Audit + plan signoff
 
 **Scope:** whole repo @ <main-sha> (after #<merged-pr>) + `docs/plans/<n>-<slug>.md`

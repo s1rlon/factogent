@@ -78,14 +78,26 @@ Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still pas
 
 ## Secrets (dashboard only)
 
-Inject via the Cloud Agents Secrets tab. Never commit values; never paste secrets into prompts, Issues, or PR text.
+Inject via the Cloud Agents **Secrets** tab (not `environment.json`). Never commit values; never paste secrets into prompts, Issues, or PR text.
 
 | Secret | When |
 |---|---|
 | *(none required for headless download)* | Public headless URL works without an account |
 | `FACTORIO_USERNAME` + `FACTORIO_TOKEN` | Optional authenticated `get-download` path (Build or Runtime) |
 | `FACTORIO_SKIP_DOWNLOAD` | Set to `1` to skip install download |
-| `GH_TOKEN` | Optional fine-grained PAT when the built-in GitHub App token cannot write Issues / post PR reviews (project preference) |
+| `DONOTMAKEMISTAKE_APP_ID` | Numeric GitHub App ID for `donotmakemistake` (reviewer/auditor bot identity) |
+| `DONOTMAKEMISTAKE_INSTALLATION_ID` | Installation ID for **this** repo |
+| `DONOTMAKEMISTAKE_APP_PRIVATE_KEY` | App private key **PEM body** (preferred Cloud path; `scripts/gh-app-token` writes a mode-`600` temp file and deletes it on exit — never log it) |
+| `DONOTMAKEMISTAKE_APP_PRIVATE_KEY_B64` | Optional base64 of the PEM if the dashboard mangles multiline secrets |
+| `GH_TOKEN` | Optional fine-grained PAT **fallback only** when App secrets are absent (Issue write ACL / same-account reviews) |
+
+### donotmakemistake App (preferred over PAT)
+
+- **Prefer App token** whenever `DONOTMAKEMISTAKE_APP_ID` + `DONOTMAKEMISTAKE_INSTALLATION_ID` + PEM material are present: `GH_TOKEN="$(scripts/gh-app-token)" gh …`. No local `.secrets/*.env` file is required in Cloud — env vars alone are enough ([#137](https://github.com/s1rlon/factogent/issues/137)).
+- Local machines still use gitignored `.secrets/donotmakemistake.env` + `DONOTMAKEMISTAKE_APP_KEY_PATH` (see `scripts/donotmakemistake.env.example`).
+- Reviewer/auditor contracts: App mode default; same-account Verdict/`gh` fallback if App secrets missing ([`../review/AGENTS.md`](../review/AGENTS.md), [`../audit/AGENTS.md`](../audit/AGENTS.md)).
+- **Harness write-deny:** some Cloud sessions forbid `gh` writes even with a valid token. Do **not** bypass with the raw GitHub HTTP API. Draft the review/Issue body and hand it to the PM or a local session that can post as the App ([#138](https://github.com/s1rlon/factogent/issues/138)).
+- Author side (open PRs) must **not** switch to the App token, or formal self-review rules break again.
 
 ## No ai-memory (hard constraint)
 

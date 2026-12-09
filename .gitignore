@@ -1,6 +1,9 @@
 # Local downloads and runtime artifacts (never commit)
 .cache/
 
+# GitHub App credentials / installation-token cache (never commit)
+.secrets/
+
 # Compose host LAN bind (factorio-api/compose/.env.example is the template)
 factorio-api/compose/.env
 
