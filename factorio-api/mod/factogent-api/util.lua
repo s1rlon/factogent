@@ -10,6 +10,7 @@ util.CRAFT_COUNT_MAX = 50
 util.MINE_DURATION_DEFAULT = 1
 util.MINE_DURATION_MAX = 30
 util.WALK_WAYPOINT_EPS = 0.55
+util.PATH_TRY_AGAIN_MAX = 3
 
 -- Direction octants: Factorio north = -y.
 util.DIR_OCTANTS = {

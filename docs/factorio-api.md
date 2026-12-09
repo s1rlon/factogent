@@ -11,7 +11,7 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost |
 
-## Remote API (v0.3.0)
+## Remote API (v0.3.1)
 
 ### Zero-argument calls
 
@@ -26,9 +26,9 @@ Call pattern over RCON:
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
 
-**`get_state` `agent` (v0.3.0):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position`, capped `inventory` (top 20 by count), capped `crafting_queue` (`size`, `progress`, up to 10 items), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
+**`get_state` `agent` (v0.3.1):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position`, capped `inventory` (top 20 by count), capped `crafting_queue` (`size`, `progress`, up to 10 items), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
 
-### Argument-carrying calls (v0.3.0)
+### Argument-carrying calls (v0.3.1)
 
 Actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
 
@@ -39,12 +39,12 @@ Actions take a **single Lua table** (decoded from a JSON string) and return a JS
 | `factogent.mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds, default 1, max 30), `move` `{x,y}` | `{ok=true, status, name, position, …}` or `{ok=false, error}` |
 | `factogent.craft` | `recipe` (required), optional `count` (queue depth, default 1, max 50), `surface` | `{ok=true, recipe, queued, inventory, crafting_queue}` or `{ok=false, error}` |
 
-**Agent character (v0.3.0):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
+**Agent character (v0.3.1):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
 
 **`mine` (binding [#77](https://github.com/s1rlon/factogent/issues/77)):** finds a real mineable entity within ≤1 tile of `(x, y)` (optional `name` filter). Starts progressive **`mining_state`** for **`duration` seconds** (default 1, max 30 → ticks via ×60); returns promptly (`status=mining` or `moving`). **Do not** block RCON for the full duration — poll **`get_state.agent.mining`** (`remaining_ticks`, position, name). **No `amount` argument**; never invents loot or edits `entity.amount`; never teleports.
 
 - **Reach:** without `move`, requires `can_reach_entity` else `{ok=false, error="out of range"}`.
-- **Optional `move` `{x,y}`:** minimal in-mod **AAI-style** walk — `surface.request_path` + per-tick `walking_state` (no AAI mod dependency, no teleport). After arrival, mines only if in range; path failure → `unreachable` (surfaced on later `get_state.agent.last_error` when async).
+- **Optional `move` `{x,y}`:** minimal in-mod **AAI-style** walk — `surface.request_path` + per-tick `walking_state` (no AAI mod dependency, no teleport). Factorio 2.1 path requests use an **origin-centered** collision box, explicit player/train/`is_object` layers, and `entity_to_ignore` = the agent (`mine.request_walk`); `try_again_later` is re-issued with a small retry cap. After arrival, mines only if in range; path failure → `unreachable` (surfaced on later `get_state.agent.last_error` when async).
 
 Errors: `no resource`, `out of range`, `bad arguments`, `unreachable` (async).
 

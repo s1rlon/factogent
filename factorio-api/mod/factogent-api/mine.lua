@@ -175,6 +175,7 @@ function mine.run(args)
   storage.agent_path_request_id = nil
   storage.agent_pending_mine = nil
   storage.agent_pending_move = nil
+  storage.agent_path_try_again = 0
   storage.agent_last_error = nil
 
   local target = mine.find_mine_target(surface, x, y, name_filter)
