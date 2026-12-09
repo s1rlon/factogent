@@ -71,6 +71,20 @@ if [ -z "$APP_ID" ] || [ -z "$INSTALLATION_ID" ]; then
   exit 1
 fi
 
+CACHE_FILE="$ROOT/.secrets/.installation-token-${INSTALLATION_ID}"
+
+# Reuse a cached token while it is fresh (installation tokens live ~60 min;
+# refresh at 50 min to be safe). Hit cache *before* resolving key material so
+# a warm Cloud/local cache does not require a readable PEM / temp key write.
+if [ -f "$CACHE_FILE" ]; then
+  now=$(date +%s)
+  mtime=$(stat -c %Y "$CACHE_FILE" 2>/dev/null || stat -f %m "$CACHE_FILE")
+  if [ $(( now - mtime )) -lt 3000 ]; then
+    cat "$CACHE_FILE"
+    exit 0
+  fi
+fi
+
 if [ -n "$KEY_PATH" ]; then
   if [ ! -r "$KEY_PATH" ]; then
     echo "donotmakemistake: unreadable private key at configured key path" >&2
@@ -90,19 +104,6 @@ elif [ -n "$PRIVATE_KEY_B64" ]; then
 else
   echo "donotmakemistake: need DONOTMAKEMISTAKE_APP_KEY_PATH, DONOTMAKEMISTAKE_APP_PRIVATE_KEY, or DONOTMAKEMISTAKE_APP_PRIVATE_KEY_B64" >&2
   exit 1
-fi
-
-CACHE_FILE="$ROOT/.secrets/.installation-token-${INSTALLATION_ID}"
-
-# Reuse a cached token while it is fresh (installation tokens live ~60 min;
-# refresh at 50 min to be safe).
-if [ -f "$CACHE_FILE" ]; then
-  now=$(date +%s)
-  mtime=$(stat -c %Y "$CACHE_FILE" 2>/dev/null || stat -f %m "$CACHE_FILE")
-  if [ $(( now - mtime )) -lt 3000 ]; then
-    cat "$CACHE_FILE"
-    exit 0
-  fi
 fi
 
 now=$(date +%s)
