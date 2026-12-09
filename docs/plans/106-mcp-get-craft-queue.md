@@ -17,7 +17,7 @@ Add a read-only Factorio MCP tool **`get_craft_queue`** that returns the mod-man
 | Callers | `get_state.agent.crafting_queue` ([`control.lua`](../../factorio-api/mod/factogent-api/control.lua)), `craft` result ([`craft.lua`](../../factorio-api/mod/factogent-api/craft.lua)) |
 | `agent.find_agent_character` | Re-finds by `storage.agent_character_unit_number`; returns `nil`, **never spawns** |
 | MCP zero-arg tools | `ping` / `get_state` via `call_tool` ([`mcp_actions.py`](../../factorio-mcp/mcp_actions.py)); action tools via `call_action_tool` + `decode_action_result` |
-| RCON | `rcon_client.py` drains continuation packets — a multi-KB `rcon.print` is fine |
+| RCON | [`factorio-api/rcon_client.py`](../../factorio-api/rcon_client.py) (used via `factorio-mcp/mcp_rcon.py`) drains continuation packets — a multi-KB `rcon.print` is fine |
 
 Factorio 2.x API facts the plan relies on: `CraftingQueueItem = {index, recipe, count, prerequisite}`; `crafting_queue` is `nil` when empty; `crafting_queue_size` is only documented as "Size of the crafting queue" (entry count **vs** total crafts is not stated) — so `size` is **not** used as the completeness proof (see contract).
 
@@ -44,16 +44,16 @@ Factorio 2.x API facts the plan relies on: `CraftingQueueItem = {index, recipe, 
 
 **Empty queue:** `{ok:true, entries:0, size:0, progress:0, total_count:0, items:[]}`. `helpers.table_to_json` encodes an empty Lua table as `{}`, so the MCP decoder normalizes `items == {}` to `[]` when `entries == 0` (anything else non-list → `craft queue incomplete`).
 
-**Missing character:** mod returns `{ok=false, error="no agent character"}` → MCP `isError` `no agent character`. Uses `find_agent_character` only — **never** `ensure_agent_character`. (Suggest #105 reuse the same error string; not required.)
+**Missing character:** mod returns `{ok=false, error="no agent character"}` → MCP `isError` `no agent character`. Lookup matches `get_state` exactly: `find_agent_character(game.surfaces["nauvis"] or game.surfaces[1], game.forces["player"])` (no `surface` argument, unlike `craft`) — **never** `ensure_agent_character`. (Suggest #105 reuse the same error string; not required.)
 
 ## In scope
 
-- **New mod module `factorio-api/mod/factogent-api/craft_queue.lua`:** `craft_queue.run()` → find (no spawn) → own uncapped loop over `character.crafting_queue` (no `QUEUE_CAP`, no `math.min`) → `util.ok_result{…}`; one info `flog` (tick, entries). Not an alias of `craft_queue_snippet`; `agent.lua` untouched (keeps #105 free to edit inventory helpers there).
+- **New mod module `factorio-api/mod/factogent-api/craft_queue.lua`:** `craft_queue.run()` → find with `get_state`'s surface/force (no spawn) → own uncapped loop over `character.crafting_queue` (no `QUEUE_CAP`, no first-N bound) → `util.ok_result{…}`; one info `flog` (tick, entries). Not an alias of `craft_queue_snippet`; `agent.lua` untouched (keeps #105 free to edit inventory helpers there).
 - **`control.lua`:** register `get_craft_queue` in the `factogent` interface, `pcall`-wrapped like actions (`bad arguments` on throw).
 - **Mod version:** `info.json` **0.3.3 → 0.3.4** (new remote function). If #105 lands first, take the next patch instead (0.3.5); docs headers follow.
 - **MCP (`factorio-mcp/`):**
   - `mcp_constants.py`: `TOOLS` entry (appended after `move`; if #105 landed first, after `get_inventory`), `ERR_QUEUE_INCOMPLETE = "craft queue incomplete"`, `SERVER_INSTRUCTIONS` mentions the read tool.
-  - `mcp_actions.py`: `decode_craft_queue_result(raw)` (reuse `decode_action_result` for envelope/error, then normalize empty `items` + enforce invariant; never slices/clamps `items`) and `call_craft_queue_tool()` (zero-arg `remote_call`, same exception map).
+  - `mcp_actions.py`: `decode_craft_queue_result(raw)` and `call_craft_queue_tool()` (zero-arg `remote_call`, same exception map). Parse once: `json.loads(raw)` → same empty / not-JSON / `ok=false` handling as `decode_action_result` (share a small parse helper rather than re-parsing its re-encoded text) → normalize empty `items` → enforce invariant → encode the result. Never slices/clamps `items`.
   - `server.py`: dispatch `get_craft_queue`; module docstring tool list.
 - **Docs:** `factorio-mcp/README.md` (tool count, table row, readOnly list, error rows `craft queue incomplete` / `no agent character`, full-vs-capped note); `docs/factorio-api.md` (zero-arg row, Remote API version, `get_state` agent paragraph + `craft` paragraph → "for the full queue use `get_craft_queue`"); `player/instructions.md` (poll `get_craft_queue` after `craft`); `docs/architecture.md` current-tools line.
 - **Tests:** offline + live (below).
@@ -77,7 +77,7 @@ Factorio 2.x API facts the plan relies on: `CraftingQueueItem = {index, recipe, 
    - `tools/list` includes `get_craft_queue` with `readOnlyHint: true`, empty `properties`, `additionalProperties: false`; update the exact tool-order assertion.
    - Closed port → `rcon unreachable`, password sentinel never in stdout/stderr.
    - Decoder unit: **25-entry** payload → ok, output `items` length 25 (proves no MCP-side cap); `entries=25` with 10 items → `craft queue incomplete`; missing `items`/`entries` → `craft queue incomplete`; `entries=0, items={}` → ok with `items == []`; `{ok:false,error:"no agent character"}` → isError with that text.
-   - Static Lua guard (same style as the #102 test): `craft_queue.lua` does not contain `QUEUE_CAP` / `math.min`, calls `find_agent_character`, never `ensure_agent_character`; `control.lua` registers `get_craft_queue`.
+   - Static Lua guard (same style as the #102 test): `craft_queue.lua` does not contain `QUEUE_CAP`, calls `find_agent_character`, never `ensure_agent_character`; `control.lua` registers `get_craft_queue`.
    - Update the existing `info.json` version assertion in `test_create_only_starter_contract_in_agent_lua` to the new version.
 5. Live tests (`factorio-mcp/test_live.py`, `FACTOGENT_LIVE=1`, peaceful map, map-tolerant):
    - **Missing character:** `_force_recreate_agent_character()` → `get_craft_queue` isError `no agent character` → `get_state` still has no `agent` (no spawn).
