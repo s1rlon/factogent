@@ -42,11 +42,12 @@ Prefer `remote.call("freeplay", "get_created_items")` (pcall / interface present
 ## In scope
 
 - **`factorio-api/mod/factogent-api/agent.lua`** (primary): after successful `create_entity` in `ensure_agent_character` only, resolve created-items (freeplay remote → fallback table) and insert safely. Keep find / ensure-after-find paths grant-free. Small helper OK in `agent.lua` or a tiny sibling module if it keeps `agent.lua` readable — do not grow `control.lua` / `server.py`.
-- **Docs:** `docs/factorio-api.md`, `factorio-mcp/README.md`, and `player/instructions.md` as needed — state create-time freeplay-equivalent grant + persistence (no re-grant on load). Point at [#102](https://github.com/s1rlon/factogent/issues/102); do not claim burner skills ([#10](https://github.com/s1rlon/factogent/issues/10)) are done.
+- **Mod version:** bump `factorio-api/mod/factogent-api/info.json` **0.3.2 → 0.3.3** (create-time grant is a shipped mod behavior change).
+- **Docs:** `docs/factorio-api.md` (Remote API / agent notes **v0.3.3**), `factorio-mcp/README.md`, and `player/instructions.md` as needed — state create-time freeplay-equivalent grant + persistence (no re-grant on load). Point at [#102](https://github.com/s1rlon/factogent/issues/102); do not claim burner skills ([#10](https://github.com/s1rlon/factogent/issues/10)) are done.
 - **Tests:**
   - **Offline:** thin coverage that documents / guards the create-only contract where practical (e.g. extend live-script expectations or a small pure helper test if item-table resolution is extracted to Python — prefer not inventing a Lua test harness). At minimum, update any live/offline assumption that `place` of `stone-furnace` always fails `missing items` on a fresh character ([`factorio-mcp/test_live.py`](../../factorio-mcp/test_live.py) `test_place_requires_items` today assumes empty inventory).
   - **Live (`FACTOGENT_LIVE=1`):** after first ensure (via `move` / `mine` / `place` / `craft`), `get_state.agent.inventory` shows starters (at least burner + furnace + iron-plate); a second ensure-after-find does **not** increase those counts; after spending one starter via `place`, reload/re-ensure must not restore the spent item. Map-tolerant. Never Cloud Factorio MCP / private RCON leak.
-- **Why one reviewable PR:** one mod grant path + docs + test tweaks. Expected **≪ 250 lines net**; no new MCP tools; no persistence redesign.
+- **Why one reviewable PR:** one mod grant path + `info.json` bump + docs + test tweaks. Expected **≪ 250 lines net**; no new MCP tools; no persistence redesign.
 
 ## Out of scope
 
@@ -61,15 +62,17 @@ Prefer `remote.call("freeplay", "get_created_items")` (pcall / interface present
 
 1. Branch from `main` only after auditor **`Plan signoff: SIGNOFF`** on this plan. Do not implement in the planning session.
 2. Add create-only grant in `agent.ensure_agent_character` (post-`create_entity`): freeplay remote when present, else fallback table; insert_safe spirit into character inventories; log create + grant at info level (tick + unit; no item dump spam).
-3. Confirm find / ensure-after-find paths unchanged (no wipe, no second grant). Stale-unit recreate = one grant.
-4. Update docs (`docs/factorio-api.md`, MCP README, player instructions as needed).
-5. Fix/extend live (and any offline) tests for create grant + no re-grant; adjust `test_place_requires_items` so “missing items” still proves item-cost place (e.g. place an entity **not** in the starter set, or deplete then place).
-6. Open a small `feat:` PR referencing #102. Different-agent review; consultant merges. Do not merge.
+3. Bump `info.json` **0.3.2 → 0.3.3**.
+4. Confirm find / ensure-after-find paths unchanged (no wipe, no second grant). Stale-unit recreate = one grant.
+5. Update docs (`docs/factorio-api.md` Remote API / agent notes to **v0.3.3**, MCP README, player instructions as needed).
+6. Fix/extend live (and any offline) tests for create grant + no re-grant; adjust `test_place_requires_items` so “missing items” still proves item-cost place (e.g. place an entity **not** in the starter set, or deplete then place).
+7. Open a small `feat:` PR referencing #102. Different-agent review; consultant merges. Do not merge.
 
 ## Done when
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** consumed before coding.
 - [ ] On **first** `ensure_agent_character` create only: insert freeplay-equivalent starters (table above / freeplay remote when present).
+- [ ] `info.json` is **0.3.3**; `docs/factorio-api.md` Remote API / agent notes say **v0.3.3**.
 - [ ] Save → load / restart: character re-found via `storage.agent_character_unit_number`; inventory **unchanged** (no wipe, no second freeplay dump).
 - [ ] Stale-unit recreate grants once; healthy ensure-after-find never re-grants.
 - [ ] `get_state.agent.inventory` shows starters after first create; `place` can spend `burner-mining-drill` / `stone-furnace` without prior craft.
