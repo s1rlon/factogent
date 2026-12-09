@@ -14,10 +14,12 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `mcp_actions.py` | Tool result decode + `call_tool` / `call_action_tool` |
 | `mcp_test_support.py` | Shared offline/live test session helpers |
 | `smoke_mine_iron.py` | No-LLM mine-iron vertical (#8): MCP stdio smoke |
+| `smoke_burner_plates.py` | No-LLM burner plates vertical (#10): place/fuel/load/take via MCP |
 | `smoke_move.py` | No-LLM standalone walk (#89): `move` → poll `get_state.agent.position` |
 | `demo_join_watch_move_mine.py` | Join-and-watch demo (#93): move + mine loop for a human observer |
 | `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
 | `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
+| `test_smoke_burner_plates.py` | Offline sequence tests + live burner plates vertical |
 | `test_smoke_move.py` | Offline + live smoke for standalone `move` |
 | `test_demo_join_watch_move_mine.py` | Offline sequence tests for the join-and-watch demo |
 
@@ -74,7 +76,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 **`resources`:** read-only richness from the mod. Paginated with the same `offset`/`limit` as entities (independent windows); never silently truncated. Use filters / `collect_observe` so coal cannot hide iron.
 
-**Agent character (`factogent-api` v0.3.7):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_inventory`** returns all five character inventories without spawning ([#105](https://github.com/s1rlon/factogent/issues/105)); **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); **`insert`/`take`/`get_entity_inventory`** move or read machine fuel/input/output when in reach ([#135](https://github.com/s1rlon/factogent/issues/135)); `place` deducts inventory (compose with `move`). Observe split [#100](https://github.com/s1rlon/factogent/issues/100). Burner skills [#10](https://github.com/s1rlon/factogent/issues/10) still open. Chart/fog filter is **#66** (out of scope here).
+**Agent character (`factogent-api` v0.3.7):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_inventory`** returns all five character inventories without spawning ([#105](https://github.com/s1rlon/factogent/issues/105)); **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); **`insert`/`take`/`get_entity_inventory`** move or read machine fuel/input/output when in reach ([#135](https://github.com/s1rlon/factogent/issues/135)); `place` deducts inventory (compose with `move`). Observe split [#100](https://github.com/s1rlon/factogent/issues/100). Burner **OpenCode client skills** live under `skill-library/` ([#10](https://github.com/s1rlon/factogent/issues/10)) — not new MCP tools; no-LLM proof: `smoke_burner_plates.py`. Chart/fog filter is **#66** (out of scope here).
 
 Output bounds: `observe` page size max 100; radius max 64. Completeness is pagination (`has_more`), not a hard row cap.
 
@@ -119,6 +121,26 @@ FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
 ```
 
 Iron search: `observe` with `resource_name="iron-ore"` + `collect_observe` at `(0,0)` radius 64, then a fixed 9-point grid with centers `|x|,|y| ≤ 128` (still radius ≤ 64). Filters / paging keep iron findable among other ores. `mine` `move` aims just short of the patch (reach range), not onto the resource tile. Exit `0` only when inventory gains `iron-ore`; otherwise a fixed short stderr reason (`no iron nearby`, `mine refused`, …). Map-gen without nearby iron is an explicit failure — the smoke never invents ore.
+
+## Burner plates smoke (#10)
+
+No-LLM proof of the early burner economy sequence (same tools the OpenCode client skills compose — skills are **not** MCP tools; see [`skill-library/`](../skill-library/)):
+
+```text
+ping / get_inventory → observe(iron-ore) → move → place burner-mining-drill
+  → insert fuel → place stone-furnace → insert fuel + iron-ore
+  → poll get_entity_inventory → take iron-plate
+```
+
+```bash
+python3 factorio-mcp/smoke_burner_plates.py
+# offline sequence tests:
+python3 -m unittest factorio-mcp.test_smoke_burner_plates -v
+# live (headless up; FACTOGENT_LIVE=1):
+FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.TestSmokeBurnerPlatesLive -v
+```
+
+Map-tolerant: exit with a fixed reason when no iron is nearby or place/insert fails — never invent ore or plates. Cloud must not attach Factorio MCP / RCON.
 
 ## Standalone move (#89)
 
