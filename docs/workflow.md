@@ -86,7 +86,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 ## Bootstrap / first slice
 
-Active example (2026-12-09): issue [#8](https://github.com/s1rlon/factogent/issues/8) (no-LLM mine-iron via Factorio MCP) after #62/#76/#84 on `main`. **No `SIGNOFF` → no feature implementation.** Docs/process PRs are outside that gate.
+Shipped example: [#8](https://github.com/s1rlon/factogent/issues/8) no-LLM mine-iron via Factorio MCP ([#88](https://github.com/s1rlon/factogent/pull/88)); later move + join-and-watch move/mine on `main`. **No current `active-plan`** — PM nominates next (candidate: [#96](https://github.com/s1rlon/factogent/issues/96) place-ghosts after consultant locks). **No `SIGNOFF` → no feature implementation.** Docs/process PRs are outside that gate.
 
 ## Related docs
 
