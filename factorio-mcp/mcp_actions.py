@@ -13,6 +13,7 @@ from mcp_constants import (
     ERR_ARGS,
     ERR_EMPTY,
     ERR_NOT_JSON,
+    ERR_QUEUE_INCOMPLETE,
 )
 from mcp_rcon import (
     RconError,
@@ -26,8 +27,10 @@ __all__ = [
     "ACTION_TOOLS",
     "tool_result",
     "decode_action_result",
+    "decode_craft_queue_result",
     "call_tool",
     "call_action_tool",
+    "call_craft_queue_tool",
 ]
 
 
@@ -35,21 +38,57 @@ def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
-def decode_action_result(raw: str) -> dict[str, Any]:
-    """Decode a {ok,...} JSON result from the mod into a tool result dict."""
+def _parse_ok_envelope(raw: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Parse a `{ok,...}` JSON envelope once.
+
+    Returns `(obj, None)` on success, or `(None, error_tool_result)` on failure.
+    Shared by action and craft-queue decoders so the latter does not re-parse
+    a re-encoded body.
+    """
     raw = raw.strip()
     if not raw:
-        return tool_result(ERR_EMPTY, is_error=True)
+        return None, tool_result(ERR_EMPTY, is_error=True)
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError:
-        return tool_result(ERR_ACTION_NOT_JSON, is_error=True)
+        return None, tool_result(ERR_ACTION_NOT_JSON, is_error=True)
     if not isinstance(obj, dict) or "ok" not in obj:
-        return tool_result(ERR_ACTION_NOT_JSON, is_error=True)
+        return None, tool_result(ERR_ACTION_NOT_JSON, is_error=True)
     if not obj["ok"]:
-        # Surface the mod's short error string; clamp to 120 chars.
         error_text = str(obj.get("error", ERR_ACTION))[:120]
-        return tool_result(error_text, is_error=True)
+        return None, tool_result(error_text, is_error=True)
+    return obj, None
+
+
+def decode_action_result(raw: str) -> dict[str, Any]:
+    """Decode a {ok,...} JSON result from the mod into a tool result dict."""
+    obj, err = _parse_ok_envelope(raw)
+    if err is not None:
+        return err
+    assert obj is not None
+    return tool_result(json.dumps(obj, separators=(",", ":")))
+
+
+def decode_craft_queue_result(raw: str) -> dict[str, Any]:
+    """Decode get_craft_queue: normalize empty items and enforce completeness."""
+    obj, err = _parse_ok_envelope(raw)
+    if err is not None:
+        return err
+    assert obj is not None
+
+    entries = obj.get("entries")
+    items = obj.get("items")
+    if not isinstance(entries, int) or entries < 0:
+        return tool_result(ERR_QUEUE_INCOMPLETE, is_error=True)
+
+    # helpers.table_to_json encodes an empty Lua table as {}; normalize to [].
+    if entries == 0 and isinstance(items, dict) and len(items) == 0:
+        items = []
+        obj["items"] = items
+
+    if not isinstance(items, list) or len(items) != entries:
+        return tool_result(ERR_QUEUE_INCOMPLETE, is_error=True)
+
     return tool_result(json.dumps(obj, separators=(",", ":")))
 
 
@@ -82,3 +121,12 @@ def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
         return tool_result(map_exception(exc), is_error=True)
     return decode_action_result(out)
+
+
+def call_craft_queue_tool() -> dict[str, Any]:
+    """Zero-arg get_craft_queue with completeness-checked decode."""
+    try:
+        out = remote_call("get_craft_queue")
+    except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
+        return tool_result(map_exception(exc), is_error=True)
+    return decode_craft_queue_result(out)

@@ -1,6 +1,6 @@
 # factorio-mcp
 
-Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Seven tools: `ping`, `get_state` (read-only), `observe` (read-only area scan), `place`, `mine`, `craft`, and `move` (writes on the mod-managed agent character).
+Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Eight tools: `ping`, `get_state` (read-only), `observe` (read-only area scan), `get_craft_queue` (full craft-queue read), `place`, `mine`, `craft`, and `move` (writes on the mod-managed agent character).
 
 **Local only.** RCON is private (localhost/LAN). Cloud delivery agents never get this MCP. The RCON password stays in `.cache/rcon.password` (or `FACTOGENT_RCON_PASSWORD`); it is never a tool argument or tool output.
 
@@ -53,8 +53,11 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 | `mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds), nested `move` `{x,y}` | `{ok, status, …}` or `isError` — time-gated; **no amount/loot**; **no teleport** |
 | `craft` | `recipe` (required), optional `count` (queue depth ≤50), `surface` | `{ok, recipe, queued, inventory, crafting_queue}` or `isError` |
 | `move` | `x`, `y` (required), optional `surface` | `{ok, status="moving", move, …}` or `isError` — path/walk explore; **no teleport** |
+| `get_craft_queue` | — | `{ok, entries, size, progress, total_count, items}` **full** queue (every entry) or `isError` — not the capped `get_state` snippet |
 
-`observe` / `ping` / `get_state` have `readOnlyHint: true`. `place`, `mine`, `craft`, and `move` do not.
+`observe` / `ping` / `get_state` / `get_craft_queue` have `readOnlyHint: true`. `place`, `mine`, `craft`, and `move` do not.
+
+**Full vs capped craft queue:** `get_state.agent.crafting_queue` (and the `craft` result) stay capped at 10 items for compact polling. Prefer **`get_craft_queue`** when the whole queue matters; the MCP layer rejects a truncated payload (`craft queue incomplete`).
 
 **Explore / position:** call standalone **`move`**, then poll **`get_state.agent.position`** (optional `agent.moving` / `last_error`). Compose `move` then `place` or `mine` when in range. Nested `mine.move` remains a short-term shim over the same shared walk.
 
@@ -62,7 +65,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 **`resources`:** read-only richness from the mod (`factogent-api` v0.2.1+). Capped like `entities`; omitted when empty.
 
-**Agent character (`factogent-api` v0.3.3):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; `place` deducts inventory (compose with `move`). Burner skills [#10](https://github.com/s1rlon/factogent/issues/10) still open. Chart/fog filter is **#66** (out of scope here).
+**Agent character (`factogent-api` v0.3.4):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); `place` deducts inventory (compose with `move`). Burner skills [#10](https://github.com/s1rlon/factogent/issues/10) still open. Chart/fog filter is **#66** (out of scope here).
 
 Output caps: `observe` returns at most 25 entity rows and at most 25 resource rows, and clamps radius to 64.
 
@@ -79,6 +82,8 @@ Failures return `isError: true` with a fixed short text (never a JSON-RPC error,
 | `invalid arguments` | arg string contains a single quote or exceeds the size cap |
 | `action reply was not JSON` | action returned non-JSON or missing `ok` field |
 | `action error` | mod returned `{ok=false}` with no error string |
+| `craft queue incomplete` | `get_craft_queue` payload missing `items`/`entries` or `len(items) != entries` |
+| `no agent character` | `get_craft_queue` when no mod-managed character exists (does not spawn) |
 | `<short mod error>` | mod returned `{ok=false, error="<text>"}` (clamped to 120 chars) — e.g. `missing items`, `no resource`, `missing ingredients` |
 
 ## Mine-iron vertical (#8)

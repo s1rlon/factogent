@@ -9,6 +9,7 @@ local place = require("place")
 local move = require("move")
 local mine = require("mine")
 local craft = require("craft")
+local craft_queue = require("craft_queue")
 local tick = require("tick")
 
 local function register_interface()
@@ -116,6 +117,15 @@ local function register_interface()
       local ok, result = pcall(craft.run, args or {})
       if not ok then
         util.flog("craft pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    get_craft_queue = function()
+      local ok, result = pcall(craft_queue.run)
+      if not ok then
+        util.flog("get_craft_queue pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result
