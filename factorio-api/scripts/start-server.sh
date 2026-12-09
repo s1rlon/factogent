@@ -7,6 +7,7 @@ CACHE="$ROOT/.cache"
 FACTORIO="$CACHE/factorio"
 SAVE="$CACHE/saves/agent.zip"
 SETTINGS="$CACHE/server-settings.json"
+MAP_GEN_SETTINGS="$ROOT/factorio-api/map-gen-settings.dev.json"
 PASSWORD_FILE="$CACHE/rcon.password"
 MOD_DIR="$ROOT/factorio-api/mod"
 LOG="$CACHE/factorio-server.log"
@@ -81,12 +82,18 @@ else
 fi
 
 if [[ ! -f "$SAVE" ]]; then
-  log "creating save $SAVE"
+  if [[ ! -f "$MAP_GEN_SETTINGS" ]]; then
+    log "missing map-gen settings at $MAP_GEN_SETTINGS"
+    exit 1
+  fi
+  # Peaceful biters for all demos/tests until combat (#97). Applies only at --create.
+  log "creating save $SAVE (peaceful_mode from map-gen-settings.dev.json)"
   "$FACTORIO/bin/x64/factorio" \
     --mod-directory "$MOD_DIR" \
+    --map-gen-settings "$MAP_GEN_SETTINGS" \
     --create "$SAVE"
 else
-  log "using existing save $SAVE"
+  log "using existing save $SAVE (map-gen changes need delete/recreate to apply)"
 fi
 
 log "starting Factorio game=${GAME_BIND}:${GAME_PORT} rcon=127.0.0.1:${RCON_PORT}"

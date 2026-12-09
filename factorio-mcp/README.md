@@ -120,7 +120,7 @@ FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.test_smoke_move -v
 
 ## Join-and-watch move + mine (#93)
 
-Consultant **verification gate** (not Cloud e2e, not OpenCode play): human joins local/LAN Factorio and watches the visible AI character while a no-LLM MCP script exercises **move** and **mine**. Standing pattern + join recipe: [`docs/operations.md`](../docs/operations.md#join-and-watch-demos-capability-gates). Later gates (build, shoot, ship, planet, …) are separate Issues.
+Consultant **verification gate** (not Cloud e2e, not OpenCode play): human joins local/LAN Factorio and watches the visible AI character while a no-LLM MCP script exercises **move** and **mine**. Standing pattern + join recipe: [`docs/operations.md`](../docs/operations.md#join-and-watch-demos-capability-gates). **Peaceful biters** required for demos/live tests until combat [#97](https://github.com/s1rlon/factogent/issues/97) (`start-server.sh` + `factorio-api/map-gen-settings.dev.json`; recreate `.cache/saves/agent.zip` if an old non-peaceful save remains). Later gates (build, shoot, ship, planet, …) are separate Issues.
 
 ```text
 ping → explore waypoints via move → observe/world-state iron|coal → mine(duration, move) → get_state poll

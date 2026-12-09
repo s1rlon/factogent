@@ -3,7 +3,8 @@
 
 Drives the mod-managed AI character via Factorio MCP stdio only. Consultant joins
 on their own character and watches — tools never hijack the observer. Distinct from
-Cloud FACTOGENT_LIVE e2e and from player/OpenCode.
+Cloud FACTOGENT_LIVE e2e and from player/OpenCode. Requires a peaceful-biters save
+(start-server map-gen; see docs/operations.md) until combat (#97).
 """
 
 from __future__ import annotations

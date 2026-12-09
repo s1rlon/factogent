@@ -27,7 +27,9 @@ Creates (as needed):
 
 - `.cache/rcon.password` — random secret, mode `600`
 - `.cache/server-settings.json` — private, no public listing, no user verification; template `max_players: 4` so a human can join
-- `.cache/saves/agent.zip` — disposable dev save with `factogent-api` loaded (filename is historical)
+- `.cache/saves/agent.zip` — disposable dev save with `factogent-api` loaded (filename is historical); created with [`factorio-api/map-gen-settings.dev.json`](../factorio-api/map-gen-settings.dev.json) (`peaceful_mode: true`)
+
+**Peaceful biters (consultant binding until combat [#97](https://github.com/s1rlon/factogent/issues/97)):** all demos and live tests run in a world with **biters on peaceful** (present, but they do not attack until provoked). `start-server.sh` passes the committed map-gen settings only when **creating** the save. An older non-peaceful `.cache/saves/agent.zip` will not pick this up — **delete the save** (and let the script recreate it) before join-and-watch demos or `FACTOGENT_LIVE=1` smokes. Combat tools / non-peaceful demo worlds are deferred to #97 and a later shoot join-and-watch gate.
 
 **`auto_pause` must be `false` for this container (dev):** with no connected players, `true` freezes the simulation so factories/research/biters do not advance (RCON may still answer while `tick` barely moves). The Linux start-server template sets `false`. The later **remote Linux final-validation host** (SSH + **Docker Compose only**, no packages on the host OS) also defaults to `auto_pause: false` for unattended agent work — schedule that host via a GitHub Issue when ready; local red-science comes first. The script does **not** overwrite an existing settings file — edit or delete `.cache/server-settings.json` after template changes (e.g. old files may still have `max_players: 0`).
 
@@ -60,10 +62,11 @@ For each gate:
 ### Join recipe (prefer same-machine first)
 
 1. Ensure `.cache/server-settings.json` allows a second player (`max_players` ≥ 2). New templates use `4`. If an older file still has `0`, edit it or delete the file and re-run `start-server.sh` (the script never clobbers an existing settings file). Keep `visibility.public: false`.
-2. Start the headless server: `factorio-api/scripts/start-server.sh`.
-3. On the **same machine**, open a Factorio desktop client → Multiplayer → Direct connect → `127.0.0.1:34197` (or `FACTOGENT_GAME_PORT`). You should see the mod-managed AI character in-world.
-4. **Optional LAN join** (trusted LAN only): set `FACTOGENT_GAME_BIND` to the LAN interface (or `0.0.0.0`), set `"visibility": { "public": false, "lan": true }` in server-settings, restart. Connect from another machine to `host:34197`. **Do not** open RCON beyond localhost; **do not** enable public listing.
-5. Run the demo (separate shell; RCON stays on the operator machine):
+2. Ensure the save is peaceful (see binding above). If unsure, delete `.cache/saves/agent.zip` so `start-server.sh` recreates it with `peaceful_mode: true`.
+3. Start the headless server: `factorio-api/scripts/start-server.sh`.
+4. On the **same machine**, open a Factorio desktop client → Multiplayer → Direct connect → `127.0.0.1:34197` (or `FACTOGENT_GAME_PORT`). You should see the mod-managed AI character in-world.
+5. **Optional LAN join** (trusted LAN only): set `FACTOGENT_GAME_BIND` to the LAN interface (or `0.0.0.0`), set `"visibility": { "public": false, "lan": true }` in server-settings, restart. Connect from another machine to `host:34197`. **Do not** open RCON beyond localhost; **do not** enable public listing.
+6. Run the demo (separate shell; RCON stays on the operator machine):
 
 ```bash
 python3 factorio-mcp/demo_join_watch_move_mine.py
