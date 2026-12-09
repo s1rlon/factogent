@@ -43,6 +43,7 @@ Canonical staging bodies:
 
 - [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md) → ingest as `decisions/cloud-harness-git-only.md`. Seed also lives on Issue [#22](https://github.com/s1rlon/factogent/issues/22).
 - [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → patch `decisions/headless-character-actor.md` (mine time-gate / no teleport / optional AAI move / visibility — Issue [#77](https://github.com/s1rlon/factogent/issues/77); hold [#76](https://github.com/s1rlon/factogent/pull/76)).
+- [`staging-module-shape.md`](staging-module-shape.md) → ingest as `decisions/module-shape.md` (domain modules over megafiles; complements PR-size ≪ 500).
 
 ### PM detect / backport checklist
 

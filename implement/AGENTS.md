@@ -47,6 +47,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 - **Update docs in the same PR** when behavior, APIs, ops, or layout change (`docs/`, tool READMEs). Do not ship behavior with “docs later.”
 - Move the slice Issue **Status** to `In progress` / `In review` via GitHub (Projects Status). Plan files have no Status line ([`../docs/plans/README.md`](../docs/plans/README.md)).
 - Keep the PR reviewable; do not smuggle the next roadmap slice. If the diff is ballooning, stop and ask the PM/planner to split.
+- Prefer **domain modules** over megafiles; extract helpers instead of copy-paste; keep package layout consistent ([`../docs/architecture.md`](../docs/architecture.md#code-structure-module-shape)). A small PR that only fattens a hard-to-edit catch-all still violates shape — split the file when needed.
 
 ## After implementation
 

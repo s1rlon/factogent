@@ -17,6 +17,7 @@ Standing process notes. The **canonical delivery loop** is **[`workflow.md`](wor
 - Features go through a **PR reviewed by a different agent** than the author (`review/AGENTS.md`). See [`workflow.md`](workflow.md) for the full loop and Verdict rules.
 - **Agents never merge** PRs (or push straight to `main`). After review, the **consultant** merges.
 - Prefer a bot/generic commit identity if scrubbing author PII from history matters for this clone.
+- **PR size** (≪ 500 lines net) and **module shape** are separate constraints — keep PRs small **and** avoid megafiles / prefer domain modules ([`architecture.md`](architecture.md#code-structure-module-shape)).
 
 ## Conventional commits
 
