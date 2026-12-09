@@ -67,7 +67,7 @@ Classical production/tech planners come later, after the bridge and early skills
 | `player/` | Player workspace: instructions + OpenCode config, no code (exists, v0) |
 | `factorio-api/` | RCON + Lua bridge (exists) |
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
-| `world-state/` | Typed observation layer over `observe` (v0, #7) |
+| `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |
 | `goal-stack/` | Milestones / curriculum |
 | `skill-library/` | Reusable skills |
 | `critic/` | Success checks from live state |
