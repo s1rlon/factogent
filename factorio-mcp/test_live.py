@@ -73,6 +73,47 @@ def _gun_ammo_counts() -> dict[str, int]:
     return json.loads(raw)
 
 
+def _insert_iron_plates(count: int = 200) -> None:
+    """Test-only RCON fixture: insert iron plates into the agent character main inventory."""
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local n=0;"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        f"n=e.insert({{name='iron-plate',count={int(count)}}});"
+        "break end end end;"
+        "rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().isdigit() and int(out.strip()) > 0, f"insert plates failed: {out!r}"
+
+
+def _cancel_all_crafting() -> None:
+    """Test-only teardown: cancel remaining crafts so later live tests start clean."""
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local cancelled=0;"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        "while e.crafting_queue_size and e.crafting_queue_size>0 do "
+        "e.cancel_crafting{index=1}; cancelled=cancelled+1;"
+        "if cancelled>500 then break end end;"
+        "break end end end;"
+        "rcon.print(tostring(cancelled))"
+    )
+    _rcon_exec(f"/silent-command {lua}")
+
+
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
 class TestLive(unittest.TestCase):
     def test_ping_and_get_state(self) -> None:
@@ -390,6 +431,90 @@ class TestLive(unittest.TestCase):
             if "agent" in state_obj:
                 print(f"[live] get_state agent unit={state_obj['agent'].get('unit_number')}")
         finally:
+            session.close()
+
+    def test_get_craft_queue_missing_empty_and_beyond_cap(self) -> None:
+        """get_craft_queue: no spawn; empty []; full queue beyond get_state QUEUE_CAP (#106)."""
+        _force_recreate_agent_character()
+        session = McpSession()
+        try:
+            session.initialize()
+
+            # Missing character → isError; get_state still has no agent (no spawn).
+            missing = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertTrue(missing.get("isError", False), missing)
+            self.assertEqual(missing["content"][0]["text"], "no agent character")
+            state0 = session.request("tools/call", {"name": "get_state", "arguments": {}})[
+                "result"
+            ]
+            self.assertFalse(state0.get("isError", False))
+            self.assertNotIn("agent", json.loads(state0["content"][0]["text"]))
+
+            # Empty queue after create via move.
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            empty = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertFalse(empty.get("isError", False), empty)
+            empty_obj = json.loads(empty["content"][0]["text"])
+            self.assertTrue(empty_obj["ok"])
+            self.assertEqual(empty_obj["entries"], 0)
+            self.assertEqual(empty_obj["items"], [])
+
+            # Beyond QUEUE_CAP: insert plates (test fixture only), queue ≥14 alternating crafts.
+            _insert_iron_plates(200)
+            recipes = ("iron-gear-wheel", "pipe")
+            queued_set: set[str] = set()
+            for i in range(14):
+                recipe = recipes[i % 2]
+                craft = session.request(
+                    "tools/call",
+                    {"name": "craft", "arguments": {"recipe": recipe, "count": 1}},
+                )["result"]
+                self.assertFalse(
+                    craft.get("isError", False),
+                    f"craft {recipe} failed: {craft}",
+                )
+                queued_set.add(recipe)
+
+            full = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertFalse(full.get("isError", False), full)
+            full_obj = json.loads(full["content"][0]["text"])
+            self.assertTrue(full_obj["ok"])
+            entries = full_obj["entries"]
+            items = full_obj["items"]
+            self.assertGreater(entries, 10, full_obj)
+            self.assertEqual(len(items), entries)
+            indices = [row["index"] for row in items]
+            self.assertEqual(len(indices), len(set(indices)))
+            for row in items:
+                self.assertIn(row["recipe"], queued_set)
+
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})[
+                "result"
+            ]
+            self.assertFalse(state.get("isError", False))
+            state_obj = json.loads(state["content"][0]["text"])
+            snippet_items = state_obj["agent"]["crafting_queue"]["items"]
+            self.assertLessEqual(len(snippet_items), 10)
+
+            size = full_obj.get("size")
+            print(
+                f"[live] get_craft_queue entries={entries} size={size} "
+                f"size_eq_entries={size == entries} snippet_items={len(snippet_items)}"
+            )
+        finally:
+            try:
+                _cancel_all_crafting()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] craft-queue teardown warn: {exc}")
             session.close()
 
 

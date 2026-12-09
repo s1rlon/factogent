@@ -29,16 +29,30 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly ping, get_state, observe, place, mine, craft, move (in that order).
+            # Must be exactly ping, get_state, observe, place, mine, craft, move,
+            # get_craft_queue (in that order).
             self.assertEqual(
                 [t["name"] for t in tools],
-                ["ping", "get_state", "observe", "place", "mine", "craft", "move"],
+                [
+                    "ping",
+                    "get_state",
+                    "observe",
+                    "place",
+                    "mine",
+                    "craft",
+                    "move",
+                    "get_craft_queue",
+                ],
             )
-            # readOnly: ping/get_state/observe; place/mine/craft/move are NOT.
+            # readOnly: ping/get_state/observe/get_craft_queue; place/mine/craft/move are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
+            cq_schema = tool_map["get_craft_queue"]["inputSchema"]
+            self.assertEqual(cq_schema.get("properties"), {})
+            self.assertFalse(cq_schema.get("additionalProperties", True))
             for write_name in ("place", "mine", "craft", "move"):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
@@ -78,6 +92,27 @@ class TestServer(unittest.TestCase):
         try:
             session.initialize()
             result = session.request("tools/call", {"name": "ping", "arguments": {}})["result"]
+            self.assertTrue(result["isError"])
+            self.assertEqual(result["content"][0]["text"], "rcon unreachable")
+        finally:
+            session.close()
+        self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
+
+    def test_get_craft_queue_closed_port_hides_sentinel(self) -> None:
+        closed = free_port()
+        sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
+        session = McpSession(
+            env={
+                "FACTOGENT_RCON_HOST": "127.0.0.1",
+                "FACTOGENT_RCON_PORT": str(closed),
+                "FACTOGENT_RCON_PASSWORD": sentinel,
+            }
+        )
+        try:
+            session.initialize()
+            result = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
             self.assertTrue(result["isError"])
             self.assertEqual(result["content"][0]["text"], "rcon unreachable")
         finally:
@@ -225,7 +260,7 @@ class TestServer(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(info["version"], "0.3.3")
+        self.assertEqual(info["version"], "0.3.4")
         self.assertIn("FALLBACK_CREATED_ITEMS", agent_lua)
         self.assertIn('["burner-mining-drill"] = 1', agent_lua)
         self.assertIn('["stone-furnace"] = 1', agent_lua)
@@ -245,6 +280,102 @@ class TestServer(unittest.TestCase):
         self.assertGreater(create_idx, 0)
         self.assertGreater(grant_call_idx, create_idx)
         self.assertNotIn("grant_starter_inventory", agent_lua[find_fn:ensure_fn])
+
+    def test_craft_queue_decoder_unit(self) -> None:
+        """decode_craft_queue_result: full payload, truncate reject, empty {}, missing char."""
+        mod = load_server()
+        # 25-entry full payload — proves no MCP-side QUEUE_CAP / first-N.
+        items_25 = [
+            {
+                "index": i + 1,
+                "recipe": "iron-gear-wheel" if i % 2 == 0 else "pipe",
+                "count": 1,
+                "prerequisite": False,
+            }
+            for i in range(25)
+        ]
+        ok_raw = json.dumps(
+            {
+                "ok": True,
+                "entries": 25,
+                "size": 25,
+                "progress": 0.0,
+                "total_count": 25,
+                "items": items_25,
+            }
+        )
+        result = mod._decode_craft_queue_result(ok_raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(len(parsed["items"]), 25)
+        self.assertEqual(parsed["entries"], 25)
+
+        # Truncated: entries claims 25 but only 10 items.
+        trunc = json.dumps(
+            {
+                "ok": True,
+                "entries": 25,
+                "size": 25,
+                "progress": 0.0,
+                "total_count": 10,
+                "items": items_25[:10],
+            }
+        )
+        result2 = mod._decode_craft_queue_result(trunc)
+        self.assertTrue(result2["isError"])
+        self.assertEqual(result2["content"][0]["text"], mod.ERR_QUEUE_INCOMPLETE)
+
+        # Missing items / entries.
+        missing_items = json.dumps(
+            {"ok": True, "entries": 1, "size": 1, "progress": 0, "total_count": 1}
+        )
+        result3 = mod._decode_craft_queue_result(missing_items)
+        self.assertTrue(result3["isError"])
+        self.assertEqual(result3["content"][0]["text"], mod.ERR_QUEUE_INCOMPLETE)
+
+        missing_entries = json.dumps(
+            {"ok": True, "size": 0, "progress": 0, "total_count": 0, "items": []}
+        )
+        result4 = mod._decode_craft_queue_result(missing_entries)
+        self.assertTrue(result4["isError"])
+        self.assertEqual(result4["content"][0]["text"], mod.ERR_QUEUE_INCOMPLETE)
+
+        # Empty queue: Lua helpers.table_to_json encodes {} for empty items.
+        empty_obj = json.dumps(
+            {
+                "ok": True,
+                "entries": 0,
+                "size": 0,
+                "progress": 0,
+                "total_count": 0,
+                "items": {},
+            }
+        )
+        result5 = mod._decode_craft_queue_result(empty_obj)
+        self.assertFalse(result5.get("isError", False))
+        empty_parsed = json.loads(result5["content"][0]["text"])
+        self.assertEqual(empty_parsed["items"], [])
+        self.assertEqual(empty_parsed["entries"], 0)
+
+        # Missing character.
+        no_char = json.dumps({"ok": False, "error": "no agent character"})
+        result6 = mod._decode_craft_queue_result(no_char)
+        self.assertTrue(result6["isError"])
+        self.assertEqual(result6["content"][0]["text"], "no agent character")
+
+    def test_craft_queue_lua_contract(self) -> None:
+        """Static guard: uncapped craft_queue.lua + control registration; no spawn."""
+        cq_lua = (ROOT / "factorio-api" / "mod" / "factogent-api" / "craft_queue.lua").read_text(
+            encoding="utf-8"
+        )
+        control_lua = (
+            ROOT / "factorio-api" / "mod" / "factogent-api" / "control.lua"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("QUEUE_CAP", cq_lua)
+        self.assertIn("find_agent_character", cq_lua)
+        self.assertNotIn("ensure_agent_character", cq_lua)
+        self.assertIn("get_craft_queue", control_lua)
+        self.assertIn('require("craft_queue")', control_lua)
 
 
 if __name__ == "__main__":

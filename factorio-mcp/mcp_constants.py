@@ -8,10 +8,12 @@ SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-1
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
 SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.1"}
 SERVER_INSTRUCTIONS = (
-    "Factorio tools over local RCON: read (ping, get_state, observe) and "
+    "Factorio tools over local RCON: read (ping, get_state, observe, get_craft_queue) and "
     "write (place, mine, craft, move) on the visible mod-managed agent character. "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
-    "optional nested mine.move still walks then mines if in range; never teleport."
+    "optional nested mine.move still walks then mines if in range; never teleport. "
+    "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
+    "when the full craft queue matters."
 )
 
 ERR_UNREACHABLE = "rcon unreachable"
@@ -23,6 +25,7 @@ ERR_RCON = "rcon error"
 ERR_ARGS = "invalid arguments"
 ERR_ACTION = "action error"
 ERR_ACTION_NOT_JSON = "action reply was not JSON"
+ERR_QUEUE_INCOMPLETE = "craft queue incomplete"
 
 # Max byte size for a JSON argument; keeps the console command manageable.
 ARG_MAX_BYTES = 4096
@@ -187,5 +190,19 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["x", "y"],
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "get_craft_queue",
+        "description": (
+            "Full crafting queue for the mod-managed agent character "
+            "(every entry with index/recipe/count/prerequisite; not the capped "
+            "get_state.agent.crafting_queue snippet). Does not spawn the character."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
     },
 ]
