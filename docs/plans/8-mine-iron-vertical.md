@@ -17,7 +17,7 @@ Done means: an operator (or live CI with Factorio up) can run one documented ent
     2. Calls MCP tools by **JSON-RPC `tools/call`** with tool names `ping`, `get_state`, `observe`, `mine` (OpenCode’s `factorio_*` prefix is client-side; the server names stay unprefixed — match existing live tests).
     3. Parses observe text with `world-state` (`observation_from_result` / helpers from `world-state/`).
     4. Selects **`nearest_resource(obs, name="iron-ore")`** (not “any resource”).
-    5. Mines with **`duration`** (small clamp, e.g. a few seconds) and **`move` `{x,y}`** to the patch when out of range; **no teleport**, **no `amount`**.
+    5. Mines with **`duration`** (small clamp, e.g. a few seconds), **`name: "iron-ore"`** (or `patch.name` — same as `test_live.py`, so the mod filter matches world-state selection), and **`move` `{x,y}`** to the patch when out of range; **no teleport**, **no `amount`**.
     6. **Polls `get_state`** for capped `agent.mining` / `agent.moving` / inventory until `iron-ore` appears or the job settles.
     7. Prints a short redacted summary on stdout/stderr (tick, patch coords, status, inventory snippet) — never password, never absolute host paths.
   - Exit codes: `0` on iron gained; non-zero with a **fixed short reason** when MCP fails, no iron observed in the search window, or mine refused (`out of range` / `no resource` / …). Map-gen “no iron nearby” is an explicit failure message, not a silent pass.
@@ -52,7 +52,7 @@ Done means: an operator (or live CI with Factorio up) can run one documented ent
 
 ## Done when
 
-- [ ] Documented entrypoint mines **iron-ore** via MCP stdio: `observe` → `world-state` (`nearest_resource` + `name="iron-ore"`) → `mine` (optional `move`, duration) → `get_state` poll.
+- [ ] Documented entrypoint mines **iron-ore** via MCP stdio: `observe` → `world-state` (`nearest_resource` + `name="iron-ore"`) → `mine` (optional `move`, duration, **`name`/`patch.name`**) → `get_state` poll.
 - [ ] Game actions go through **`tools/call` on `factorio-mcp`**, not raw `rcon_client.py` as the slice interface; world-state is in-process over observe JSON only.
 - [ ] Offline tests cover the sequence/filter without Factorio; live/smoke path documented and demonstrated when Factorio is available.
 - [ ] No new MCP tool; no mod changes required; `server.py` not turned back into a megafile.
