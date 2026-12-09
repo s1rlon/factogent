@@ -26,7 +26,7 @@ Call pattern over RCON:
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
 
-**`get_state` `agent` (v0.3.0):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position`, capped `inventory` (top 20 by count), capped `crafting_queue` (`size`, `progress`, up to 10 items), and optional `mining` when actively mining. `get_state` does **not** spawn the character.
+**`get_state` `agent` (v0.3.0):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position`, capped `inventory` (top 20 by count), capped `crafting_queue` (`size`, `progress`, up to 10 items), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
 
 ### Argument-carrying calls (v0.3.0)
 
@@ -36,18 +36,23 @@ Actions take a **single Lua table** (decoded from a JSON string) and return a JS
 |---|---|---|
 | `factogent.observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | `{ok=true, center, radius, entity_count, counts, entities}` plus optional `resources` |
 | `factogent.place` | `name`, `x`, `y` (required), `direction`, `surface`, `force` | `{ok=true, name, position, inventory}` or `{ok=false, error}` |
-| `factogent.mine` | `x`, `y` (required), optional `name` filter, `surface` | `{ok=true, name, position, inventory, mining?}` or `{ok=false, error}` |
+| `factogent.mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds, default 1, max 30), `move` `{x,y}` | `{ok=true, status, name, position, …}` or `{ok=false, error}` |
 | `factogent.craft` | `recipe` (required), optional `count` (queue depth, default 1, max 50), `surface` | `{ok=true, recipe, queued, inventory, crafting_queue}` or `{ok=false, error}` |
 
-**Agent character (v0.3.0):** create-if-missing `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`.
+**Agent character (v0.3.0):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
 
-**`mine`:** finds a real mineable entity within ≤1 tile of `(x, y)` (optional `name` filter). Uses `character.mine_entity` (player-equivalent drops/events). **No `amount` argument** — never invents loot or edits `entity.amount`. v0 teleports the character to the target tile for reach (no pathfinding). Errors: `no resource`, `cannot mine`, `bad arguments`.
+**`mine` (binding [#77](https://github.com/s1rlon/factogent/issues/77)):** finds a real mineable entity within ≤1 tile of `(x, y)` (optional `name` filter). Starts progressive **`mining_state`** for **`duration` seconds** (default 1, max 30 → ticks via ×60); returns promptly (`status=mining` or `moving`). **Do not** block RCON for the full duration — poll **`get_state.agent.mining`** (`remaining_ticks`, position, name). **No `amount` argument**; never invents loot or edits `entity.amount`; never teleports.
+
+- **Reach:** without `move`, requires `can_reach_entity` else `{ok=false, error="out of range"}`.
+- **Optional `move` `{x,y}`:** minimal in-mod **AAI-style** walk — `surface.request_path` + per-tick `walking_state` (no AAI mod dependency, no teleport). After arrival, mines only if in range; path failure → `unreachable` (surfaced on later `get_state.agent.last_error` when async).
+
+Errors: `no resource`, `out of range`, `bad arguments`, `unreachable` (async).
 
 **`craft`:** calls `character.begin_crafting` so ingredients leave inventory and crafts take game time / queue deps. `count` is queue depth, not free items. Errors: `unknown recipe`, `missing ingredients`, `bad arguments`. Poll `get_state.agent.crafting_queue` (or craft result) across ticks.
 
-**`place`:** requires the place-result item in the agent character inventory, removes it, then places (or fails `missing items` / rolls back on place failure). Keeps `can_place_entity` / `unknown entity` / `cannot place`.
+**`place`:** requires the place-result item in the agent character inventory, removes it, then places (or fails `missing items` / rolls back on place failure). Keeps `can_place_entity` / `unknown entity` / `cannot place`. Agent character is always force `player`; `force` arg only owns the placed entity.
 
-**`observe` `resources`:** optional, read-only list of resource patches in the scanned box. Each row is `{name, position={x,y}, amount}` (remaining richness). Capped to the top 25 by `amount`; omitted when empty. Never creates or mutates resources. Find ore with `observe` → `world-state` helpers, then call `mine` with those coordinates.
+**`observe` `resources`:** optional, read-only list of resource patches in the scanned box. Each row is `{name, position={x,y}, amount}` (remaining richness). Capped to the top 25 by `amount`; omitted when empty. Never creates or mutates resources. Find ore with `observe` → `world-state` helpers, then `mine` (optionally with `move` near the patch) + `get_state` poll.
 
 Call pattern — the JSON arg is single-quoted (JSON only uses double quotes) so it cannot break out of the console command:
 

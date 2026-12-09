@@ -23,7 +23,8 @@ DEFAULT_PROTOCOL_VERSION = "2025-11-25"
 SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.0"}
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, observe) and "
-    "write (place, mine, craft) on the mod-managed agent character."
+    "write (place, mine, craft) on the visible mod-managed agent character. "
+    "Mine is time-gated (poll get_state); optional move walks then mines if in range; never teleport."
 )
 
 ERR_UNREACHABLE = "rcon unreachable"
@@ -241,14 +242,16 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "mine",
         "description": (
-            "Mine/chop one real map entity at (x, y) via the agent character "
-            "(mine_entity). No amount/loot count. Find coordinates with observe → world-state first."
+            "Time-gated progressive mining_state of one real entity at (x, y). "
+            "duration is seconds (default 1, max 30); poll get_state for progress. "
+            "Optional move {x,y} walks via pathfinder then mines if in range. "
+            "No teleport; no amount/loot count. Find coords with observe → world-state first."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "x": {"type": "number", "description": "Target x coordinate."},
-                "y": {"type": "number", "description": "Target y coordinate."},
+                "x": {"type": "number", "description": "Mine target x coordinate."},
+                "y": {"type": "number", "description": "Mine target y coordinate."},
                 "name": {
                     "type": "string",
                     "description": "Optional entity/resource prototype filter.",
@@ -256,6 +259,20 @@ TOOLS: list[dict[str, Any]] = [
                 "surface": {
                     "type": "string",
                     "description": "Surface name (default nauvis).",
+                },
+                "duration": {
+                    "type": "number",
+                    "description": "Mine duration in seconds (default 1, max 30).",
+                },
+                "move": {
+                    "type": "object",
+                    "description": "Optional walk-to point before mining (path/walk; no teleport).",
+                    "properties": {
+                        "x": {"type": "number"},
+                        "y": {"type": "number"},
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": False,
                 },
             },
             "required": ["x", "y"],

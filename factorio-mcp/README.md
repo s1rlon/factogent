@@ -33,16 +33,16 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 | `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 | `observe` | `x`, `y` (required), `radius` (default 16, max 64), `surface` (default `nauvis`) | compact JSON: `center`, `radius`, `entity_count`, `counts`, `entities` (top-25), optional `resources` (top-25 by amount) |
 | `place` | `name`, `x`, `y` (required), `direction` (0/2/4/6), `surface`, `force` | `{ok, name, position, inventory}` or `isError` (spends agent inventory) |
-| `mine` | `x`, `y` (required), optional `name`, `surface` | `{ok, name, position, inventory}` or `isError` — **no amount/loot arg** |
+| `mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds), `move` `{x,y}` | `{ok, status, …}` or `isError` — time-gated; **no amount/loot**; **no teleport** |
 | `craft` | `recipe` (required), optional `count` (queue depth ≤50), `surface` | `{ok, recipe, queued, inventory, crafting_queue}` or `isError` |
 
 `observe` / `ping` / `get_state` have `readOnlyHint: true`. `place`, `mine`, and `craft` do not.
 
-**Find ore before mine:** `observe` → `world-state` (`nearest_resource` / `richest_resource`) → `mine` with those coordinates. The mod only mines a real entity at/near that point.
+**Find ore before mine:** `observe` → `world-state` (`nearest_resource` / `richest_resource`) → optional `mine` with `move` near the patch → duration `mine` + **`get_state` poll**. The mod only mines a real entity at/near that point and only when in range.
 
 **`resources`:** read-only richness from the mod (`factogent-api` v0.2.1+). Capped like `entities`; omitted when empty.
 
-**Agent character (`factogent-api` v0.3.0):** mod-spawned create-if-missing `character`; never hijacks a connected observer. `mine` uses `mine_entity`; `craft` uses `begin_crafting` (real time / ingredients); `place` deducts the place-result item. v0 mine may teleport the character to the target for reach (no pathfinding). Chart/fog filter is **#66** (out of scope here).
+**Agent character (`factogent-api` v0.3.0):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**); `craft` uses `begin_crafting`; `place` deducts inventory. Chart/fog filter is **#66** (out of scope here).
 
 Output caps: `observe` returns at most 25 entity rows and at most 25 resource rows, and clamps radius to 64.
 
