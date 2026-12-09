@@ -45,6 +45,7 @@ Canonical staging bodies:
 - [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → patch `decisions/headless-character-actor.md` (mine time-gate / no teleport / optional AAI move / visibility — [#77](https://github.com/s1rlon/factogent/issues/77) / shipped [#76](https://github.com/s1rlon/factogent/pull/76)). Still awaiting local/PM ai-memory ingest.
 - [`staging-module-shape.md`](staging-module-shape.md) → ingest as `decisions/module-shape.md` (domain modules over megafiles; complements PR-size ≪ 500).
 - [`staging-burner-skills-opencode-client.md`](staging-burner-skills-opencode-client.md) → ingest as `decisions/burner-skills-opencode-client.md` (OpenCode client skills for burner path #10; no composite MCP tools).
+- [`staging-goal-stack-critic-opencode-skills.md`](staging-goal-stack-critic-opencode-skills.md) → ingest as `decisions/goal-stack-critic-opencode-skills.md` (goal-stack + critic v0 via OpenCode skills #12; live MCP critic, no new tools).
 
 ### PM detect / backport checklist
 
