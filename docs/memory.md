@@ -39,7 +39,10 @@ When cloud (or any session without memory MCP) records durable *why* in git:
 3. Link the staging note from this file or from the owning Issue.
 4. **Local/PM** (memory reachable) copies or patches that body into ai-memory, then marks the staging note ingested (or deletes it in a follow-up docs PR if it would duplicate git “how it works”).
 
-Canonical staging body for the cloud-git-only decision: [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md) → ingest as `decisions/cloud-harness-git-only.md`. Seed also lives on Issue [#22](https://github.com/s1rlon/factogent/issues/22).
+Canonical staging bodies:
+
+- [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md) → ingest as `decisions/cloud-harness-git-only.md`. Seed also lives on Issue [#22](https://github.com/s1rlon/factogent/issues/22).
+- [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → patch `decisions/headless-character-actor.md` (mine time-gate / no teleport / optional AAI move / visibility — Issue [#77](https://github.com/s1rlon/factogent/issues/77); hold [#76](https://github.com/s1rlon/factogent/pull/76)).
 
 ### PM detect / backport checklist
 
