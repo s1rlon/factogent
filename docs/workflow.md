@@ -44,7 +44,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 1. **Implement** the signed plan on a feature branch (`implement/AGENTS.md`). Scope changes require the **planner** to update `docs/plans/<n>-<slug>.md` and a **new** auditor `SIGNOFF` before continuing.
 2. **Open a PR** referencing the GitHub Issue **for feature/product slices**. Docs/process-only PRs skip the Issue. Everything in git; unfinished work is not done until committed. Use conventional commit messages.
-3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, and posts a review with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`).
+3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, and posts a review with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`). Offline GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) does **not** replace that Verdict or consultant merge ([Offline CI vs live](operations.md#offline-ci-vs-live)).
    - **App mode (default):** reviewer (and auditor Issue writes) act as `donotmakemistake[bot]` via `GH_TOKEN="$(scripts/gh-app-token)"`, so `--approve` / `--request-changes` are real review states. Prefer App over PAT whenever App secrets exist (local `.secrets/` or Cloud `DONOTMAKEMISTAKE_*` — [`cursor-cloud.md`](cursor-cloud.md)).
    - **Same-account fallback:** if App credentials are missing, author and reviewer share one GitHub account — use `gh pr review --comment`; the Verdict line is authoritative for the consultant.
    - **Harness write-deny:** if the session forbids `gh` writes, draft the body and hand it to the PM/local session — do **not** bypass with the raw GitHub API.

@@ -35,3 +35,5 @@ player → MCP observe → world-state parse → selection helper → MCP mine (
 # offline (no Factorio)
 python3 -m unittest discover -s world-state -v
 ```
+
+The same offline discover runs on every PR/`main` push via [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (see [Offline CI vs live](../docs/operations.md#offline-ci-vs-live)).

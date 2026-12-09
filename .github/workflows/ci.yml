@@ -1,0 +1,28 @@
+# Offline CI — unittest discover only. Never set FACTOGENT_LIVE.
+# Never start Factorio, RCON, Docker Compose, or network game services.
+# No secrets required.
+name: Offline CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  offline:
+    name: Offline unit suites
+    runs-on: ubuntu-latest
+    steps:
+      # v6+ required: this repo uses Git objectFormat sha256 (checkout@v4 inits sha1).
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: factorio-mcp offline suites
+        run: python3 -m unittest discover -s factorio-mcp -v
+
+      - name: world-state offline suites
+        run: python3 -m unittest discover -s world-state -v
