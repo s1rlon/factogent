@@ -89,7 +89,13 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 ## Bootstrap / first slice
 
-Shipped example: [#8](https://github.com/s1rlon/factogent/issues/8) no-LLM mine-iron via Factorio MCP ([#88](https://github.com/s1rlon/factogent/pull/88)); later move + join-and-watch move/mine on `main`. **No current `active-plan`** — PM nominates next (one candidate after consultant locks: a place-first blueprint slice under design [#96](https://github.com/s1rlon/factogent/issues/96), not #96 itself as the implement Issue). **No `SIGNOFF` → no feature implementation.** Docs/process PRs are outside that gate.
+Shipped so far (no-LLM MCP play loop): mine-iron ([#8](https://github.com/s1rlon/factogent/issues/8) / [#88](https://github.com/s1rlon/factogent/pull/88)), move + join-and-watch move/mine, freeplay starter inventory ([#102](https://github.com/s1rlon/factogent/issues/102)), `get_craft_queue` ([#106](https://github.com/s1rlon/factogent/issues/106)), and the **Docker Compose LAN join-and-watch stack** ([#116](https://github.com/s1rlon/factogent/issues/116) / PR [#129](https://github.com/s1rlon/factogent/pull/129)) — live-verified on the demo host (watchable move+mine plus MCP craft/place).
+
+**The active slice is always whatever `gh issue list --state open --label active-plan` returns** — do not hard-code a slice number or a "no active-plan" claim here (that drifts). When no open Issue carries `active-plan`, there is no sequenced slice in flight and the PM nominates the next one (planner writes its `docs/plans/<n>-<slug>.md`, then auditor signoff).
+
+**Parallel plans:** at most **one** Issue carries `active-plan` — the single sequenced play-loop slice. Issues labelled **`parallel`** (standing infra/process work, e.g. release CI or review tooling) may be planned, signed off, and implemented independently **without** occupying the `active-plan` slot; find them via their own `Plan signoff` Issue + `docs/plans/<n>-*.md`, not the `active-plan` lookup.
+
+**No `SIGNOFF` → no feature implementation.** Docs/process PRs are outside that gate.
 
 ## Related docs
 
