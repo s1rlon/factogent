@@ -6,7 +6,7 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 
 | Path | Role |
 |---|---|
-| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` |
+| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`observe`/`place`/`mine`/`craft`/`tick`) |
 | `factorio-api/mod/mod-list.json` | Enables official mods + `factogent-api` (Factorio may rewrite whitespace on server start — content matters, formatting does not) |
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost |

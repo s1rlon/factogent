@@ -1,0 +1,149 @@
+-- Mod-owned agent character: find/ensure + status snippets for tool payloads.
+
+local util = require("util")
+
+local agent = {}
+
+-- Capped main-inventory summary for tool payloads.
+function agent.inventory_summary(character)
+  local inv = character.get_main_inventory()
+  if not inv then
+    return {}
+  end
+  local contents = inv.get_contents()
+  local rows = {}
+  if contents then
+    for _, stack in pairs(contents) do
+      if type(stack) == "table" and stack.name then
+        rows[#rows + 1] = { name = stack.name, count = stack.count or 0 }
+      end
+    end
+  end
+  table.sort(rows, function(a, b)
+    return (a.count or 0) > (b.count or 0)
+  end)
+  local out = {}
+  for i = 1, math.min(#rows, util.INV_CAP) do
+    out[i] = rows[i]
+  end
+  return out
+end
+
+-- Capped crafting-queue snippet for get_state / craft results.
+function agent.craft_queue_snippet(character)
+  local items = {}
+  local queue = character.crafting_queue
+  if queue then
+    for i = 1, math.min(#queue, util.QUEUE_CAP) do
+      local q = queue[i]
+      items[i] = {
+        recipe = q.recipe,
+        count = q.count,
+        index = q.index,
+      }
+    end
+  end
+  return {
+    size = character.crafting_queue_size or 0,
+    progress = character.crafting_queue_progress or 0,
+    items = items,
+  }
+end
+
+function agent.mining_snippet(character)
+  local job = storage.agent_mine
+  local state = character.mining_state
+  local mining = (state and state.mining) or (job ~= nil)
+  if not mining then
+    return nil
+  end
+  local out = { mining = true }
+  local pos = (job and job.position) or (state and state.position)
+  if pos then
+    out.position = { x = pos.x, y = pos.y }
+  end
+  if job then
+    out.name = job.name
+    out.remaining_ticks = math.max(0, (job.end_tick or 0) - game.tick)
+    out.duration_ticks = job.duration_ticks
+  end
+  return out
+end
+
+function agent.moving_snippet()
+  local walk = storage.agent_walk
+  local pending = storage.agent_path_request_id
+  if not walk and not pending then
+    return nil
+  end
+  local out = { moving = true }
+  if walk and walk.goal then
+    out.goal = { x = walk.goal.x, y = walk.goal.y }
+    out.path_index = walk.index
+    out.path_len = walk.path and #walk.path or 0
+  elseif storage.agent_pending_move then
+    out.goal = {
+      x = storage.agent_pending_move.x,
+      y = storage.agent_pending_move.y,
+    }
+    out.pathing = true
+  end
+  return out
+end
+
+-- Recover existing mod-owned agent character (no spawn). Never touches connected players.
+function agent.find_agent_character(surface, force)
+  local unit = storage.agent_character_unit_number
+  if not unit then
+    return nil
+  end
+  local surf_name = storage.agent_character_surface
+  local surf = (surf_name and game.surfaces[surf_name]) or surface
+  if not surf then
+    return nil
+  end
+  local found = surf.find_entities_filtered({ name = "character", force = force })
+  for _, ent in pairs(found) do
+    if ent.valid and ent.unit_number == unit then
+      storage.agent_character_position = { x = ent.position.x, y = ent.position.y }
+      storage.agent_character_surface = surf.name
+      return ent
+    end
+  end
+  util.flog("agent character missing unit=" .. tostring(unit) .. " tick=" .. tostring(game.tick))
+  return nil
+end
+
+-- Create-if-missing mod-owned agent character. Never touches connected players.
+function agent.ensure_agent_character(surface, force)
+  local existing = agent.find_agent_character(surface, force)
+  if existing then
+    return existing
+  end
+
+  local pos = storage.agent_character_position or { x = 0, y = 0 }
+  local spawn_surface = surface
+  if storage.agent_character_surface and game.surfaces[storage.agent_character_surface] then
+    spawn_surface = game.surfaces[storage.agent_character_surface]
+  end
+  local character = spawn_surface.create_entity({
+    name = "character",
+    position = pos,
+    force = force,
+  })
+  if not character or not character.valid then
+    return nil, "cannot spawn character"
+  end
+  storage.agent_character_unit_number = character.unit_number
+  storage.agent_character_surface = spawn_surface.name
+  storage.agent_character_position = { x = character.position.x, y = character.position.y }
+  util.flog(
+    "agent character created tick="
+      .. tostring(game.tick)
+      .. " unit="
+      .. tostring(character.unit_number)
+  )
+  return character
+end
+
+return agent

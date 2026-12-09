@@ -1,0 +1,92 @@
+-- Multi-tick agent jobs: path finish + per-tick walk / mining_state drive.
+
+local util = require("util")
+local agent = require("agent")
+local mine = require("mine")
+
+local tick = {}
+
+function tick.register()
+  -- AAI-style walk: request_path + walking_state (no teleport; no AAI mod dependency).
+  script.on_event(defines.events.on_script_path_request_finished, function(event)
+    if storage.agent_path_request_id == nil or event.id ~= storage.agent_path_request_id then
+      return
+    end
+    storage.agent_path_request_id = nil
+    local surface = util.agent_surface()
+    local force = game.forces["player"]
+    local character = surface and force and agent.find_agent_character(surface, force)
+    if not event.path then
+      storage.agent_pending_mine = nil
+      storage.agent_pending_move = nil
+      storage.agent_last_error = "unreachable"
+      util.flog("path request failed id=" .. tostring(event.id))
+      return
+    end
+    local goal = storage.agent_pending_move or { x = 0, y = 0 }
+    storage.agent_pending_move = nil
+    storage.agent_walk = {
+      path = event.path,
+      index = 1,
+      goal = goal,
+    }
+    util.flog("path ok waypoints=" .. tostring(#event.path))
+    if character and character.valid and #event.path == 0 then
+      storage.agent_walk = nil
+      mine.try_start_pending_mine(character, surface)
+    end
+  end)
+
+  script.on_event(defines.events.on_tick, function()
+    -- Early out when no agent jobs (avoid work every tick before character exists).
+    if not storage.agent_walk and not storage.agent_mine and not storage.agent_path_request_id then
+      return
+    end
+    local surface = util.agent_surface()
+    local force = game.forces["player"]
+    if not surface or not force then
+      return
+    end
+    local character = agent.find_agent_character(surface, force)
+    if not character or not character.valid then
+      return
+    end
+
+    -- Walk along path (unattached character keeps walking_state until cleared).
+    local walk = storage.agent_walk
+    if walk and walk.path then
+      local idx = walk.index or 1
+      if idx > #walk.path then
+        mine.stop_walking(character)
+        storage.agent_walk = nil
+        storage.agent_character_position = { x = character.position.x, y = character.position.y }
+        mine.try_start_pending_mine(character, surface)
+      else
+        local wp = walk.path[idx].position
+        if util.dist2(character.position, wp) <= (util.WALK_WAYPOINT_EPS * util.WALK_WAYPOINT_EPS) then
+          walk.index = idx + 1
+        else
+          character.walking_state = {
+            walking = true,
+            direction = util.direction_toward(character.position, wp),
+          }
+        end
+      end
+    end
+
+    -- Drive progressive mining_state until duration elapses.
+    local job = storage.agent_mine
+    if job then
+      if game.tick >= job.end_tick then
+        mine.stop_mining(character)
+        storage.agent_character_position = { x = character.position.x, y = character.position.y }
+        util.flog("mine duration complete tick=" .. tostring(game.tick))
+      else
+        character.update_selected_entity(job.position)
+        character.mining_state = { mining = true, position = job.position }
+      end
+    end
+  end)
+end
+
+return tick

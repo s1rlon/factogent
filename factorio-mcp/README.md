@@ -4,6 +4,17 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 
 **Local only.** RCON is private (localhost/LAN). Cloud delivery agents never get this MCP. The RCON password stays in `.cache/rcon.password` (or `FACTOGENT_RCON_PASSWORD`); it is never a tool argument or tool output.
 
+## Layout
+
+| File | Role |
+|---|---|
+| `server.py` | Stdio entry + JSON-RPC routing (`handle_request` / `main`) |
+| `mcp_constants.py` | Protocol versions, `TOOLS` schemas, fixed `ERR_*` texts |
+| `mcp_rcon.py` | Host/port, remote.call wrappers, arg validation, exception map |
+| `mcp_actions.py` | Tool result decode + `call_tool` / `call_action_tool` |
+| `mcp_test_support.py` | Shared offline/live test session helpers |
+| `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
+
 ## Run
 
 From any MCP client that speaks stdio + legacy MCP:

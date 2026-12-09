@@ -82,5 +82,6 @@ Complements the **PR-size** rule (aim ≪ 500 lines net; see [`workflow.md`](wor
 - **Consistent layout.** Within a tool package, keep the same shape: entrypoint, domain modules, helpers, tests — match peer tools when practical.
 - **Helpers over duplication.** Extract shared helpers when the same logic would otherwise be copy-pasted. Do **not** invent a repo-root shared dump; each tool stays in its own top-level directory (see layout rules above).
 - **When to split.** If a file is hard to review in isolation, or a change keeps touching unrelated domains in the same file, split by domain before the next feature lands on top of it.
+- **Current shape (post-#76 cleanup):** `factogent-api` uses Factorio `require` domain modules under `factorio-api/mod/factogent-api/`; `factorio-mcp/` splits entry (`server.py`), constants/schemas, RCON bridge, and action helpers. `world-state/` was already domain-shaped and stays as-is.
 
 Durable *why:* [`staging-module-shape.md`](staging-module-shape.md) → ai-memory `decisions/module-shape.md`.

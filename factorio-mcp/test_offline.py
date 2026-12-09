@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Offline tests for factorio-mcp (no Factorio required)."""
+
+from __future__ import annotations
+
+import json
+import unittest
+
+from mcp_test_support import McpSession, free_port, load_server
+
+
+class TestServer(unittest.TestCase):
+    def test_handshake_tools_errors(self) -> None:
+        session = McpSession()
+        try:
+            reply = session.initialize("2025-06-18")
+            self.assertEqual(reply["result"]["protocolVersion"], "2025-06-18")
+            self.assertEqual(reply["result"]["capabilities"], {"tools": {}})
+            self.assertEqual(reply["result"]["serverInfo"]["name"], "factorio-mcp")
+
+            fallback = McpSession()
+            try:
+                self.assertEqual(
+                    fallback.initialize("2099-01-01")["result"]["protocolVersion"],
+                    "2025-11-25",
+                )
+            finally:
+                fallback.close()
+
+            session.notify("notifications/initialized")
+            tools = session.request("tools/list")["result"]["tools"]
+            # Must be exactly ping, get_state, observe, place, mine, craft (in that order).
+            self.assertEqual(
+                [t["name"] for t in tools],
+                ["ping", "get_state", "observe", "place", "mine", "craft"],
+            )
+            # readOnly: ping/get_state/observe; place/mine/craft are NOT.
+            tool_map = {t["name"]: t for t in tools}
+            self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
+            for write_name in ("place", "mine", "craft"):
+                self.assertFalse(
+                    tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
+                )
+            # mine: duration + optional move; no amount/loot knob; no teleport field.
+            mine_props = tool_map["mine"]["inputSchema"]["properties"]
+            self.assertNotIn("amount", mine_props)
+            self.assertNotIn("teleport", mine_props)
+            self.assertIn("duration", mine_props)
+            self.assertIn("move", mine_props)
+            self.assertEqual(mine_props["move"]["required"], ["x", "y"])
+            self.assertEqual(tool_map["mine"]["inputSchema"]["required"], ["x", "y"])
+            self.assertEqual(tool_map["craft"]["inputSchema"]["required"], ["recipe"])
+
+            self.assertEqual(session.request("server/discover")["error"]["code"], -32601)
+            self.assertEqual(session.raw_line("{not-json")["error"]["code"], -32700)
+            self.assertEqual(session.request("ping").get("result"), {})
+        finally:
+            session.close()
+
+    def test_ping_closed_port_hides_sentinel(self) -> None:
+        closed = free_port()
+        sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
+        session = McpSession(
+            env={
+                "FACTOGENT_RCON_HOST": "127.0.0.1",
+                "FACTOGENT_RCON_PORT": str(closed),
+                "FACTOGENT_RCON_PASSWORD": sentinel,
+            }
+        )
+        try:
+            session.initialize()
+            result = session.request("tools/call", {"name": "ping", "arguments": {}})["result"]
+            self.assertTrue(result["isError"])
+            self.assertEqual(result["content"][0]["text"], "rcon unreachable")
+        finally:
+            session.close()
+        self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
+
+    def test_write_tools_closed_port_hides_sentinel(self) -> None:
+        """place/mine/craft with a closed port return isError and never leak the password."""
+        closed = free_port()
+        sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
+        calls = (
+            ("place", {"name": "stone-furnace", "x": 0, "y": 0}),
+            ("mine", {"x": 0, "y": 0}),
+            ("craft", {"recipe": "iron-plate"}),
+        )
+        for tool_name, arguments in calls:
+            session = McpSession(
+                env={
+                    "FACTOGENT_RCON_HOST": "127.0.0.1",
+                    "FACTOGENT_RCON_PORT": str(closed),
+                    "FACTOGENT_RCON_PASSWORD": sentinel,
+                }
+            )
+            try:
+                session.initialize()
+                result = session.request(
+                    "tools/call",
+                    {"name": tool_name, "arguments": arguments},
+                )["result"]
+                self.assertTrue(result["isError"], tool_name)
+                self.assertEqual(result["content"][0]["text"], "rcon unreachable", tool_name)
+            finally:
+                session.close()
+            self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
+
+    def test_error_mapping_unit(self) -> None:
+        mod = load_server()
+        self.assertEqual(mod._map_exception(SystemExit("missing")), mod.ERR_PASSWORD)
+        self.assertEqual(mod._map_exception(ConnectionRefusedError()), mod.ERR_UNREACHABLE)
+        self.assertEqual(
+            mod._map_exception(mod.RconError("RCON authentication failed")),
+            mod.ERR_AUTH,
+        )
+        self.assertEqual(mod._map_exception(mod.RconError("RCON command rejected")), mod.ERR_RCON)
+        self.assertEqual(mod._map_exception(mod.RconError("RCON connection closed")), mod.ERR_RCON)
+
+    def test_injection_safe_args(self) -> None:
+        """Args with single quotes return ERR_ARGS and never reach RCON."""
+        mod = load_server()
+        # Directly test _validate_args_json.
+        self.assertEqual(mod._validate_args_json('{"name":"ok"}'), None)
+        self.assertEqual(mod._validate_args_json('{"name":"it\'s bad"}'), mod.ERR_ARGS)
+        # Oversize arg.
+        big = "x" * (mod._ARG_MAX_BYTES + 1)
+        self.assertEqual(mod._validate_args_json(big), mod.ERR_ARGS)
+
+    def test_injection_safe_via_server(self) -> None:
+        """Action tools with a single-quote string arg return isError invalid arguments."""
+        closed = free_port()
+        session = McpSession(
+            env={
+                "FACTOGENT_RCON_HOST": "127.0.0.1",
+                "FACTOGENT_RCON_PORT": str(closed),
+                "FACTOGENT_RCON_PASSWORD": "dummy",
+            }
+        )
+        try:
+            session.initialize()
+            # observe with a surface name containing a single quote.
+            result = session.request(
+                "tools/call",
+                {"name": "observe", "arguments": {"x": 0, "y": 0, "surface": "nau'vis"}},
+            )["result"]
+            self.assertTrue(result["isError"])
+            self.assertEqual(result["content"][0]["text"], "invalid arguments")
+            # place with a name containing a single quote.
+            result2 = session.request(
+                "tools/call",
+                {"name": "place", "arguments": {"name": "stone'-furnace", "x": 0, "y": 0}},
+            )["result"]
+            self.assertTrue(result2["isError"])
+            self.assertEqual(result2["content"][0]["text"], "invalid arguments")
+            # mine / craft injection guards.
+            result3 = session.request(
+                "tools/call",
+                {"name": "mine", "arguments": {"x": 0, "y": 0, "name": "iron'-ore"}},
+            )["result"]
+            self.assertTrue(result3["isError"])
+            self.assertEqual(result3["content"][0]["text"], "invalid arguments")
+            result4 = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "iron'-plate"}},
+            )["result"]
+            self.assertTrue(result4["isError"])
+            self.assertEqual(result4["content"][0]["text"], "invalid arguments")
+        finally:
+            session.close()
+
+    def test_action_result_decoder_unit(self) -> None:
+        """Unit-test _decode_action_result for all branches."""
+        mod = load_server()
+        # ok=true case.
+        ok_raw = json.dumps({"ok": True, "name": "stone-furnace", "position": {"x": 0, "y": 0}})
+        result = mod._decode_action_result(ok_raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertTrue(parsed["ok"])
+        self.assertEqual(parsed["name"], "stone-furnace")
+
+        # ok=false with short error.
+        err_raw = json.dumps({"ok": False, "error": "cannot place"})
+        result2 = mod._decode_action_result(err_raw)
+        self.assertTrue(result2["isError"])
+        self.assertEqual(result2["content"][0]["text"], "cannot place")
+
+        # Non-JSON body.
+        result3 = mod._decode_action_result("not json at all")
+        self.assertTrue(result3["isError"])
+        self.assertEqual(result3["content"][0]["text"], mod.ERR_ACTION_NOT_JSON)
+
+        # JSON but not an object with 'ok'.
+        result4 = mod._decode_action_result('"just a string"')
+        self.assertTrue(result4["isError"])
+        self.assertEqual(result4["content"][0]["text"], mod.ERR_ACTION_NOT_JSON)
+
+        # Empty body.
+        result5 = mod._decode_action_result("   ")
+        self.assertTrue(result5["isError"])
+        self.assertEqual(result5["content"][0]["text"], mod.ERR_EMPTY)
+
+
+if __name__ == "__main__":
+    unittest.main()
