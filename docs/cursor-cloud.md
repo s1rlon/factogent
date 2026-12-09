@@ -55,7 +55,7 @@ RCON password is generated under gitignored `.cache/rcon.password` (mode `600`) 
 
 ## Live MCP tests (e2e)
 
-Cloud Agents may run `factorio-mcp` **unit tests against the in-VM headless server** (localhost RCON). That is smoke/e2e for the bridge — **not** attaching Factorio MCP as a Cloud agent tool, and **not** running the player harness. Policy still forbids wiring this MCP into the Cloud agent’s own tool list or playing against private LAN RCON from Cloud.
+Cloud Agents may run `factorio-mcp` **unit tests against the in-VM headless server** (localhost RCON). That is smoke/e2e for the bridge — **not** attaching Factorio MCP as a Cloud agent tool, **not** running the player harness, and **not** a join-and-watch consultant demo (those are local/LAN only — [`operations.md`](operations.md#join-and-watch-demos-capability-gates)). Policy still forbids wiring this MCP into the Cloud agent’s own tool list or playing against private LAN RCON from Cloud.
 
 Recipe (repo root; Build has prepared `.cache/factorio`):
 

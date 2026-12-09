@@ -15,9 +15,11 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `mcp_test_support.py` | Shared offline/live test session helpers |
 | `smoke_mine_iron.py` | No-LLM mine-iron vertical (#8): MCP stdio smoke |
 | `smoke_move.py` | No-LLM standalone walk (#89): `move` → poll `get_state.agent.position` |
+| `demo_join_watch_move_mine.py` | Join-and-watch demo (#93): move + mine loop for a human observer |
 | `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
 | `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
 | `test_smoke_move.py` | Offline + live smoke for standalone `move` |
+| `test_demo_join_watch_move_mine.py` | Offline sequence tests for the join-and-watch demo |
 
 ## Run
 
@@ -115,6 +117,22 @@ python3 factorio-mcp/smoke_move.py
 # or:
 FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.test_smoke_move -v
 ```
+
+## Join-and-watch move + mine (#93)
+
+Consultant **verification gate** (not Cloud e2e, not OpenCode play): human joins local/LAN Factorio and watches the visible AI character while a no-LLM MCP script exercises **move** and **mine**. Standing pattern + join recipe: [`docs/operations.md`](../docs/operations.md#join-and-watch-demos-capability-gates). Later gates (build, shoot, ship, planet, …) are separate Issues.
+
+```text
+ping → explore waypoints via move → observe/world-state iron|coal → mine(duration, move) → get_state poll
+```
+
+```bash
+# headless already up; consultant joined on their own character
+python3 factorio-mcp/demo_join_watch_move_mine.py
+python3 factorio-mcp/demo_join_watch_move_mine.py --loops 2
+```
+
+Exit `0` when move and mine both succeed. Exit `4` is the **barren-map fallback** (watchable move + explicit `no_ore_nearby`) — still valid for this gate. Redacted JSON on stdout; never password or host paths.
 
 ## Tests
 
