@@ -23,7 +23,13 @@ cd player
 opencode
 ```
 
-OpenCode picks the `player` agent (`default_agent`), starts `factorio-mcp` over stdio, and loads client skills from `../skill-library`. Permissions: deny-`*`, then allow `factorio_*` plus allowlisted skill IDs only (`setup-burner-drill`, `smelt-in-stone-furnace`, `burner-iron-plates`, `burner-copper-plates`, `make-red-science`, `goal-stack`, `critic-check`) — not `skill` / `*` broadly. Skills are OpenCode procedures; game actions stay on Factorio MCP tools.
+OpenCode picks the `player` agent (`default_agent`), starts `factorio-mcp` over stdio, and loads client skills from `../skill-library`. Permissions: deny-`*`, then allow `factorio_*`, minimal `memory_*` (existing [ai-memory](https://github.com/akitaonrails/ai-memory) **global** OpenCode plugin — no second server in this repo), plus allowlisted skill IDs only (`setup-burner-drill`, `smelt-in-stone-furnace`, `burner-iron-plates`, `burner-copper-plates`, `make-red-science`, `goal-stack`, `critic-check`) — not `skill` / `*` broadly, and not shell/edit/web. Skills are OpenCode procedures; game actions stay on Factorio MCP tools.
+
+### ai-memory (local SI / learning)
+
+The consultant’s OpenCode already installs the ai-memory **global plugin** against the **existing** local instance. This workspace does not add an MCP server entry for memory — attach is via that plugin. Scope resolves from session cwd (repo root or `player/`) + `.ai-memory.toml` to **`default` / `factogent`**. [#99](https://github.com/s1rlon/factogent/issues/99) may later split a player-only scope; until then, play continuity writes stay out of delivery `decisions/` pages. See [`docs/memory.md`](../docs/memory.md#player-harness-local).
+
+**LLM Providers** ([upstream](https://github.com/akitaonrails/ai-memory/blob/main/docs/llm-providers.md)): consolidation / optional `memory_explore` / `answer=true` use the operator’s **local** provider config for that instance (env or local `config.toml` — **never** commit keys or base URLs). Prefer the already-running setup; a LAN-model path is typically `openai-compat` or `opencode` against the local model host. That config is for the **ai-memory server**, not a substitute for OpenCode’s play model.
 
 ### Check
 
@@ -32,7 +38,7 @@ cd player
 opencode mcp list
 ```
 
-Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm allowlisted skills are listed/loadable (`skill` tool → burner + red-science + `goal-stack` / `critic-check`). Cloud builds usually lack OpenCode; run this locally.
+Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm allowlisted skills are listed/loadable (`skill` tool → burner + red-science + `goal-stack` / `critic-check`), and that a `memory_*` tool (e.g. `memory_query` / `memory_briefing`) is callable under lockdown. Cloud builds usually lack OpenCode and **must not** tunnel LAN memory; run this locally.
 
 ## Other MCP clients
 

@@ -24,6 +24,10 @@ Rationale: ai-memory `decisions/ai-memory-adoption.md`.
 
 This is a **project policy** choice, not a claim that cloud platforms cannot run MCP or private networking in general (see Issue [#18](https://github.com/s1rlon/factogent/issues/18) research note). We keep memory on the LAN side to avoid exposing private infrastructure. Env setup for those harnesses stays on [#18](https://github.com/s1rlon/factogent/issues/18) / [#19](https://github.com/s1rlon/factogent/issues/19); **memory process** ownership is [#22](https://github.com/s1rlon/factogent/issues/22).
 
+### Player harness (local)
+
+The OpenCode **player** (`player/`) is **local-only**. It uses the **same** existing ai-memory instance via the consultant’s **global** OpenCode plugin (not a second server) under deny-`*` + allowlisted `memory_*` in `player/opencode.jsonc`. SI / learning continuity and prior-attempt notes may read/write project-scoped `default` / `factogent` memory; live Factorio MCP remains SoT for tick / inventory / map / win. Cloud delivery agents stay git-only and **never** tunnel LAN memory. [#99](https://github.com/s1rlon/factogent/issues/99) may later split a player-only scope; until then, play writes avoid overwriting delivery `decisions/` pages. How-to: [`player/README.md`](../player/README.md). Staging *why:* [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md).
+
 ### Cloud agents (git-only)
 
 - Skip ai-memory tools. Do not invent a harness-local wiki for project facts.
@@ -194,3 +198,4 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Conventional commits + Issues board: [`process.md`](process.md)
 - Staging for cloud-git-only decision: [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md)
 - Staging for headless character actor (#62): [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → `decisions/headless-character-actor.md`
+- Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`

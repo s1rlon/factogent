@@ -30,3 +30,7 @@ Need machine mining on an ore patch (iron-ore, coal, stone, copper-ore). Freepla
 | `no entity` | Re-find with **`observe`**; do not assume coords |
 
 No Lua, shell, or raw RCON. Module slots are out of scope (#163).
+
+## Memory
+
+Optional: persist a short lesson / failed approach in ai-memory (`gotchas/` / `notes/`) when useful. Always **re-observe live** before place/mine/insert/take — never treat stored inventory counts or coords as truth.

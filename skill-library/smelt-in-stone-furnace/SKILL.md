@@ -30,3 +30,7 @@ Need plates from ore already in character inventory or taken from a drill. Freep
 | empty `output` after wait | Still smelting, out of fuel/ore, or wrong recipe input — re-read inventories |
 
 No unbounded “smelt forever” daemon in this skill — one load → wait → take cycle. No module inventory (#163).
+
+## Memory
+
+Optional: note a failed approach in ai-memory when useful. Always re-read live inventories before insert/take — do not store plate counts as truth.

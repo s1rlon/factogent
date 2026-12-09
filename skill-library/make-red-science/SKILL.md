@@ -20,6 +20,10 @@ Vanilla ids: `iron-gear-wheel`, `automation-science-pack`.
 
 Craft/`missing ingredients` → gather via plate skills. No copper → stop. No same-tick assumptions.
 
+## Memory
+
+Optional: note failed craft sequences in ai-memory when useful. Always re-`get_inventory` before craft — never store plate/pack counts as truth.
+
 ## Out of scope
 
 Lab feed / `set_research`, Windows validation, belt/assembler factory lines.

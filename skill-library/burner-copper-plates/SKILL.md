@@ -21,6 +21,10 @@ Need copper for red science. Compose `setup-burner-drill` (on **`copper-ore`**),
 
 `out of range` → `move`; `missing items` → gather; no copper on map → stop (never fake ore).
 
+## Memory
+
+Optional: persist lessons / failed approaches in ai-memory when useful. Always re-observe live before place/mine/insert/take — do not store inventory counts as truth.
+
 ## Out of scope
 
 Pack crafting (`make-red-science`), lab/research, factory belts.
