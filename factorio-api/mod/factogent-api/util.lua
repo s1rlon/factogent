@@ -7,6 +7,7 @@ util.INV_CAP = 20
 util.QUEUE_CAP = 10
 util.MINE_RADIUS = 1
 util.CRAFT_COUNT_MAX = 50
+util.ENTITY_INV_COUNT_MAX = 1000
 util.MINE_DURATION_DEFAULT = 1
 util.MINE_DURATION_MAX = 30
 util.WALK_WAYPOINT_EPS = 0.55
@@ -88,6 +89,51 @@ function util.agent_surface()
     end
   end
   return game.surfaces["nauvis"] or game.surfaces[1]
+end
+
+-- Full (uncapped) inventory contents object shared by character + entity reads.
+function util.inventory_contents(inv)
+  if not inv then
+    return {
+      slots = 0,
+      free_slots = 0,
+      distinct = 0,
+      count = 0,
+      items = {},
+    }
+  end
+
+  local items = {}
+  local contents = inv.get_contents()
+  if contents then
+    for _, stack in pairs(contents) do
+      if type(stack) == "table" and stack.name then
+        local row = { name = stack.name, count = stack.count or 0 }
+        local quality = stack.quality
+        if quality and quality ~= "normal" then
+          row.quality = quality
+        end
+        items[#items + 1] = row
+      end
+    end
+  end
+
+  table.sort(items, function(a, b)
+    if a.name ~= b.name then
+      return a.name < b.name
+    end
+    local qa = a.quality or "normal"
+    local qb = b.quality or "normal"
+    return qa < qb
+  end)
+
+  return {
+    slots = #inv,
+    free_slots = inv.count_empty_stacks(),
+    distinct = #items,
+    count = inv.get_item_count(),
+    items = items,
+  }
 end
 
 return util
