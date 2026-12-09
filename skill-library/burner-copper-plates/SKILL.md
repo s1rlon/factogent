@@ -23,7 +23,7 @@ Need copper for red science. Compose `setup-burner-drill` (on **`copper-ore`**),
 
 ## Memory
 
-Optional: persist lessons / failed approaches in ai-memory when useful. Always re-observe live before place/mine/insert/take — do not store inventory counts as truth.
+Optional: persist lessons / failed approaches in player ai-memory (`player` / `session1`) when useful. Always re-observe live before place/mine/insert/take — do not store inventory counts as truth. Never write into delivery `factogent`.
 
 ## Out of scope
 

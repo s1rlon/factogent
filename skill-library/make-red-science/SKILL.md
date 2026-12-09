@@ -22,7 +22,7 @@ Craft/`missing ingredients` → gather via plate skills. No copper → stop. No 
 
 ## Memory
 
-Optional: note failed craft sequences in ai-memory when useful. Always re-`get_inventory` before craft — never store plate/pack counts as truth.
+Optional: note failed craft sequences in player ai-memory (`player` / `session1`) when useful. Always re-`get_inventory` before craft — never store plate/pack counts as truth. Never write into delivery `factogent`.
 
 ## Out of scope
 

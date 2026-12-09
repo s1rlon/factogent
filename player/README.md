@@ -10,6 +10,7 @@ Workspace for the AI that plays Factorio. **Instructions + local MCP-client conf
 |---|---|
 | `instructions.md` | Client-neutral prompt (goal, tools-only, live-state rules) |
 | `opencode.jsonc` | OpenCode project config: starts `factorio-mcp`, discovers `../skill-library`, defines the `player` agent |
+| `.ai-memory.toml` | Nearest-marker pin: workspace `player` / project `session1` (not delivery `factogent`) |
 
 No model, provider, endpoint, or key is committed. The local model (preference: Qwen4-35B-A3B on the LAN host) lives in the consultant's global OpenCode config or env.
 
@@ -27,9 +28,11 @@ OpenCode picks the `player` agent (`default_agent`), starts `factorio-mcp` over 
 
 ### ai-memory (local SI / learning)
 
-The consultant’s OpenCode already installs the ai-memory **global plugin** against the **existing** local instance. This workspace does not add an MCP server entry for memory — attach is via that plugin. Scope resolves from session cwd (repo root or `player/`) + `.ai-memory.toml` to **`default` / `factogent`**. [#99](https://github.com/s1rlon/factogent/issues/99) may later split a player-only scope; until then, play continuity writes stay out of delivery `decisions/` pages. See [`docs/memory.md`](../docs/memory.md#player-harness-local).
+The consultant’s OpenCode already installs the ai-memory **global plugin** against the **existing** local instance. This workspace does not add an MCP server entry for memory — attach is via that plugin.
 
-**LLM Providers** ([upstream](https://github.com/akitaonrails/ai-memory/blob/main/docs/llm-providers.md)): consolidation / optional `memory_explore` / `answer=true` use the operator’s **local** provider config for that instance (env or local `config.toml` — **never** commit keys or base URLs). Prefer the already-running setup; a LAN-model path is typically `openai-compat` or `opencode` against the local model host. That config is for the **ai-memory server**, not a substitute for OpenCode’s play model.
+**Must** start from this directory (`cd player && opencode`) so the **nearest** marker is `player/.ai-memory.toml` → workspace **`player`** / project **`session1`**. Running OpenCode from the repo root would pick delivery `.ai-memory.toml` (`default` / `factogent`) instead — do not do that for play. Wipe play memory by bumping `project` to `session2` (then `session3`, …) in `player/.ai-memory.toml`. Root `.ai-memory.toml` stays delivery-only. See [`docs/memory.md`](../docs/memory.md#player-harness-local). Remaining #99 write-matrix / handoff ★ items stay design-open.
+
+**LLM Providers** ([upstream](https://github.com/akitaonrails/ai-memory/blob/main/docs/llm-providers.md)): consolidation / optional `memory_explore` / `answer=true` use the operator’s **local** provider config for that **instance** (env or local `config.toml` — **never** commit keys or base URLs). Providers are instance-level; isolation is the `(workspace, project)` pair. Prefer the already-running setup; a LAN-model path is typically `openai-compat` or `opencode` against the local model host. That config is for the **ai-memory server**, not a substitute for OpenCode’s play model.
 
 ### Check
 
@@ -38,7 +41,7 @@ cd player
 opencode mcp list
 ```
 
-Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm allowlisted skills are listed/loadable (`skill` tool → burner + red-science + `goal-stack` / `critic-check`), and that a `memory_*` tool (e.g. `memory_query` / `memory_briefing`) is callable under lockdown. Cloud builds usually lack OpenCode and **must not** tunnel LAN memory; run this locally.
+Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm allowlisted skills are listed/loadable (`skill` tool → burner + red-science + `goal-stack` / `critic-check`), and that a `memory_*` tool (e.g. `memory_query` / `memory_briefing`) is callable under lockdown against **`player` / `session1`** (not delivery `factogent`). Cloud builds usually lack OpenCode and **must not** tunnel LAN memory; run this locally.
 
 ## Other MCP clients
 

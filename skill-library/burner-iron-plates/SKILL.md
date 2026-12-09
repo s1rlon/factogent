@@ -34,7 +34,7 @@ Same as sibling skills: `out of range` → `move`; `missing items` → gather; `
 
 ## Memory
 
-Optional: persist lessons / failed approaches in ai-memory when useful. Always re-`get_inventory` / re-observe before the next place/mine/insert/take — never treat stored counts as truth.
+Optional: persist lessons / failed approaches in player ai-memory (`player` / `session1`) when useful. Always re-`get_inventory` / re-observe before the next place/mine/insert/take — never treat stored counts as truth. Never write into delivery `factogent`.
 
 ## Out of scope here
 

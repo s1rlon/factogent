@@ -33,4 +33,4 @@ No unbounded “smelt forever” daemon in this skill — one load → wait → 
 
 ## Memory
 
-Optional: note a failed approach in ai-memory when useful. Always re-read live inventories before insert/take — do not store plate counts as truth.
+Optional: note a failed approach in player ai-memory (`player` / `session1`) when useful. Always re-read live inventories before insert/take — do not store plate counts as truth. Never write into delivery `factogent`.
