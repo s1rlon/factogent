@@ -12,6 +12,7 @@ from mcp_constants import (
     ERR_ACTION_NOT_JSON,
     ERR_ARGS,
     ERR_EMPTY,
+    ERR_INVENTORY_INCOMPLETE,
     ERR_NOT_JSON,
     ERR_QUEUE_INCOMPLETE,
 )
@@ -28,10 +29,14 @@ __all__ = [
     "tool_result",
     "decode_action_result",
     "decode_craft_queue_result",
+    "decode_inventory_result",
     "call_tool",
     "call_action_tool",
     "call_craft_queue_tool",
+    "call_inventory_tool",
 ]
+
+_INVENTORY_KEYS = ("main", "guns", "ammo", "armor", "trash")
 
 
 def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
@@ -130,3 +135,58 @@ def call_craft_queue_tool() -> dict[str, Any]:
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
         return tool_result(map_exception(exc), is_error=True)
     return decode_craft_queue_result(out)
+
+
+def decode_inventory_result(raw: str) -> dict[str, Any]:
+    """Decode get_inventory: normalize empty items and enforce completeness."""
+    obj, err = _parse_ok_envelope(raw)
+    if err is not None:
+        return err
+    assert obj is not None
+
+    inventories = obj.get("inventories")
+    if not isinstance(inventories, dict):
+        return tool_result(ERR_INVENTORY_INCOMPLETE, is_error=True)
+
+    for key in _INVENTORY_KEYS:
+        inv = inventories.get(key)
+        if not isinstance(inv, dict):
+            return tool_result(ERR_INVENTORY_INCOMPLETE, is_error=True)
+
+        distinct = inv.get("distinct")
+        count = inv.get("count")
+        items = inv.get("items")
+        if not isinstance(distinct, int) or distinct < 0:
+            return tool_result(ERR_INVENTORY_INCOMPLETE, is_error=True)
+        if not isinstance(count, int) or count < 0:
+            return tool_result(ERR_INVENTORY_INCOMPLETE, is_error=True)
+
+        # helpers.table_to_json encodes an empty Lua table as {}; normalize to [].
+        if isinstance(items, dict) and len(items) == 0:
+            items = []
+            inv["items"] = items
+
+        if not isinstance(items, list) or len(items) != distinct:
+            return tool_result(ERR_INVENTORY_INCOMPLETE, is_error=True)
+
+        total = 0
+        for row in items:
+            if not isinstance(row, dict):
+                return tool_result(ERR_INVENTORY_INCOMPLETE, is_error=True)
+            row_count = row.get("count")
+            if not isinstance(row_count, int):
+                return tool_result(ERR_INVENTORY_INCOMPLETE, is_error=True)
+            total += row_count
+        if total != count:
+            return tool_result(ERR_INVENTORY_INCOMPLETE, is_error=True)
+
+    return tool_result(json.dumps(obj, separators=(",", ":")))
+
+
+def call_inventory_tool() -> dict[str, Any]:
+    """Zero-arg get_inventory with completeness-checked decode."""
+    try:
+        out = remote_call("get_inventory")
+    except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
+        return tool_result(map_exception(exc), is_error=True)
+    return decode_inventory_result(out)

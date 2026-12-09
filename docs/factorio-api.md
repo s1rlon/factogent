@@ -6,13 +6,13 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 
 | Path | Role |
 |---|---|
-| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`observe`/`place`/`move`/`mine`/`craft`/`craft_queue`/`tick`) |
+| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`observe`/`place`/`move`/`mine`/`craft`/`craft_queue`/`inventory`/`tick`) |
 | `factorio-api/mod/mod-list.json` | Enables official mods + `factogent-api` (Factorio may rewrite whitespace on server start — content matters, formatting does not) |
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost; creates saves with peaceful biters |
 | `factorio-api/map-gen-settings.dev.json` | Map-gen for `--create`: `peaceful_mode: true` until combat [#97](https://github.com/s1rlon/factogent/issues/97) |
 
-## Remote API (v0.3.4)
+## Remote API (v0.3.5)
 
 ### Zero-argument calls
 
@@ -20,6 +20,7 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 |---|---|
 | `factogent.ping` | `"pong"` |
 | `factogent.get_state` | JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
+| `factogent.get_inventory` | JSON `{ok, unit_number, tick, inventories}` (full five inventories) or `{ok=false, error}` |
 | `factogent.get_craft_queue` | JSON `{ok, entries, size, progress, total_count, items}` (full queue) or `{ok=false, error}` |
 
 Call pattern over RCON:
@@ -28,7 +29,18 @@ Call pattern over RCON:
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
 
-**`get_state` `agent` (v0.3.4):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position` `{x,y}` (SoT for verifying walk), capped `inventory` (top 20 by count from **main** inventory — gun/ammo slots are omitted here), capped `crafting_queue` (`size`, `progress`, up to 10 items — compact polling only; for the **full** queue use `get_craft_queue`), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk goal / pathing), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
+**`get_state` `agent` (v0.3.5):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position` `{x,y}` (SoT for verifying walk), capped `inventory` (top 20 by count from **main** inventory — gun/ammo slots are omitted here; for the **full** contents of all five inventories use `get_inventory`), capped `crafting_queue` (`size`, `progress`, up to 10 items — compact polling only; for the **full** queue use `get_craft_queue`), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk goal / pathing), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
+
+**`get_inventory` ([#105](https://github.com/s1rlon/factogent/issues/105)):** read-only **full** contents of every player-equivalent inventory on the existing mod-managed agent character. Lookup matches `get_craft_queue` / `get_state` (nauvis/`player` force; **never** spawns). Always returns five keys under `inventories`: `main`, `guns`, `ammo`, `armor`, `trash`. Each inventory object carries:
+
+| Field | Meaning |
+|---|---|
+| `slots` / `free_slots` | `#inv` and `inv.count_empty_stacks()` (nil inventory → `0`/`0`) |
+| `distinct` | number of `(name, quality)` rows emitted — **completeness denominator** |
+| `count` | engine `inv.get_item_count()` (independent of the rows) |
+| `items` | every row from `get_contents()`, sorted by `name` then `quality`; `quality` only when not `"normal"`; MCP rejects `len(items) != distinct` or `sum(count) != count` as `inventory incomplete` |
+
+Nil inventory (e.g. trash before logistics) → `{slots=0, free_slots=0, distinct=0, count=0, items=[]}`. Empty `items` reach MCP clients as `[]` (Lua `{}` normalized). Missing character → `{ok=false, error="no agent character"}`. Out of contract: armor equipment grid, `cursor_stack`, vehicle inventory, per-slot indices / gun↔ammo pairing.
 
 **`get_craft_queue` ([#106](https://github.com/s1rlon/factogent/issues/106)):** read-only full crafting queue for the existing mod-managed agent character. Lookup matches `get_state` (nauvis/`player` force; **never** spawns). Returns every queue entry (`index`, `recipe`, `count`, `prerequisite`) plus:
 
@@ -42,7 +54,7 @@ Call pattern over RCON:
 
 Empty queue → `{ok=true, entries=0, size=0, progress=0, total_count=0, items=[]}`. Missing character → `{ok=false, error="no agent character"}`.
 
-### Argument-carrying calls (v0.3.4)
+### Argument-carrying calls (v0.3.5)
 
 Actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
 
@@ -54,7 +66,7 @@ Actions take a **single Lua table** (decoded from a JSON string) and return a JS
 | `factogent.mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds, default 1, max 30), `move` `{x,y}` | `{ok=true, status, name, position, …}` or `{ok=false, error}` |
 | `factogent.craft` | `recipe` (required), optional `count` (queue depth, default 1, max 50), `surface` | `{ok=true, recipe, queued, inventory, crafting_queue}` or `{ok=false, error}` |
 
-**Agent character (v0.3.4):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
+**Agent character (v0.3.5):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
 
 **Create-time starters ([#102](https://github.com/s1rlon/factogent/issues/102)):** on **first create** only (including stale-`unit_number` recreate), the mod grants vanilla freeplay-equivalent items — prefer `remote.call("freeplay", "get_created_items")` when that interface exists, else the freeplay default table (`iron-plate`×8, `wood`×1, `pistol`×1, `firearm-magazine`×10, `burner-mining-drill`×1, `stone-furnace`×1). Guns go into `character_guns` (pistol equipped in the weapon slot); ammo into `character_ammo`; the rest into main. Find / ensure-after-find / save→load **do not** wipe or re-grant. Burner path skills remain [#10](https://github.com/s1rlon/factogent/issues/10).
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from typing import Any
 
 from mcp_test_support import ROOT, McpSession, free_port, load_server
 
@@ -29,13 +30,14 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly ping, get_state, observe, place, mine, craft, move,
-            # get_craft_queue (in that order).
+            # Must be exactly ping, get_state, get_inventory, observe, place, mine,
+            # craft, move, get_craft_queue (in that order).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
                     "ping",
                     "get_state",
+                    "get_inventory",
                     "observe",
                     "place",
                     "mine",
@@ -44,12 +46,17 @@ class TestServer(unittest.TestCase):
                     "get_craft_queue",
                 ],
             )
-            # readOnly: ping/get_state/observe/get_craft_queue; place/mine/craft/move are NOT.
+            # readOnly: ping/get_state/get_inventory/observe/get_craft_queue;
+            # place/mine/craft/move are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["get_inventory"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
+            inv_schema = tool_map["get_inventory"]["inputSchema"]
+            self.assertEqual(inv_schema.get("properties"), {})
+            self.assertFalse(inv_schema.get("additionalProperties", True))
             cq_schema = tool_map["get_craft_queue"]["inputSchema"]
             self.assertEqual(cq_schema.get("properties"), {})
             self.assertFalse(cq_schema.get("additionalProperties", True))
@@ -112,6 +119,27 @@ class TestServer(unittest.TestCase):
             session.initialize()
             result = session.request(
                 "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertTrue(result["isError"])
+            self.assertEqual(result["content"][0]["text"], "rcon unreachable")
+        finally:
+            session.close()
+        self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
+
+    def test_get_inventory_closed_port_hides_sentinel(self) -> None:
+        closed = free_port()
+        sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
+        session = McpSession(
+            env={
+                "FACTOGENT_RCON_HOST": "127.0.0.1",
+                "FACTOGENT_RCON_PORT": str(closed),
+                "FACTOGENT_RCON_PASSWORD": sentinel,
+            }
+        )
+        try:
+            session.initialize()
+            result = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
             )["result"]
             self.assertTrue(result["isError"])
             self.assertEqual(result["content"][0]["text"], "rcon unreachable")
@@ -260,7 +288,7 @@ class TestServer(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(info["version"], "0.3.4")
+        self.assertEqual(info["version"], "0.3.5")
         self.assertIn("FALLBACK_CREATED_ITEMS", agent_lua)
         self.assertIn('["burner-mining-drill"] = 1', agent_lua)
         self.assertIn('["stone-furnace"] = 1', agent_lua)
@@ -376,6 +404,126 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("ensure_agent_character", cq_lua)
         self.assertIn("get_craft_queue", control_lua)
         self.assertIn('require("craft_queue")', control_lua)
+
+    def test_inventory_decoder_unit(self) -> None:
+        """decode_inventory_result: ≥60 rows, {}→[], mismatches, missing char."""
+        mod = load_server()
+        inv_keys = ("main", "guns", "ammo", "armor", "trash")
+
+        def empty_inv(*, distinct: int = 0, count: int = 0, items: Any = None) -> dict:
+            if items is None:
+                items = []
+            return {
+                "slots": 0,
+                "free_slots": 0,
+                "distinct": distinct,
+                "count": count,
+                "items": items,
+            }
+
+        # ≥60 distinct main rows + gun/ammo — proves no MCP-side INV_CAP / first-N.
+        main_items = [
+            {"name": f"very-long-prototype-name-for-payload-{i:03d}", "count": 1}
+            for i in range(60)
+        ]
+        gun_items = [{"name": "pistol", "count": 1}]
+        ammo_items = [{"name": "firearm-magazine", "count": 10}]
+        inventories = {
+            "main": {
+                "slots": 80,
+                "free_slots": 20,
+                "distinct": 60,
+                "count": 60,
+                "items": main_items,
+            },
+            "guns": {
+                "slots": 3,
+                "free_slots": 2,
+                "distinct": 1,
+                "count": 1,
+                "items": gun_items,
+            },
+            "ammo": {
+                "slots": 3,
+                "free_slots": 2,
+                "distinct": 1,
+                "count": 10,
+                "items": ammo_items,
+            },
+            "armor": empty_inv(),
+            "trash": empty_inv(),
+        }
+        ok_raw = json.dumps(
+            {"ok": True, "unit_number": 42, "tick": 100, "inventories": inventories}
+        )
+        self.assertGreaterEqual(len(ok_raw), 4096)
+        result = mod._decode_inventory_result(ok_raw)
+        self.assertFalse(result.get("isError", False), result)
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(len(parsed["inventories"]["main"]["items"]), 60)
+        self.assertEqual(parsed["inventories"]["main"]["distinct"], 60)
+        self.assertEqual(parsed["inventories"]["guns"]["items"][0]["name"], "pistol")
+        self.assertEqual(parsed["inventories"]["ammo"]["items"][0]["count"], 10)
+
+        # Empty items encoded as {} → [].
+        empty_obj_inv = {
+            "main": empty_inv(items={}),
+            "guns": empty_inv(items={}),
+            "ammo": empty_inv(items={}),
+            "armor": empty_inv(items={}),
+            "trash": empty_inv(items={}),
+        }
+        empty_raw = json.dumps(
+            {"ok": True, "unit_number": 1, "tick": 1, "inventories": empty_obj_inv}
+        )
+        result_empty = mod._decode_inventory_result(empty_raw)
+        self.assertFalse(result_empty.get("isError", False), result_empty)
+        empty_parsed = json.loads(result_empty["content"][0]["text"])
+        for key in inv_keys:
+            self.assertEqual(empty_parsed["inventories"][key]["items"], [])
+
+        # One row dropped (len != distinct).
+        dropped = json.loads(ok_raw)
+        dropped["inventories"]["main"]["items"] = main_items[:59]
+        result_drop = mod._decode_inventory_result(json.dumps(dropped))
+        self.assertTrue(result_drop["isError"])
+        self.assertEqual(result_drop["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
+
+        # One count off (sum != count).
+        count_off = json.loads(ok_raw)
+        count_off["inventories"]["main"]["count"] = 59
+        result_count = mod._decode_inventory_result(json.dumps(count_off))
+        self.assertTrue(result_count["isError"])
+        self.assertEqual(result_count["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
+
+        # One of the five keys missing.
+        missing_key = json.loads(ok_raw)
+        del missing_key["inventories"]["trash"]
+        result_key = mod._decode_inventory_result(json.dumps(missing_key))
+        self.assertTrue(result_key["isError"])
+        self.assertEqual(result_key["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
+
+        # Missing character.
+        no_char = json.dumps({"ok": False, "error": "no agent character"})
+        result_no = mod._decode_inventory_result(no_char)
+        self.assertTrue(result_no["isError"])
+        self.assertEqual(result_no["content"][0]["text"], "no agent character")
+
+    def test_inventory_lua_contract(self) -> None:
+        """Static guard: uncapped inventory.lua + control registration; no spawn."""
+        inv_lua = (ROOT / "factorio-api" / "mod" / "factogent-api" / "inventory.lua").read_text(
+            encoding="utf-8"
+        )
+        control_lua = (
+            ROOT / "factorio-api" / "mod" / "factogent-api" / "control.lua"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("INV_CAP", inv_lua)
+        self.assertNotIn("QUEUE_CAP", inv_lua)
+        self.assertIn("find_agent_character", inv_lua)
+        self.assertNotIn("ensure_agent_character", inv_lua)
+        self.assertIn("get_inventory", control_lua)
+        self.assertIn('require("inventory")', control_lua)
+        self.assertIn("inventory error", control_lua)
 
 
 if __name__ == "__main__":

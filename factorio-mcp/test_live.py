@@ -114,6 +114,120 @@ def _cancel_all_crafting() -> None:
     _rcon_exec(f"/silent-command {lua}")
 
 
+# Common item names for the >20-distinct live fixture (vanilla base).
+_DISTINCT_FIXTURE_ITEMS = (
+    "iron-ore",
+    "copper-ore",
+    "coal",
+    "stone",
+    "wood",
+    "iron-gear-wheel",
+    "iron-stick",
+    "copper-cable",
+    "electronic-circuit",
+    "pipe",
+    "pipe-to-ground",
+    "transport-belt",
+    "underground-belt",
+    "splitter",
+    "inserter",
+    "small-electric-pole",
+    "medium-electric-pole",
+    "radar",
+    "lab",
+    "assembling-machine-1",
+    "offshore-pump",
+    "boiler",
+    "steam-engine",
+    "wooden-chest",
+    "iron-chest",
+)
+
+
+def _insert_distinct_main_items(names: tuple[str, ...] | list[str]) -> list[str]:
+    """Test-only: insert one of each name into main; return names successfully inserted."""
+    # Build a Lua list literal of names.
+    quoted = ",".join(f"'{n}'" for n in names)
+    lua = (
+        "local names={" + quoted + "};"
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local inserted={};"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        "local inv=e.get_main_inventory();"
+        "if inv then for _,n in ipairs(names) do "
+        "local got=inv.insert({name=n,count=1});"
+        "if got and got>0 then inserted[#inserted+1]=n end end end;"
+        "break end end end;"
+        "rcon.print(helpers.table_to_json(inserted))"
+    )
+    raw = _rcon_exec(f"/silent-command {lua}")
+    inserted = json.loads(raw)
+    assert isinstance(inserted, list) and len(inserted) > 0, f"insert distinct failed: {raw!r}"
+    return [str(n) for n in inserted]
+
+
+def _remove_main_items(names: list[str]) -> None:
+    """Test-only teardown: remove one of each inserted fixture name from main."""
+    if not names:
+        return
+    quoted = ",".join(f"'{n}'" for n in names)
+    lua = (
+        "local names={" + quoted + "};"
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        "local inv=e.get_main_inventory();"
+        "if inv then for _,n in ipairs(names) do inv.remove({name=n,count=1}) end end;"
+        "break end end end;"
+        "rcon.print('ok')"
+    )
+    _rcon_exec(f"/silent-command {lua}")
+
+
+def _rcon_main_item_counts(names: list[str]) -> dict[str, int]:
+    """Test-only: RCON get_item_count per name + total for main inventory."""
+    quoted = ",".join(f"'{n}'" for n in names)
+    lua = (
+        "local names={" + quoted + "};"
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local per={}; local total=0;"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        "local inv=e.get_main_inventory();"
+        "if inv then "
+        "total=inv.get_item_count();"
+        "for _,n in ipairs(names) do per[n]=inv.get_item_count(n) end end;"
+        "break end end end;"
+        "rcon.print(helpers.table_to_json({per=per,total=total}))"
+    )
+    raw = _rcon_exec(f"/silent-command {lua}")
+    return json.loads(raw)
+
+
+def _agent_unit_still_nil() -> bool:
+    """True when storage.agent_character_unit_number is nil (no spawn)."""
+    raw = _rcon_exec(
+        "/silent-command rcon.print(storage.agent_character_unit_number and 'set' or 'nil')"
+    )
+    return "nil" in raw
+
+
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
 class TestLive(unittest.TestCase):
     def test_ping_and_get_state(self) -> None:
@@ -515,6 +629,98 @@ class TestLive(unittest.TestCase):
                 _cancel_all_crafting()
             except Exception as exc:  # noqa: BLE001 — teardown best-effort
                 print(f"[live] craft-queue teardown warn: {exc}")
+            session.close()
+
+    def test_get_inventory_starters_beyond_cap_and_no_spawn(self) -> None:
+        """get_inventory: starters by slot; >20 distinct; missing char no spawn (#105)."""
+        _force_recreate_agent_character()
+        session = McpSession()
+        inserted: list[str] = []
+        try:
+            session.initialize()
+
+            # Missing character → isError; unit_number stays nil (no spawn).
+            missing = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertTrue(missing.get("isError", False), missing)
+            self.assertEqual(missing["content"][0]["text"], "no agent character")
+            self.assertTrue(_agent_unit_still_nil(), "get_inventory must not spawn")
+
+            # Create via move; starters land in the right inventories.
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+
+            inv_result = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_result.get("isError", False), inv_result)
+            inv_obj = json.loads(inv_result["content"][0]["text"])
+            self.assertTrue(inv_obj["ok"])
+            inventories = inv_obj["inventories"]
+            for key in ("main", "guns", "ammo", "armor", "trash"):
+                self.assertIn(key, inventories, inventories)
+                self.assertIsInstance(inventories[key]["items"], list)
+
+            main_items = inventories["main"]["items"]
+            for name in ("burner-mining-drill", "stone-furnace", "iron-plate"):
+                self.assertGreaterEqual(
+                    _inv_count(main_items, name),
+                    1,
+                    f"expected starter {name} in main: {main_items}",
+                )
+            self.assertGreaterEqual(
+                _inv_count(inventories["guns"]["items"], "pistol"),
+                1,
+                inventories["guns"],
+            )
+            self.assertGreaterEqual(
+                _inv_count(inventories["ammo"]["items"], "firearm-magazine"),
+                1,
+                inventories["ammo"],
+            )
+            guns = _gun_ammo_counts()
+            self.assertGreaterEqual(guns.get("pistol", 0), 1, guns)
+            self.assertGreaterEqual(guns.get("magazine", 0), 1, guns)
+            print(
+                f"[live] get_inventory starters main_distinct="
+                f"{inventories['main']['distinct']} guns={guns}"
+            )
+
+            # >20 distinct: insert 25 common items; all must round-trip with exact counts.
+            inserted = _insert_distinct_main_items(_DISTINCT_FIXTURE_ITEMS)
+            self.assertGreaterEqual(len(inserted), 25, inserted)
+            beyond = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(beyond.get("isError", False), beyond)
+            beyond_obj = json.loads(beyond["content"][0]["text"])
+            main = beyond_obj["inventories"]["main"]
+            self.assertGreater(main["distinct"], 20, main)
+            names_returned = {row["name"] for row in main["items"]}
+            for name in inserted:
+                self.assertIn(name, names_returned, main["items"])
+
+            rcon_counts = _rcon_main_item_counts(inserted)
+            per = rcon_counts.get("per") or {}
+            for name in inserted:
+                self.assertEqual(
+                    _inv_count(main["items"], name),
+                    int(per.get(name) or 0),
+                    f"count mismatch for {name}",
+                )
+            self.assertEqual(main["count"], int(rcon_counts.get("total") or 0))
+            print(
+                f"[live] get_inventory beyond_cap distinct={main['distinct']} "
+                f"count={main['count']} inserted={len(inserted)}"
+            )
+        finally:
+            try:
+                _remove_main_items(inserted)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] inventory fixture teardown warn: {exc}")
             session.close()
 
 
