@@ -27,7 +27,7 @@ Selection helpers (pure; only return patches that were observed):
 player → MCP observe → world-state parse → selection helper → MCP mine (ResourcePatch coords)
 ```
 
-**Reads real entities only; never invents resources.** World-state does not create, spawn, or persist ore — it only types what `observe` already returned. Hand `nearest_resource` / `richest_resource` coordinates to MCP `mine` (#62).
+**Reads real entities only; never invents resources.** World-state does not create, spawn, or persist ore — it only types what `observe` already returned. Hand `nearest_resource` / `richest_resource` coordinates to MCP `mine` (#62). The no-LLM mine-iron vertical (#8) consumes `nearest_resource(..., name="iron-ore")` in-process over observe JSON (`factorio-mcp/smoke_mine_iron.py`).
 
 ## Tests
 

@@ -106,6 +106,26 @@ function mine.try_start_pending_mine(character, surface)
   mine.start_mining_job(character, target, pending.duration_ticks)
 end
 
+-- Factorio 2.1 request_path needs an origin-centered box table + entity_to_ignore.
+function mine.request_walk(character, surface, force, goal)
+  local box = character.prototype.collision_box
+  return surface.request_path({
+    bounding_box = {
+      left_top = { x = box.left_top.x, y = box.left_top.y },
+      right_bottom = { x = box.right_bottom.x, y = box.right_bottom.y },
+    },
+    collision_mask = {
+      layers = { player = true, train = true, is_object = true },
+      consider_tile_transitions = true,
+    },
+    start = { x = character.position.x, y = character.position.y },
+    goal = goal,
+    force = force,
+    radius = 1.5,
+    entity_to_ignore = character,
+  })
+end
+
 function mine.run(args)
   local x = args.x
   local y = args.y
@@ -174,14 +194,7 @@ function mine.run(args)
       duration_ticks = duration_ticks,
     }
     storage.agent_pending_move = goal
-    local req_id = surface.request_path({
-      bounding_box = character.prototype.collision_box,
-      collision_mask = character.prototype.collision_mask,
-      start = character.position,
-      goal = goal,
-      force = force,
-      radius = 1.5,
-    })
+    local req_id = mine.request_walk(character, surface, force, goal)
     storage.agent_path_request_id = req_id
     util.flog(
       "mine move requested id="
