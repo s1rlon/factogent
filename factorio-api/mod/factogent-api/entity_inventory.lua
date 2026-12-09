@@ -1,0 +1,324 @@
+-- Machine inventory insert / take / read for reachable player-force entities.
+-- Keys: fuel / input / output only (module inventory is out of scope — #163).
+
+local util = require("util")
+local agent = require("agent")
+
+local entity_inventory = {}
+
+local INV_KEY_ORDER = { "fuel", "input", "output" }
+
+local function resolve_machine_inventory(entity, key)
+  if key == "fuel" then
+    return entity.get_fuel_inventory()
+  end
+  if key == "input" then
+    return entity.get_inventory(defines.inventory.crafter_input)
+  end
+  if key == "output" then
+    local inv = entity.get_output_inventory()
+    if inv then
+      return inv
+    end
+    inv = entity.get_inventory(defines.inventory.crafter_output)
+    if inv then
+      return inv
+    end
+    return entity.get_inventory(defines.inventory.chest)
+  end
+  return nil
+end
+
+local function has_any_machine_inventory(entity)
+  for _, key in ipairs(INV_KEY_ORDER) do
+    if resolve_machine_inventory(entity, key) then
+      return true
+    end
+  end
+  return false
+end
+
+function entity_inventory.find_entity_target(surface, x, y, name_filter)
+  local area = {
+    { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
+    { x + util.MINE_RADIUS, y + util.MINE_RADIUS },
+  }
+  local filter = { area = area }
+  if name_filter and name_filter ~= "" then
+    filter.name = name_filter
+  end
+  local ents = surface.find_entities_filtered(filter)
+  local best
+  local best_d2
+  for _, ent in pairs(ents) do
+    if ent.valid and ent.name ~= "character" and has_any_machine_inventory(ent) then
+      local dx = ent.position.x - x
+      local dy = ent.position.y - y
+      local d2 = dx * dx + dy * dy
+      if not best_d2 or d2 < best_d2 then
+        best = ent
+        best_d2 = d2
+      end
+    end
+  end
+  return best
+end
+
+local function parse_xy_name_surface(args)
+  local x = args.x
+  local y = args.y
+  if type(x) ~= "number" or type(y) ~= "number" then
+    return nil, "bad arguments"
+  end
+  local name_filter = args.name
+  if name_filter ~= nil and type(name_filter) ~= "string" then
+    return nil, "bad arguments"
+  end
+  local surface, serr = util.resolve_surface(args.surface)
+  if serr then
+    return nil, serr
+  end
+  return {
+    x = x,
+    y = y,
+    name_filter = name_filter,
+    surface = surface,
+  }, nil
+end
+
+local function parse_count(args)
+  local count = args.count
+  if count == nil then
+    count = 1
+  end
+  if type(count) ~= "number" then
+    return nil, "bad arguments"
+  end
+  count = math.floor(count)
+  if count < 1 or count > util.ENTITY_INV_COUNT_MAX then
+    return nil, "bad arguments"
+  end
+  return count, nil
+end
+
+local function resolve_character_and_entity(args, spawn)
+  local parsed, perr = parse_xy_name_surface(args)
+  if perr then
+    return nil, perr
+  end
+
+  local force, ferr = util.resolve_force("player")
+  if ferr then
+    return nil, ferr
+  end
+
+  local character
+  if spawn then
+    local c, cerr = agent.ensure_agent_character(parsed.surface, force)
+    if cerr then
+      return nil, cerr
+    end
+    character = c
+  else
+    character = agent.find_agent_character(parsed.surface, force)
+    if not character or not character.valid then
+      return nil, "no agent character"
+    end
+  end
+
+  local entity = entity_inventory.find_entity_target(
+    parsed.surface,
+    parsed.x,
+    parsed.y,
+    parsed.name_filter
+  )
+  if not entity then
+    return nil, "no entity"
+  end
+
+  if entity.force ~= character.force then
+    return nil, "wrong force"
+  end
+
+  if not character.can_reach_entity(entity) then
+    return nil, "out of range"
+  end
+
+  return {
+    character = character,
+    entity = entity,
+  }, nil
+end
+
+local function success_payload(entity, inventory_key, item, count, character)
+  return {
+    name = entity.name,
+    position = { x = entity.position.x, y = entity.position.y },
+    unit_number = entity.unit_number,
+    inventory = inventory_key,
+    item = item,
+    count = count,
+    agent_inventory = agent.inventory_summary(character),
+  }
+end
+
+function entity_inventory.insert(args)
+  local item = args.item
+  local inv_key = args.inventory
+  if type(item) ~= "string" or item == "" or type(inv_key) ~= "string" then
+    return util.err_result("bad arguments")
+  end
+  if inv_key ~= "fuel" and inv_key ~= "input" and inv_key ~= "output" then
+    return util.err_result("bad arguments")
+  end
+
+  local count, cerr = parse_count(args)
+  if cerr then
+    return util.err_result(cerr)
+  end
+
+  local ctx, rerr = resolve_character_and_entity(args, true)
+  if rerr then
+    return util.err_result(rerr)
+  end
+
+  local inv = resolve_machine_inventory(ctx.entity, inv_key)
+  if not inv then
+    return util.err_result("no inventory")
+  end
+
+  local main = ctx.character.get_main_inventory()
+  if not main or main.get_item_count(item) < count then
+    return util.err_result("missing items")
+  end
+
+  local removed = main.remove({ name = item, count = count })
+  if removed < count then
+    if removed > 0 then
+      main.insert({ name = item, count = removed })
+    end
+    return util.err_result("missing items")
+  end
+
+  local inserted = inv.insert({ name = item, count = count })
+  if inserted < count then
+    local remainder = count - inserted
+    if remainder > 0 then
+      main.insert({ name = item, count = remainder })
+    end
+    return util.err_result("cannot insert")
+  end
+
+  util.flog(
+    "insert name="
+      .. ctx.entity.name
+      .. " inv="
+      .. inv_key
+      .. " item="
+      .. item
+      .. " count="
+      .. tostring(count)
+  )
+  return util.ok_result(success_payload(ctx.entity, inv_key, item, count, ctx.character))
+end
+
+function entity_inventory.take(args)
+  local item = args.item
+  local inv_key = args.inventory
+  if type(item) ~= "string" or item == "" or type(inv_key) ~= "string" then
+    return util.err_result("bad arguments")
+  end
+  if inv_key ~= "fuel" and inv_key ~= "input" and inv_key ~= "output" then
+    return util.err_result("bad arguments")
+  end
+
+  local count, cerr = parse_count(args)
+  if cerr then
+    return util.err_result(cerr)
+  end
+
+  local ctx, rerr = resolve_character_and_entity(args, true)
+  if rerr then
+    return util.err_result(rerr)
+  end
+
+  local inv = resolve_machine_inventory(ctx.entity, inv_key)
+  if not inv then
+    return util.err_result("no inventory")
+  end
+
+  if inv.get_item_count(item) < count then
+    return util.err_result("missing items")
+  end
+
+  local main = ctx.character.get_main_inventory()
+  if not main then
+    return util.err_result("cannot insert")
+  end
+
+  local removed = inv.remove({ name = item, count = count })
+  if removed < count then
+    if removed > 0 then
+      inv.insert({ name = item, count = removed })
+    end
+    return util.err_result("missing items")
+  end
+
+  local inserted = main.insert({ name = item, count = count })
+  if inserted < count then
+    local remainder = count - inserted
+    if remainder > 0 then
+      inv.insert({ name = item, count = remainder })
+    end
+    return util.err_result("cannot insert")
+  end
+
+  util.flog(
+    "take name="
+      .. ctx.entity.name
+      .. " inv="
+      .. inv_key
+      .. " item="
+      .. item
+      .. " count="
+      .. tostring(count)
+  )
+  return util.ok_result(success_payload(ctx.entity, inv_key, item, count, ctx.character))
+end
+
+function entity_inventory.get(args)
+  local ctx, rerr = resolve_character_and_entity(args, false)
+  if rerr then
+    return util.err_result(rerr)
+  end
+
+  local inventories = {}
+  local any = false
+  for _, key in ipairs(INV_KEY_ORDER) do
+    local inv = resolve_machine_inventory(ctx.entity, key)
+    if inv then
+      inventories[key] = util.inventory_contents(inv)
+      any = true
+    end
+  end
+
+  if not any then
+    return util.err_result("no inventory")
+  end
+
+  util.flog(
+    "get_entity_inventory name="
+      .. ctx.entity.name
+      .. " unit="
+      .. tostring(ctx.entity.unit_number)
+  )
+  return util.ok_result({
+    name = ctx.entity.name,
+    position = { x = ctx.entity.position.x, y = ctx.entity.position.y },
+    unit_number = ctx.entity.unit_number,
+    tick = game.tick,
+    inventories = inventories,
+  })
+end
+
+return entity_inventory

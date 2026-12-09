@@ -30,35 +30,43 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly ping, get_state, get_inventory, observe_counts, observe,
-            # place, mine, craft, move, get_craft_queue (in that order).
+            # Must be exactly thirteen tools in this order (#135).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
                     "ping",
                     "get_state",
                     "get_inventory",
+                    "get_entity_inventory",
                     "observe_counts",
                     "observe",
                     "place",
+                    "insert",
+                    "take",
                     "mine",
                     "craft",
                     "move",
                     "get_craft_queue",
                 ],
             )
-            # readOnly: ping/get_state/get_inventory/observe_counts/observe/get_craft_queue;
-            # place/mine/craft/move are NOT.
+            # readOnly: ping/get_state/get_inventory/get_entity_inventory/
+            # observe_counts/observe/get_craft_queue; writes are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_inventory"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["get_entity_inventory"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe_counts"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
             inv_schema = tool_map["get_inventory"]["inputSchema"]
             self.assertEqual(inv_schema.get("properties"), {})
             self.assertFalse(inv_schema.get("additionalProperties", True))
+            entity_inv_schema = tool_map["get_entity_inventory"]["inputSchema"]
+            self.assertEqual(entity_inv_schema["required"], ["x", "y"])
+            self.assertFalse(entity_inv_schema.get("additionalProperties", True))
+            self.assertNotIn("inventory", entity_inv_schema["properties"])
+            self.assertNotIn("module", entity_inv_schema["properties"])
             cq_schema = tool_map["get_craft_queue"]["inputSchema"]
             self.assertEqual(cq_schema.get("properties"), {})
             self.assertFalse(cq_schema.get("additionalProperties", True))
@@ -77,10 +85,23 @@ class TestServer(unittest.TestCase):
             self.assertEqual(obs_schema["properties"]["limit"].get("maximum"), 100)
             for key in ("type", "name", "ghost_name", "ghost", "force", "resource_name", "status"):
                 self.assertIn(key, obs_schema["properties"])
-            for write_name in ("place", "mine", "craft", "move"):
+            for write_name in ("place", "insert", "take", "mine", "craft", "move"):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
                 )
+            for write_name in ("insert", "take"):
+                write_schema = tool_map[write_name]["inputSchema"]
+                self.assertEqual(
+                    write_schema["required"], ["x", "y", "item", "inventory"]
+                )
+                self.assertFalse(write_schema.get("additionalProperties", True))
+                self.assertEqual(
+                    write_schema["properties"]["inventory"]["enum"],
+                    ["fuel", "input", "output"],
+                )
+                self.assertNotIn("module", write_schema["properties"]["inventory"]["enum"])
+                self.assertNotIn("move", write_schema["properties"])
+                self.assertNotIn("teleport", write_schema["properties"])
             # mine: duration + optional move; no amount/loot knob; no teleport field.
             mine_props = tool_map["mine"]["inputSchema"]["properties"]
             self.assertNotIn("amount", mine_props)
@@ -164,12 +185,42 @@ class TestServer(unittest.TestCase):
             session.close()
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
+    def test_get_entity_inventory_closed_port_hides_sentinel(self) -> None:
+        closed = free_port()
+        sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
+        session = McpSession(
+            env={
+                "FACTOGENT_RCON_HOST": "127.0.0.1",
+                "FACTOGENT_RCON_PORT": str(closed),
+                "FACTOGENT_RCON_PASSWORD": sentinel,
+            }
+        )
+        try:
+            session.initialize()
+            result = session.request(
+                "tools/call",
+                {"name": "get_entity_inventory", "arguments": {"x": 0, "y": 0}},
+            )["result"]
+            self.assertTrue(result["isError"])
+            self.assertEqual(result["content"][0]["text"], "rcon unreachable")
+        finally:
+            session.close()
+        self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
+
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/mine/craft/move with a closed port return isError and never leak the password."""
+        """place/insert/take/mine/craft/move closed-port: isError, no password leak."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
             ("place", {"name": "stone-furnace", "x": 0, "y": 0}),
+            (
+                "insert",
+                {"x": 0, "y": 0, "item": "coal", "inventory": "fuel"},
+            ),
+            (
+                "take",
+                {"x": 0, "y": 0, "item": "iron-plate", "inventory": "output"},
+            ),
             ("mine", {"x": 0, "y": 0}),
             ("craft", {"recipe": "iron-plate"}),
             ("move", {"x": 1, "y": 1}),
@@ -305,7 +356,7 @@ class TestServer(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(info["version"], "0.3.6")
+        self.assertEqual(info["version"], "0.3.7")
         self.assertIn("FALLBACK_CREATED_ITEMS", agent_lua)
         self.assertIn('["burner-mining-drill"] = 1', agent_lua)
         self.assertIn('["stone-furnace"] = 1', agent_lua)
@@ -542,15 +593,147 @@ class TestServer(unittest.TestCase):
         self.assertIn('require("inventory")', control_lua)
         self.assertIn("inventory error", control_lua)
 
+    def test_entity_inventory_decoder_unit(self) -> None:
+        """decode_entity_inventory_result: {}→[], completeness, unknown key reject."""
+        mod = load_server()
+
+        def inv(*, distinct: int = 0, count: int = 0, items: Any = None) -> dict:
+            if items is None:
+                items = []
+            return {
+                "slots": 1,
+                "free_slots": 0 if distinct else 1,
+                "distinct": distinct,
+                "count": count,
+                "items": items,
+            }
+
+        ok_raw = json.dumps(
+            {
+                "ok": True,
+                "name": "stone-furnace",
+                "position": {"x": 1.5, "y": 2.5},
+                "unit_number": 42,
+                "tick": 100,
+                "inventories": {
+                    "fuel": inv(distinct=1, count=5, items=[{"name": "coal", "count": 5}]),
+                    "input": inv(items={}),
+                    "output": inv(items={}),
+                },
+            }
+        )
+        result = mod._decode_entity_inventory_result(ok_raw)
+        self.assertFalse(result.get("isError", False), result)
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["inventories"]["fuel"]["items"][0]["name"], "coal")
+        self.assertEqual(parsed["inventories"]["input"]["items"], [])
+        self.assertEqual(parsed["inventories"]["output"]["items"], [])
+
+        # Burner drill: only fuel + output present.
+        drill_raw = json.dumps(
+            {
+                "ok": True,
+                "name": "burner-mining-drill",
+                "position": {"x": 0, "y": 0},
+                "unit_number": 7,
+                "tick": 1,
+                "inventories": {
+                    "fuel": inv(items={}),
+                    "output": inv(items={}),
+                },
+            }
+        )
+        drill_result = mod._decode_entity_inventory_result(drill_raw)
+        self.assertFalse(drill_result.get("isError", False), drill_result)
+        drill_parsed = json.loads(drill_result["content"][0]["text"])
+        self.assertNotIn("input", drill_parsed["inventories"])
+        self.assertEqual(drill_parsed["inventories"]["fuel"]["items"], [])
+
+        # len != distinct
+        dropped = json.loads(ok_raw)
+        dropped["inventories"]["fuel"]["items"] = []
+        result_drop = mod._decode_entity_inventory_result(json.dumps(dropped))
+        self.assertTrue(result_drop["isError"])
+        self.assertEqual(result_drop["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
+
+        # sum != count
+        count_off = json.loads(ok_raw)
+        count_off["inventories"]["fuel"]["count"] = 4
+        result_count = mod._decode_entity_inventory_result(json.dumps(count_off))
+        self.assertTrue(result_count["isError"])
+        self.assertEqual(result_count["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
+
+        # Unknown key (e.g. module) rejected.
+        with_module = json.loads(ok_raw)
+        with_module["inventories"]["module"] = inv(items={})
+        result_mod = mod._decode_entity_inventory_result(json.dumps(with_module))
+        self.assertTrue(result_mod["isError"])
+        self.assertEqual(result_mod["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
+
+        # Empty inventories map.
+        empty_map = json.dumps(
+            {
+                "ok": True,
+                "name": "x",
+                "position": {"x": 0, "y": 0},
+                "unit_number": 1,
+                "tick": 1,
+                "inventories": {},
+            }
+        )
+        result_empty = mod._decode_entity_inventory_result(empty_map)
+        self.assertTrue(result_empty["isError"])
+        self.assertEqual(result_empty["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
+
+        no_char = json.dumps({"ok": False, "error": "no agent character"})
+        result_no = mod._decode_entity_inventory_result(no_char)
+        self.assertTrue(result_no["isError"])
+        self.assertEqual(result_no["content"][0]["text"], "no agent character")
+
+    def test_entity_inventory_lua_contract(self) -> None:
+        """Static guard: entity_inventory.lua reach/find-only/fuel; no module; 0.3.7."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        ei_lua = (mod_dir / "entity_inventory.lua").read_text(encoding="utf-8")
+        inv_lua = (mod_dir / "inventory.lua").read_text(encoding="utf-8")
+        util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
+        self.assertEqual(info["version"], "0.3.7")
+        self.assertIn("can_reach_entity", ei_lua)
+        self.assertIn("get_fuel_inventory", ei_lua)
+        self.assertIn("crafter_input", ei_lua)
+        self.assertIn("inventory_contents", util_lua)
+        self.assertIn("util.inventory_contents", inv_lua)
+        self.assertNotIn("teleport", ei_lua)
+        self.assertNotIn("get_module_inventory", ei_lua)
+        self.assertNotIn('"module"', ei_lua)
+        # Read path must find-only (never ensure/spawn).
+        get_fn = ei_lua.find("function entity_inventory.get")
+        insert_fn = ei_lua.find("function entity_inventory.insert")
+        self.assertGreater(get_fn, 0)
+        get_body = ei_lua[get_fn:]
+        # get delegates to resolve_character_and_entity(..., false)
+        self.assertIn("resolve_character_and_entity(args, false)", get_body)
+        self.assertIn("resolve_character_and_entity(args, true)", ei_lua[insert_fn:get_fn])
+        self.assertIn("find_agent_character", ei_lua)
+        self.assertIn("ensure_agent_character", ei_lua)
+        self.assertIn("insert", control_lua)
+        self.assertIn("take", control_lua)
+        self.assertIn("get_entity_inventory", control_lua)
+        self.assertIn('require("entity_inventory")', control_lua)
+        self.assertIn("entity inventory error", control_lua)
+        mod = load_server()
+        self.assertEqual(mod.SERVER_INFO["version"], "0.3.4")
+
     def test_observe_lua_contract(self) -> None:
-        """Static guard: no top-25 / frequency sort; observe_counts registered; 0.3.6."""
+        """Static guard: no top-25 / frequency sort; observe_counts registered; 0.3.7."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         observe_lua = (mod_dir / "observe.lua").read_text(encoding="utf-8")
         counts_lua = (mod_dir / "observe_counts.lua").read_text(encoding="utf-8")
         common_lua = (mod_dir / "observe_common.lua").read_text(encoding="utf-8")
         control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
         info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["version"], "0.3.6")
+        self.assertEqual(info["version"], "0.3.7")
         self.assertIn("observe_counts", control_lua)
         self.assertIn('require("observe_counts")', control_lua)
         self.assertIn('require("observe_common")', observe_lua)

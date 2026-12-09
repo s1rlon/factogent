@@ -228,6 +228,56 @@ def _agent_unit_still_nil() -> bool:
     return "nil" in raw
 
 
+def _insert_main_items(item: str, count: int) -> int:
+    """Test-only RCON fixture: insert items into agent character main inventory."""
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local n=0;"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        f"n=e.insert({{name='{item}',count={int(count)}}});"
+        "break end end end;"
+        "rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().isdigit(), f"insert {item} failed: {out!r}"
+    return int(out.strip())
+
+
+def _fixture_entity_output(name: str, x: float, y: float, item: str, count: int) -> None:
+    """Test-only: put items into a nearby entity's output inventory (skip live smelt wait)."""
+    lua = (
+        f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local ents=surf.find_entities_filtered{{name='{name}',position={{x={x},y={y}}},radius=1}};"
+        f"local n=0;"
+        f"for _,e in pairs(ents) do "
+        f"local inv=e.get_output_inventory() or e.get_inventory(defines.inventory.crafter_output)"
+        f" or e.get_inventory(defines.inventory.chest);"
+        f"if inv then n=inv.insert({{name='{item}',count={int(count)}}}) end;"
+        f"break end;"
+        f"rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().isdigit() and int(out.strip()) > 0, f"fixture output failed: {out!r}"
+
+
+def _destroy_nearby(name: str, x: float, y: float) -> None:
+    """Best-effort teardown for placed test entities."""
+    lua = (
+        f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local n=0;"
+        f"for _,e in pairs(surf.find_entities_filtered{{name='{name}',position={{x={x},y={y}}},radius=1}}) do "
+        f"if e.valid then e.destroy(); n=n+1 end end;"
+        f"rcon.print(tostring(n))"
+    )
+    _rcon_exec(f"/silent-command {lua}")
+
+
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
 class TestLive(unittest.TestCase):
     def test_ping_and_get_state(self) -> None:
@@ -755,6 +805,279 @@ class TestLive(unittest.TestCase):
                 _remove_main_items(inserted)
             except Exception as exc:  # noqa: BLE001 — teardown best-effort
                 print(f"[live] inventory fixture teardown warn: {exc}")
+            session.close()
+
+    def test_machine_inventory_insert_take_read(self) -> None:
+        """Fuel drill + furnace fuel/input; take output; reach/no-inv/no-spawn (#135)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            # Read with no character must not spawn.
+            missing = session.request(
+                "tools/call",
+                {"name": "get_entity_inventory", "arguments": {"x": 0, "y": 0}},
+            )["result"]
+            self.assertTrue(missing.get("isError", False), missing)
+            self.assertEqual(missing["content"][0]["text"], "no agent character")
+            self.assertTrue(_agent_unit_still_nil(), "get_entity_inventory must not spawn")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Ensure fuel + ore in main for insert path (starters may lack coal/ore).
+            self.assertGreater(_insert_main_items("coal", 20), 0)
+            self.assertGreater(_insert_main_items("iron-ore", 10), 0)
+
+            furnace_pos = None
+            drill_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                if furnace_pos is None:
+                    place_f = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                        },
+                    )["result"]
+                    if not place_f.get("isError", False):
+                        obj = json.loads(place_f["content"][0]["text"])
+                        furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                if drill_pos is None:
+                    place_d = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {
+                                "name": "burner-mining-drill",
+                                "x": ox + 2,
+                                "y": oy,
+                            },
+                        },
+                    )["result"]
+                    if not place_d.get("isError", False):
+                        obj = json.loads(place_d["content"][0]["text"])
+                        drill_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(("burner-mining-drill", drill_pos[0], drill_pos[1]))
+                if furnace_pos and drill_pos:
+                    break
+
+            if furnace_pos is None or drill_pos is None:
+                self.skipTest("could not place furnace+drill (map-tolerant)")
+
+            fx, fy = furnace_pos
+            dx, dy = drill_pos
+
+            # Walk next to furnace so reach succeeds.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(16):
+                time.sleep(0.4)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                moving = agent.get("moving")
+                if not moving:
+                    break
+
+            ins_fuel = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 5,
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_fuel.get("isError", False), ins_fuel)
+            fuel_obj = json.loads(ins_fuel["content"][0]["text"])
+            self.assertEqual(fuel_obj["inventory"], "fuel")
+            self.assertEqual(fuel_obj["item"], "coal")
+            self.assertEqual(fuel_obj["count"], 5)
+            self.assertIn("agent_inventory", fuel_obj)
+
+            ins_ore = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "iron-ore",
+                        "inventory": "input",
+                        "count": 3,
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_ore.get("isError", False), ins_ore)
+
+            read_f = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": fx, "y": fy, "name": "stone-furnace"},
+                },
+            )["result"]
+            self.assertFalse(read_f.get("isError", False), read_f)
+            read_obj = json.loads(read_f["content"][0]["text"])
+            self.assertIn("fuel", read_obj["inventories"])
+            self.assertIn("input", read_obj["inventories"])
+            self.assertIn("output", read_obj["inventories"])
+            self.assertNotIn("module", read_obj["inventories"])
+            self.assertGreaterEqual(
+                _inv_count(read_obj["inventories"]["fuel"]["items"], "coal"), 5
+            )
+            self.assertGreaterEqual(
+                _inv_count(read_obj["inventories"]["input"]["items"], "iron-ore"), 3
+            )
+
+            _fixture_entity_output("stone-furnace", fx, fy, "iron-plate", 2)
+            take_plates = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "iron-plate",
+                        "inventory": "output",
+                        "count": 2,
+                    },
+                },
+            )["result"]
+            self.assertFalse(take_plates.get("isError", False), take_plates)
+            take_obj = json.loads(take_plates["content"][0]["text"])
+            self.assertEqual(take_obj["count"], 2)
+            self.assertEqual(take_obj["inventory"], "output")
+
+            # Drill fuel + no input inventory.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": dx, "y": dy}},
+            )
+            for _ in range(16):
+                time.sleep(0.4)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            ins_drill = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": dx,
+                        "y": dy,
+                        "name": "burner-mining-drill",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 3,
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_drill.get("isError", False), ins_drill)
+
+            no_input = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": dx,
+                        "y": dy,
+                        "name": "burner-mining-drill",
+                        "item": "iron-ore",
+                        "inventory": "input",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(no_input.get("isError", False), no_input)
+            self.assertEqual(no_input["content"][0]["text"], "no inventory")
+
+            read_d = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": dx, "y": dy, "name": "burner-mining-drill"},
+                },
+            )["result"]
+            self.assertFalse(read_d.get("isError", False), read_d)
+            drill_inv = json.loads(read_d["content"][0]["text"])["inventories"]
+            self.assertIn("fuel", drill_inv)
+            self.assertIn("output", drill_inv)
+            self.assertNotIn("input", drill_inv)
+            self.assertNotIn("module", drill_inv)
+
+            # Far coordinates → out of range (entity may still be found if we place one).
+            far = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": fx + 80, "y": fy + 80, "name": "stone-furnace"},
+                },
+            )["result"]
+            self.assertTrue(far.get("isError", False), far)
+            # Either nothing in range at far coords, or a stray entity out of reach.
+            self.assertIn(far["content"][0]["text"], ("no entity", "out of range"))
+
+            # Explicit out-of-range: walk away, then insert at furnace coords.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx + 12, "y": fy + 12}},
+            )
+            for _ in range(30):
+                time.sleep(0.4)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            oor = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(oor.get("isError", False), oor)
+            self.assertEqual(oor["content"][0]["text"], "out of range")
+            print(
+                f"[live] machine inventory furnace={furnace_pos} drill={drill_pos} ok"
+            )
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
 

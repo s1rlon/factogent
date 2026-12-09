@@ -6,15 +6,17 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.3"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.4"}
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
-    "observe_counts, observe, get_craft_queue) and write (place, mine, craft, move) "
-    "on the visible mod-managed agent character. "
+    "get_entity_inventory, observe_counts, observe, get_craft_queue) and write "
+    "(place, insert, take, mine, craft, move) on the visible mod-managed agent character. "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
     "optional nested mine.move still walks then mines if in range; never teleport. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
-    "inventory contents matter. "
+    "character inventory contents matter. "
+    "Use insert/take/get_entity_inventory to fuel and load/unload reachable machines "
+    "(burner drill / stone furnace fuel+input+output); prefer these over raw RCON. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters. "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
@@ -36,7 +38,34 @@ ERR_INVENTORY_INCOMPLETE = "inventory incomplete"
 # Max byte size for a JSON argument; keeps the console command manageable.
 ARG_MAX_BYTES = 4096
 
-ACTION_TOOLS = frozenset({"observe", "observe_counts", "place", "mine", "craft", "move"})
+ACTION_TOOLS = frozenset(
+    {"observe", "observe_counts", "place", "insert", "take", "mine", "craft", "move"}
+)
+
+_ENTITY_INV_WRITE_PROPERTIES: dict[str, Any] = {
+    "x": {"type": "number", "description": "Target entity x coordinate."},
+    "y": {"type": "number", "description": "Target entity y coordinate."},
+    "item": {"type": "string", "description": "Item prototype name to move."},
+    "inventory": {
+        "type": "string",
+        "description": "Machine inventory key: fuel, input, or output.",
+        "enum": ["fuel", "input", "output"],
+    },
+    "count": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "description": "Items to move (default 1, max 1000).",
+    },
+    "name": {
+        "type": "string",
+        "description": "Optional entity prototype name filter.",
+    },
+    "surface": {
+        "type": "string",
+        "description": "Surface name (default nauvis).",
+    },
+}
 
 _STRING_OR_STRING_ARRAY: dict[str, Any] = {
     "oneOf": [
@@ -122,6 +151,33 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {"readOnlyHint": True},
     },
     {
+        "name": "get_entity_inventory",
+        "description": (
+            "Read fuel/input/output inventories on a reachable player-force machine "
+            "nearest (x, y). Omits nil inventories (e.g. burner drill has no input). "
+            "Does not spawn the character; compose move first when out of range. "
+            "Module slots are out of scope."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Target entity x coordinate."},
+                "y": {"type": "number", "description": "Target entity y coordinate."},
+                "name": {
+                    "type": "string",
+                    "description": "Optional entity prototype name filter.",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
         "name": "observe_counts",
         "description": (
             "Cheap area aggregates only: matched entity counts, status_counts, optional "
@@ -194,6 +250,34 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["name", "x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "insert",
+        "description": (
+            "Move items from the agent character main inventory into a reachable "
+            "player-force machine inventory (fuel / input / output). "
+            "Compose move first when out of range. No teleport; no free items."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": dict(_ENTITY_INV_WRITE_PROPERTIES),
+            "required": ["x", "y", "item", "inventory"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "take",
+        "description": (
+            "Move items from a reachable player-force machine inventory "
+            "(fuel / input / output) into the agent character main inventory. "
+            "Compose move first when out of range. No teleport."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": dict(_ENTITY_INV_WRITE_PROPERTIES),
+            "required": ["x", "y", "item", "inventory"],
             "additionalProperties": False,
         },
     },

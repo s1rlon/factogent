@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Local-only Factorio MCP server (stdio, stdlib).
 
-Tools: ping, get_state, get_inventory, observe_counts, observe, place, mine, craft,
-move, get_craft_queue.
+Tools: ping, get_state, get_inventory, get_entity_inventory, observe_counts, observe,
+place, insert, take, mine, craft, move, get_craft_queue.
 """
 
 from __future__ import annotations
@@ -23,10 +23,12 @@ from mcp_actions import (  # noqa: E402
     ACTION_TOOLS,
     call_action_tool,
     call_craft_queue_tool,
+    call_entity_inventory_tool,
     call_inventory_tool,
     call_tool,
     decode_action_result,
     decode_craft_queue_result,
+    decode_entity_inventory_result,
     decode_inventory_result,
     tool_result,
 )
@@ -68,11 +70,13 @@ _validate_args_json = validate_args_json
 _decode_action_result = decode_action_result
 _decode_craft_queue_result = decode_craft_queue_result
 _decode_inventory_result = decode_inventory_result
+_decode_entity_inventory_result = decode_entity_inventory_result
 _tool_result = tool_result
 _call_tool = call_tool
 _call_action_tool = call_action_tool
 _call_craft_queue_tool = call_craft_queue_tool
 _call_inventory_tool = call_inventory_tool
+_call_entity_inventory_tool = call_entity_inventory_tool
 
 
 def _configure_logging() -> None:
@@ -134,6 +138,8 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
             return _rpc_result(req_id, call_tool(name))
         if name == "get_inventory":
             return _rpc_result(req_id, call_inventory_tool())
+        if name == "get_entity_inventory":
+            return _rpc_result(req_id, call_entity_inventory_tool(arguments))
         if name == "get_craft_queue":
             return _rpc_result(req_id, call_craft_queue_tool())
         if name in ACTION_TOOLS:

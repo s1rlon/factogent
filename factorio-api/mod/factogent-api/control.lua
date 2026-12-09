@@ -12,6 +12,7 @@ local mine = require("mine")
 local craft = require("craft")
 local craft_queue = require("craft_queue")
 local inventory = require("inventory")
+local entity_inventory = require("entity_inventory")
 local tick = require("tick")
 
 local function register_interface()
@@ -147,6 +148,33 @@ local function register_interface()
       if not ok then
         util.flog("get_inventory pcall error: " .. tostring(result))
         return util.err_result("inventory error")
+      end
+      return result
+    end,
+
+    insert = function(args)
+      local ok, result = pcall(entity_inventory.insert, args or {})
+      if not ok then
+        util.flog("insert pcall error: " .. tostring(result))
+        return util.err_result("entity inventory error")
+      end
+      return result
+    end,
+
+    take = function(args)
+      local ok, result = pcall(entity_inventory.take, args or {})
+      if not ok then
+        util.flog("take pcall error: " .. tostring(result))
+        return util.err_result("entity inventory error")
+      end
+      return result
+    end,
+
+    get_entity_inventory = function(args)
+      local ok, result = pcall(entity_inventory.get, args or {})
+      if not ok then
+        util.flog("get_entity_inventory pcall error: " .. tostring(result))
+        return util.err_result("entity inventory error")
       end
       return result
     end,

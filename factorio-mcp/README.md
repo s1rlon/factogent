@@ -1,6 +1,6 @@
 # factorio-mcp
 
-Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Ten tools: `ping`, `get_state` (read-only), `get_inventory` (full inventory read), `observe_counts` (read-only aggregates), `observe` (read-only paginated area detail), `get_craft_queue` (full craft-queue read), `place`, `mine`, `craft`, and `move` (writes on the mod-managed agent character).
+Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdio transport. Thirteen tools: `ping`, `get_state` (read-only), `get_inventory` (full character inventory read), `get_entity_inventory` (machine fuel/input/output read), `observe_counts` (read-only aggregates), `observe` (read-only paginated area detail), `get_craft_queue` (full craft-queue read), `place`, `insert`, `take`, `mine`, `craft`, and `move` (writes on the mod-managed agent character).
 
 **Local only.** RCON is private (localhost/LAN). Cloud delivery agents never get this MCP. The RCON password stays in `.cache/rcon.password` (or `FACTOGENT_RCON_PASSWORD`); it is never a tool argument or tool output.
 
@@ -48,28 +48,33 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 |---|---|---|
 | `ping` | — | text `pong` |
 | `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
-| `get_inventory` | — | `{ok, unit_number, tick, inventories}` **full** five inventories (every stack) or `isError` — not the capped `get_state` snippet |
+| `get_inventory` | — | `{ok, unit_number, tick, inventories}` **full** five character inventories (every stack) or `isError` — not the capped `get_state` snippet |
+| `get_entity_inventory` | `x`, `y` (required); optional `name`, `surface` | `{ok, name, position, unit_number, tick, inventories}` with present `fuel`/`input`/`output` or `isError` — reachable machine only; no spawn; no `module` |
 | `observe_counts` | `x`, `y` (required) + shared filters (`type`/`name`/`ghost`/`ghost_name`/`force`/`resource_name`/`status`, `radius`, `surface`) | aggregates only: `matched`, `counts`, `status_counts`, optional `ghost_counts` / resource tallies — **no** row arrays |
 | `observe` | same filters + `offset` (default 0) + `limit` (default 50, max 100) | paginated detail: `matched`/`returned`/`has_more`/`next_offset?` + `entities` (type/ghost/status/…); resource twins; page until both `has_more` and `resource_has_more` are false |
 | `place` | `name`, `x`, `y` (required), `direction` (0/2/4/6), `surface`, `force` | `{ok, name, position, inventory}` or `isError` (spends agent inventory) |
+| `insert` | `x`, `y`, `item`, `inventory` (`fuel`/`input`/`output`); optional `count` (≤1000), `name`, `surface` | `{ok, name, position, unit_number, inventory, item, count, agent_inventory}` or `isError` — character main → machine |
+| `take` | same as `insert` | same success shape — machine → character main |
 | `mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds), nested `move` `{x,y}` | `{ok, status, …}` or `isError` — time-gated; **no amount/loot**; **no teleport** |
 | `craft` | `recipe` (required), optional `count` (queue depth ≤50), `surface` | `{ok, recipe, queued, inventory, crafting_queue}` or `isError` |
 | `move` | `x`, `y` (required), optional `surface` | `{ok, status="moving", move, …}` or `isError` — path/walk explore; **no teleport** |
 | `get_craft_queue` | — | `{ok, entries, size, progress, total_count, items}` **full** queue (every entry) or `isError` — not the capped `get_state` snippet |
 
-`observe_counts` / `observe` / `ping` / `get_state` / `get_inventory` / `get_craft_queue` have `readOnlyHint: true`. `place`, `mine`, `craft`, and `move` do not.
+`observe_counts` / `observe` / `ping` / `get_state` / `get_inventory` / `get_entity_inventory` / `get_craft_queue` have `readOnlyHint: true`. `place`, `insert`, `take`, `mine`, `craft`, and `move` do not.
 
-**Full vs capped inventory:** `get_state.agent.inventory` (and write-tool `inventory` snippets) stay capped at top-20 **main** only for compact polling. Prefer **`get_inventory`** when full contents matter (main/guns/ammo/armor/trash); the MCP layer rejects a truncated payload (`inventory incomplete`).
+**Full vs capped inventory:** `get_state.agent.inventory` (and write-tool inventory snippets) stay capped at top-20 **main** only for compact polling. Prefer **`get_inventory`** when full **character** contents matter (main/guns/ammo/armor/trash); the MCP layer rejects a truncated payload (`inventory incomplete`).
+
+**Machine inventories (#135):** use **`insert`** / **`take`** / **`get_entity_inventory`** for reachable player-force machines (burner drill + stone furnace first). Keys are `fuel` / `input` / `output` only — module slots are [#163](https://github.com/s1rlon/factogent/issues/163). Prefer these over raw RCON. Compose `move` first when `out of range`.
 
 **Full vs capped craft queue:** `get_state.agent.crafting_queue` (and the `craft` result) stay capped at 10 items for compact polling. Prefer **`get_craft_queue`** when the whole queue matters; the MCP layer rejects a truncated payload (`craft queue incomplete`).
 
-**Explore / position:** call standalone **`move`**, then poll **`get_state.agent.position`** (optional `agent.moving` / `last_error`). Compose `move` then `place` or `mine` when in range. Nested `mine.move` remains a short-term shim over the same shared walk.
+**Explore / position:** call standalone **`move`**, then poll **`get_state.agent.position`** (optional `agent.moving` / `last_error`). Compose `move` then `place`, `mine`, `insert`, `take`, or `get_entity_inventory` when in range. Nested `mine.move` remains a short-term shim over the same shared walk.
 
 **Find ore before mine:** `observe` (filter `resource_name` and/or page via `world-state.collect_observe`) → `nearest_resource` / `richest_resource` → `move` (or nested `mine.move`) near the patch → duration `mine` + **`get_state` poll**. Prefer **`observe_counts`** for tallies / status / ghost counts. The mod only mines a real entity at/near that point and only when in range.
 
 **`resources`:** read-only richness from the mod. Paginated with the same `offset`/`limit` as entities (independent windows); never silently truncated. Use filters / `collect_observe` so coal cannot hide iron.
 
-**Agent character (`factogent-api` v0.3.6):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_inventory`** returns all five character inventories without spawning ([#105](https://github.com/s1rlon/factogent/issues/105)); **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); `place` deducts inventory (compose with `move`). Observe split [#100](https://github.com/s1rlon/factogent/issues/100). Burner skills [#10](https://github.com/s1rlon/factogent/issues/10) still open. Chart/fog filter is **#66** (out of scope here).
+**Agent character (`factogent-api` v0.3.7):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_inventory`** returns all five character inventories without spawning ([#105](https://github.com/s1rlon/factogent/issues/105)); **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); **`insert`/`take`/`get_entity_inventory`** move or read machine fuel/input/output when in reach ([#135](https://github.com/s1rlon/factogent/issues/135)); `place` deducts inventory (compose with `move`). Observe split [#100](https://github.com/s1rlon/factogent/issues/100). Burner skills [#10](https://github.com/s1rlon/factogent/issues/10) still open. Chart/fog filter is **#66** (out of scope here).
 
 Output bounds: `observe` page size max 100; radius max 64. Completeness is pagination (`has_more`), not a hard row cap.
 
@@ -87,9 +92,9 @@ Failures return `isError: true` with a fixed short text (never a JSON-RPC error,
 | `action reply was not JSON` | action returned non-JSON or missing `ok` field |
 | `action error` | mod returned `{ok=false}` with no error string |
 | `craft queue incomplete` | `get_craft_queue` payload missing `items`/`entries` or `len(items) != entries` |
-| `inventory incomplete` | `get_inventory` payload missing an inventory key, or `len(items) != distinct` / `sum(count) != count` |
-| `no agent character` | `get_craft_queue` / `get_inventory` when no mod-managed character exists (does not spawn) |
-| `<short mod error>` | mod returned `{ok=false, error="<text>"}` (clamped to 120 chars) — e.g. `missing items`, `no resource`, `missing ingredients` |
+| `inventory incomplete` | `get_inventory` / `get_entity_inventory` payload missing required keys, unknown machine key, or `len(items) != distinct` / `sum(count) != count` |
+| `no agent character` | `get_craft_queue` / `get_inventory` / `get_entity_inventory` when no mod-managed character exists (does not spawn) |
+| `<short mod error>` | mod returned `{ok=false, error="<text>"}` (clamped to 120 chars) — e.g. `missing items`, `no resource`, `missing ingredients`, `no entity`, `out of range`, `no inventory`, `cannot insert`, `wrong force`, `entity inventory error` |
 
 ## Mine-iron vertical (#8)
 
