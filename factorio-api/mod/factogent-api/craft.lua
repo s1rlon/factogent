@@ -1,0 +1,64 @@
+-- Queue real crafts via begin_crafting (game time / ingredients).
+
+local util = require("util")
+local agent = require("agent")
+
+local craft = {}
+
+function craft.run(args)
+  local recipe = args.recipe
+  if type(recipe) ~= "string" or recipe == "" then
+    return util.err_result("bad arguments")
+  end
+  local count = args.count or 1
+  if type(count) ~= "number" then
+    return util.err_result("bad arguments")
+  end
+  count = math.floor(count)
+  count = math.min(math.max(count, 1), util.CRAFT_COUNT_MAX)
+
+  if not prototypes.recipe[recipe] then
+    return util.err_result("unknown recipe")
+  end
+
+  local surface, serr = util.resolve_surface(args.surface)
+  if serr then
+    return util.err_result(serr)
+  end
+  local force, ferr = util.resolve_force(nil)
+  if ferr then
+    return util.err_result(ferr)
+  end
+
+  local character, cerr = agent.ensure_agent_character(surface, force)
+  if cerr then
+    return util.err_result(cerr)
+  end
+
+  local can = character.get_craftable_count(recipe)
+  if can < 1 then
+    return util.err_result("missing ingredients")
+  end
+
+  local queued = character.begin_crafting({ recipe = recipe, count = count, silent = true })
+  if not queued or queued < 1 then
+    return util.err_result("missing ingredients")
+  end
+
+  util.flog(
+    "craft recipe="
+      .. recipe
+      .. " queued="
+      .. tostring(queued)
+      .. " unit="
+      .. tostring(character.unit_number)
+  )
+  return util.ok_result({
+    recipe = recipe,
+    queued = queued,
+    inventory = agent.inventory_summary(character),
+    crafting_queue = agent.craft_queue_snippet(character),
+  })
+end
+
+return craft

@@ -1,0 +1,110 @@
+-- Place one entity; spends agent character inventory.
+
+local util = require("util")
+local agent = require("agent")
+
+local place = {}
+
+-- Item name used to place an entity (first items_to_place_this entry).
+local function place_item_for_entity(ename)
+  local proto = prototypes.entity[ename]
+  if not proto then
+    return nil
+  end
+  local items = proto.items_to_place_this
+  if items and #items > 0 and items[1].name then
+    return items[1].name, items[1].count or 1
+  end
+  -- Fallback: many entities share the item name.
+  if prototypes.item[ename] then
+    return ename, 1
+  end
+  return nil
+end
+
+function place.run(args)
+  local ename = args.name
+  local x = args.x
+  local y = args.y
+  if type(ename) ~= "string" or ename == "" or type(x) ~= "number" or type(y) ~= "number" then
+    return util.err_result("bad arguments")
+  end
+
+  local direction = args.direction or 0
+  if type(direction) ~= "number" then
+    return util.err_result("bad arguments")
+  end
+
+  local surface, serr = util.resolve_surface(args.surface)
+  if serr then
+    return util.err_result(serr)
+  end
+
+  -- Entity ownership force (placement only). Agent character is always force "player".
+  local place_force, ferr = util.resolve_force(args.force)
+  if ferr then
+    return util.err_result(ferr)
+  end
+  local agent_force, aferr = util.resolve_force("player")
+  if aferr then
+    return util.err_result(aferr)
+  end
+
+  if not prototypes.entity[ename] then
+    return util.err_result("unknown entity")
+  end
+
+  local character, cerr = agent.ensure_agent_character(surface, agent_force)
+  if cerr then
+    return util.err_result(cerr)
+  end
+
+  local item_name, item_count = place_item_for_entity(ename)
+  if not item_name then
+    return util.err_result("unknown entity")
+  end
+
+  local inv = character.get_main_inventory()
+  if not inv or inv.get_item_count(item_name) < item_count then
+    return util.err_result("missing items")
+  end
+
+  local pos = { x = x, y = y }
+  if not surface.can_place_entity({
+    name = ename,
+    position = pos,
+    direction = direction,
+    force = place_force,
+  }) then
+    return util.err_result("cannot place")
+  end
+
+  local removed = inv.remove({ name = item_name, count = item_count })
+  if removed < item_count then
+    if removed > 0 then
+      inv.insert({ name = item_name, count = removed })
+    end
+    return util.err_result("missing items")
+  end
+
+  local entity = surface.create_entity({
+    name = ename,
+    position = pos,
+    direction = direction,
+    force = place_force,
+  })
+  if not entity then
+    inv.insert({ name = item_name, count = item_count })
+    return util.err_result("cannot place")
+  end
+
+  storage.agent_character_position = { x = character.position.x, y = character.position.y }
+  util.flog("place name=" .. ename .. " x=" .. tostring(x) .. " y=" .. tostring(y))
+  return util.ok_result({
+    name = entity.name,
+    position = { x = entity.position.x, y = entity.position.y },
+    inventory = agent.inventory_summary(character),
+  })
+end
+
+return place

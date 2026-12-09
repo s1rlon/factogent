@@ -1,0 +1,165 @@
+"""Shared constants for the Factorio MCP server."""
+
+from __future__ import annotations
+
+from typing import Any
+
+SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+DEFAULT_PROTOCOL_VERSION = "2025-11-25"
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.0"}
+SERVER_INSTRUCTIONS = (
+    "Factorio tools over local RCON: read (ping, get_state, observe) and "
+    "write (place, mine, craft) on the visible mod-managed agent character. "
+    "Mine is time-gated (poll get_state); optional move walks then mines if in range; never teleport."
+)
+
+ERR_UNREACHABLE = "rcon unreachable"
+ERR_AUTH = "rcon auth failed"
+ERR_PASSWORD = "rcon password file missing"
+ERR_EMPTY = "empty reply (is factogent-api loaded?)"
+ERR_NOT_JSON = "get_state reply was not JSON"
+ERR_RCON = "rcon error"
+ERR_ARGS = "invalid arguments"
+ERR_ACTION = "action error"
+ERR_ACTION_NOT_JSON = "action reply was not JSON"
+
+# Max byte size for a JSON argument; keeps the console command manageable.
+ARG_MAX_BYTES = 4096
+
+ACTION_TOOLS = frozenset({"observe", "place", "mine", "craft"})
+
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "ping",
+        "description": "Call factogent.ping over RCON; returns pong when the mod is loaded.",
+        "inputSchema": {"type": "object", "properties": {}},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "get_state",
+        "description": (
+            "Call factogent.get_state over RCON; compact JSON game state, "
+            "plus optional capped agent inventory/crafting_queue/mining when the character exists."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "observe",
+        "description": (
+            "Bounded area scan: entity counts, top-25 entities, and optional resource "
+            "richness within radius around (x, y). Find ore here (then world-state) before mine."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Center x coordinate."},
+                "y": {"type": "number", "description": "Center y coordinate."},
+                "radius": {
+                    "type": "number",
+                    "description": "Scan radius in tiles (default 16, max 64).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "place",
+        "description": (
+            "Place one entity by spending the matching item from the mod-managed "
+            "agent character inventory (fails with missing items if empty)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Entity prototype name."},
+                "x": {"type": "number", "description": "Position x."},
+                "y": {"type": "number", "description": "Position y."},
+                "direction": {
+                    "type": "number",
+                    "description": "Direction: 0, 2, 4, or 6 (default 0).",
+                    "enum": [0, 2, 4, 6],
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "force": {
+                    "type": "string",
+                    "description": "Force name (default player).",
+                },
+            },
+            "required": ["name", "x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "mine",
+        "description": (
+            "Time-gated progressive mining_state of one real entity at (x, y). "
+            "duration is seconds (default 1, max 30); poll get_state for progress. "
+            "Optional move {x,y} walks via pathfinder then mines if in range. "
+            "No teleport; no amount/loot count. Find coords with observe → world-state first."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Mine target x coordinate."},
+                "y": {"type": "number", "description": "Mine target y coordinate."},
+                "name": {
+                    "type": "string",
+                    "description": "Optional entity/resource prototype filter.",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "duration": {
+                    "type": "number",
+                    "description": "Mine duration in seconds (default 1, max 30).",
+                },
+                "move": {
+                    "type": "object",
+                    "description": "Optional walk-to point before mining (path/walk; no teleport).",
+                    "properties": {
+                        "x": {"type": "number"},
+                        "y": {"type": "number"},
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": False,
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "craft",
+        "description": (
+            "Queue crafting on the agent character via begin_crafting "
+            "(real craft time, ingredients, queue). count is queue depth (default 1, max 50)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "recipe": {"type": "string", "description": "Recipe prototype name."},
+                "count": {
+                    "type": "number",
+                    "description": "Crafts to queue (default 1, max 50).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["recipe"],
+            "additionalProperties": False,
+        },
+    },
+]

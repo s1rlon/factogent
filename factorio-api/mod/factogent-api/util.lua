@@ -1,0 +1,92 @@
+-- Shared helpers and constants for factogent-api.
+
+local util = {}
+
+util.PREFIX = "[factogent-api] "
+util.INV_CAP = 20
+util.QUEUE_CAP = 10
+util.MINE_RADIUS = 1
+util.CRAFT_COUNT_MAX = 50
+util.MINE_DURATION_DEFAULT = 1
+util.MINE_DURATION_MAX = 30
+util.WALK_WAYPOINT_EPS = 0.55
+
+-- Direction octants: Factorio north = -y.
+util.DIR_OCTANTS = {
+  defines.direction.north,
+  defines.direction.northeast,
+  defines.direction.east,
+  defines.direction.southeast,
+  defines.direction.south,
+  defines.direction.southwest,
+  defines.direction.west,
+  defines.direction.northwest,
+}
+
+function util.flog(message)
+  log(util.PREFIX .. message)
+end
+
+function util.json_encode(value)
+  return helpers.table_to_json(value)
+end
+
+function util.err_result(msg)
+  return util.json_encode({ ok = false, error = msg })
+end
+
+function util.ok_result(extra)
+  extra.ok = true
+  return util.json_encode(extra)
+end
+
+function util.resolve_surface(name)
+  if name and name ~= "" then
+    local s = game.surfaces[name]
+    if not s then
+      return nil, "unknown surface"
+    end
+    return s, nil
+  end
+  return game.surfaces["nauvis"] or game.surfaces[1], nil
+end
+
+function util.resolve_force(name)
+  local force_name = name or "player"
+  local force = game.forces[force_name]
+  if not force then
+    return nil, "unknown force"
+  end
+  return force, nil
+end
+
+function util.direction_toward(from, to)
+  local dx = to.x - from.x
+  local dy = to.y - from.y
+  if math.abs(dx) < 1e-6 and math.abs(dy) < 1e-6 then
+    return defines.direction.north
+  end
+  -- atan2(dx, -dy): 0 = north in Factorio map coords.
+  local angle = math.atan2(dx, -dy)
+  local octant = math.floor((angle / (math.pi / 4)) + 0.5) % 8
+  return util.DIR_OCTANTS[octant + 1]
+end
+
+function util.dist2(a, b)
+  local dx = a.x - b.x
+  local dy = a.y - b.y
+  return dx * dx + dy * dy
+end
+
+function util.agent_surface()
+  local name = storage.agent_character_surface
+  if name then
+    local s = game.surfaces[name]
+    if s then
+      return s
+    end
+  end
+  return game.surfaces["nauvis"] or game.surfaces[1]
+end
+
+return util
