@@ -12,6 +12,7 @@ Full picture: [docs/factorio-api.md](../docs/factorio-api.md), [docs/operations.
   - `observe.lua`, `place.lua`, `move.lua`, `mine.lua`, `craft.lua` — remote action bodies
   - `tick.lua` — path-finish + per-tick walk/mine drivers (`move.request_walk` for Factorio 2.1 `request_path`)
 - `rcon_client.py` — Source-RCON client (`--ping`, `--state`, or raw commands)
+- `map-gen-settings.dev.json` — `peaceful_mode: true` for new saves via `scripts/start-server.sh` (demos/tests until combat #97)
 - Runtime (gitignored): Factorio under `../.cache/factorio/`, RCON password in `../.cache/rcon.password`
 
 ## Smoke

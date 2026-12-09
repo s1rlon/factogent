@@ -1,0 +1,4 @@
+{
+  "_comment": "Dev/demo/test maps: biters present but peaceful until combat (#97). Passed to factorio --create by start-server.sh. Everything except peaceful_mode is Factorio defaults.",
+  "peaceful_mode": true
+}

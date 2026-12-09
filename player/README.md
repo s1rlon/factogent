@@ -44,4 +44,6 @@ python3 <repo>/factorio-mcp/server.py
 
 **No-LLM reference paths:** `#89` walk-without-mine — `factorio-mcp/smoke_move.py` (`move` → `get_state.agent.position`); `#8` iron vertical — `factorio-mcp/smoke_mine_iron.py` (`observe` → world-state iron find → `mine` → `get_state` poll). Not an RCON CLI bypass; see [`factorio-mcp/README.md`](../factorio-mcp/README.md).
 
+**Join-and-watch (not this harness):** consultant observes scripted move+mine demos without OpenCode — `factorio-mcp/demo_join_watch_move_mine.py` (#93). Join recipe: [`docs/operations.md`](../docs/operations.md#join-and-watch-demos-capability-gates). LLM play while a human watches remains [#50](https://github.com/s1rlon/factogent/issues/50).
+
 Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness).

@@ -7,11 +7,14 @@ CACHE="$ROOT/.cache"
 FACTORIO="$CACHE/factorio"
 SAVE="$CACHE/saves/agent.zip"
 SETTINGS="$CACHE/server-settings.json"
+MAP_GEN_SETTINGS="$ROOT/factorio-api/map-gen-settings.dev.json"
 PASSWORD_FILE="$CACHE/rcon.password"
 MOD_DIR="$ROOT/factorio-api/mod"
 LOG="$CACHE/factorio-server.log"
 RCON_PORT="${FACTOGENT_RCON_PORT:-27015}"
 GAME_PORT="${FACTOGENT_GAME_PORT:-34197}"
+# Game UDP bind only (default localhost). RCON always stays 127.0.0.1 — never public.
+GAME_BIND="${FACTOGENT_GAME_BIND:-127.0.0.1}"
 
 log() {
   printf 'start-server: %s\n' "$*" >&2
@@ -48,7 +51,7 @@ if [[ ! -f "$SETTINGS" ]]; then
   "name": "factogent-dev",
   "description": "Local agent development server (not public).",
   "tags": ["factogent", "dev"],
-  "max_players": 0,
+  "max_players": 4,
   "visibility": { "public": false, "lan": false },
   "username": "",
   "password": "",
@@ -79,24 +82,33 @@ else
 fi
 
 if [[ ! -f "$SAVE" ]]; then
-  log "creating save $SAVE"
+  if [[ ! -f "$MAP_GEN_SETTINGS" ]]; then
+    log "missing map-gen settings at $MAP_GEN_SETTINGS"
+    exit 1
+  fi
+  # Peaceful biters for all demos/tests until combat (#97). Applies only at --create.
+  log "creating save $SAVE (peaceful_mode from map-gen-settings.dev.json)"
   "$FACTORIO/bin/x64/factorio" \
     --mod-directory "$MOD_DIR" \
+    --map-gen-settings "$MAP_GEN_SETTINGS" \
     --create "$SAVE"
 else
-  log "using existing save $SAVE"
+  log "using existing save $SAVE (map-gen changes need delete/recreate to apply)"
 fi
 
-log "starting Factorio game=127.0.0.1:${GAME_PORT} rcon=127.0.0.1:${RCON_PORT}"
+log "starting Factorio game=${GAME_BIND}:${GAME_PORT} rcon=127.0.0.1:${RCON_PORT}"
 log "console-log=$LOG (RCON password not logged; redirect this script's stdout if you want a process log)"
 log "mod-directory=$MOD_DIR"
+if [[ "$GAME_BIND" != "127.0.0.1" && "$GAME_BIND" != "localhost" ]]; then
+  log "game bind is not localhost — keep visibility.public false; RCON remains 127.0.0.1 only"
+fi
 
 # Password is required on argv by Factorio; avoid echoing the expanded command.
 exec "$FACTORIO/bin/x64/factorio" \
   --mod-directory "$MOD_DIR" \
   --start-server "$SAVE" \
   --server-settings "$SETTINGS" \
-  --bind "127.0.0.1" \
+  --bind "$GAME_BIND" \
   --port "$GAME_PORT" \
   --rcon-bind "127.0.0.1:${RCON_PORT}" \
   --rcon-password "$(cat "$PASSWORD_FILE")" \
