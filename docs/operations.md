@@ -55,7 +55,7 @@ Use `--rcon-bind` alone (not together with `--rcon-port`). RCON password appears
 - **Isolated LXC/container dev env** (`/code/factogent` agent coding host): headless Factorio may run there for RCON/MCP smoke via `start-server.sh`, but the game port is **not** reachable from outside — a human cannot join and watch.
 - **Cursor Cloud VMs:** headless e2e only (`FACTOGENT_LIVE=1`) — never a joinable demo ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)).
 
-**Prerequisite:** a committed Compose stack for headless Factorio on the LAN demo host (not shipped yet). Until that exists, join-and-watch demos cannot actually start there — do not treat the LXC `start-server.sh` path as a substitute for consultant observation.
+**Compose stack (shipped):** [`factorio-api/compose/`](../factorio-api/compose/) — Dockerfile downloads the pinned public headless build; bind-mounts `mod/` + peaceful `map-gen-settings.dev.json`; named volume for save/config/`rcon.password`. Host publish uses required `RCON_BIND` (trusted-LAN IP; never `0.0.0.0` — Docker-published ports bypass `ufw`). Deploy notes: [`factorio-api/compose/README.md`](../factorio-api/compose/README.md). Do **not** treat the LXC `start-server.sh` path as a substitute for consultant observation.
 
 For each gate:
 
@@ -75,15 +75,24 @@ For each gate:
 
 ### Join recipe (LAN Compose host)
 
-1. On the LAN demo host, bring up the Factorio Compose stack (when committed — headless + mods + peaceful save; `max_players` ≥ 2; `visibility.public: false`; prefer LAN visibility for Direct-connect). **No host OS installs.**
-2. Keep **RCON on the trusted LAN only** (not public; not Cloud). Password stays out of docs, prompts, and demo stdout.
-3. On the consultant’s desktop, open Factorio → Multiplayer → Direct connect → `<demo-host>:34197` (or the published game port; hostname from local ops knowledge, not from git). You should see the mod-managed AI character in-world.
-4. From a machine that can reach that stack’s RCON (operator laptop or Compose sidecar — not the LXC-only loopback), run:
+1. On the LAN demo host, from a repo checkout: `cd factorio-api/compose`, copy `.env.example` → `.env`, set **`RCON_BIND`** to the host’s trusted-LAN IP (**never** `0.0.0.0`), then `docker compose up -d --build`. Stack: headless + mods + peaceful save; `max_players` ≥ 2; `visibility.public: false`; LAN visibility for Direct-connect; `auto_pause: false`. **No host OS installs.** See [`factorio-api/compose/README.md`](../factorio-api/compose/README.md).
+2. Keep **RCON on the trusted LAN only** — published on `RCON_BIND` (not public; not Cloud; Docker publish bypasses `ufw`). Read the generated password out-of-band (`docker compose exec factorio cat /factorio/data/rcon.password`). Password stays out of docs, prompts, and demo stdout.
+3. **Client prep** (consultant desktop) before Direct-connect:
+   - Manually copy `factorio-api/mod/factogent-api` into the desktop Factorio `mods/` folder (version = that folder’s `info.json`, today **0.3.3**). The mod is **not** on the Factorio mod portal — “sync mods with server” cannot fetch it. Re-copy when the mod version bumps.
+   - Desktop Factorio version must **equal** `FACTORIO_VERSION` in the host `.env` (default **2.1.25**). Pin the desktop or bump/rebuild the server image together.
+   - Own **Space Age**; enable `elevated-rails`, `quality`, `recycler`, and `space-age` (same set as `factorio-api/mod/mod-list.json`).
+4. On the consultant’s desktop, open Factorio → Multiplayer → Direct connect → `<demo-host>:34197` (or the published game port; hostname from local ops knowledge, not from git). You should see the mod-managed AI character in-world.
+5. From a machine that can reach `RCON_BIND:RCON_PORT` (operator laptop — not the LXC-only loopback), run:
 
 ```bash
+FACTOGENT_RCON_HOST=<demo-host> \
+FACTOGENT_RCON_PORT=27015 \
+FACTOGENT_RCON_PASSWORD=<LAN-private secret from host> \
 python3 factorio-mcp/demo_join_watch_move_mine.py
-# optional: python3 factorio-mcp/demo_join_watch_move_mine.py --loops 2
+# optional: … demo_join_watch_move_mine.py --loops 2
 ```
+
+Include `FACTOGENT_RCON_PORT` whenever the published port is not `27015`. `FACTOGENT_RCON_PASSWORD` env wins over `.cache/rcon.password`.
 
 Stdout is redacted JSON (tick / positions / inventory snippet / loop status). First concrete gates (#93): **move** + **mine** (iron/coal). On a barren map, a watchable `move` plus an explicit `no_ore_nearby` mine failure still counts for this gate. Later capabilities (build, shoot, ship, planet, …) are **follow-up Issues** — not implemented here.
 
@@ -114,7 +123,7 @@ Mod-side lines contain `[factogent-api]` in `.cache/factorio-server.log` (and Fa
 
 Planned in #11 ([`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)). Run `factorio-mcp/` and `player/` sessions only on the machine or LAN that hosts the private RCON server. Never expose RCON to Cursor Cloud or the public internet.
 
-- **Factorio MCP server:** `python3 factorio-mcp/server.py` over stdio (Python 3 stdlib only), launched by the MCP client, not by hand. It reads the password from `.cache/rcon.password` and honors `FACTOGENT_RCON_HOST` / `FACTOGENT_RCON_PORT`.
+- **Factorio MCP server:** `python3 factorio-mcp/server.py` over stdio (Python 3 stdlib only), launched by the MCP client, not by hand. `FACTOGENT_RCON_PASSWORD` env wins over `.cache/rcon.password` (Compose demo path); also honors `FACTOGENT_RCON_HOST` / `FACTOGENT_RCON_PORT`.
 - **Client (OpenCode):** start the dev server above, then `cd player && opencode`. `player/opencode.jsonc` starts the MCP server and selects the `player` agent. Prefer a live `factorio_ping` / `factorio_get_state` to confirm the link; `opencode mcp list` is helpful but on some builds (e.g. 2.4.5) can show empty while MCP still works ([#56](https://github.com/s1rlon/factogent/issues/56)).
 - **Model host (preference):** Qwen4-35B-A3B, self-hosted on the **local model host**. Expect about **128k context** and about **90 tok/s**; these are planning numbers, not gates. Keep the provider endpoint and any keys in your global OpenCode config or local env, never in git.
 - #11 (shipped) ran no model turns: verified with `factorio-mcp` unit tests and live `ping`/`get_state` against the dev server.
