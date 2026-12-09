@@ -1,8 +1,8 @@
 # Staging: headless character actor (PM → ai-memory)
 
 **Target ai-memory path:** `decisions/headless-character-actor.md`  
-**Source:** Issue [#62](https://github.com/s1rlon/factogent/issues/62); consultant mine redesign [#77](https://github.com/s1rlon/factogent/issues/77); implement PR [#76](https://github.com/s1rlon/factogent/pull/76) (amending to this binding after re-SIGNOFF [#82](https://github.com/s1rlon/factogent/issues/82)).  
-**Status:** staging for local/PM ingest (cloud-originated; do not tunnel ai-memory).  
+**Source:** Issue [#62](https://github.com/s1rlon/factogent/issues/62); consultant mine redesign [#77](https://github.com/s1rlon/factogent/issues/77); implement [#76](https://github.com/s1rlon/factogent/pull/76) (**merged**, binding met after re-SIGNOFF [#82](https://github.com/s1rlon/factogent/issues/82)).  
+**Status:** staging for local/PM ingest (cloud-originated; do not tunnel ai-memory). Code shipped; memory page still pending local ingest.  
 **Procedures:** [`memory.md`](memory.md) § Harnesses / PM detect–backport.
 
 When a local/PM session can reach ai-memory MCP, create or **patch** `decisions/headless-character-actor.md` with the body below (H1 title included). Prefer patching over a second overlapping page. This file may then be marked ingested or removed in a follow-up docs PR if it would only duplicate the memory page.
@@ -28,6 +28,6 @@ When a local/PM session can reach ai-memory MCP, create or **patch** `decisions/
 
 - Multi-tick craft/mine need `get_state` polling (capped `agent.crafting_queue` / mining progress).
 - Path / walking (AAI-style move-character) is **in scope for mine redesign** when optional `move` is set — not deferred forever behind teleport.
-- [#76](https://github.com/s1rlon/factogent/pull/76) is amended to time-gated `mining_state` + optional in-mod path/walk `move` (no teleport; no AAI mod dependency). Prior teleport + one-shot `mine_entity` UX is rejected.
+- [#76](https://github.com/s1rlon/factogent/pull/76) shipped time-gated `mining_state` + optional in-mod path/walk `move` (no teleport; no AAI mod dependency). Prior teleport + one-shot `mine_entity` UX remains rejected.
 - Unlocks [#8](https://github.com/s1rlon/factogent/issues/8)+ vertical slices; [#66](https://github.com/s1rlon/factogent/issues/66) fog/chart filter stays separate.
 - Force-bank-only inventory, free place, same-tick invent-craft products, teleport reach, and invisible actors remain rejected.
