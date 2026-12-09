@@ -29,17 +29,17 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly ping, get_state, observe, place, mine, craft (in that order).
+            # Must be exactly ping, get_state, observe, place, mine, craft, move (in that order).
             self.assertEqual(
                 [t["name"] for t in tools],
-                ["ping", "get_state", "observe", "place", "mine", "craft"],
+                ["ping", "get_state", "observe", "place", "mine", "craft", "move"],
             )
-            # readOnly: ping/get_state/observe; place/mine/craft are NOT.
+            # readOnly: ping/get_state/observe; place/mine/craft/move are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
-            for write_name in ("place", "mine", "craft"):
+            for write_name in ("place", "mine", "craft", "move"):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
                 )
@@ -52,6 +52,12 @@ class TestServer(unittest.TestCase):
             self.assertEqual(mine_props["move"]["required"], ["x", "y"])
             self.assertEqual(tool_map["mine"]["inputSchema"]["required"], ["x", "y"])
             self.assertEqual(tool_map["craft"]["inputSchema"]["required"], ["recipe"])
+            # standalone move: x,y required; optional surface; no teleport.
+            move_schema = tool_map["move"]["inputSchema"]
+            self.assertEqual(move_schema["required"], ["x", "y"])
+            self.assertIn("surface", move_schema["properties"])
+            self.assertNotIn("teleport", move_schema["properties"])
+            self.assertNotIn("amount", move_schema["properties"])
 
             self.assertEqual(session.request("server/discover")["error"]["code"], -32601)
             self.assertEqual(session.raw_line("{not-json")["error"]["code"], -32700)
@@ -79,13 +85,14 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/mine/craft with a closed port return isError and never leak the password."""
+        """place/mine/craft/move with a closed port return isError and never leak the password."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
             ("place", {"name": "stone-furnace", "x": 0, "y": 0}),
             ("mine", {"x": 0, "y": 0}),
             ("craft", {"recipe": "iron-plate"}),
+            ("move", {"x": 1, "y": 1}),
         )
         for tool_name, arguments in calls:
             session = McpSession(
@@ -167,6 +174,12 @@ class TestServer(unittest.TestCase):
             )["result"]
             self.assertTrue(result4["isError"])
             self.assertEqual(result4["content"][0]["text"], "invalid arguments")
+            result5 = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 0, "y": 0, "surface": "nau'vis"}},
+            )["result"]
+            self.assertTrue(result5["isError"])
+            self.assertEqual(result5["content"][0]["text"], "invalid arguments")
         finally:
             session.close()
 

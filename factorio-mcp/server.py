@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local-only Factorio MCP server (stdio, stdlib). Tools: ping, get_state, observe, place, mine, craft."""
+"""Local-only Factorio MCP server (stdio, stdlib). Tools: ping, get_state, observe, place, mine, craft, move."""
 
 from __future__ import annotations
 

@@ -6,11 +6,12 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.0"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.1"}
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, observe) and "
-    "write (place, mine, craft) on the visible mod-managed agent character. "
-    "Mine is time-gated (poll get_state); optional move walks then mines if in range; never teleport."
+    "write (place, mine, craft, move) on the visible mod-managed agent character. "
+    "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
+    "optional nested mine.move still walks then mines if in range; never teleport."
 )
 
 ERR_UNREACHABLE = "rcon unreachable"
@@ -26,7 +27,7 @@ ERR_ACTION_NOT_JSON = "action reply was not JSON"
 # Max byte size for a JSON argument; keeps the console command manageable.
 ARG_MAX_BYTES = 4096
 
-ACTION_TOOLS = frozenset({"observe", "place", "mine", "craft"})
+ACTION_TOOLS = frozenset({"observe", "place", "mine", "craft", "move"})
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -104,7 +105,8 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Time-gated progressive mining_state of one real entity at (x, y). "
             "duration is seconds (default 1, max 30); poll get_state for progress. "
-            "Optional move {x,y} walks via pathfinder then mines if in range. "
+            "Optional move {x,y} is a shim over shared walk then mines if in range "
+            "(prefer standalone move for explore). "
             "No teleport; no amount/loot count. Find coords with observe → world-state first."
         ),
         "inputSchema": {
@@ -126,7 +128,10 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "move": {
                     "type": "object",
-                    "description": "Optional walk-to point before mining (path/walk; no teleport).",
+                    "description": (
+                        "Optional walk-to before mining (compat shim over shared path/walk; "
+                        "prefer standalone move). No teleport."
+                    ),
                     "properties": {
                         "x": {"type": "number"},
                         "y": {"type": "number"},
@@ -159,6 +164,27 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["recipe"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "move",
+        "description": (
+            "Walk the agent character to (x, y) via pathfinder + walking_state "
+            "(AAI-style; no teleport). Poll get_state.agent.position / moving / last_error. "
+            "Cancels in-flight walk or mine. Compose move then place/mine when in range."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Goal x coordinate."},
+                "y": {"type": "number", "description": "Goal y coordinate."},
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
             "additionalProperties": False,
         },
     },

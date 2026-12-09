@@ -6,6 +6,7 @@ local util = require("util")
 local agent = require("agent")
 local observe = require("observe")
 local place = require("place")
+local move = require("move")
 local mine = require("mine")
 local craft = require("craft")
 local tick = require("tick")
@@ -88,6 +89,15 @@ local function register_interface()
       local ok, result = pcall(place.run, args or {})
       if not ok then
         util.flog("place pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    move = function(args)
+      local ok, result = pcall(move.run, args or {})
+      if not ok then
+        util.flog("move pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result
