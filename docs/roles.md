@@ -65,7 +65,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 ### Reviewer
 
 1. [`../review/AGENTS.md`](../review/AGENTS.md)
-2. `gh pr view` / `gh pr diff` for the assigned PR
+2. `gh pr view` / `gh pr diff` for the assigned PR; confirm **Offline CI** is green when the PR touches Python suites ([`workflow.md`](workflow.md); [Offline CI vs live](operations.md#offline-ci-vs-live)) — do not re-run offline `unittest discover` by hand
 3. Root [`../AGENTS.md`](../AGENTS.md) + docs for touched areas ([`memory.md`](memory.md): findings stay on the PR)
 
 **Done when:** review posted with **Verdict** line (App formal state preferred; same-account `--comment` fallback if App secrets missing; draft-to-PM on harness write-deny); summary back to PM. **No merge.**

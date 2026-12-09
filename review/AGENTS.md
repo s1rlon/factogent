@@ -41,10 +41,11 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 1. `gh pr view <n>` and `gh pr diff <n>` (or the equivalent checkout of the PR branch against `main`).
 2. Root `AGENTS.md`, relevant `docs/`, and any touched tool README — docs must match behavior.
 3. Diff only: correctness, regressions, missing tests/smoke for new behavior, broken links, layout rules (tools in their own top-level dirs; no drive-by refactors).
-4. **Reviewability / size:** if the PR is a megadump (~1000+ lines of mixed concern, or ~5000+), prefer **REQUEST CHANGES** to split — do not rubber-stamp unreviewable PRs.
-5. **Module shape:** flag new megafile growth, unrelated domains crammed into one file, or layout inconsistency vs peer tools ([`../docs/architecture.md`](../docs/architecture.md#code-structure-module-shape)). PR-size ≪ 500 does not excuse catch-all modules — prefer **REQUEST CHANGES** when the file is already hard to edit.
-6. PII and secrets accidentally introduced in the diff.
-7. For `factorio-api/` / game bridge changes: RCON safety (no password logging), localhost/LAN assumptions, empty-body / multi-packet handling when relevant, mod/`remote` consistency with docs.
+4. **Offline unit suites:** check that **Offline CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) is green on the PR for `factorio-mcp` / `world-state`. **Do not re-run** those `unittest discover` commands by hand when the check passed. Fail or missing CI is a finding; green CI does **not** replace the Verdict. Live / `FACTOGENT_LIVE` / join-and-watch stay out of Actions ([Offline CI vs live](../docs/operations.md#offline-ci-vs-live)).
+5. **Reviewability / size:** if the PR is a megadump (~1000+ lines of mixed concern, or ~5000+), prefer **REQUEST CHANGES** to split — do not rubber-stamp unreviewable PRs.
+6. **Module shape:** flag new megafile growth, unrelated domains crammed into one file, or layout inconsistency vs peer tools ([`../docs/architecture.md`](../docs/architecture.md#code-structure-module-shape)). PR-size ≪ 500 does not excuse catch-all modules — prefer **REQUEST CHANGES** when the file is already hard to edit.
+7. PII and secrets accidentally introduced in the diff.
+8. For `factorio-api/` / game bridge changes: RCON safety (no password logging), localhost/LAN assumptions, empty-body / multi-packet handling when relevant, mod/`remote` consistency with docs.
 
 ## How to post the review
 
@@ -88,7 +89,7 @@ Keep it concrete and short:
 
 1. **Verdict** — required line as above.
 2. **Findings** — each item: location (path or hunk), what is wrong or risky, what “fixed” looks like. Separate blocking vs nit.
-3. **Non-findings** — optional one line if you checked something important and it was fine (tests, docs sync, no PII).
+3. **Non-findings** — optional one line if you checked something important and it was fine (Offline CI green, docs sync, no PII).
 
 Do not rubber-stamp. Do not demand out-of-scope rewrites. Do not start implementing fixes in the review session unless the consultant or PM gave you a separate fix task.
 
