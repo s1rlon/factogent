@@ -53,4 +53,5 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 ## After implementation
 
 - Open a PR referencing `#<n>` plus plan/signoff; use conventional commits (`feat:`, `fix:`, `docs:`, …). A **different** agent reviews via `review/AGENTS.md`.
+- **Offline suites:** optional local `python3 -m unittest discover -s factorio-mcp -v` / `… -s world-state -v` for fast feedback before push. The same discovers run on every PR via **Offline CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) — cite that check in the PR; reviewers must not re-run offline discovers by hand when CI is green. Live / `FACTOGENT_LIVE` / join-and-watch stay local or Cloud e2e ([Offline CI vs live](../docs/operations.md#offline-ci-vs-live)).
 - Do not merge. After consultant merge, the **planner** writes the next Issue’s plan file.

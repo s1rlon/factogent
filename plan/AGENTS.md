@@ -76,7 +76,7 @@ One paragraph: what “done” means for this slice.
 1. Ordered implementation steps (small enough to review).
 
 ## Done when
-Checklist the reviewer/auditor can verify.
+Checklist the reviewer/auditor can verify. For **offline** `factorio-mcp` / `world-state` unittest items, prefer **Offline CI green** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) over “re-run discover by hand”; keep live / `FACTOGENT_LIVE` / join-and-watch as separate local gates.
 
 ## Risks / open questions
 - …

@@ -77,6 +77,7 @@ For each gate:
 ### Offline CI vs live
 
 - **Actions = offline only.** Green Offline CI means the stdlib unit suites passed with `FACTOGENT_LIVE` unset — not that mod/RCON/Compose behavior works.
+- **Reviewers / implementors:** treat green Offline CI as the offline `unittest discover` proof for `factorio-mcp` / `world-state` — do not re-run those suites by hand when the check passed (`review/AGENTS.md`, `implement/AGENTS.md`). CI does not replace a different-agent Verdict or consultant merge.
 - **Live MCP e2e** stays Cloud/LXC with `FACTOGENT_LIVE=1` ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)).
 - **Join-and-watch** stays LAN Compose ([Join-and-watch demos](#join-and-watch-demos-capability-gates)).
 - **`player/`** stays the local LLM harness — separate from both CI and no-LLM demos.
