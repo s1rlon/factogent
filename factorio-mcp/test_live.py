@@ -11,6 +11,7 @@ from typing import Any
 
 from mcp_test_support import ROOT, McpSession
 
+
 def _inv_count(inventory: Any, name: str) -> int:
     if not isinstance(inventory, list):
         return 0
