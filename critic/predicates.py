@@ -1,0 +1,102 @@
+"""Live-state milestone predicates over MCP JSON snapshots (no achievements)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from entities import counts_name, entity_present, resource_counts_name, resource_present
+from inventory import capped_agent_item_count, main_item_count
+from result import CheckResult
+
+DRILL, FURNACE, IRON, PLATE = "burner-mining-drill", "stone-furnace", "iron-ore", "iron-plate"
+
+
+def check_agent_alive(state: Any) -> CheckResult:
+    agent = state.get("agent") if isinstance(state, dict) else None
+    ok = isinstance(agent, dict) and bool(agent)
+    return CheckResult(ok=ok, check="agent-alive", detail={"has_agent": ok})
+
+
+def check_iron_ore_in_hand_or_sight(
+    *,
+    inventory: Any = None,
+    state: Any = None,
+    observe: Any = None,
+    observe_counts: Any = None,
+) -> CheckResult:
+    held = main_item_count(inventory, IRON) or capped_agent_item_count(state, IRON)
+    sight = resource_present(observe, IRON) or resource_counts_name(observe_counts, IRON)
+    return CheckResult(
+        ok=held > 0 or sight,
+        check="iron-ore-in-hand-or-sight",
+        detail={"held": held, "in_sight": sight},
+    )
+
+
+def check_burner_machines_placed(
+    *,
+    observe: Any = None,
+    observe_counts: Any = None,
+    entity_inventories: dict[str, Any] | None = None,
+) -> CheckResult:
+    drill = entity_present(observe, DRILL) or counts_name(observe_counts, DRILL)
+    furnace = entity_present(observe, FURNACE) or counts_name(observe_counts, FURNACE)
+    fuel_hint: dict[str, Any] = {}
+    if isinstance(entity_inventories, dict):
+        for key in (DRILL, FURNACE):
+            inv = entity_inventories.get(key)
+            if isinstance(inv, dict):
+                fuel = ((inv.get("inventories") or {}).get("fuel") or {}).get("items")
+                fuel_hint[key] = bool(fuel)
+    return CheckResult(
+        ok=bool(drill and furnace),
+        check="burner-machines-placed",
+        detail={"drill": drill, "furnace": furnace, "fuel_hint": fuel_hint or None},
+    )
+
+
+def check_iron_plates_held(*, inventory: Any = None, state: Any = None) -> CheckResult:
+    held = main_item_count(inventory, PLATE)
+    source = "get_inventory"
+    if held <= 0:
+        held = capped_agent_item_count(state, PLATE)
+        source = "get_state.agent.inventory"
+    return CheckResult(
+        ok=held >= 1,
+        check="iron-plates-held",
+        detail={"held": held, "source": source},
+    )
+
+
+PREDICATES = {
+    "agent-alive": check_agent_alive,
+    "iron-ore-in-hand-or-sight": check_iron_ore_in_hand_or_sight,
+    "burner-machines-placed": check_burner_machines_placed,
+    "iron-plates-held": check_iron_plates_held,
+}
+
+
+def evaluate_milestone(
+    milestone_id: str,
+    *,
+    state: Any = None,
+    inventory: Any = None,
+    observe: Any = None,
+    observe_counts: Any = None,
+    entity_inventories: dict[str, Any] | None = None,
+) -> CheckResult:
+    if milestone_id == "agent-alive":
+        return check_agent_alive(state)
+    if milestone_id == "iron-ore-in-hand-or-sight":
+        return check_iron_ore_in_hand_or_sight(
+            inventory=inventory, state=state, observe=observe, observe_counts=observe_counts
+        )
+    if milestone_id == "burner-machines-placed":
+        return check_burner_machines_placed(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+        )
+    if milestone_id == "iron-plates-held":
+        return check_iron_plates_held(inventory=inventory, state=state)
+    return CheckResult(ok=False, check=milestone_id, detail={"error": "unknown milestone"})

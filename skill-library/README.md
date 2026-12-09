@@ -1,27 +1,21 @@
 # skill-library
 
-Reusable **OpenCode client skills** for the local Factorio player. Markdown procedures the model loads via OpenCode’s `skill` tool — **not** Factorio MCP tools and **not** an MCP skill server.
-
-## Exposure path
+Reusable **OpenCode client skills** for the local Factorio player — markdown procedures via OpenCode’s `skill` tool, **not** Factorio MCP tools.
 
 | Layer | Role |
 |---|---|
-| `skill-library/<id>/SKILL.md` | Procedure (YAML `name` + `description` for discovery) |
-| `player/opencode.jsonc` | `skills: ["../skill-library"]` + allowlisted `skill` IDs |
-| `factorio-mcp` | Game API only (`factorio_*` / unprefixed server names) |
+| `skill-library/<id>/SKILL.md` | Procedure (YAML `name` + `description`) |
+| `player/opencode.jsonc` | Discover `../skill-library` + allowlisted `skill` IDs |
+| `factorio-mcp` | Game API only (`factorio_*`) |
 
-Skills tell the player to call existing MCP tools (`observe`, `move`, `place`, `insert`, `take`, `get_entity_inventory`, `get_inventory`, `mine`, …). They never invent resources, run shell, or edit files.
+## Skills
 
-## Skills (v0 — burner path, #10)
-
-| ID (directory) | Purpose |
+| ID | Purpose |
 |---|---|
-| `setup-burner-drill` | Place + fuel a burner mining drill on a real ore patch |
-| `smelt-in-stone-furnace` | Place/fuel a stone furnace, load ore, take plates |
-| `burner-iron-plates` | Early iron-plate loop composing the two skills above |
+| `setup-burner-drill` | Place + fuel drill on a real ore patch (#10) |
+| `smelt-in-stone-furnace` | Place/fuel furnace, load ore, take plates (#10) |
+| `burner-iron-plates` | Early iron-plate loop (#10) |
+| `goal-stack` | v0 curriculum through iron plates (#12) |
+| `critic-check` | Verify active milestone from live MCP state (#12) |
 
-Permissions stay deny-`*` except `factorio_*` and these three `skill` IDs. Do not allow `skill` / `*` broadly.
-
-## No-LLM proof
-
-Same MCP sequence without a model: `factorio-mcp/smoke_burner_plates.py` (offline tests in `test_smoke_burner_plates.py`).
+Deny-`*` except `factorio_*` and these five skill IDs — not `skill` / `*` broadly. Packages: [`goal-stack/`](../goal-stack/), [`critic/`](../critic/). Smokes: `smoke_burner_plates.py`, `smoke_goal_critic.py`.

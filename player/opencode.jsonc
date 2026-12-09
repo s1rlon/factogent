@@ -22,7 +22,9 @@
         { "action": "factorio_*", "resource": "*", "effect": "allow" },
         { "action": "skill", "resource": "setup-burner-drill", "effect": "allow" },
         { "action": "skill", "resource": "smelt-in-stone-furnace", "effect": "allow" },
-        { "action": "skill", "resource": "burner-iron-plates", "effect": "allow" }
+        { "action": "skill", "resource": "burner-iron-plates", "effect": "allow" },
+        { "action": "skill", "resource": "goal-stack", "effect": "allow" },
+        { "action": "skill", "resource": "critic-check", "effect": "allow" }
       ]
     }
   }

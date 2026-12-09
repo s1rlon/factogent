@@ -15,11 +15,13 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `mcp_test_support.py` | Shared offline/live test session helpers |
 | `smoke_mine_iron.py` | No-LLM mine-iron vertical (#8): MCP stdio smoke |
 | `smoke_burner_plates.py` | No-LLM burner plates vertical (#10): place/fuel/load/take via MCP |
+| `smoke_goal_critic.py` | No-LLM goal-stack + critic (#12): ordered milestone checks over MCP reads |
 | `smoke_move.py` | No-LLM standalone walk (#89): `move` → poll `get_state.agent.position` |
 | `demo_join_watch_move_mine.py` | Join-and-watch demo (#93): move + mine loop for a human observer |
 | `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
 | `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
 | `test_smoke_burner_plates.py` | Offline sequence tests + live burner plates vertical |
+| `test_smoke_goal_critic.py` | Offline ordered-check tests + live goal/critic smoke |
 | `test_smoke_move.py` | Offline + live smoke for standalone `move` |
 | `test_demo_join_watch_move_mine.py` | Offline sequence tests for the join-and-watch demo |
 
@@ -141,6 +143,18 @@ FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.TestSmokeBurnerPlatesLive -v
 ```
 
 Map-tolerant: exit with a fixed reason when no iron is nearby or place/insert fails — never invent ore or plates. Cloud must not attach Factorio MCP / RCON.
+
+## Goal-stack + critic smoke (#12)
+
+Ordered milestone checks over live MCP snapshots (`goal-stack/` + `critic/`; OpenCode skills, not new MCP tools):
+
+```bash
+python3 factorio-mcp/smoke_goal_critic.py
+python3 -m unittest factorio-mcp.test_smoke_goal_critic -v
+FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.TestSmokeGoalCriticLive -v
+```
+
+Exit `0` only when `iron-plates-held` passes; else clear `milestone failed` / `mcp failed` — never invent plates. Prefer after `smoke_burner_plates.py` for a live pass.
 
 ## Standalone move (#89)
 

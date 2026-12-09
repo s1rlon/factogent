@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Offline (+ optional live) tests for the #12 goal/critic smoke."""
+
+from __future__ import annotations
+
+import json
+import os
+import unittest
+from typing import Any
+from unittest.mock import MagicMock
+
+import smoke_goal_critic as smoke
+from mcp_test_support import McpSession
+
+
+def _pong() -> dict[str, Any]:
+    return {"result": {"content": [{"type": "text", "text": "pong"}], "isError": False}}
+
+
+def _ok(obj: Any) -> dict[str, Any]:
+    return {"result": {"content": [{"type": "text", "text": json.dumps(obj)}], "isError": False}}
+
+
+def _inventory(**counts: int) -> dict[str, Any]:
+    items = [{"name": n, "count": c} for n, c in counts.items() if c]
+    empty = {"items": [], "distinct": 0, "count": 0}
+    return {
+        "ok": True,
+        "inventories": {
+            "main": {"items": items, "distinct": len(items), "count": sum(counts.values())},
+            "guns": empty,
+            "ammo": empty,
+            "armor": empty,
+            "trash": empty,
+        },
+    }
+
+
+def _observe(*, entities: list | None = None, resources: list | None = None) -> dict[str, Any]:
+    ents, res = entities or [], resources or []
+    return {
+        "ok": True,
+        "center": {"x": 0, "y": 0},
+        "radius": smoke.OBSERVE_RADIUS,
+        "matched": len(ents),
+        "offset": 0,
+        "returned": len(ents),
+        "has_more": False,
+        "entities": ents,
+        "resource_matched": len(res),
+        "resource_offset": 0,
+        "resource_returned": len(res),
+        "resource_has_more": False,
+        "resources": res,
+    }
+
+
+def _machines() -> list[dict[str, Any]]:
+    return [
+        {"name": "burner-mining-drill", "force": "player", "ghost": False},
+        {"name": "stone-furnace", "force": "player", "ghost": False},
+    ]
+
+
+class TestSmokeGoalCriticOffline(unittest.TestCase):
+    def test_evaluate_ordered_pass(self) -> None:
+        rows = smoke.evaluate_ordered(
+            {
+                "state": {"agent": {"position": {"x": 0, "y": 0}}},
+                "inventory": _inventory(**{"iron-ore": 1, "iron-plate": 2}),
+                "observe": _observe(
+                    entities=_machines(),
+                    resources=[{"name": "iron-ore", "amount": 10}],
+                ),
+            }
+        )
+        self.assertEqual(len(rows), 4)
+        self.assertTrue(all(r["ok"] for r in rows))
+
+    def test_evaluate_stops_on_first_fail(self) -> None:
+        rows = smoke.evaluate_ordered({"state": {"tick": 1}, "inventory": _inventory(), "observe": _observe()})
+        self.assertEqual(rows, [{"ok": False, "check": "agent-alive", "detail": {"has_agent": False}}])
+
+    def test_run_vertical_ok_and_no_plates(self) -> None:
+        session = MagicMock()
+        ok_script = [
+            _pong(),
+            _ok({"tick": 1, "agent": {"position": {"x": 0, "y": 0}}}),
+            _ok(_inventory(**{"iron-ore": 2, "iron-plate": 1})),
+            _ok(_observe(entities=_machines(), resources=[{"name": "iron-ore", "amount": 100}])),
+            _ok({"ok": True, "counts": {"burner-mining-drill": 1, "stone-furnace": 1}}),
+        ]
+        fail_script = [
+            _pong(),
+            _ok({"tick": 1, "agent": {"position": {"x": 0, "y": 0}}}),
+            _ok(_inventory(**{"iron-ore": 5})),
+            _ok(_observe(entities=_machines(), resources=[{"name": "iron-ore", "amount": 1}])),
+            _ok({"ok": True, "counts": {"burner-mining-drill": 1, "stone-furnace": 1}}),
+        ]
+
+        def play(script: list) -> None:
+            session.request.side_effect = lambda method, params=None: script.pop(0)
+
+        play(ok_script)
+        code, summary = smoke.run_vertical(session)
+        self.assertEqual(code, smoke.EXIT_OK)
+        self.assertEqual(len(summary["checks"]), 4)
+
+        play(fail_script)
+        code, summary = smoke.run_vertical(session)
+        self.assertEqual(code, smoke.EXIT_MILESTONE_FAILED)
+        self.assertEqual(summary["failed"]["check"], "iron-plates-held")
+
+
+@unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "FACTOGENT_LIVE!=1")
+class TestSmokeGoalCriticLive(unittest.TestCase):
+    def test_live_smoke(self) -> None:
+        session = McpSession()
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+            code, summary = smoke.run_vertical(session)
+        finally:
+            session.close()
+        self.assertIn(code, (smoke.EXIT_OK, smoke.EXIT_MILESTONE_FAILED), msg=summary)
+        self.assertIn("checks", summary)
+
+
+if __name__ == "__main__":
+    unittest.main()

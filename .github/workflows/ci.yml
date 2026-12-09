@@ -26,3 +26,9 @@ jobs:
 
       - name: world-state offline suites
         run: python3 -m unittest discover -s world-state -v
+
+      - name: goal-stack offline suites
+        run: python3 -m unittest discover -s goal-stack -v
+
+      - name: critic offline suites
+        run: python3 -m unittest discover -s critic -v
