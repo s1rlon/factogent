@@ -1,0 +1,21 @@
+# LAN join-and-watch Factorio stack (default bridge network).
+# Container binds 0.0.0.0 on fixed ports; host-side RCON_BIND is the trust boundary.
+# Run every compose command from this directory so .env is loaded (RCON_BIND is required).
+services:
+  factorio:
+    build:
+      context: .
+      args:
+        FACTORIO_VERSION: ${FACTORIO_VERSION:-2.1.25}
+    image: factogent-factorio:${FACTORIO_VERSION:-2.1.25}
+    stop_grace_period: 30s
+    ports:
+      - "${GAME_BIND:-0.0.0.0}:${GAME_PORT:-34197}:34197/udp"
+      - "${RCON_BIND:?set RCON_BIND to the host LAN IP}:${RCON_PORT:-27015}:27015/tcp"
+    volumes:
+      - factogent-data:/factorio/data
+      - ../mod:/factorio/mods:ro
+      - ../map-gen-settings.dev.json:/factorio/map-gen-settings.dev.json:ro
+
+volumes:
+  factogent-data:

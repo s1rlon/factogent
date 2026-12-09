@@ -1,6 +1,10 @@
 # Local downloads and runtime artifacts (never commit)
 .cache/
 
+# Compose host LAN bind (factorio-api/compose/.env.example is the template)
+factorio-api/compose/.env
+
+
 # Python bytecode cache (#57)
 __pycache__/
 *.pyc
