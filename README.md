@@ -1,0 +1,13 @@
+# factogent
+
+An AI that plays Factorio. Delivery agents build this repo; the **player harness** (`player/`) runs locally against private RCON. Start with [`AGENTS.md`](AGENTS.md) and [`docs/overview.md`](docs/overview.md).
+
+## Install `factogent-api` (desktop)
+
+The RCON bridge mod is **not** on the Factorio mod portal — “sync mods with server” cannot fetch it.
+
+1. Download the latest `factogent-api_*.zip` from [Releases](https://github.com/s1rlon/factogent/releases).
+2. Unzip / drop the `factogent-api_<version>/` folder into your desktop Factorio `mods/` directory and enable the mod.
+3. Desktop Factorio must match the demo host `FACTORIO_VERSION` (default **2.1.25**) and Space Age expansion mods (`elevated-rails`, `quality`, `recycler`, `space-age`).
+
+Join-and-watch client prep and LAN Compose: [`docs/operations.md`](docs/operations.md#join-and-watch-demos-capability-gates).
