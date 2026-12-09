@@ -86,7 +86,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 
 ## Bootstrap / first slice
 
-Active example: issue #6 (MCP action surface) after #11 done. **No `SIGNOFF` → no feature implementation.** Docs/process PRs are outside that gate.
+Active example (2026-12-09): issue [#8](https://github.com/s1rlon/factogent/issues/8) (no-LLM mine-iron via Factorio MCP) after #62/#76/#84 on `main`. **No `SIGNOFF` → no feature implementation.** Docs/process PRs are outside that gate.
 
 ## Related docs
 

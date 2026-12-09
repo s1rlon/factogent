@@ -32,7 +32,7 @@ cd player
 opencode mcp list
 ```
 
-Expect `factorio` connected. (Cloud builds usually lack OpenCode; run this locally before merge.)
+Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Cloud builds usually lack OpenCode; run this locally.
 
 ## Other MCP clients
 

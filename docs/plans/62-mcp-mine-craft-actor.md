@@ -1,8 +1,11 @@
 # Plan: Factorio MCP mine/craft via real agent character
 
 **GitHub issue:** #62
-**After merge:** #69 @ `11c465a` (world-state v0 + observe resources). Actor direction refined (former #53): **real character + player-like APIs**, not script cheats. Related: design [#77](https://github.com/s1rlon/factogent/issues/77); implement PR [#76](https://github.com/s1rlon/factogent/pull/76) (**hold merge**); staging [#78](https://github.com/s1rlon/factogent/pull/78). Out of scope: #66.
-**Plan amend:** 2026-12-09 — mine/reach/move binding supersedes prior plan text and auditor **SIGNOFF** [#74](https://github.com/s1rlon/factogent/issues/74). **Re-SIGNOFF required** before implement resumes.
+**Status:** done (merged [#76](https://github.com/s1rlon/factogent/pull/76); modularity follow-up [#84](https://github.com/s1rlon/factogent/pull/84))
+**After merge (plan-time baseline):** #69 @ `11c465a` (world-state v0 + observe resources). Actor direction refined (former #53): **real character + player-like APIs**, not script cheats. Related: design [#77](https://github.com/s1rlon/factogent/issues/77); implement [#76](https://github.com/s1rlon/factogent/pull/76); staging [#78](https://github.com/s1rlon/factogent/pull/78). Out of scope then: #66.
+**Plan amend (historical):** 2026-12-09 — mine/reach/move binding superseded prior text and SIGNOFF [#74](https://github.com/s1rlon/factogent/issues/74); re-SIGNOFF [#82](https://github.com/s1rlon/factogent/issues/82) then implement.
+
+> Historical plan text below (pre-/during-implement). Do not treat “hold #76” / open checkboxes as current board state — #76 merged; #62 closed.
 
 ## Goal
 
@@ -10,7 +13,7 @@ Give the player **hand actions** that behave like a **real Factorio character**,
 
 **Mine (consultant binding [#77](https://github.com/s1rlon/factogent/issues/77)):** time-gated for a **duration** (seconds/ticks) with progressive **`mining_state`-style** progress; the model **cannot** hold a button and must **poll `get_state`**. **No teleport** for reach. Optional **`move` `{x,y}`** walks via **AAI move-character** path/walk, then mines **if in range**. Mining targets a **real map entity** found via `observe` → `world-state` — never invent ore or choose an arbitrary loot count. **`place`** spends the matching item from that character’s inventory.
 
-Done means: visible agent character exists; `mine` / `craft` use real character APIs (documented); no `amount=` loot knob; mine is duration + progressive (not one-shot deplete-as-done); no teleport; optional AAI `move` then mine-if-in-range; craft uses `begin_crafting`; find-ore-before-mine path is smokeable; outputs stay bounded; PR stays reviewably small (split if needed). **Do not merge [#76](https://github.com/s1rlon/factogent/pull/76)** until mine matches this binding (amend #76 or redesign PR).
+Done means: visible agent character exists; `mine` / `craft` use real character APIs (documented); no `amount=` loot knob; mine is duration + progressive (not one-shot deplete-as-done); no teleport; optional AAI `move` then mine-if-in-range; craft uses `begin_crafting`; find-ore-before-mine path is smokeable; outputs stay bounded; PR stays reviewably small (split if needed). **Shipped** via amended [#76](https://github.com/s1rlon/factogent/pull/76).
 
 ## Binding design (consultant)
 
