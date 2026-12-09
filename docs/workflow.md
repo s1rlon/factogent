@@ -46,7 +46,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 2. **Open a PR** referencing the GitHub Issue **for feature/product slices**. Docs/process-only PRs skip the Issue. Everything in git; unfinished work is not done until committed. Use conventional commit messages.
 3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, posts `gh pr review --comment` with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`). Same GitHub account as the opener cannot use `--approve` / `--request-changes`; the Verdict line is authoritative for the consultant.
 4. **Consultant merges.** Agents never merge (`gh pr merge`, push to `main`, etc.).
-5. **Next plan.** After merge, the **planner** adds/updates `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). Spawn the planner on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split).
+5. **Next plan.** After merge, the **planner** adds/updates `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). Spawn the planner on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split). Plans should also respect **module shape** (no megafiles; domain modules — [`architecture.md`](architecture.md#code-structure-module-shape)), not only the line budget.
 6. **Audit (post-merge).** A different harness/agent loads `audit/AGENTS.md` and checks:
    - **Current step:** whole tree on `main`.
    - **Next plan:** the active `docs/plans/<n>-<slug>.md` (concrete, one slice, feasible; tied to its GitHub Issue).
@@ -77,6 +77,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 - [ ] Planner sessions use a stronger / higher-thinking model preference than implementor sessions.
 - [ ] Docs match claimed behavior.
 - [ ] Planned/landed PRs stay **reviewably small** (no ~5000+ line dumps).
+- [ ] New code keeps **module shape**: no catch-all megafiles; domain modules + helpers ([`architecture.md`](architecture.md#code-structure-module-shape)).
 - [ ] No feature implementation without **`Plan signoff: SIGNOFF`** for that issue’s plan file.
 - [ ] Every feature PR has a **different-agent** review with an explicit Verdict before consultant merge.
 - [ ] Agents did not merge to `main`.

@@ -73,3 +73,14 @@ Classical production/tech planners come later, after the bridge and early skills
 | `context/` | History clip + summarization (sized for a ~128k window) |
 
 There is no `repl/` or `agent/`, and no Node/TS harness. The in-process code-exec REPL and the hosted-model harness scaffold were dropped (consultant, 2026-12-08); why: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md#durable-why-staged-for-pm-backport).
+
+## Code structure (module shape)
+
+Complements the **PR-size** rule (aim ≪ 500 lines net; see [`workflow.md`](workflow.md)): that bound is about **review churn**. This section is about **file/module shape** so the tree stays editable between PRs.
+
+- **No megafiles.** Do not grow catch-all sources that are hard to navigate or edit. Prefer **domain-based modules** (one concern per file or small cluster) over a single kitchen-sink module.
+- **Consistent layout.** Within a tool package, keep the same shape: entrypoint, domain modules, helpers, tests — match peer tools when practical.
+- **Helpers over duplication.** Extract shared helpers when the same logic would otherwise be copy-pasted. Do **not** invent a repo-root shared dump; each tool stays in its own top-level directory (see layout rules above).
+- **When to split.** If a file is hard to review in isolation, or a change keeps touching unrelated domains in the same file, split by domain before the next feature lands on top of it.
+
+Durable *why:* [`staging-module-shape.md`](staging-module-shape.md) → ai-memory `decisions/module-shape.md`.
