@@ -70,4 +70,4 @@ Planned in #11 ([`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)). R
 
 ## Cursor Cloud
 
-Cloud Agent environment config (`.cursor/`), clone/branch/`gh`, secrets injection, `repo-location`/cwd, and the **no ai-memory** operating rules live in [`cursor-cloud.md`](cursor-cloud.md). Binary path, `start-server.sh`, and `--ping` / `--state` smoke above are the same contract on Cloud when the Build has prepared `.cache/factorio`.
+Cloud Agent environment config (`.cursor/`), clone/branch/`gh`, secrets injection, `repo-location`/cwd, and the **no ai-memory** operating rules live in [`cursor-cloud.md`](cursor-cloud.md). Binary path, `start-server.sh`, and `--ping` / `--state` smoke above are the same contract on Cloud when the Build has prepared `.cache/factorio`. For **live MCP e2e** (`FACTOGENT_LIVE=1`) on Cloud — background start, readiness, stop — see [Live MCP tests (e2e)](cursor-cloud.md#live-mcp-tests-e2e).

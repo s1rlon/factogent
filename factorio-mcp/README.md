@@ -67,6 +67,8 @@ python3 -m unittest discover -s factorio-mcp -v
 FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
 ```
 
+Live tests need the local headless stack (`factorio-api/scripts/start-server.sh` + RCON). Cloud Agents may run that recipe **inside their own VM** for e2e smoke; they still must not attach this MCP as a Cloud agent tool. Full Cloud start/stop recipe: [`docs/cursor-cloud.md`](../docs/cursor-cloud.md#live-mcp-tests-e2e).
+
 ## Wire into a client
 
 Point the client at `python3 <repo>/factorio-mcp/server.py` over stdio. For OpenCode, see [`player/`](../player/).

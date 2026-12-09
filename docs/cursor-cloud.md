@@ -49,7 +49,32 @@ python3 factorio-api/rcon_client.py --ping
 python3 factorio-api/rcon_client.py --state
 ```
 
+`start-server.sh` **blocks** (`exec` Factorio). In Cloud, run it in a **background shell or tmux**, then smoke from another shell. There is no `stop-server.sh` — stop with `kill -TERM` on the Factorio PID (it saves the map on shutdown).
+
 RCON password is generated under gitignored `.cache/rcon.password` (mode `600`) by the start script — not a dashboard secret.
+
+## Live MCP tests (e2e)
+
+Cloud Agents may run `factorio-mcp` **unit tests against the in-VM headless server** (localhost RCON). That is smoke/e2e for the bridge — **not** attaching Factorio MCP as a Cloud agent tool, and **not** running the player harness. Policy still forbids wiring this MCP into the Cloud agent’s own tool list or playing against private LAN RCON from Cloud.
+
+Recipe (repo root; Build has prepared `.cache/factorio`):
+
+```bash
+# Terminal A — blocks until stopped
+factorio-api/scripts/start-server.sh
+
+# Terminal B — wait until RCON answers (first Lua reply may be empty once; client retries)
+python3 factorio-api/rcon_client.py --ping
+python3 factorio-api/rcon_client.py --state
+
+# Live cases (skipped unless FACTOGENT_LIVE=1)
+FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
+
+# Stop Factorio (no stop script)
+kill -TERM "$(pgrep -f '/.cache/factorio/bin/x64/factorio')"
+```
+
+Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still passes; live cases skip. Details: [`factorio-mcp/README.md`](../factorio-mcp/README.md). Issue tracker: [#80](https://github.com/s1rlon/factogent/issues/80).
 
 ## Secrets (dashboard only)
 
