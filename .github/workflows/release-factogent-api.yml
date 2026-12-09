@@ -1,0 +1,114 @@
+# Release factogent-api zip when info.json version bumps on main.
+# No Factorio binary, RCON, Compose, or extra secrets — GITHUB_TOKEN only.
+# Separate from Offline CI (.github/workflows/ci.yml / #127).
+name: Release factogent-api
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "factorio-api/mod/factogent-api/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Zip and release
+    runs-on: ubuntu-latest
+    steps:
+      # v6+ required: this repo uses Git objectFormat sha256 (checkout@v4 inits sha1).
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Version gate
+        id: gate
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          MOD_INFO="factorio-api/mod/factogent-api/info.json"
+          VERSION="$(python3 -c 'import json; print(json.load(open("'"$MOD_INFO"'"))["version"])')"
+          TAG="factogent-api-v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "zip=factogent-api_${VERSION}.zip" >> "$GITHUB_OUTPUT"
+
+          # Harden before-SHA: push event "before" is all-zeros (sha1/sha256) or
+          # missing on workflow_dispatch / new-branch edge cases — fall back to HEAD^ .
+          BEFORE="${EVENT_BEFORE:-}"
+          if [ -z "$BEFORE" ] || printf '%s' "$BEFORE" | grep -Eq '^0+$'; then
+            if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+              BEFORE="$(git rev-parse HEAD^)"
+              echo "before-SHA unavailable or all-zero; using HEAD^ ${BEFORE}"
+            else
+              BEFORE=""
+              echo "no previous commit; treating as first tree"
+            fi
+          fi
+
+          PREV=""
+          if [ -n "$BEFORE" ]; then
+            PREV="$(git show "${BEFORE}:${MOD_INFO}" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' || true)"
+          fi
+
+          if [ -n "$PREV" ] && [ "$PREV" = "$VERSION" ]; then
+            echo "version unchanged (${VERSION}); skip release"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "tag ${TAG} already exists; skip release (idempotent)"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Also skip if the remote already has the tag (shallow local miss unlikely with fetch-depth 0).
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "tag ${TAG} already on origin; skip release (idempotent)"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "version bump ${PREV:-<none>} -> ${VERSION}; will release ${TAG}"
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build Factorio zip
+        if: steps.gate.outputs.should_release == 'true'
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+          ZIP: ${{ steps.gate.outputs.zip }}
+        run: |
+          set -euo pipefail
+          MOD_SRC="factorio-api/mod/factogent-api"
+          STAGE_ROOT="${RUNNER_TEMP}/factogent-api-release"
+          FOLDER="factogent-api_${VERSION}"
+          rm -rf "${STAGE_ROOT}"
+          mkdir -p "${STAGE_ROOT}"
+          cp -a "${MOD_SRC}" "${STAGE_ROOT}/${FOLDER}"
+          (
+            cd "${STAGE_ROOT}"
+            zip -r "${GITHUB_WORKSPACE}/${ZIP}" "${FOLDER}"
+          )
+          echo "Zip listing:"
+          unzip -l "${ZIP}"
+          # Sanity: Factorio expects top-level factogent-api_<version>/
+          unzip -l "${ZIP}" | grep -q " ${FOLDER}/info.json"
+
+      - name: Create GitHub Release
+        if: steps.gate.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.gate.outputs.tag }}
+          name: factogent-api ${{ steps.gate.outputs.version }}
+          files: ${{ steps.gate.outputs.zip }}
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          body: |
+            Factorio desktop mod zip for LAN join-and-watch (not on the mod portal).
+
+            **Install:** download `factogent-api_${{ steps.gate.outputs.version }}.zip` → drop into Factorio `mods/` → enable. Desktop Factorio must match the demo host `FACTORIO_VERSION` (default **2.1.25**) with Space Age expansion mods enabled. See [operations.md](https://github.com/s1rlon/factogent/blob/main/docs/operations.md#join-and-watch-demos-capability-gates) / #132.

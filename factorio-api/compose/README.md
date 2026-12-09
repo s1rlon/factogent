@@ -69,11 +69,12 @@ at save create and shutdown. That is expected; it is not a failure.
 
 ## Client prep (consultant desktop)
 
-Before Direct-connect (see operations.md):
+Before Direct-connect (see [operations.md](../../docs/operations.md#join-and-watch-demos-capability-gates) and root [README](../../README.md#install-factogent-api-desktop)):
 
-1. Manually copy `factorio-api/mod/factogent-api` into the desktop Factorio `mods/` folder (version = that folder’s `info.json`; **not** on the mod portal).
-2. Desktop Factorio version must equal `FACTORIO_VERSION` in `.env` (default **2.1.25**).
-3. Own **Space Age**; enable `elevated-rails`, `quality`, `recycler`, `space-age` (same set as `mod-list.json`).
+1. **Primary:** download `factogent-api_*.zip` from [Releases](https://github.com/s1rlon/factogent/releases) and drop the inner folder into desktop Factorio `mods/` (**not** on the mod portal). Match the version the Compose host is running.
+2. **Fallback:** copy `factorio-api/mod/factogent-api` from a checkout into `mods/` (server still uses this tree via the Compose bind-mount).
+3. Desktop Factorio version must equal `FACTORIO_VERSION` in `.env` (default **2.1.25**).
+4. Own **Space Age**; enable `elevated-rails`, `quality`, `recycler`, `space-age` (same set as `mod-list.json`).
 
 ## Demo run (operator LAN machine)
 
