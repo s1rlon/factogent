@@ -9,6 +9,9 @@ on:
       - main
     paths:
       - "factorio-api/mod/factogent-api/**"
+      # Workflow fixes must re-enter the gate (e.g. recover a missed tag after a
+      # failed zip build) without bumping info.json past the intended version.
+      - ".github/workflows/release-factogent-api.yml"
   workflow_dispatch:
 
 permissions:
@@ -37,6 +40,17 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "zip=factogent-api_${VERSION}.zip" >> "$GITHUB_OUTPUT"
 
+          tag_exists() {
+            git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1 \
+              || git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1
+          }
+
+          if tag_exists; then
+            echo "tag ${TAG} already exists; skip release (idempotent)"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           # Harden before-SHA: push event "before" is all-zeros (sha1/sha256) or
           # missing on workflow_dispatch / new-branch edge cases — fall back to HEAD^ .
           BEFORE="${EVENT_BEFORE:-}"
@@ -56,21 +70,11 @@ jobs:
           fi
 
           if [ -n "$PREV" ] && [ "$PREV" = "$VERSION" ]; then
-            echo "version unchanged (${VERSION}); skip release"
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "tag ${TAG} already exists; skip release (idempotent)"
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # Also skip if the remote already has the tag (shallow local miss unlikely with fetch-depth 0).
-          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "tag ${TAG} already on origin; skip release (idempotent)"
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            # Version string unchanged: normally a lua-only / workflow-only push.
+            # If the tag is still missing (failed earlier Release attempt, or
+            # workflow_dispatch recovery), publish the current info.json version.
+            echo "version unchanged (${VERSION}) but tag ${TAG} missing; will release (recovery)"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -90,14 +94,18 @@ jobs:
           rm -rf "${STAGE_ROOT}"
           mkdir -p "${STAGE_ROOT}"
           cp -a "${MOD_SRC}" "${STAGE_ROOT}/${FOLDER}"
+          # Zip with a *relative* archive path inside STAGE_ROOT. Absolute
+          # archive paths from a different cwd are mishandled on some Ubuntu
+          # runners (Info-ZIP "name not matched" → empty/misplaced zip).
           (
             cd "${STAGE_ROOT}"
-            zip -r "${GITHUB_WORKSPACE}/${ZIP}" "${FOLDER}"
+            zip -r "${ZIP}" "${FOLDER}"
           )
+          cp -f "${STAGE_ROOT}/${ZIP}" "${GITHUB_WORKSPACE}/${ZIP}"
           echo "Zip listing:"
-          unzip -l "${ZIP}"
+          unzip -l "${GITHUB_WORKSPACE}/${ZIP}"
           # Sanity: Factorio expects top-level factogent-api_<version>/
-          unzip -l "${ZIP}" | grep -q " ${FOLDER}/info.json"
+          unzip -l "${GITHUB_WORKSPACE}/${ZIP}" | grep -q " ${FOLDER}/info.json"
 
       - name: Create GitHub Release
         if: steps.gate.outputs.should_release == 'true'
