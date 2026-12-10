@@ -9,7 +9,7 @@ from milestones import MILESTONE_IDS, MILESTONES
 
 
 class TestGoalStack(unittest.TestCase):
-    def test_ordered_through_red_science(self) -> None:
+    def test_ordered_through_lab_research(self) -> None:
         ids = [m.id for m in list_milestones()]
         self.assertEqual(
             ids,
@@ -21,10 +21,12 @@ class TestGoalStack(unittest.TestCase):
                 "copper-ore-in-hand-or-sight",
                 "copper-plates-held",
                 "automation-science-held",
+                "lab-placed",
+                "automation-researched",
             ],
         )
         self.assertEqual(ids, list(MILESTONE_IDS))
-        self.assertEqual(len(MILESTONES), 7)
+        self.assertEqual(len(MILESTONES), 9)
 
     def test_current_and_next(self) -> None:
         self.assertEqual(current(None).id, "agent-alive")
@@ -34,7 +36,9 @@ class TestGoalStack(unittest.TestCase):
         self.assertIsNone(current(done))
         self.assertEqual(next_after("agent-alive").id, "iron-ore-in-hand-or-sight")
         self.assertEqual(next_after("iron-plates-held").id, "copper-ore-in-hand-or-sight")
-        self.assertEqual(next_after("automation-science-held"), None)
+        self.assertEqual(next_after("automation-science-held").id, "lab-placed")
+        self.assertEqual(next_after("lab-placed").id, "automation-researched")
+        self.assertEqual(next_after("automation-researched"), None)
         self.assertEqual(next_after("nope"), None)
 
     def test_get_milestone(self) -> None:
@@ -42,6 +46,12 @@ class TestGoalStack(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertIn("get_inventory", m.mcp_reads)
         self.assertIn("make-red-science", m.burner_skills)
+        lab = get_milestone("lab-placed")
+        self.assertIsNotNone(lab)
+        self.assertIn("lab-research-automation", lab.burner_skills)
+        researched = get_milestone("automation-researched")
+        self.assertIsNotNone(researched)
+        self.assertIn("get_research", researched.mcp_reads)
         self.assertIsNone(get_milestone("lab-fed"))
 
 

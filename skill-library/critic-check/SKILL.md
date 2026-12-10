@@ -16,5 +16,7 @@ Ask **did that work?** Mirrors `critic/` predicates. **Live Factorio MCP predica
 | `copper-ore-in-hand-or-sight` | `get_inventory` / `observe` / `observe_counts` | copper ore held or in sight |
 | `copper-plates-held` | `get_inventory` | ≥1 `copper-plate` |
 | `automation-science-held` | `get_inventory` | ≥1 `automation-science-pack` |
+| `lab-placed` | `observe` / `observe_counts` | player-force `lab` (not ghost) |
+| `automation-researched` | `get_research` | technology `automation` `researched=true` |
 
-On fail, do not fake success. Ghosts / enemy force do not count. No new MCP tools. Lab feed / Windows checks stay out of scope.
+On fail, do not fake success. Ghosts / enemy force do not count. No new MCP tools. Windows / belt-assembler factory checks stay out of scope.

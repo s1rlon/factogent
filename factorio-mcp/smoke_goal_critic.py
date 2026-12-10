@@ -49,12 +49,14 @@ def ok_json(session: Any, name: str, args: dict | None = None) -> dict[str, Any]
 def fetch_snapshots(session: Any) -> dict[str, Any]:
     state = ok_json(session, "get_state")
     inventory = ok_json(session, "get_inventory")
+    research = ok_json(session, "get_research", {"filter": ["researched", "current"], "name": "automation"})
     pos = ((state.get("agent") or {}).get("position") or {})
     x, y = float(pos.get("x") or 0.0), float(pos.get("y") or 0.0)
     args = {"x": x, "y": y, "radius": OBSERVE_RADIUS}
     return {
         "state": state,
         "inventory": inventory,
+        "research": research,
         "observe": ok_json(session, "observe", {**args, "offset": 0, "limit": 100}),
         "observe_counts": ok_json(session, "observe_counts", args),
     }
@@ -70,6 +72,7 @@ def evaluate_ordered(snapshots: dict[str, Any]) -> list[dict[str, Any]]:
             observe=snapshots.get("observe"),
             observe_counts=snapshots.get("observe_counts"),
             entity_inventories=snapshots.get("entity_inventories"),
+            research=snapshots.get("research"),
         )
         results.append(check.as_dict())
         if not check.ok:
@@ -89,7 +92,7 @@ def run_vertical(session: Any) -> tuple[int, dict[str, Any]]:
         summary["milestones"] = [m.id for m in list_milestones()]
         if (
             results
-            and results[-1].get("check") == "automation-science-held"
+            and results[-1].get("check") == "automation-researched"
             and results[-1].get("ok")
         ):
             summary["status"] = "ok"
