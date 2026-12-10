@@ -95,10 +95,10 @@ When filing or triaging GitHub Issues:
 
 1. **Search open Issues** (title + labels `audit` / `qa` / `player-feedback` / `bug`) before creating a near-same finding.
 2. **Prefer the older, more specific Issue as canonical** unless a newer one is clearly the better source of truth (then comment on the older and close *it* as duplicate).
-3. **Clear duplicates:** comment with a link to the canonical Issue, then close. Use close reason **`not planned`** for true duplicates; use **`completed`** when the work already shipped (merge PR / slice reference — not “duplicate”). Prefer App identity (`GH_TOKEN="$(scripts/gh-app-token)"`).
-4. **QA confirmation of an open audit bug:** either comment evidence on the canonical Issue *or* file a short `qa` Issue that links the canonical and is closed as duplicate once linked — do not run two fix tracks.
+3. **Clear duplicates:** comment with a link to the canonical Issue, then close with **`gh issue close <n> --reason duplicate --duplicate-of <canonical>`** (marks the GitHub duplicate relationship). Prefer App identity (`GH_TOKEN="$(scripts/gh-app-token)"`). Reserve **`not planned`** for abandoned / out-of-scope work — not for duplicates.
+4. **QA confirmation of an open audit bug:** either comment evidence on the canonical Issue *or* file a short `qa` Issue that links the canonical and is closed with **`--reason duplicate --duplicate-of <canonical>`** once linked — do not run two fix tracks.
 5. **When unsure** (related but different machine/API/contract): leave both open; cross-link; assign the same priority cluster. Do **not** close.
-6. **Shipped slices / consumed plan-signoff Issues:** close as **completed** with the merge PR / slice reference (not “duplicate”).
+6. **Shipped slices / consumed plan-signoff Issues:** close as **`completed`** with the merge PR / slice reference (not “duplicate”).
 
 ## Explicit non-responsibilities
 
