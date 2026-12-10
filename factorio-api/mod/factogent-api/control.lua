@@ -4,6 +4,7 @@
 
 local util = require("util")
 local agent = require("agent")
+local announce = require("announce")
 local observe = require("observe")
 local observe_counts = require("observe_counts")
 local place = require("place")
@@ -22,6 +23,15 @@ local function register_interface()
     ping = function()
       util.flog("ping tick=" .. tostring(game.tick))
       return "pong"
+    end,
+
+    announce = function(args)
+      local ok, result = pcall(announce.run, args or {})
+      if not ok then
+        util.flog("announce pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
     end,
 
     ---@return string JSON snapshot safe with zero connected players

@@ -1242,6 +1242,132 @@ class TestServer(unittest.TestCase):
         self.assertTrue(bad.get("isError", False))
         self.assertEqual(bad["content"][0]["text"], "bad arguments")
 
+    def test_announce_lua_contract(self) -> None:
+        """Static guard: announce.lua + control remote; game.print only; not in TOOLS."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        announce_lua = (mod_dir / "announce.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn("function announce.run", announce_lua)
+        self.assertIn("game.print", announce_lua)
+        self.assertIn("MESSAGE_MAX", announce_lua)
+        self.assertIn('util.err_result("bad arguments")', announce_lua)
+        self.assertIn('require("announce")', control_lua)
+        self.assertIn("announce = function", control_lua)
+        mod = load_server()
+        tool_names = [t["name"] for t in mod.TOOLS]
+        self.assertNotIn("announce", tool_names)
+        self.assertNotIn("announce", mod.ACTION_TOOLS)
+
+    def test_announce_format_filter_toggle(self) -> None:
+        """Unit: message format/truncation/redaction; filter; env default off."""
+        import os
+        import unittest.mock as mock
+
+        import mcp_announce
+
+        self.assertEqual(
+            mcp_announce.ANNOUNCE_TOOLS,
+            frozenset(
+                {"move", "mine", "place", "craft", "insert", "take", "set_research"}
+            ),
+        )
+        for silent in (
+            "ping",
+            "get_state",
+            "observe",
+            "observe_counts",
+            "get_inventory",
+            "get_craft_queue",
+            "get_entity_inventory",
+            "get_research",
+            "get_item",
+        ):
+            self.assertNotIn(silent, mcp_announce.ANNOUNCE_TOOLS)
+
+        msg = mcp_announce.format_announce_message(
+            "mine", {"x": 12.5, "y": -3, "name": "iron-ore"}
+        )
+        self.assertTrue(msg.startswith("[factogent] mine "))
+        self.assertIn('"name":"iron-ore"', msg)
+        self.assertLessEqual(len(msg), mcp_announce.MESSAGE_MAX)
+
+        long_args = {"recipe": "x" * 200}
+        truncated = mcp_announce.format_announce_message("craft", long_args)
+        self.assertEqual(len(truncated), mcp_announce.MESSAGE_MAX)
+        self.assertTrue(truncated.endswith("…"))
+
+        redacted = mcp_announce.format_announce_message(
+            "place",
+            {
+                "name": "stone-furnace",
+                "password": "super-secret",
+                "token": "abc",
+                "path": "/home/operator/secret",
+            },
+        )
+        self.assertNotIn("super-secret", redacted)
+        self.assertNotIn("abc", redacted)
+        self.assertNotIn("/home/operator/secret", redacted)
+        self.assertIn("<redacted>", redacted)
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FACTOGENT_ANNOUNCE", None)
+            self.assertFalse(mcp_announce.announce_enabled())
+            self.assertFalse(mcp_announce.should_announce("mine"))
+
+        with mock.patch.dict(os.environ, {"FACTOGENT_ANNOUNCE": "0"}, clear=False):
+            self.assertFalse(mcp_announce.should_announce("mine"))
+
+        with mock.patch.dict(os.environ, {"FACTOGENT_ANNOUNCE": "1"}, clear=False):
+            self.assertTrue(mcp_announce.should_announce("mine"))
+            self.assertFalse(mcp_announce.should_announce("observe"))
+            self.assertFalse(mcp_announce.should_announce("ping"))
+
+    def test_announce_nonfatal_and_skipped_when_off(self) -> None:
+        """Announce off → no RCON; announce failure must not flip primary isError."""
+        import os
+        import unittest.mock as mock
+
+        import mcp_actions
+        import mcp_announce
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FACTOGENT_ANNOUNCE", None)
+            with mock.patch.object(mcp_announce, "remote_call_with_args") as announce_rcon:
+                with mock.patch.object(
+                    mcp_actions, "remote_call_with_args", return_value='{"ok":true}'
+                ) as action_rcon:
+                    result = mcp_actions.call_action_tool(
+                        "mine", {"x": 1, "y": 2, "name": "iron-ore"}
+                    )
+            announce_rcon.assert_not_called()
+            action_rcon.assert_called_once()
+            self.assertFalse(result.get("isError", False))
+
+        with mock.patch.dict(os.environ, {"FACTOGENT_ANNOUNCE": "1"}, clear=False):
+            with mock.patch.object(
+                mcp_announce,
+                "remote_call_with_args",
+                side_effect=OSError("announce down"),
+            ) as announce_rcon:
+                with mock.patch.object(
+                    mcp_actions, "remote_call_with_args", return_value='{"ok":true}'
+                ) as action_rcon:
+                    result = mcp_actions.call_action_tool(
+                        "mine", {"x": 1, "y": 2, "name": "iron-ore"}
+                    )
+            announce_rcon.assert_called_once()
+            self.assertEqual(announce_rcon.call_args.args[0], "announce")
+            action_rcon.assert_called_once()
+            self.assertFalse(result.get("isError", False))
+
+            with mock.patch.object(mcp_announce, "remote_call_with_args") as announce_rcon:
+                with mock.patch.object(
+                    mcp_actions, "remote_call_with_args", return_value='{"ok":true}'
+                ):
+                    mcp_actions.call_action_tool("observe", {"x": 0, "y": 0})
+            announce_rcon.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

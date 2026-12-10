@@ -99,11 +99,14 @@ For each gate:
 FACTOGENT_RCON_HOST=<demo-host> \
 FACTOGENT_RCON_PORT=27015 \
 FACTOGENT_RCON_PASSWORD=<LAN-private secret from host> \
+FACTOGENT_ANNOUNCE=1 \
 python3 factorio-mcp/demo_join_watch_move_mine.py
 # optional: … demo_join_watch_move_mine.py --loops 2
 ```
 
 Include `FACTOGENT_RCON_PORT` whenever the published port is not `27015`. `FACTOGENT_RCON_PASSWORD` env wins over `.cache/rcon.password`.
+
+**Chat visibility (#262):** set `FACTOGENT_ANNOUNCE=1` on the MCP process so write tools (`move` / `mine` / …) print `[factogent] …` into the Factorio chat console for co-present observers. Default is **off** (unset/`0`) so Offline CI and headless smokes stay quiet. High-frequency reads (`ping` / `get_state` / `observe*`) and heavy inventory/research/item reads stay silent. Announce is best-effort and never fails the primary tool.
 
 Stdout is redacted JSON (tick / positions / inventory snippet / loop status). First concrete gates (#93): **move** + **mine** (iron/coal). On a barren map, a watchable `move` plus an explicit `no_ore_nearby` mine failure still counts for this gate. Later capabilities (build, shoot, ship, planet, …) are **follow-up Issues** — not implemented here.
 
