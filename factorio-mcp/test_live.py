@@ -34,7 +34,10 @@ def _rcon_exec(body: str) -> str:
 
 
 def _force_recreate_agent_character() -> None:
-    """Destroy existing agent character + clear unit so next ensure is a create grant."""
+    """Destroy agent + clear unit and starter-grant flag so next ensure creates + grants.
+
+    Leaves ``agent_world_bootstrapped`` set so ticks do not auto-respawn (#225).
+    """
     lua = (
         "local unit=storage.agent_character_unit_number;"
         "local surf_name=storage.agent_character_surface;"
@@ -44,10 +47,30 @@ def _force_recreate_agent_character() -> None:
         "for _,e in pairs(surf.find_entities_filtered{name='character',force='player'}) do "
         "if e.valid and e.unit_number==unit then e.destroy() end end end;"
         "storage.agent_character_unit_number=nil;"
+        "storage.agent_starters_granted=nil;"
         "rcon.print('ok')"
     )
     out = _rcon_exec(f"/silent-command {lua}")
     assert "ok" in out, f"recreate prep failed: {out!r}"
+
+
+def _reset_world_bootstrap_for_tick_ensure() -> None:
+    """Destroy agent and clear bootstrap + grant flags so the next tick ensures once."""
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "if unit and surf then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force='player'}) do "
+        "if e.valid and e.unit_number==unit then e.destroy() end end end;"
+        "storage.agent_character_unit_number=nil;"
+        "storage.agent_starters_granted=nil;"
+        "storage.agent_world_bootstrapped=nil;"
+        "rcon.print('ok')"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"bootstrap reset failed: {out!r}"
 
 
 def _gun_ammo_counts() -> dict[str, int]:
@@ -625,6 +648,96 @@ class TestLive(unittest.TestCase):
                     _destroy_nearby(name, x, y)
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] place-direction teardown warn: {exc}")
+            session.close()
+
+    def test_character_readable_before_write_and_no_tick_respawn(self) -> None:
+        """World-ready bootstrap: reads see agent before write; destroy does not tick-respawn (#225)."""
+        import time
+
+        _reset_world_bootstrap_for_tick_ensure()
+        session = McpSession()
+        try:
+            session.initialize()
+            # Wait for first-tick bootstrap (no MCP write).
+            agent_payload = None
+            for _ in range(20):
+                time.sleep(0.25)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})[
+                    "result"
+                ]
+                self.assertFalse(state.get("isError", False), state)
+                agent_payload = json.loads(state["content"][0]["text"]).get("agent")
+                if agent_payload:
+                    break
+            self.assertIsInstance(agent_payload, dict, "expected get_state.agent after bootstrap")
+            self.assertIn("unit_number", agent_payload)
+
+            inv = session.request("tools/call", {"name": "get_inventory", "arguments": {}})[
+                "result"
+            ]
+            self.assertFalse(inv.get("isError", False), inv)
+            inv_obj = json.loads(inv["content"][0]["text"])
+            self.assertTrue(inv_obj["ok"])
+            main_items = inv_obj["inventories"]["main"]["items"]
+            for name in ("burner-mining-drill", "stone-furnace", "iron-plate"):
+                self.assertGreaterEqual(
+                    _inv_count(main_items, name),
+                    1,
+                    f"expected starter {name} after bootstrap: {main_items}",
+                )
+            pos = agent_payload.get("position") or {"x": 0, "y": 0}
+            observe = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": float(pos.get("x") or 0),
+                        "y": float(pos.get("y") or 0),
+                        "type": "character",
+                        "radius": 8,
+                    },
+                },
+            )["result"]
+            self.assertFalse(observe.get("isError", False), observe)
+            obs_obj = json.loads(observe["content"][0]["text"])
+            self.assertGreaterEqual(
+                int(obs_obj.get("matched") or 0),
+                1,
+                f"expected observable character after bootstrap: {obs_obj}",
+            )
+            print(
+                f"[live] #225 bootstrap reads-before-write unit={agent_payload.get('unit_number')}"
+            )
+
+            # Destroy + clear unit and starter flag; bootstrapped stays set → no tick respawn.
+            _force_recreate_agent_character()
+            for _ in range(6):
+                time.sleep(0.25)
+                missing = session.request(
+                    "tools/call", {"name": "get_inventory", "arguments": {}}
+                )["result"]
+                self.assertTrue(missing.get("isError", False), missing)
+                self.assertEqual(missing["content"][0]["text"], "no agent character")
+                state_miss = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                self.assertFalse(state_miss.get("isError", False), state_miss)
+                self.assertNotIn("agent", json.loads(state_miss["content"][0]["text"]))
+                self.assertTrue(_agent_unit_still_nil(), "tick must not auto-respawn after destroy")
+
+            # Write ensure recreates + re-grants once (flag cleared by recreate helper).
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            after = session.request("tools/call", {"name": "get_inventory", "arguments": {}})[
+                "result"
+            ]
+            self.assertFalse(after.get("isError", False), after)
+            after_main = json.loads(after["content"][0]["text"])["inventories"]["main"]["items"]
+            self.assertGreaterEqual(_inv_count(after_main, "stone-furnace"), 1, after_main)
+            print("[live] #225 destroy no-respawn + write recreate ok")
+        finally:
             session.close()
 
     def test_freeplay_starter_inventory(self) -> None:

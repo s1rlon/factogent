@@ -185,6 +185,10 @@ end
 script.on_init(function()
   util.flog("on_init")
   storage.agent_character_unit_number = storage.agent_character_unit_number or nil
+  -- World-ready bootstrap (#225): ensure character exists before first MCP write.
+  local surface = game.surfaces["nauvis"] or game.surfaces[1]
+  local force = game.forces["player"]
+  agent.bootstrap_if_needed(surface, force)
   register_interface()
 end)
 

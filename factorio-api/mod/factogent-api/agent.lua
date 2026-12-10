@@ -4,6 +4,11 @@ local util = require("util")
 
 local agent = {}
 
+-- Preferred spawn search: widen once if the first radius is fully blocked.
+local SPAWN_RADIUS = 64
+local SPAWN_RADIUS_WIDE = 256
+local SPAWN_PRECISION = 1
+
 -- Vanilla freeplay created_items fallback when freeplay remote is absent.
 local FALLBACK_CREATED_ITEMS = {
   ["iron-plate"] = 8,
@@ -162,6 +167,25 @@ function agent.find_agent_character(surface, force)
   return nil
 end
 
+local function resolve_spawn_position(spawn_surface, preferred)
+  local pos = spawn_surface.find_non_colliding_position(
+    "character",
+    preferred,
+    SPAWN_RADIUS,
+    SPAWN_PRECISION
+  )
+  if pos then
+    return pos
+  end
+  -- Widen once; if still nil, create fails with cannot spawn character (#198.4 / #225).
+  return spawn_surface.find_non_colliding_position(
+    "character",
+    preferred,
+    SPAWN_RADIUS_WIDE,
+    SPAWN_PRECISION
+  )
+end
+
 -- Create-if-missing mod-owned agent character. Never touches connected players.
 function agent.ensure_agent_character(surface, force)
   local existing = agent.find_agent_character(surface, force)
@@ -169,10 +193,14 @@ function agent.ensure_agent_character(surface, force)
     return existing
   end
 
-  local pos = storage.agent_character_position or { x = 0, y = 0 }
+  local preferred = storage.agent_character_position or { x = 0, y = 0 }
   local spawn_surface = surface
   if storage.agent_character_surface and game.surfaces[storage.agent_character_surface] then
     spawn_surface = game.surfaces[storage.agent_character_surface]
+  end
+  local pos = resolve_spawn_position(spawn_surface, preferred)
+  if not pos then
+    return nil, "cannot spawn character"
   end
   local character = spawn_surface.create_entity({
     name = "character",
@@ -185,16 +213,48 @@ function agent.ensure_agent_character(surface, force)
   storage.agent_character_unit_number = character.unit_number
   storage.agent_character_surface = spawn_surface.name
   storage.agent_character_position = { x = character.position.x, y = character.position.y }
-  grant_starter_inventory(character)
+  local starters_note = "starters skipped (already granted)"
+  if not storage.agent_starters_granted then
+    grant_starter_inventory(character)
+    storage.agent_starters_granted = true
+    starters_note = "starters granted"
+  end
   util.flog(
     "agent character created tick="
       .. tostring(game.tick)
       .. " unit="
       .. tostring(character.unit_number)
-      .. " starters granted"
+      .. " "
+      .. starters_note
   )
   return character
 end
 
+-- World-ready ensure once per save (#225). Never call from on_load.
+-- Sets agent_world_bootstrapped after the attempt so a failed spawn does not spin.
+function agent.bootstrap_if_needed(surface, force)
+  if storage.agent_world_bootstrapped then
+    return
+  end
+  if not surface or not force then
+    return
+  end
+  if agent.find_agent_character(surface, force) then
+    storage.agent_world_bootstrapped = true
+    return
+  end
+  local character, err = agent.ensure_agent_character(surface, force)
+  storage.agent_world_bootstrapped = true
+  if not character then
+    util.flog("bootstrap ensure failed: " .. tostring(err))
+  else
+    util.flog(
+      "bootstrap ensure ok unit="
+        .. tostring(character.unit_number)
+        .. " tick="
+        .. tostring(game.tick)
+    )
+  end
+end
 
 return agent

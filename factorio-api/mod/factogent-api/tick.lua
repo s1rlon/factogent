@@ -65,6 +65,12 @@ function tick.register()
   end)
 
   script.on_event(defines.events.on_tick, function()
+    -- Characterless loads: one-shot world-ready ensure (not in on_load; #225).
+    -- Mid-session destroy leaves agent_world_bootstrapped set → no tick auto-respawn.
+    if not storage.agent_world_bootstrapped then
+      agent.bootstrap_if_needed(util.agent_surface(), game.forces["player"])
+    end
+
     local craft_watch = craft_stats.is_armed()
     -- Early out when no agent jobs (avoid work every tick before character exists).
     if (
