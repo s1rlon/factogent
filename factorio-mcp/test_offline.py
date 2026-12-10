@@ -67,14 +67,15 @@ class TestServer(unittest.TestCase):
                     "set_recipe",
                     "inspect_terrain",
                     "find_nearest",
+                    "can_place",
                     "move",
                     "get_craft_queue",
                     "chat",
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
-            # observe_counts/observe/inspect_terrain/find_nearest/get_craft_queue/
-            # get_research/get_item; writes are NOT.
+            # observe_counts/observe/inspect_terrain/find_nearest/can_place/
+            # get_craft_queue/get_research/get_item; writes are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -84,6 +85,7 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["inspect_terrain"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["find_nearest"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["can_place"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_research"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_item"]["annotations"]["readOnlyHint"])
@@ -147,6 +149,17 @@ class TestServer(unittest.TestCase):
             self.assertEqual(
                 set(nearest_schema["properties"].keys()),
                 {"x", "y", "name", "type", "resource_name", "max_radius", "surface"},
+            )
+            can_place_schema = tool_map["can_place"]["inputSchema"]
+            self.assertEqual(can_place_schema["required"], ["name", "x", "y"])
+            self.assertFalse(can_place_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(can_place_schema["properties"].keys()),
+                {"name", "x", "y", "direction", "directions", "radius", "surface", "force"},
+            )
+            self.assertEqual(
+                can_place_schema["properties"]["directions"].get("enum"),
+                ["cardinals"],
             )
             get_research_schema = tool_map["get_research"]["inputSchema"]
             self.assertFalse(get_research_schema.get("additionalProperties", True))
@@ -397,7 +410,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/inspect_terrain/find_nearest/move closed-port."""
+        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/inspect_terrain/find_nearest/can_place/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -421,6 +434,7 @@ class TestServer(unittest.TestCase):
             ),
             ("inspect_terrain", {"x": 0, "y": 0}),
             ("find_nearest", {"x": 0, "y": 0, "resource_name": "iron-ore"}),
+            ("can_place", {"name": "stone-furnace", "x": 0, "y": 0}),
             ("move", {"x": 1, "y": 1}),
         )
         for tool_name, arguments in calls:
@@ -1190,6 +1204,52 @@ class TestServer(unittest.TestCase):
         self.assertIn("search_resources", nearest_lua)
         self.assertIn("not search_entities and not search_resources", nearest_lua)
 
+    def test_can_place_lua_contract(self) -> None:
+        """Static guard: can_place charted-only single+scan + manual build_check (#369)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        can_place_lua = (mod_dir / "can_place.lua").read_text(encoding="utf-8")
+        place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        import mcp_announce
+        import mcp_constants as mod
+
+        self.assertIn("function can_place.run", can_place_lua)
+        self.assertIn("is_chunk_charted", can_place_lua)
+        self.assertIn("function position_chunk_charted", can_place_lua)
+        self.assertIn("MAX_RADIUS = 16", can_place_lua)
+        self.assertIn("DEFAULT_RADIUS = 0", can_place_lua)
+        self.assertIn("HIT_CAP = 20", can_place_lua)
+        self.assertIn("cardinals", can_place_lua)
+        self.assertIn("build_check_type.manual", can_place_lua)
+        self.assertIn("defines.build_check_type.manual", can_place_lua)
+        self.assertIn('util.err_result("unknown entity")', can_place_lua)
+        self.assertIn('util.err_result("bad arguments")', can_place_lua)
+        self.assertIn("charted_tiles_checked", can_place_lua)
+        self.assertIn("Charted-only gate before engine", can_place_lua)
+        # Uncharted single-point must never call engine placeability.
+        single_idx = can_place_lua.find("if radius == 0 then")
+        self.assertGreater(single_idx, 0)
+        single_block = can_place_lua[single_idx : single_idx + 900]
+        chart_idx = single_block.find("position_chunk_charted")
+        engine_idx = single_block.find("engine_placeable")
+        self.assertGreater(chart_idx, 0)
+        self.assertGreater(engine_idx, chart_idx)
+        self.assertIn("if charted then", single_block)
+        # Scan path also gates before engine.
+        self.assertIn(
+            "if position_chunk_charted(chart_force, surface, tx, ty) then",
+            can_place_lua,
+        )
+        self.assertGreaterEqual(can_place_lua.count("is_chunk_charted"), 1)
+        self.assertGreaterEqual(can_place_lua.count("position_chunk_charted"), 2)
+        # place.lua shares manual build_check_type.
+        self.assertIn("build_check_type = defines.build_check_type.manual", place_lua)
+        self.assertIn('require("can_place")', control_lua)
+        self.assertIn("can_place = function", control_lua)
+        self.assertIn("can_place", mod.ACTION_TOOLS)
+        self.assertIn("can_place", mod.SERVER_INSTRUCTIONS)
+        self.assertNotIn("can_place", mcp_announce.ANNOUNCE_TOOLS)
+
     def test_set_recipe_lua_contract(self) -> None:
         """Static guard: set_recipe.lua assembling-machine only; furnace rejected (#253)."""
         import re
@@ -1758,6 +1818,7 @@ class TestServer(unittest.TestCase):
             "observe_counts",
             "inspect_terrain",
             "find_nearest",
+            "can_place",
             "get_inventory",
             "get_craft_queue",
             "get_entity_inventory",

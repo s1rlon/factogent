@@ -1172,6 +1172,154 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_can_place_charted_only(self) -> None:
+        """#369: can_place charted-only; offshore-pump cardinals; fog single-point.
+
+        Live gate seed: ``284042001``. Relies on orphan vision/ensure chart near spawn.
+        """
+        session = McpSession()
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(move.get("isError"), move)
+
+            # Fogged single-point → charted false / all placeable false / ok (no engine peek).
+            fog = session.request(
+                "tools/call",
+                {
+                    "name": "can_place",
+                    "arguments": {
+                        "name": "offshore-pump",
+                        "x": 50000.0,
+                        "y": 50000.0,
+                        "directions": "cardinals",
+                    },
+                },
+            )["result"]
+            self.assertFalse(fog.get("isError"), fog)
+            fog_obj = json.loads(fog["content"][0]["text"])
+            self.assertTrue(fog_obj.get("ok"))
+            self.assertFalse(fog_obj.get("charted"))
+            self.assertEqual(fog_obj.get("radius"), 0)
+            checks = fog_obj.get("checks") or []
+            self.assertEqual(len(checks), 4)
+            self.assertTrue(all(c.get("placeable") is False for c in checks))
+            print("[live] can_place fog single-point → charted=false placeable=false")
+
+            # Fogged scan → empty valid with ok.
+            fog_scan = session.request(
+                "tools/call",
+                {
+                    "name": "can_place",
+                    "arguments": {
+                        "name": "offshore-pump",
+                        "x": 50000.0,
+                        "y": 50000.0,
+                        "radius": 4,
+                        "directions": "cardinals",
+                    },
+                },
+            )["result"]
+            self.assertFalse(fog_scan.get("isError"), fog_scan)
+            fog_scan_obj = json.loads(fog_scan["content"][0]["text"])
+            self.assertTrue(fog_scan_obj.get("ok"))
+            self.assertEqual(int(fog_scan_obj.get("charted_tiles_checked") or 0), 0)
+            self.assertEqual(fog_scan_obj.get("valid") or [], [])
+            print("[live] can_place fog scan → empty valid")
+
+            # Unknown entity / bad direction.
+            bad = session.request(
+                "tools/call",
+                {
+                    "name": "can_place",
+                    "arguments": {"name": "not-a-real-entity", "x": 0, "y": 0},
+                },
+            )["result"]
+            self.assertTrue(bad.get("isError"), bad)
+
+            # Near charted water: scan for offshore-pump greens.
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local f=game.forces['player'];"
+                "local water=nil;"
+                "for _,t in pairs(s.find_tiles_filtered{area={{-128,-128},{128,128}}}) do "
+                "if string.find(t.name,'water',1,true) then "
+                "local c={x=math.floor(t.position.x/32),y=math.floor(t.position.y/32)};"
+                "if f.is_chunk_charted(s,c) then water=t.position; break end end end;"
+                "if water then "
+                "f.chart(s,{{x=water.x-24,y=water.y-24},{x=water.x+24,y=water.y+24}});"
+                "end;"
+                "rcon.print(helpers.table_to_json("
+                "{water=water and {x=water.x,y=water.y} or nil}))"
+            )
+            water_out = _rcon_exec(f"/silent-command {lua}").strip()
+            water_info = json.loads(water_out) if water_out else {}
+            water = water_info.get("water")
+            if water:
+                scan = session.request(
+                    "tools/call",
+                    {
+                        "name": "can_place",
+                        "arguments": {
+                            "name": "offshore-pump",
+                            "x": float(water["x"]),
+                            "y": float(water["y"]),
+                            "radius": 8,
+                            "directions": "cardinals",
+                        },
+                    },
+                )["result"]
+                self.assertFalse(scan.get("isError"), scan)
+                scan_obj = json.loads(scan["content"][0]["text"])
+                self.assertTrue(scan_obj.get("ok"))
+                self.assertGreater(int(scan_obj.get("charted_tiles_checked") or 0), 0)
+                valid = scan_obj.get("valid") or []
+                self.assertGreaterEqual(len(valid), 1, scan_obj)
+                hit = valid[0]
+                self.assertIn(hit.get("direction"), ("north", "east", "south", "west"))
+                # Soft place check when items+range allow (fixture insert + move).
+                _rcon_exec(
+                    "/silent-command local a=storage.agent_character_unit_number;"
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    "for _,e in pairs(s.find_entities_filtered{name='character',force=f}) do "
+                    "if e.unit_number==a then e.insert{name='offshore-pump',count=1} break end end"
+                )
+                session.request(
+                    "tools/call",
+                    {
+                        "name": "move",
+                        "arguments": {"x": float(hit["x"]) + 2.0, "y": float(hit["y"])},
+                    },
+                )
+                import time
+
+                time.sleep(2.0)
+                placed = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": "offshore-pump",
+                            "x": float(hit["x"]),
+                            "y": float(hit["y"]),
+                            "direction": hit["direction"],
+                        },
+                    },
+                )["result"]
+                if not placed.get("isError"):
+                    self.assertTrue(json.loads(placed["content"][0]["text"]).get("ok"))
+                    print(f"[live] can_place offshore-pump hit@{hit} → place ok")
+                else:
+                    print(f"[live] can_place hit@{hit}; place deferred (reach/items)")
+            else:
+                print("[live] can_place: no charted water in ±128 (skip coast assert)")
+        finally:
+            session.close()
+
     def test_mine_craft_place_smoke(self) -> None:
         """observe_counts + observe → optional move → mine + get_state; craft; place."""
         import time

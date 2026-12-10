@@ -81,6 +81,7 @@ function place.run(args)
     position = pos,
     direction = direction,
     force = place_force,
+    build_check_type = defines.build_check_type.manual,
   }) then
     return util.err_result("cannot place")
   end

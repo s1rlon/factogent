@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.25"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.26"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -30,7 +30,7 @@ PLACE_DIRECTION_NAMES = (
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, inspect_terrain, find_nearest, "
-    "get_craft_queue, get_research, get_item) and "
+    "can_place, get_craft_queue, get_research, get_item) and "
     "write (place, insert, take, mine, craft, set_research, set_recipe, move, chat) on "
     "the visible mod-managed agent character. "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
@@ -54,6 +54,8 @@ SERVER_INSTRUCTIONS = (
     "Read charted tiles/walkability with inspect_terrain (not move probes; skips fog). "
     "Find the nearest charted entity/resource with find_nearest (is_chunk_charted only; "
     "empty hit when none in explored area — not a god-view / observe substitute). "
+    "Preview placement with can_place (engine can_place_entity, charted-only; "
+    "compose inspect_terrain → can_place → move/place — green ≠ items+reach). "
     "Drills dump ore at drop_position — take from a collector chest/belt or hand-mine "
     "piles/resources/trees with mine (nil unit_number tick re-resolve); never take from "
     "drill output or aim take at ground piles. Prefer these over raw RCON. "
@@ -91,6 +93,7 @@ ACTION_TOOLS = frozenset(
         "observe_counts",
         "inspect_terrain",
         "find_nearest",
+        "can_place",
         "place",
         "insert",
         "take",
@@ -679,6 +682,65 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "can_place",
+        "description": (
+            "Read-only place preview: engine can_place_entity with manual "
+            "build_check_type (player green-box spirit). Charted-only for every "
+            "candidate including single-point — uncharted never peeks the engine. "
+            "radius 0 (default) = one tile; radius>0 = bounded scan (max 16) of "
+            "valid {x,y,direction} hits (cap 20, nearest first). directions="
+            "cardinals sweeps N/E/S/W (mutually exclusive with direction). "
+            "Does not check inventory or build_distance — green here ≠ place will "
+            "succeed. Compose inspect_terrain (coast) → can_place → move/place. "
+            "Prefer directions=cardinals for offshore-pump."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Entity prototype name (e.g. offshore-pump).",
+                },
+                "x": {"type": "number", "description": "Check center / scan origin x."},
+                "y": {"type": "number", "description": "Check center / scan origin y."},
+                "direction": {
+                    "type": "string",
+                    "description": (
+                        "Factorio 2.1 defines.direction name (default north). "
+                        "Mutually exclusive with directions=cardinals."
+                    ),
+                    "enum": list(PLACE_DIRECTION_NAMES),
+                },
+                "directions": {
+                    "type": "string",
+                    "description": (
+                        "Omit, or 'cardinals' for N/E/S/W sweep "
+                        "(mutually exclusive with direction)."
+                    ),
+                    "enum": ["cardinals"],
+                },
+                "radius": {
+                    "type": "number",
+                    "description": (
+                        "0 (default) = single-point; >0 = scan radius in tiles "
+                        "(max 16)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "force": {
+                    "type": "string",
+                    "description": "Would-be entity owner force (default player).",
+                },
+            },
+            "required": ["name", "x", "y"],
             "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True},

@@ -18,6 +18,7 @@ local research = require("research")
 local set_recipe = require("set_recipe")
 local inspect_terrain = require("inspect_terrain")
 local find_nearest = require("find_nearest")
+local can_place = require("can_place")
 local item = require("item")
 local tick = require("tick")
 
@@ -247,6 +248,15 @@ local function register_interface()
       local ok, result = pcall(find_nearest.run, args or {})
       if not ok then
         util.flog("find_nearest pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    can_place = function(args)
+      local ok, result = pcall(can_place.run, args or {})
+      if not ok then
+        util.flog("can_place pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result
