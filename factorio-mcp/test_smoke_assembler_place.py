@@ -67,6 +67,8 @@ def _asm_obs(x: float = 4.0, y: float = 0.0) -> dict[str, Any]:
 
 
 def _happy_script() -> list[dict[str, Any]]:
+    # place @ (4,0); stand clear @ (1,0) — never on the 3×3 tile (#309)
+    stand_x, stand_y = smoke.stand_clear_of_place(4.0, 0.0)
     return [
         _pong(),
         _ok({"ok": True, "name": "assembling-machine-1", "unlocked": True, "matched": 1}),
@@ -78,7 +80,7 @@ def _happy_script() -> list[dict[str, Any]]:
         _ok({"ok": True, "entities": [], "matched": 0, "has_more": False, "resources": []}),
         _ok(_state()),
         _ok({"ok": True}),
-        _ok(_state(4, 0)),
+        _ok(_state(stand_x, stand_y)),
         _ok({"ok": True, "name": "assembling-machine-1", "position": {"x": 4, "y": 0}}),
         _ok(_asm_obs()),
         _ok({"ok": True, "counts": {"assembling-machine-1": 1}}),
@@ -116,6 +118,25 @@ class TestSmokeAssemblerPlaceOffline(unittest.TestCase):
         names = {c[0] for c in session.calls}
         self.assertTrue({"craft", "place", "get_item"} <= names)
         self.assertNotIn("set_recipe", names)
+        move_args = [args for name, args in session.calls if name == "move"]
+        place_args = [args for name, args in session.calls if name == "place"]
+        self.assertEqual(len(place_args), 1)
+        self.assertEqual(place_args[0].get("x"), 4)
+        self.assertEqual(place_args[0].get("y"), 0)
+        self.assertEqual(len(move_args), 1)
+        self.assertEqual(
+            (move_args[0].get("x"), move_args[0].get("y")),
+            smoke.stand_clear_of_place(4.0, 0.0),
+        )
+        self.assertNotEqual(
+            (move_args[0].get("x"), move_args[0].get("y")),
+            (place_args[0].get("x"), place_args[0].get("y")),
+        )
+
+    def test_stand_clear_outside_footprint(self) -> None:
+        sx, sy = smoke.stand_clear_of_place(24.0, 20.0)
+        self.assertEqual((sx, sy), (21.0, 20.0))
+        self.assertGreaterEqual(abs(sx - 24.0), smoke.PLACE_STAND_CLEAR)
 
     def test_craft_refused(self) -> None:
         script = [
