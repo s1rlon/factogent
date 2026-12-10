@@ -15,6 +15,10 @@ local SPAWN_RADIUS_WIDE = 256
 local SPAWN_PRECISION = 1
 -- Cheap chart-tag position sync while moving / standing (ticks).
 local CHART_TAG_SYNC_TICKS = 30
+-- Orphan vision → force.chart cadence (same spirit as chart-tag throttle) (#366).
+local VISION_CHART_TICKS = 30
+-- Chart radius around orphan center (tiles): 2 chunks; larger than tag pad ±16.
+local VISION_CHART_RADIUS = 64
 
 -- Project baseline create-time starters (#338) — not vanilla freeplay created_items.
 -- Always this constant; never prefer the freeplay remote (would reintroduce iron plates / mag×10).
@@ -163,6 +167,47 @@ function agent.maybe_sync_chart_tag(character, force)
   agent.sync_chart_tag(character, force)
 end
 
+-- Ongoing orphan vision → force.chart (±VISION_CHART_RADIUS). Soft-fail; never
+-- blocks writes. Separate from chart-tag first-place pad (#366).
+function agent.chart_vision(character, force)
+  if not character or not character.valid or not force then
+    return
+  end
+  local surface = character.surface
+  if not surface then
+    return
+  end
+  local pos = character.position
+  local r = VISION_CHART_RADIUS
+  local ok, err = pcall(function()
+    force.chart(surface, {
+      { x = pos.x - r, y = pos.y - r },
+      { x = pos.x + r, y = pos.y + r },
+    })
+  end)
+  if not ok then
+    util.flog(
+      "vision chart soft-fail tick="
+        .. tostring(game.tick)
+        .. " err="
+        .. tostring(err)
+    )
+  end
+  storage.agent_vision_chart_last_tick = game.tick
+end
+
+-- Throttled vision chart from on_tick (independent of chart-tag move-only path).
+function agent.maybe_chart_vision(character, force)
+  if not character or not character.valid or not force then
+    return
+  end
+  local last = storage.agent_vision_chart_last_tick or 0
+  if game.tick - last < VISION_CHART_TICKS then
+    return
+  end
+  agent.chart_vision(character, force)
+end
+
 -- Capped main-inventory summary for tool payloads.
 function agent.inventory_summary(character)
   local inv = character.get_main_inventory()
@@ -308,6 +353,7 @@ end
 function agent.ensure_agent_character(surface, force)
   local existing = agent.find_agent_character(surface, force)
   if existing then
+    agent.chart_vision(existing, force)
     agent.sync_chart_tag(existing, force)
     return existing
   end
@@ -348,6 +394,7 @@ function agent.ensure_agent_character(surface, force)
       .. " "
       .. starters_note
   )
+  agent.chart_vision(character, force)
   agent.sync_chart_tag(character, force)
   return character
 end
@@ -363,6 +410,7 @@ function agent.bootstrap_if_needed(surface, force)
   end
   local existing = agent.find_agent_character(surface, force)
   if existing then
+    agent.chart_vision(existing, force)
     agent.sync_chart_tag(existing, force)
     storage.agent_world_bootstrapped = true
     return

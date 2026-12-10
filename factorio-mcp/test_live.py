@@ -964,6 +964,104 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_inspect_terrain_charted_only(self) -> None:
+        """#358/#366: charted terrain summary; fogged area empty; water when charted.
+
+        Live gate seed: ``284042001``. Relies on orphan vision/ensure chart near spawn.
+        """
+        session = McpSession()
+        try:
+            session.initialize()
+            # Touch ensure/vision via a short land move so spawn pad is charted.
+            move = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(move.get("isError"), move)
+
+            near = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {"x": 0, "y": 0, "radius": 8},
+                },
+            )["result"]
+            self.assertFalse(near.get("isError"), near)
+            near_obj = json.loads(near["content"][0]["text"])
+            self.assertTrue(near_obj.get("ok"))
+            self.assertEqual(near_obj.get("radius"), 8)
+            self.assertGreater(int(near_obj.get("charted_tiles") or 0), 0)
+            self.assertIn("counts", near_obj)
+            self.assertIn("walkable", near_obj)
+            self.assertIn("blocked", near_obj)
+            self.assertIn("flags", near_obj)
+            self.assertIsInstance(near_obj.get("sample"), list)
+            self.assertLessEqual(len(near_obj["sample"]), 20)
+            print(
+                f"[live] inspect_terrain near spawn charted={near_obj['charted_tiles']} "
+                f"walkable={near_obj['walkable']} blocked={near_obj['blocked']}"
+            )
+
+            far = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {"x": 50000.0, "y": 50000.0, "radius": 4},
+                },
+            )["result"]
+            self.assertFalse(far.get("isError"), far)
+            far_obj = json.loads(far["content"][0]["text"])
+            self.assertTrue(far_obj.get("ok"))
+            self.assertEqual(int(far_obj.get("charted_tiles") or 0), 0)
+            self.assertEqual(int(far_obj.get("walkable") or 0), 0)
+            self.assertEqual(int(far_obj.get("blocked") or 0), 0)
+            print("[live] inspect_terrain far fog → empty charted payload")
+
+            # Fixture: chart a water tile if present, then assert flags.water.
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local f=game.forces['player'];"
+                "local found=nil;"
+                "for _,t in pairs(s.find_tiles_filtered{area={{-128,-128},{128,128}},"
+                "name={'water','water-shallow','water-mud','deepwater','deepwater-green',"
+                "'water-green','water-wube'}}) do "
+                "found=t; break end;"
+                "if found then "
+                "f.chart(s,{{x=found.position.x-2,y=found.position.y-2},"
+                "{x=found.position.x+2,y=found.position.y+2}});"
+                "rcon.print(helpers.table_to_json({x=found.position.x,y=found.position.y,"
+                "name=found.name}))"
+                " else rcon.print('none') end"
+            )
+            water_out = _rcon_exec(f"/silent-command {lua}").strip()
+            if water_out and water_out != "none":
+                water_pos = json.loads(water_out)
+                water = session.request(
+                    "tools/call",
+                    {
+                        "name": "inspect_terrain",
+                        "arguments": {
+                            "x": water_pos["x"],
+                            "y": water_pos["y"],
+                            "radius": 2,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(water.get("isError"), water)
+                water_obj = json.loads(water["content"][0]["text"])
+                self.assertTrue(water_obj.get("ok"))
+                self.assertGreater(int(water_obj.get("charted_tiles") or 0), 0)
+                self.assertTrue((water_obj.get("flags") or {}).get("water"))
+                self.assertGreater(int(water_obj.get("blocked") or 0), 0)
+                print(
+                    f"[live] inspect_terrain water@{water_pos} "
+                    f"flags={water_obj.get('flags')} blocked={water_obj.get('blocked')}"
+                )
+            else:
+                print("[live] inspect_terrain: no nearby water tile in ±128 (skip water assert)")
+        finally:
+            session.close()
+
     def test_mine_craft_place_smoke(self) -> None:
         """observe_counts + observe → optional move → mine + get_state; craft; place."""
         import time

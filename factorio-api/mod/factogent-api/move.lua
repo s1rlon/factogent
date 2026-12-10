@@ -30,6 +30,16 @@ function move.cancel_jobs(character)
   storage.agent_last_error = nil
 end
 
+-- Tile blocks player walk when collision_mask.layers.player is set (#321 / #358).
+function move.tile_blocks_player(tile)
+  if not tile or not tile.valid then
+    return true
+  end
+  local mask = tile.prototype and tile.prototype.collision_mask
+  local layers = mask and mask.layers
+  return layers ~= nil and layers.player == true
+end
+
 -- Sync standable check before pathing (#321). Fail closed on ungenerated chunks
 -- and goals with no character footprint within PATH_GOAL_RADIUS (water/cliff/void/blocked).
 -- character may be nil; when present, already-within-radius covers self-collision at goal.
@@ -63,12 +73,7 @@ function move.validate_goal(surface, goal, character)
     local dy = character.position.y - goal.y
     if (dx * dx + dy * dy) <= (move.PATH_GOAL_RADIUS * move.PATH_GOAL_RADIUS) then
       local tile = surface.get_tile(goal.x, goal.y)
-      if not tile or not tile.valid then
-        return false
-      end
-      local mask = tile.prototype and tile.prototype.collision_mask
-      local layers = mask and mask.layers
-      if layers and layers.player then
+      if move.tile_blocks_player(tile) then
         return false
       end
       return true

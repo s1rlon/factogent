@@ -101,18 +101,26 @@ function tick.register()
     local surface = util.agent_surface()
     local force = game.forces["player"]
     -- Early out when no agent jobs (avoid work every tick before character exists).
-    -- Still allow throttled chart-tag sync while idle (#341).
+    -- Still allow throttled chart-tag + orphan vision chart while idle (#341 / #366).
+    local has_character = surface and force and storage.agent_character_unit_number
     local tag_due = (
-      surface
-      and force
-      and storage.agent_character_unit_number
+      has_character
       and (game.tick - (storage.agent_chart_tag_last_sync_tick or 0) >= 30)
     )
+    local vision_due = (
+      has_character
+      and (game.tick - (storage.agent_vision_chart_last_tick or 0) >= 30)
+    )
     if not has_jobs and not craft_watch then
-      if tag_due then
+      if tag_due or vision_due then
         local idle_character = agent.find_agent_character(surface, force)
         if idle_character and idle_character.valid then
-          agent.maybe_sync_chart_tag(idle_character, force)
+          if vision_due then
+            agent.maybe_chart_vision(idle_character, force)
+          end
+          if tag_due then
+            agent.maybe_sync_chart_tag(idle_character, force)
+          end
         end
       end
       return
@@ -141,6 +149,9 @@ function tick.register()
       craft_stats.tick(character, force, surface)
     end
 
+    if vision_due then
+      agent.maybe_chart_vision(character, force)
+    end
     if tag_due then
       agent.maybe_sync_chart_tag(character, force)
     end
@@ -153,6 +164,7 @@ function tick.register()
         move.stop_walking(character)
         storage.agent_walk = nil
         storage.agent_character_position = { x = character.position.x, y = character.position.y }
+        agent.chart_vision(character, force)
         agent.sync_chart_tag(character, force)
         mine.try_start_pending_mine(character, surface)
       else

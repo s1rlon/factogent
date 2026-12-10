@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.23"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.24"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -29,8 +29,8 @@ PLACE_DIRECTION_NAMES = (
 )
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
-    "get_entity_inventory, observe_counts, observe, get_craft_queue, get_research, "
-    "get_item) and "
+    "get_entity_inventory, observe_counts, observe, inspect_terrain, get_craft_queue, "
+    "get_research, get_item) and "
     "write (place, insert, take, mine, craft, set_research, set_recipe, move, chat) on "
     "the visible mod-managed agent character. "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
@@ -51,6 +51,7 @@ SERVER_INSTRUCTIONS = (
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable, "
     "prefix, or exact name); each row has unlock_path + craft recipes + place_cost — "
     "compose get_research for tech prereqs/science_cost (not live craftable counts). "
+    "Read charted tiles/walkability with inspect_terrain (not move probes; skips fog). "
     "Drills dump ore at drop_position — take from a collector chest/belt or hand-mine "
     "piles/resources/trees with mine (nil unit_number tick re-resolve); never take from "
     "drill output or aim take at ground piles. Prefer these over raw RCON. "
@@ -86,6 +87,7 @@ ACTION_TOOLS = frozenset(
     {
         "observe",
         "observe_counts",
+        "inspect_terrain",
         "place",
         "insert",
         "take",
@@ -604,6 +606,36 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["x", "y"],
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "inspect_terrain",
+        "description": (
+            "Read a compact charted-only tile/walkability summary around (x, y) "
+            "(default radius 8, max 16). Skips uncharted chunks (force player "
+            "is_chunk_charted) — no god-view beyond fog. Returns counts, "
+            "walkable/blocked tallies (same player-collision spirit as move "
+            "validate_goal), optional water/cliff flags, and a capped sample "
+            "(≤20 rows). Prefer this over probing move for water/cliffs. "
+            "Uncharted-only queries return an empty charted payload (ok), not an error."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Center x coordinate."},
+                "y": {"type": "number", "description": "Center y coordinate."},
+                "radius": {
+                    "type": "number",
+                    "description": "Scan radius in tiles (default 8, max 16).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
     },
     {
         "name": "move",
