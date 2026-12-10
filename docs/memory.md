@@ -73,6 +73,8 @@ Canonical staging bodies:
 - [`staging-qa-fresh-known-world-at-start.md`](staging-qa-fresh-known-world-at-start.md) → ingest as `decisions/qa-fresh-known-world-at-start.md` (QA Start fresh disposable save + fail-closed baseline #284).
 - [`staging-mcp-chat-tool.md`](staging-mcp-chat-tool.md) → ingest as `decisions/mcp-chat-tool.md` (intentional MCP `chat` / `[Clanker]` outbox #293 vs #262 announce).
 - [`staging-mine-nil-unit-number.md`](staging-mine-nil-unit-number.md) → ingest as `decisions/mine-nil-unit-number.md` (mine tick identity for nil `unit_number`; piles/trees via existing `mine` #319).
+- [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → ingest as `decisions/orphan-fow-inspect-terrain.md` (orphan vision `force.chart` + charted-only `inspect_terrain` #366/#358; blocks #367).
+- [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
 
 ### PM detect / backport checklist
 
@@ -222,4 +224,6 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for headless character actor (#62): [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → `decisions/headless-character-actor.md` (orphan actor; map blip optional chart-tag)
 - Staging for connected player Clanker (#133, **superseded**): [`staging-clanker-connected-player.md`](staging-clanker-connected-player.md) → `decisions/clanker-connected-player.md`
 - Staging for orphan Clanker + chart-tag blip (#340/#341): [`staging-clanker-orphan-chart-tag.md`](staging-clanker-orphan-chart-tag.md) → `decisions/clanker-orphan-chart-tag.md`
+- Staging for orphan FoW chart + `inspect_terrain` (#366/#358): [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → `decisions/orphan-fow-inspect-terrain.md`
+- Staging for observe ports + footprint (#363/#354): [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → `decisions/observe-entity-ports-footprint.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`
