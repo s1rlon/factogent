@@ -122,11 +122,24 @@ local function better_than(cand, best)
   return cand.position.y < best.position.y
 end
 
-local function consider_entity(ent, ox, oy, max_r2, best)
+local function position_chunk_charted(force, surface, pos)
+  -- Reject hits whose *position* chunk is uncharted (area queries can return
+  -- collision-box overhangs from a neighboring uncharted chunk).
+  local chunk = {
+    x = math.floor(pos.x / CHUNK),
+    y = math.floor(pos.y / CHUNK),
+  }
+  return force.is_chunk_charted(surface, chunk)
+end
+
+local function consider_entity(ent, force, surface, ox, oy, max_r2, best)
   if not ent or not ent.valid then
     return best
   end
   local pos = ent.position
+  if not position_chunk_charted(force, surface, pos) then
+    return best
+  end
   local d2 = dist2(ox, oy, pos.x, pos.y)
   if d2 > max_r2 then
     return best
@@ -240,7 +253,7 @@ function find_nearest.run(args)
           local key = seen_key(ent)
           if not seen[key] then
             seen[key] = true
-            best = consider_entity(ent, x, y, max_r2, best)
+            best = consider_entity(ent, force, surface, x, y, max_r2, best)
           end
         end
       end
@@ -257,7 +270,7 @@ function find_nearest.run(args)
           local key = seen_key(ent)
           if not seen[key] then
             seen[key] = true
-            best = consider_entity(ent, x, y, max_r2, best)
+            best = consider_entity(ent, force, surface, x, y, max_r2, best)
           end
         end
       end

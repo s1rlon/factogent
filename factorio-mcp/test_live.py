@@ -1145,18 +1145,27 @@ class TestLive(unittest.TestCase):
                 self.assertEqual(hit_obj["hit"].get("name"), "iron-ore")
                 self.assertEqual(hit_obj["hit"].get("kind"), "resource")
                 self.assertGreater(int(hit_obj.get("charted_chunks_searched") or 0), 0)
+                hx = float(hit_obj["hit"]["position"]["x"])
+                hy = float(hit_obj["hit"]["position"]["y"])
+                # Hit *position* chunk must be charted (not only search-area chunk).
+                chart_lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"local cx=math.floor({hx}/32); local cy=math.floor({hy}/32);"
+                    "rcon.print(tostring(f.is_chunk_charted(s,{x=cx,y=cy})))"
+                )
+                charted = _rcon_exec(f"/silent-command {chart_lua}").strip()
+                self.assertEqual(charted, "true", f"hit position chunk uncharted @{hx},{hy}")
                 # Far uncharted must not win over nearer charted.
                 far = ore_info.get("far")
                 if far:
                     far_d2 = float(far["x"]) ** 2 + float(far["y"]) ** 2
                     near_d2 = float(near["x"]) ** 2 + float(near["y"]) ** 2
                     if far_d2 > near_d2:
-                        hx = float(hit_obj["hit"]["position"]["x"])
-                        hy = float(hit_obj["hit"]["position"]["y"])
                         self.assertLess(hx * hx + hy * hy, far_d2)
                 print(
                     f"[live] find_nearest iron-ore hit@{hit_obj['hit']['position']} "
-                    f"dist={hit_obj['hit'].get('distance')}"
+                    f"dist={hit_obj['hit'].get('distance')} position-chunk-charted"
                 )
             else:
                 print("[live] find_nearest: no iron-ore in ±200 (skip hit assert)")

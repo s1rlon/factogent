@@ -1171,6 +1171,15 @@ class TestServer(unittest.TestCase):
         self.assertIn("Miss: omit hit", nearest_lua)
         self.assertNotIn("is_chunk_visible", nearest_lua)
         self.assertNotIn("force = args.force", nearest_lua)
+        # Hit position-chunk must be charted (not only the search-area chunk).
+        self.assertIn("function position_chunk_charted", nearest_lua)
+        self.assertIn("math.floor(pos.x / CHUNK)", nearest_lua)
+        self.assertIn("math.floor(pos.y / CHUNK)", nearest_lua)
+        self.assertIn(
+            "if not position_chunk_charted(force, surface, pos) then",
+            nearest_lua,
+        )
+        self.assertGreaterEqual(nearest_lua.count("is_chunk_charted"), 2)
         self.assertIn('require("find_nearest")', control_lua)
         self.assertIn("find_nearest = function", control_lua)
         self.assertIn("find_nearest", mod.ACTION_TOOLS)
