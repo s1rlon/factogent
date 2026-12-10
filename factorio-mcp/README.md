@@ -59,7 +59,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 | Tool | Input | Result |
 |---|---|---|
-| `ping` | — | compact JSON `{"ok":"pong","mcp_version":"<SERVER_INFO.version>","mod_version":"<loaded factogent-api>"}` — `mcp_version` = **running** MCP process; `mod_version` = Factorio-loaded mod (`script.active_mods`, not a Python re-read of `info.json`). Plain-`pong` mods → `mod_version: null` (QA drift). Ping does not hard-fail on pin mismatch. |
+| `ping` | — | compact JSON `{"ok":"pong","mcp_version":"<SERVER_INFO.version>","mod_version":"<loaded factogent-api>"}` — `mcp_version` = **running** MCP process; `mod_version` = Factorio-loaded mod (`script.active_mods`, not a Python re-read of `info.json`). Plain-`pong` mods → `mod_version: null` (QA drift). When RCON is unreachable, still **succeeds** with `mcp_version`, `mod_version: null`, and `rcon: "not connected"` (no hang / no `isError` — [#335](https://github.com/s1rlon/factogent/issues/335)). Ping does not hard-fail on pin mismatch. |
 | `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 | `get_inventory` | — | `{ok, unit_number, tick, inventories}` **full** five character inventories (every stack) or `isError` — not the capped `get_state` snippet |
 | `get_entity_inventory` | `x`, `y` (required); optional `name`, `surface` | `{ok, name, position, unit_number, tick, inventories}` with present `fuel`/`input`/`output` or `isError` — reachable machine only; no spawn; no `module` |

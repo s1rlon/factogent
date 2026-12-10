@@ -15,6 +15,7 @@ from mcp_constants import (
     ERR_INVENTORY_INCOMPLETE,
     ERR_NOT_JSON,
     ERR_QUEUE_INCOMPLETE,
+    RCON_NOT_CONNECTED,
     SERVER_INFO,
     err_mod_too_old,
 )
@@ -55,17 +56,25 @@ def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
-def ping_success_payload(mod_version: str | None = None) -> dict[str, Any]:
-    """Successful MCP ping body: mod liveness + process mcp_version (+ optional mod_version).
+def ping_success_payload(
+    mod_version: str | None = None,
+    *,
+    rcon: str | None = None,
+) -> dict[str, Any]:
+    """Successful MCP ping body: process mcp_version (+ optional mod_version / rcon).
 
     Plain-`pong` compat (#224/#266): omit mod_version or pass None → JSON null so QA
-    treats missing loaded-mod identity as a blocking drift finding.
+    treats missing loaded-mod identity as a blocking drift finding when RCON worked.
+    RCON-down path (#335): pass rcon=RCON_NOT_CONNECTED; still ok=pong + mcp_version.
     """
-    return {
+    body: dict[str, Any] = {
         "ok": "pong",
         "mcp_version": str(SERVER_INFO["version"]),
         "mod_version": mod_version,
     }
+    if rcon is not None:
+        body["rcon"] = rcon
+    return body
 
 
 def decode_ping_result(raw: str) -> dict[str, Any]:
@@ -241,6 +250,14 @@ def call_tool(fn: str) -> dict[str, Any]:
     try:
         out = remote_call(fn)
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
+        # Ping must still succeed with mcp_version when Factorio/RCON is down (#335).
+        if fn == "ping":
+            return tool_result(
+                json.dumps(
+                    ping_success_payload(None, rcon=RCON_NOT_CONNECTED),
+                    separators=(",", ":"),
+                )
+            )
         return tool_result(map_exception(exc), is_error=True)
     if not out.strip():
         return tool_result(ERR_EMPTY, is_error=True)
