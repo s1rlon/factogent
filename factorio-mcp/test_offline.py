@@ -66,14 +66,15 @@ class TestServer(unittest.TestCase):
                     "set_research",
                     "set_recipe",
                     "inspect_terrain",
+                    "find_nearest",
                     "move",
                     "get_craft_queue",
                     "chat",
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
-            # observe_counts/observe/inspect_terrain/get_craft_queue/get_research/get_item;
-            # writes are NOT.
+            # observe_counts/observe/inspect_terrain/find_nearest/get_craft_queue/
+            # get_research/get_item; writes are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -82,6 +83,7 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["observe_counts"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["inspect_terrain"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["find_nearest"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_research"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_item"]["annotations"]["readOnlyHint"])
@@ -138,6 +140,13 @@ class TestServer(unittest.TestCase):
             self.assertEqual(
                 set(terrain_schema["properties"].keys()),
                 {"x", "y", "radius", "surface"},
+            )
+            nearest_schema = tool_map["find_nearest"]["inputSchema"]
+            self.assertEqual(nearest_schema["required"], ["x", "y"])
+            self.assertFalse(nearest_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(nearest_schema["properties"].keys()),
+                {"x", "y", "name", "type", "resource_name", "max_radius", "surface"},
             )
             get_research_schema = tool_map["get_research"]["inputSchema"]
             self.assertFalse(get_research_schema.get("additionalProperties", True))
@@ -388,7 +397,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/inspect_terrain/move closed-port."""
+        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/inspect_terrain/find_nearest/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -411,6 +420,7 @@ class TestServer(unittest.TestCase):
                 {"x": 0, "y": 0, "recipe": "iron-gear-wheel"},
             ),
             ("inspect_terrain", {"x": 0, "y": 0}),
+            ("find_nearest", {"x": 0, "y": 0, "resource_name": "iron-ore"}),
             ("move", {"x": 1, "y": 1}),
         )
         for tool_name, arguments in calls:
@@ -1143,6 +1153,34 @@ class TestServer(unittest.TestCase):
         self.assertIn("inspect_terrain", mod.SERVER_INSTRUCTIONS)
         self.assertNotIn("inspect_terrain", mcp_announce.ANNOUNCE_TOOLS)
 
+    def test_find_nearest_lua_contract(self) -> None:
+        """Static guard: find_nearest charted-only + empty miss (#367)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        nearest_lua = (mod_dir / "find_nearest.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        import mcp_announce
+        import mcp_constants as mod
+
+        self.assertIn("function find_nearest.run", nearest_lua)
+        self.assertIn("is_chunk_charted", nearest_lua)
+        self.assertIn("DEFAULT_MAX_RADIUS = 256", nearest_lua)
+        self.assertIn("HARD_MAX_RADIUS = 1024", nearest_lua)
+        self.assertIn("charted_chunks_searched", nearest_lua)
+        self.assertIn('util.err_result("bad arguments")', nearest_lua)
+        self.assertIn("resource_name", nearest_lua)
+        self.assertIn("Miss: omit hit", nearest_lua)
+        self.assertNotIn("is_chunk_visible", nearest_lua)
+        self.assertNotIn("force = args.force", nearest_lua)
+        self.assertIn('require("find_nearest")', control_lua)
+        self.assertIn("find_nearest = function", control_lua)
+        self.assertIn("find_nearest", mod.ACTION_TOOLS)
+        self.assertIn("find_nearest", mod.SERVER_INSTRUCTIONS)
+        self.assertNotIn("find_nearest", mcp_announce.ANNOUNCE_TOOLS)
+        # Required-filter plumbing: reject when none of name/type/resource_name.
+        self.assertIn("search_entities", nearest_lua)
+        self.assertIn("search_resources", nearest_lua)
+        self.assertIn("not search_entities and not search_resources", nearest_lua)
+
     def test_set_recipe_lua_contract(self) -> None:
         """Static guard: set_recipe.lua assembling-machine only; furnace rejected (#253)."""
         import re
@@ -1709,6 +1747,8 @@ class TestServer(unittest.TestCase):
             "get_state",
             "observe",
             "observe_counts",
+            "inspect_terrain",
+            "find_nearest",
             "get_inventory",
             "get_craft_queue",
             "get_entity_inventory",

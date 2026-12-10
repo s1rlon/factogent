@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.24"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.25"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -29,8 +29,8 @@ PLACE_DIRECTION_NAMES = (
 )
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
-    "get_entity_inventory, observe_counts, observe, inspect_terrain, get_craft_queue, "
-    "get_research, get_item) and "
+    "get_entity_inventory, observe_counts, observe, inspect_terrain, find_nearest, "
+    "get_craft_queue, get_research, get_item) and "
     "write (place, insert, take, mine, craft, set_research, set_recipe, move, chat) on "
     "the visible mod-managed agent character. "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
@@ -52,6 +52,8 @@ SERVER_INSTRUCTIONS = (
     "prefix, or exact name); each row has unlock_path + craft recipes + place_cost — "
     "compose get_research for tech prereqs/science_cost (not live craftable counts). "
     "Read charted tiles/walkability with inspect_terrain (not move probes; skips fog). "
+    "Find the nearest charted entity/resource with find_nearest (is_chunk_charted only; "
+    "empty hit when none in explored area — not a god-view / observe substitute). "
     "Drills dump ore at drop_position — take from a collector chest/belt or hand-mine "
     "piles/resources/trees with mine (nil unit_number tick re-resolve); never take from "
     "drill output or aim take at ground piles. Prefer these over raw RCON. "
@@ -88,6 +90,7 @@ ACTION_TOOLS = frozenset(
         "observe",
         "observe_counts",
         "inspect_terrain",
+        "find_nearest",
         "place",
         "insert",
         "take",
@@ -626,6 +629,49 @@ TOOLS: list[dict[str, Any]] = [
                 "radius": {
                     "type": "number",
                     "description": "Scan radius in tiles (default 8, max 16).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "find_nearest",
+        "description": (
+            "Return the nearest matching entity and/or resource from (x, y) that "
+            "force player has actually charted (is_chunk_charted) within max_radius "
+            "(default 256, hard max 1024). Requires at least one of name / type / "
+            "resource_name. Unified nearest across requested filters. Uncharted "
+            "chunks never contribute hits. No match in explored area → ok with "
+            "hit omitted (stable empty/none), not an error. Compact hit only — "
+            "not a full observe page. Distinct from observe (≤64 local) and "
+            "world-state.nearest_resource (in-box over one observe payload)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Search origin x (world tiles)."},
+                "y": {"type": "number", "description": "Search origin y (world tiles)."},
+                "name": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": "Entity name filter (string or short array).",
+                },
+                "type": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": "Entity type filter (string or short array).",
+                },
+                "resource_name": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": "Resource name filter (string or short array).",
+                },
+                "max_radius": {
+                    "type": "number",
+                    "description": "Search budget in tiles (default 256, max 1024).",
                 },
                 "surface": {
                     "type": "string",
