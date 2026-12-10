@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.20"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.21"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -49,8 +49,9 @@ SERVER_INSTRUCTIONS = (
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable, "
     "prefix, or exact name); each row has unlock_path + craft recipes + place_cost — "
     "compose get_research for tech prereqs/science_cost (not live craftable counts). "
-    "Drills dump ore at drop_position — take from a collector or hand-mine, never from "
-    "drill output. Prefer these over raw RCON. "
+    "Drills dump ore at drop_position — take from a collector chest/belt or hand-mine "
+    "piles/resources/trees with mine (nil unit_number tick re-resolve); never take from "
+    "drill output or aim take at ground piles. Prefer these over raw RCON. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters. "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
@@ -349,6 +350,8 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Move items from a reachable player-force machine inventory "
             "(fuel / input / output) into the agent character main inventory. "
+            "Machine inventories only — ground piles / resources / trees use mine, "
+            "not take (aiming at a pile returns no entity). "
             "Compose move first when out of range. No teleport."
         ),
         "inputSchema": {
@@ -361,11 +364,15 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "mine",
         "description": (
-            "Time-gated progressive mining_state of one real entity at (x, y). "
+            "Time-gated progressive mining_state of one real entity at (x, y) — "
+            "resources, trees, and item-on-ground piles (loot → character main). "
             "duration is seconds (default 1, max 30); poll get_state for progress. "
+            "Mid-job identity prefers unit_number when set; else name + near last "
+            "position (nil unit_number on Factorio 2.1 resources/trees/piles). "
             "Optional move {x,y} is a shim over shared walk then mines if in range "
             "(prefer standalone move for explore; same sync invalid destination check). "
-            "No teleport; no amount/loot count. Find coords with observe → world-state first."
+            "No teleport; no amount/loot count; no separate pickup tool. "
+            "Find coords with observe → world-state first."
         ),
         "inputSchema": {
             "type": "object",

@@ -14,34 +14,81 @@ function mine.stop_mining(character)
   storage.agent_mine = nil
 end
 
--- Resolve an in-flight mine job by stored unit_number (never blind job.position).
+local function job_candidate_ok(ent, job)
+  if not ent.valid or ent.name == "character" then
+    return false
+  end
+  if job.name and job.name ~= "" and ent.name ~= job.name then
+    return false
+  end
+  local props = ent.prototype and ent.prototype.mineable_properties
+  local minable = props and props.minable
+  return minable or ent.type == "resource"
+end
+
+-- Resolve an in-flight mine job. Prefer unit_number when present (anti-stale).
+-- Nil unit_number (resources / trees / item-on-ground on 2.1.25): name + tight
+-- area around last job.position — never map-wide, never blind position alone (#319).
 function mine.find_job_target(surface, job)
-  if not surface or not job or job.unit_number == nil then
+  if not surface or not job then
     return nil
   end
-  local filter = {}
+
+  if job.unit_number ~= nil then
+    local filter = {}
+    if job.name and job.name ~= "" then
+      filter.name = job.name
+    end
+    if job.position then
+      local px = job.position.x
+      local py = job.position.y
+      -- Search a small box around the last known tile; unit_number is the SoT.
+      filter.area = {
+        { px - util.MINE_RADIUS * 4, py - util.MINE_RADIUS * 4 },
+        { px + util.MINE_RADIUS * 4, py + util.MINE_RADIUS * 4 },
+      }
+    end
+    local ents = surface.find_entities_filtered(filter)
+    for _, ent in pairs(ents) do
+      if ent.valid and ent.unit_number == job.unit_number then
+        if job.name and job.name ~= "" and ent.name ~= job.name then
+          return nil
+        end
+        return ent
+      end
+    end
+    return nil
+  end
+
+  if not job.position then
+    return nil
+  end
+  local px = job.position.x
+  local py = job.position.y
+  local filter = {
+    area = {
+      { px - util.MINE_RADIUS, py - util.MINE_RADIUS },
+      { px + util.MINE_RADIUS, py + util.MINE_RADIUS },
+    },
+  }
   if job.name and job.name ~= "" then
     filter.name = job.name
   end
-  if job.position then
-    local px = job.position.x
-    local py = job.position.y
-    -- Search a small box around the last known tile; unit_number is the SoT.
-    filter.area = {
-      { px - util.MINE_RADIUS * 4, py - util.MINE_RADIUS * 4 },
-      { px + util.MINE_RADIUS * 4, py + util.MINE_RADIUS * 4 },
-    }
-  end
   local ents = surface.find_entities_filtered(filter)
+  local best
+  local best_d2
   for _, ent in pairs(ents) do
-    if ent.valid and ent.unit_number == job.unit_number then
-      if job.name and job.name ~= "" and ent.name ~= job.name then
-        return nil
+    if job_candidate_ok(ent, job) then
+      local dx = ent.position.x - px
+      local dy = ent.position.y - py
+      local d2 = dx * dx + dy * dy
+      if not best_d2 or d2 < best_d2 then
+        best = ent
+        best_d2 = d2
       end
-      return ent
     end
   end
-  return nil
+  return best
 end
 
 function mine.find_mine_target(surface, x, y, name_filter)

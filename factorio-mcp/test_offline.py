@@ -1145,6 +1145,8 @@ class TestServer(unittest.TestCase):
         self.assertIn("mine.find_job_target", tick_lua)
         self.assertIn("function mine.find_job_target", mine_lua)
         self.assertIn("job.unit_number", mine_lua)
+        # #319: must not early-return solely on nil unit_number (resources/trees/piles).
+        self.assertNotIn("job.unit_number == nil then", mine_lua)
         self.assertIn('storage.agent_last_error = "no resource"', tick_lua)
         self.assertIn('storage.agent_last_error = "out of range"', tick_lua)
         # Place reach before spend; empty-tile uses build_distance.
@@ -1159,6 +1161,59 @@ class TestServer(unittest.TestCase):
         place_tool = next(t for t in mod.TOOLS if t["name"] == "place")
         self.assertIn("out of range", place_tool["description"])
         self.assertIn("compose move", place_tool["description"])
+
+    def test_mine_nil_unit_number_re_resolve_contract(self) -> None:
+        """Static guard (#319): nil unit_number jobs re-resolve by name+near position.
+
+        Covers resource / item-on-ground / tree identity (no new pickup verb).
+        """
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        inv_lua = (mod_dir / "entity_inventory.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        skill_drill = (
+            ROOT / "skill-library" / "setup-mining-drill" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        # Prefer unit_number when present; nil path uses job.position + MINE_RADIUS.
+        self.assertIn("job.unit_number ~= nil", mine_lua)
+        self.assertIn("job.position", mine_lua)
+        self.assertIn("util.MINE_RADIUS", mine_lua)
+        self.assertIn("job_candidate_ok", mine_lua)
+        self.assertIn('ent.type == "resource"', mine_lua)
+        self.assertIn("mineable_properties", mine_lua)
+        # Must not cancel every nil-unit job at the gate.
+        self.assertNotIn("or job.unit_number == nil", mine_lua)
+        self.assertNotIn("job.unit_number == nil then", mine_lua)
+
+        # take must not snap piles to nearby machines as missing items.
+        self.assertIn("is_ground_collectible", inv_lua)
+        self.assertIn('ent.type == "item-entity"', inv_lua)
+        self.assertIn('ent.type == "tree"', inv_lua)
+        self.assertIn("ground_d2", inv_lua)
+
+        # Docs + MCP tool: piles/trees via mine; no pickup MCP.
+        self.assertIn("item-on-ground", docs_api)
+        self.assertIn("nil", docs_api.lower())
+        self.assertIn("#319", docs_api)
+        self.assertIn("Piles → `mine`", docs_api)
+        self.assertIn("item-on-ground", readme)
+        mine_tool = next(t for t in mod.TOOLS if t["name"] == "mine")
+        self.assertIn("item-on-ground", mine_tool["description"])
+        self.assertIn("unit_number", mine_tool["description"])
+        self.assertIn("no separate pickup", mine_tool["description"].lower())
+        take_tool = next(t for t in mod.TOOLS if t["name"] == "take")
+        self.assertIn("ground piles", take_tool["description"])
+        self.assertNotIn("pickup", [t["name"] for t in mod.TOOLS])
+        self.assertNotIn("collect", [t["name"] for t in mod.TOOLS])
+
+        # Skills: adjacent ore / drop_position piles — never under the drill.
+        self.assertIn("never", skill_drill.lower())
+        self.assertIn("under the drill", skill_drill)
+        self.assertIn("drop_position", skill_drill)
+        self.assertIn("Piles → **`mine`**", skill_drill)
 
     def test_move_destination_validation_contract(self) -> None:
         """Static guard (#321): sync invalid destination before cancel/path."""

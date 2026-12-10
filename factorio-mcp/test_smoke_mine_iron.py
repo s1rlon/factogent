@@ -177,6 +177,33 @@ class TestSmokeMineIronOffline(unittest.TestCase):
         dist = (move["x"] ** 2 + move["y"] ** 2) ** 0.5
         self.assertAlmostEqual((30.0**2 + 40.0**2) ** 0.5 - dist, smoke.APPROACH_STANDOFF, places=5)
 
+    def test_no_iron_gained_surfaces_last_error(self) -> None:
+        """#319 regression shape: mine ok then last_error=no resource, inventory flat."""
+        iron = {"name": "iron-ore", "position": {"x": 5.0, "y": 5.0}, "amount": 20}
+        session = FakeSession(
+            [
+                _pong(),
+                _ok_json({"tick": 2, "agent": {"inventory": []}}),
+                _ok_observe(0, 0, [iron]),
+                _ok_json({"ok": True, "status": "mining"}),
+                _ok_json(
+                    {
+                        "tick": 50,
+                        "agent": {
+                            "mining": None,
+                            "moving": None,
+                            "inventory": [],
+                            "last_error": "no resource",
+                        },
+                    }
+                ),
+            ]
+        )
+        code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
+        self.assertEqual(code, smoke.EXIT_NO_IRON_GAINED)
+        self.assertEqual(summary["last_error"], "no resource")
+        self.assertEqual(summary["reason"], "no resource")
+
 
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
 class TestSmokeMineIronLive(unittest.TestCase):

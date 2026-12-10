@@ -220,11 +220,17 @@ def run_vertical(session: Session, *, sleep_fn=time.sleep) -> tuple[int, dict[st
         summary["inventory"] = agent.get("inventory")
         summary["mining"] = agent.get("mining")
         summary["moving"] = agent.get("moving")
+        summary["last_error"] = agent.get("last_error")
         if gained:
             summary["status"] = "ok"
             summary["iron"] = iron_count(agent.get("inventory"))
             return EXIT_OK, summary
-        return EXIT_NO_IRON_GAINED, {**summary, "status": "no iron gained"}
+        # #319: nil unit_number mid-job cancel surfaces as last_error=no resource.
+        return EXIT_NO_IRON_GAINED, {
+            **summary,
+            "status": "no iron gained",
+            "reason": agent.get("last_error") or "inventory unchanged",
+        }
     except (RuntimeError, json.JSONDecodeError, ValueError, KeyError, TypeError):
         return EXIT_MCP_FAILED, {**summary, "status": "mcp failed"}
 

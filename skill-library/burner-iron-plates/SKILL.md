@@ -22,7 +22,7 @@ Or inline the same MCP sequences below. Game actions still only `factorio_*`.
 2. **Ore source (prefer machine + collector):**
    - Load **`setup-mining-drill`** with `entity=burner-mining-drill` and `resource_name=iron-ore` (or inline: `observe` → `move` → `place` drill → `insert` fuel).
    - Orient the drill so `drop_position` hits a **belt** or **chest** when practical; then `take` / read from a **chest** cover — **never** `take` ore from drill `output` (drills have none) and do **not** treat a furnace input face as the drop cover.
-   - **Fallback:** hand-`mine` iron-ore (`observe` + `mine` + poll `get_state` / `#8` smoke pattern) if there is no cover, the drill is missing/unfueled, or ore is still needed in character main.
+   - **Fallback (no cover):** `mine` **adjacent uncovered** iron-ore or piles at the drill **`drop_position`** (`observe` + `mine` + poll `get_state` / `#8` smoke). **Never** hand-mine the tiles under the drill. Piles → **`mine`**, not `take`.
 3. **Smelt:** load **`smelt-in-stone-furnace`** (or inline place/fuel/insert ore → poll → `take` `iron-plate` from furnace `output`).
 4. Confirm plates with **`get_inventory`** (full character read) — not the capped `get_state` snippet alone.
 
