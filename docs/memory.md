@@ -73,7 +73,8 @@ Canonical staging bodies:
 - [`staging-qa-fresh-known-world-at-start.md`](staging-qa-fresh-known-world-at-start.md) → ingest as `decisions/qa-fresh-known-world-at-start.md` (QA Start fresh disposable save + fail-closed baseline #284).
 - [`staging-mcp-chat-tool.md`](staging-mcp-chat-tool.md) → ingest as `decisions/mcp-chat-tool.md` (intentional MCP `chat` / `[Clanker]` outbox #293 vs #262 announce).
 - [`staging-mine-nil-unit-number.md`](staging-mine-nil-unit-number.md) → ingest as `decisions/mine-nil-unit-number.md` (mine tick identity for nil `unit_number`; piles/trees via existing `mine` #319).
-- [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → ingest as `decisions/orphan-fow-inspect-terrain.md` (orphan vision `force.chart` + charted-only `inspect_terrain` #366/#358; blocks #367).
+- [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → ingest as `decisions/orphan-fow-inspect-terrain.md` (orphan vision `force.chart` + charted-only `inspect_terrain` #366/#358; unblocked #367 after #376).
+- [`staging-find-nearest-charted.md`](staging-find-nearest-charted.md) → ingest as `decisions/find-nearest-charted.md` (charted-only MCP `find_nearest`; empty miss; #367).
 - [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
 
 ### PM detect / backport checklist
