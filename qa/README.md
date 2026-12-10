@@ -91,7 +91,7 @@ Env SoT: [`.cursor/environment.json`](../.cursor/environment.json). Ops: [`docs/
 1. PM boots Cloud / Grok Build on that env.
 2. Stop any prior in-VM Factorio (`kill -TERM`), then wipe (`reset-qa-world.sh`) **or** start with `FACTOGENT_FRESH_SAVE=1` (both refuse while RCON is live).
 3. Background in-VM Factorio; wait for localhost RCON.
-4. `cd qa`; load `instructions.md`; attach Factorio MCP to **localhost RCON only**. Start probes research / player machines / #102 starters and fail-closes on dirt.
+4. `cd qa`; load `instructions.md`; attach Factorio MCP to **localhost RCON only**. Start probes research / player machines / #338 project starters and fail-closes on dirt.
 5. Ambient Cloud Issues credential OK for create/list/view on `s1rlon/factogent` (env `GH_TOKEN` and/or cursor token; Start = `gh auth status` only, not `gh api user`) — no PR/merge; secrets inject at boot only ([#351](https://github.com/s1rlon/factogent/issues/351)).
 
 ## Check

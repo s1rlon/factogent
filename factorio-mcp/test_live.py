@@ -717,12 +717,17 @@ class TestLive(unittest.TestCase):
             inv_obj = json.loads(inv["content"][0]["text"])
             self.assertTrue(inv_obj["ok"])
             main_items = inv_obj["inventories"]["main"]["items"]
-            for name in ("burner-mining-drill", "stone-furnace", "iron-plate"):
-                self.assertGreaterEqual(
+            for name in ("burner-mining-drill", "stone-furnace", "wood"):
+                self.assertEqual(
                     _inv_count(main_items, name),
                     1,
                     f"expected starter {name} after bootstrap: {main_items}",
                 )
+            self.assertEqual(
+                _inv_count(main_items, "iron-plate"),
+                0,
+                f"project starters must not grant iron-plate: {main_items}",
+            )
             pos = agent_payload.get("position") or {"x": 0, "y": 0}
             observe = session.request(
                 "tools/call",
@@ -778,8 +783,8 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
-    def test_freeplay_starter_inventory(self) -> None:
-        """Create grants starters + gun-slot pistol; ensure-after-find does not re-grant (#102)."""
+    def test_project_starter_inventory(self) -> None:
+        """Create grants project baseline starters + gun-slot pistol; no re-grant (#338)."""
         _force_recreate_agent_character()
         session = McpSession()
         try:
@@ -796,21 +801,26 @@ class TestLive(unittest.TestCase):
             agent1 = json.loads(state1["result"]["content"][0]["text"]).get("agent") or {}
             inv1 = agent1.get("inventory")
             print(f"\n[live] starters after create inv={inv1}")
-            for name in ("burner-mining-drill", "stone-furnace", "iron-plate"):
-                self.assertGreaterEqual(
+            for name in ("burner-mining-drill", "stone-furnace", "wood"):
+                self.assertEqual(
                     _inv_count(inv1, name),
                     1,
                     f"expected starter {name} after create: {inv1}",
                 )
+            self.assertEqual(
+                _inv_count(inv1, "iron-plate"),
+                0,
+                f"project starters must not grant iron-plate: {inv1}",
+            )
             furnace_before = _inv_count(inv1, "stone-furnace")
             drill_before = _inv_count(inv1, "burner-mining-drill")
-            plate_before = _inv_count(inv1, "iron-plate")
+            wood_before = _inv_count(inv1, "wood")
 
             guns = _gun_ammo_counts()
             print(f"[live] gun/ammo slots={guns}")
-            self.assertGreaterEqual(guns.get("pistol", 0), 1, f"pistol not in gun slot: {guns}")
-            self.assertGreaterEqual(
-                guns.get("magazine", 0), 1, f"magazines not in ammo slot: {guns}"
+            self.assertEqual(guns.get("pistol", 0), 1, f"pistol not in gun slot: {guns}")
+            self.assertEqual(
+                guns.get("magazine", 0), 2, f"expected firearm-magazine×2 in ammo: {guns}"
             )
 
             # Second ensure-after-find must not double-grant.
@@ -825,9 +835,10 @@ class TestLive(unittest.TestCase):
             )
             self.assertEqual(_inv_count(inv2, "stone-furnace"), furnace_before)
             self.assertEqual(_inv_count(inv2, "burner-mining-drill"), drill_before)
-            self.assertEqual(_inv_count(inv2, "iron-plate"), plate_before)
+            self.assertEqual(_inv_count(inv2, "wood"), wood_before)
             guns2 = _gun_ammo_counts()
             self.assertEqual(guns2.get("pistol"), guns.get("pistol"))
+            self.assertEqual(guns2.get("magazine"), guns.get("magazine"))
 
             # Spend one starter; re-ensure must not restore it.
             place = session.request(
@@ -1507,25 +1518,30 @@ class TestLive(unittest.TestCase):
                 self.assertIsInstance(inventories[key]["items"], list)
 
             main_items = inventories["main"]["items"]
-            for name in ("burner-mining-drill", "stone-furnace", "iron-plate"):
-                self.assertGreaterEqual(
+            for name in ("burner-mining-drill", "stone-furnace", "wood"):
+                self.assertEqual(
                     _inv_count(main_items, name),
                     1,
                     f"expected starter {name} in main: {main_items}",
                 )
-            self.assertGreaterEqual(
+            self.assertEqual(
+                _inv_count(main_items, "iron-plate"),
+                0,
+                f"project starters must not grant iron-plate: {main_items}",
+            )
+            self.assertEqual(
                 _inv_count(inventories["guns"]["items"], "pistol"),
                 1,
                 inventories["guns"],
             )
-            self.assertGreaterEqual(
+            self.assertEqual(
                 _inv_count(inventories["ammo"]["items"], "firearm-magazine"),
-                1,
+                2,
                 inventories["ammo"],
             )
             guns = _gun_ammo_counts()
-            self.assertGreaterEqual(guns.get("pistol", 0), 1, guns)
-            self.assertGreaterEqual(guns.get("magazine", 0), 1, guns)
+            self.assertEqual(guns.get("pistol", 0), 1, guns)
+            self.assertEqual(guns.get("magazine", 0), 2, guns)
             print(
                 f"[live] get_inventory starters main_distinct="
                 f"{inventories['main']['distinct']} guns={guns}"

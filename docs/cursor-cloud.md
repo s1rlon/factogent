@@ -101,7 +101,7 @@ python3 factorio-api/rcon_client.py --ping
 cd qa
 # Attach Factorio MCP to this VM’s RCON; load this dir’s instructions.md (Grok:
 #   grok --system-prompt-override "$(cat instructions.md)")
-# Start probes research / machines / #102 starters — fail-closed on dirty map (#284).
+# Start probes research / machines / #338 project starters — fail-closed on dirty map (#284).
 # Optional fixture setup (only after baseline): rcon_client.py /silent-command inserts
 # only — never paste the RCON password; happy path under test still uses real factorio_* tools.
 # Feedback: file-player-feedback + gh issue list/view for label qa.
