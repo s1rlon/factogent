@@ -202,6 +202,32 @@ local function sort_recipe_names(names, item_name)
   end)
 end
 
+-- Factorio 2.1: LuaRecipePrototype.category was removed; use categories (#271).
+-- Keep payload key `category` (string): prefer "crafting", else lex-first, else nil.
+local function primary_recipe_category(proto)
+  local cats = proto.categories
+  if not cats then
+    return nil
+  end
+  if cats["crafting"] then
+    return "crafting"
+  end
+  local names = {}
+  for cat, present in pairs(cats) do
+    if type(cat) == "string" and present then
+      names[#names + 1] = cat
+    elseif type(present) == "string" then
+      -- Array-shaped fallback if the engine ever yields list values.
+      names[#names + 1] = present
+    end
+  end
+  if #names == 0 then
+    return nil
+  end
+  table.sort(names)
+  return names[1]
+end
+
 local function recipe_payload_rows(recipe_names, item_name, force, unlock_index)
   local ordered = {}
   for i = 1, #recipe_names do
@@ -226,7 +252,7 @@ local function recipe_payload_rows(recipe_names, item_name, force, unlock_index)
       rows[#rows + 1] = {
         name = rname,
         enabled = enabled,
-        category = proto.category,
+        category = primary_recipe_category(proto),
         ingredients = named_amounts(proto.ingredients),
         products = named_amounts(proto.products),
         unlock_path = path_copy,
