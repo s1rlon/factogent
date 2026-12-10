@@ -17,6 +17,7 @@ local entity_inventory = require("entity_inventory")
 local research = require("research")
 local set_recipe = require("set_recipe")
 local inspect_terrain = require("inspect_terrain")
+local find_nearest = require("find_nearest")
 local item = require("item")
 local tick = require("tick")
 
@@ -237,6 +238,15 @@ local function register_interface()
       local ok, result = pcall(inspect_terrain.run, args or {})
       if not ok then
         util.flog("inspect_terrain pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    find_nearest = function(args)
+      local ok, result = pcall(find_nearest.run, args or {})
+      if not ok then
+        util.flog("find_nearest pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

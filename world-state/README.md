@@ -37,7 +37,7 @@ player → MCP observe_counts (tallies)
        → MCP observe (+ collect_observe) → nearest_resource → MCP mine
 ```
 
-**Reads real entities only; never invents resources.** Prefer `resource_name` filters so other ores cannot hide the target. Hand `nearest_resource` / `richest_resource` coordinates to MCP `mine` (#62). The no-LLM mine-iron vertical (#8) uses `collect_observe` + `resource_name="iron-ore"` (`factorio-mcp/smoke_mine_iron.py`).
+**Reads real entities only; never invents resources.** Prefer `resource_name` filters so other ores cannot hide the target. Hand `nearest_resource` / `richest_resource` coordinates to MCP `mine` (#62). The no-LLM mine-iron vertical (#8) uses `collect_observe` + `resource_name="iron-ore"` (`factorio-mcp/smoke_mine_iron.py`). For **nearest across the charted map** (not one observe box), use MCP **`find_nearest`** (#367) — these helpers stay in-box.
 
 ## Tests
 

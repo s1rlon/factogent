@@ -1062,6 +1062,116 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_find_nearest_charted_only(self) -> None:
+        """#367: charted nearest; fog miss empty; uncharted candidates ignored.
+
+        Live gate seed: ``284042001``. Relies on orphan vision/ensure chart near spawn.
+        """
+        session = McpSession()
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(move.get("isError"), move)
+
+            # Missing filters → bad arguments (surfaced as action/isError path).
+            bad = session.request(
+                "tools/call",
+                {"name": "find_nearest", "arguments": {"x": 0, "y": 0}},
+            )["result"]
+            self.assertTrue(bad.get("isError"), bad)
+
+            fog = session.request(
+                "tools/call",
+                {
+                    "name": "find_nearest",
+                    "arguments": {
+                        "x": 50000.0,
+                        "y": 50000.0,
+                        "resource_name": "iron-ore",
+                        "max_radius": 64,
+                    },
+                },
+            )["result"]
+            self.assertFalse(fog.get("isError"), fog)
+            fog_obj = json.loads(fog["content"][0]["text"])
+            self.assertTrue(fog_obj.get("ok"))
+            self.assertNotIn("hit", fog_obj)
+            self.assertEqual(int(fog_obj.get("charted_chunks_searched") or 0), 0)
+            print("[live] find_nearest far fog → empty hit")
+
+            # Chart a near ore patch if present, leave a far uncharted ore uncharted.
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local f=game.forces['player'];"
+                "local near=nil; local far=nil;"
+                "for _,e in pairs(s.find_entities_filtered{area={{-200,-200},{200,200}},"
+                "type='resource',name='iron-ore'}) do "
+                "local d=e.position.x*e.position.x+e.position.y*e.position.y;"
+                "if not near or d<(near.position.x*near.position.x+near.position.y*near.position.y) then "
+                "near=e end end;"
+                "for _,e in pairs(s.find_entities_filtered{area={{800,800},{1200,1200}},"
+                "type='resource',name='iron-ore'}) do far=e; break end;"
+                "if near then "
+                "f.chart(s,{{x=near.position.x-16,y=near.position.y-16},"
+                "{x=near.position.x+16,y=near.position.y+16}});"
+                "end;"
+                "rcon.print(helpers.table_to_json({"
+                "near=near and {x=near.position.x,y=near.position.y,name=near.name} or nil,"
+                "far=far and {x=far.position.x,y=far.position.y,name=far.name} or nil}))"
+            )
+            ore_out = _rcon_exec(f"/silent-command {lua}").strip()
+            ore_info = json.loads(ore_out) if ore_out else {}
+            near = ore_info.get("near")
+            if near:
+                hit = session.request(
+                    "tools/call",
+                    {
+                        "name": "find_nearest",
+                        "arguments": {
+                            "x": 0,
+                            "y": 0,
+                            "resource_name": "iron-ore",
+                            "max_radius": 256,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(hit.get("isError"), hit)
+                hit_obj = json.loads(hit["content"][0]["text"])
+                self.assertTrue(hit_obj.get("ok"))
+                self.assertIn("hit", hit_obj)
+                self.assertEqual(hit_obj["hit"].get("name"), "iron-ore")
+                self.assertEqual(hit_obj["hit"].get("kind"), "resource")
+                self.assertGreater(int(hit_obj.get("charted_chunks_searched") or 0), 0)
+                hx = float(hit_obj["hit"]["position"]["x"])
+                hy = float(hit_obj["hit"]["position"]["y"])
+                # Hit *position* chunk must be charted (not only search-area chunk).
+                chart_lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"local cx=math.floor({hx}/32); local cy=math.floor({hy}/32);"
+                    "rcon.print(tostring(f.is_chunk_charted(s,{x=cx,y=cy})))"
+                )
+                charted = _rcon_exec(f"/silent-command {chart_lua}").strip()
+                self.assertEqual(charted, "true", f"hit position chunk uncharted @{hx},{hy}")
+                # Far uncharted must not win over nearer charted.
+                far = ore_info.get("far")
+                if far:
+                    far_d2 = float(far["x"]) ** 2 + float(far["y"]) ** 2
+                    near_d2 = float(near["x"]) ** 2 + float(near["y"]) ** 2
+                    if far_d2 > near_d2:
+                        self.assertLess(hx * hx + hy * hy, far_d2)
+                print(
+                    f"[live] find_nearest iron-ore hit@{hit_obj['hit']['position']} "
+                    f"dist={hit_obj['hit'].get('distance')} position-chunk-charted"
+                )
+            else:
+                print("[live] find_nearest: no iron-ore in ±200 (skip hit assert)")
+        finally:
+            session.close()
+
     def test_mine_craft_place_smoke(self) -> None:
         """observe_counts + observe → optional move → mine + get_state; craft; place."""
         import time
