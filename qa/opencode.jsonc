@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "player-qa",
+  "default_agent": "qa",
   "skills": ["../skill-library"],
   "mcp": {
     "servers": {
@@ -14,7 +14,7 @@
     }
   },
   "agents": {
-    "player-qa": {
+    "qa": {
       "mode": "primary",
       "system": "{file:./instructions.md}",
       "permissions": [
@@ -23,7 +23,7 @@
         { "action": "memory_*", "resource": "*", "effect": "allow" },
         { "action": "skill", "resource": "*", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
-        { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label player-qa *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label qa *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view * --repo s1rlon/factogent *", "effect": "allow" }
       ]
     }

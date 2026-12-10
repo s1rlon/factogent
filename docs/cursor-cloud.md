@@ -4,7 +4,7 @@ How to develop factogent from **Cursor Cloud** (cursor.com). Local Factorio ops 
 
 Cloud Agents **build** the repo. They may run the headless server and the `factorio-mcp/` tests inside their own VM for smoke tests. They never run the **completion `player` harness** against private LAN RCON, and Factorio MCP is never attached as a **generic delivery** Cloud agent tool. Completion play stays local ([`architecture.md`](architecture.md#player-harness)).
 
-**`player-qa` exception (#185):** Cloud Grok may run the separate QA agent on this **ready** env ([`.cursor/environment.json`](../.cursor/environment.json) + Dockerfile/`install.sh`) with **in-VM localhost RCON only** — see [player-qa (Cloud)](#player-qa-cloud). Never tunnel private LAN RCON from Cloud.
+**`qa` exception (#185):** Cloud Grok may run the PM-spawned **e2e playtest** worker on this **ready** env ([`.cursor/environment.json`](../.cursor/environment.json) + Dockerfile/`install.sh`) with **in-VM localhost RCON only** — see [qa (Cloud)](#qa-cloud). Never tunnel private LAN RCON from Cloud.
 
 ## Environment config
 
@@ -57,7 +57,7 @@ RCON password is generated under gitignored `.cache/rcon.password` (mode `600`) 
 
 ## Live MCP tests (e2e)
 
-Cloud Agents may run `factorio-mcp` **unit tests against the in-VM headless server** (localhost RCON). That is smoke/e2e for the bridge — **not** completion `player` play, and **not** a join-and-watch consultant demo (those run on the dedicated LAN Compose host — [`operations.md`](operations.md#join-and-watch-demos-capability-gates); **not** Cloud and **not** the isolated LXC/container dev env). Live e2e uses the same peaceful-biters save contract as local demos until combat [#97](https://github.com/s1rlon/factogent/issues/97) (`start-server.sh` + `map-gen-settings.dev.json`; delete a stale `.cache/saves/agent.zip` so create picks it up). Policy still forbids private LAN RCON from Cloud and forbids Factorio MCP on **generic delivery** Cloud agents. **`player-qa`** may attach Factorio MCP in Cloud **only** against this in-VM RCON ([player-qa (Cloud)](#player-qa-cloud)).
+Cloud Agents may run `factorio-mcp` **unit tests against the in-VM headless server** (localhost RCON). That is smoke/e2e for the bridge — **not** completion `player` play, and **not** a join-and-watch consultant demo (those run on the dedicated LAN Compose host — [`operations.md`](operations.md#join-and-watch-demos-capability-gates); **not** Cloud and **not** the isolated LXC/container dev env). Live e2e uses the same peaceful-biters save contract as local demos until combat [#97](https://github.com/s1rlon/factogent/issues/97) (`start-server.sh` + `map-gen-settings.dev.json`; delete a stale `.cache/saves/agent.zip` so create picks it up). Policy still forbids private LAN RCON from Cloud and forbids Factorio MCP on **generic delivery** Cloud agents. **`qa`** may attach Factorio MCP in Cloud **only** against this in-VM RCON ([qa (Cloud)](#qa-cloud)).
 
 Recipe (repo root; Build has prepared `.cache/factorio`):
 
@@ -78,9 +78,9 @@ kill -TERM "$(pgrep -f '/.cache/factorio/bin/x64/factorio')"
 
 Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still passes; live cases skip. Details: [`factorio-mcp/README.md`](../factorio-mcp/README.md). Issue tracker: [#80](https://github.com/s1rlon/factogent/issues/80).
 
-## player-qa (Cloud)
+## qa (Cloud)
 
-**PM-spawned QA worker** workspace [`player-qa/`](../player-qa/) (#185) — **not** a peer of completion `player/`. **Launch ownership:** PM spawns this worker (Cloud/Grok is a common path); completion **`player/`** stays a top-level **human-launched** agent. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`player-qa/README.md`](../player-qa/README.md).
+**PM-spawned e2e playtest** workspace [`qa/`](../qa/) (#185) — **not** a peer of completion `player/`. **Launch ownership:** PM spawns this worker (Cloud/Grok is a common path); completion **`player/`** stays a top-level **human-launched** agent. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`qa/README.md`](../qa/README.md).
 
 ```bash
 # Terminal A — in-VM Factorio (blocks)
@@ -88,10 +88,10 @@ factorio-api/scripts/start-server.sh
 
 # Terminal B — localhost RCON only (never FACTOGENT_RCON_HOST=LAN)
 python3 factorio-api/rcon_client.py --ping
-cd player-qa
+cd qa
 # Attach Factorio MCP to this VM’s RCON; load this dir’s instructions.md (Grok:
 #   grok --system-prompt-override "$(cat instructions.md)")
-# Feedback: file-player-feedback + gh issue list/view for label player-qa.
+# Feedback: file-player-feedback + gh issue list/view for label qa.
 # Cloud-injected Issues credential OK for create/list/view on s1rlon/factogent —
 # no PR/merge; never App merge powers; never paste tokens/passwords.
 ```

@@ -4,7 +4,7 @@ Workspace for the AI that **plays** Factorio (completion harness). **Instruction
 
 **Local only.** Play sessions run against private RCON on localhost/LAN. Cloud delivery agents never play and never get the Factorio MCP.
 
-**Launch ownership:** this is a **top-level human-launched** completion agent (consultant starts the local OpenCode play session). QA is a **PM-spawned worker** in a **separate directory** — [`../player-qa/`](../player-qa/) — not a peer play agent. Do not run QA from here.
+**Launch ownership:** this is a **top-level human-launched** completion agent (consultant starts the local OpenCode play session). E2e playtest is a **PM-spawned worker** in a **separate directory** — [`../qa/`](../qa/) — not a peer play agent. Do not run QA from here.
 
 ## Contents
 
@@ -36,7 +36,7 @@ Feedback/bugs from a play session land on GitHub Issues via skill **`file-player
 2. In `cd player && opencode`, load skill `file-player-feedback` and create one throwaway labeled Issue (`player-feedback` + `bug` or `enhancement`); consultant may close it after verify.
 3. Confirm deny still blocks unrelated shell (e.g. `gh pr list`, bare `echo`). Cloud delivery agents do not play and do not use this path.
 
-(`player-qa/` reuses the same create skill; see [`../player-qa/README.md`](../player-qa/README.md).)
+(`qa/` reuses the same create skill; see [`../qa/README.md`](../qa/README.md).)
 
 ### ai-memory (local SI / learning)
 
@@ -67,4 +67,4 @@ python3 <repo>/factorio-mcp/server.py
 
 **Join-and-watch (not this harness):** consultant observes scripted move+mine demos without OpenCode — `factorio-mcp/demo_join_watch_move_mine.py` (#93). Join recipe: [`docs/operations.md`](../docs/operations.md#join-and-watch-demos-capability-gates). LLM play while a human watches remains [#50](https://github.com/s1rlon/factogent/issues/50).
 
-Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness). QA: [`../player-qa/README.md`](../player-qa/README.md).
+Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness). QA: [`../qa/README.md`](../qa/README.md).

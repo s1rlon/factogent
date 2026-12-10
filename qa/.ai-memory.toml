@@ -1,5 +1,5 @@
-# QA play-memory scope (nearest marker when cwd is player-qa/).
+# QA e2e playtest memory scope (nearest marker when cwd is qa/).
 # Distinct from completion player/ (player / session1) and delivery root (default / factogent).
 # Wipe QA memory by bumping project to session2, session3, …
-workspace = "player-qa"
+workspace = "qa"
 project = "session1"
