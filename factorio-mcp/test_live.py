@@ -266,6 +266,86 @@ def _fixture_entity_output(name: str, x: float, y: float, item: str, count: int)
     assert out.strip().isdigit() and int(out.strip()) > 0, f"fixture output failed: {out!r}"
 
 
+def _fixture_entity_fuel(name: str, x: float, y: float, item: str, count: int) -> int:
+    """Test-only: put items into a nearby entity's fuel inventory. Returns inserted count."""
+    lua = (
+        f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local ents=surf.find_entities_filtered{{name='{name}',position={{x={x},y={y}}},radius=1}};"
+        f"local n=0;"
+        f"for _,e in pairs(ents) do "
+        f"local inv=e.get_fuel_inventory();"
+        f"if inv then n=inv.insert({{name='{item}',count={int(count)}}}) end;"
+        f"break end;"
+        f"rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().isdigit(), f"fixture fuel failed: {out!r}"
+    return int(out.strip())
+
+
+def _rcon_entity_inv_count(
+    name: str, x: float, y: float, inventory: str, item: str
+) -> int:
+    """Test-only: get_item_count for a nearby entity inventory key (fuel/input/output)."""
+    if inventory == "fuel":
+        inv_expr = "e.get_fuel_inventory()"
+    elif inventory == "input":
+        inv_expr = "e.get_inventory(defines.inventory.crafter_input)"
+    else:
+        inv_expr = (
+            "e.get_output_inventory() or e.get_inventory(defines.inventory.crafter_output)"
+            " or e.get_inventory(defines.inventory.chest)"
+        )
+    lua = (
+        f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local ents=surf.find_entities_filtered{{name='{name}',position={{x={x},y={y}}},radius=1}};"
+        f"local n=0;"
+        f"for _,e in pairs(ents) do "
+        f"local inv={inv_expr};"
+        f"if inv then n=inv.get_item_count('{item}') end;"
+        f"break end;"
+        f"rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().isdigit(), f"entity inv count failed: {out!r}"
+    return int(out.strip())
+
+
+def _fill_main_leave_room(filler: str, leave_item: str, free_count: int) -> int:
+    """Test-only: clear main, pack with filler, leave only free_count room for leave_item.
+
+    Returns the leave_item count left in main (stack_size - free_count). Forces a later
+    machine→character take of free_count+N into the 0 < inserted < count path (#196).
+    """
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local kept=-1;"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        "local inv=e.get_main_inventory();"
+        f"local fill='{filler}'; local leave='{leave_item}'; local free={int(free_count)};"
+        "if inv then "
+        "inv.clear();"
+        "local fill_cap=(prototypes.item[fill] and prototypes.item[fill].stack_size) or 50;"
+        "local leave_cap=(prototypes.item[leave] and prototypes.item[leave].stack_size) or 100;"
+        "for i=1,(#inv-1) do inv.insert({name=fill,count=fill_cap}) end;"
+        "kept=math.max(0, leave_cap-free);"
+        "if kept>0 then inv.insert({name=leave,count=kept}) end;"
+        "end; break end end end;"
+        "rcon.print(tostring(kept))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().lstrip("-").isdigit(), f"fill main leave room failed: {out!r}"
+    kept = int(out.strip())
+    assert kept >= 0, f"fill main leave room failed: {out!r}"
+    return kept
+
+
 def _destroy_nearby(name: str, x: float, y: float) -> None:
     """Best-effort teardown for placed test entities."""
     lua = (
@@ -1230,6 +1310,152 @@ class TestLive(unittest.TestCase):
             self.assertEqual(oor["content"][0]["text"], "out of range")
             print(
                 f"[live] machine inventory furnace={furnace_pos} drill={drill_pos} ok"
+            )
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_partial_insert_take_rolls_back(self) -> None:
+        """Partial capacity insert/take returns cannot insert with no net transfer (#196)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            furnace_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                place_f = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                    },
+                )["result"]
+                if not place_f.get("isError", False):
+                    obj = json.loads(place_f["content"][0]["text"])
+                    furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                    break
+
+            if furnace_pos is None:
+                self.skipTest("could not place stone-furnace (map-tolerant)")
+
+            fx, fy = furnace_pos
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(16):
+                time.sleep(0.4)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            # --- insert: nearly-full fuel so only a few coal fit ---
+            fueled = _fixture_entity_fuel("stone-furnace", fx, fy, "coal", 49)
+            self.assertGreater(fueled, 0, "need some coal already in fuel")
+            self.assertLess(fueled, 50, "need free fuel capacity < requested count")
+            self.assertGreaterEqual(
+                _insert_main_items("coal", 20), 20, "need coal in character main"
+            )
+            main_before = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            fuel_before = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "fuel", "coal"
+            )
+            free_fuel = 50 - fuel_before
+            self.assertGreater(free_fuel, 0)
+            self.assertLess(free_fuel, 20)
+
+            ins = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 20,
+                    },
+                },
+            )["result"]
+            self.assertTrue(ins.get("isError", False), ins)
+            self.assertEqual(ins["content"][0]["text"], "cannot insert")
+            main_after = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            fuel_after = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "fuel", "coal"
+            )
+            self.assertEqual(main_after, main_before, "insert must not net-move coal from main")
+            self.assertEqual(fuel_after, fuel_before, "insert must not net-move coal into fuel")
+
+            # --- take: character main almost full so only a few plates fit ---
+            kept = _fill_main_leave_room("wood", "iron-plate", 5)
+            self.assertGreaterEqual(kept, 0)
+            _fixture_entity_output("stone-furnace", fx, fy, "iron-plate", 40)
+            plate_main_before = _rcon_main_item_counts(["iron-plate"])["per"].get(
+                "iron-plate", 0
+            )
+            plate_out_before = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "output", "iron-plate"
+            )
+            self.assertGreaterEqual(plate_out_before, 40)
+            self.assertEqual(plate_main_before, kept)
+
+            take = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "iron-plate",
+                        "inventory": "output",
+                        "count": 40,
+                    },
+                },
+            )["result"]
+            self.assertTrue(take.get("isError", False), take)
+            self.assertEqual(take["content"][0]["text"], "cannot insert")
+            plate_main_after = _rcon_main_item_counts(["iron-plate"])["per"].get(
+                "iron-plate", 0
+            )
+            plate_out_after = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "output", "iron-plate"
+            )
+            self.assertEqual(
+                plate_main_after,
+                plate_main_before,
+                "take must not net-move plates into main",
+            )
+            self.assertEqual(
+                plate_out_after,
+                plate_out_before,
+                "take must not net-remove plates from output",
+            )
+            print(
+                f"[live] partial rollback furnace={furnace_pos} "
+                f"fuel_free={free_fuel} plate_kept={kept} ok"
             )
         finally:
             for name, x, y in placed:
