@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Offline tests for the #252 lab-research smoke (live: FACTOGENT_LIVE via smoke_lab_research.py)."""
+"""Offline sequence tests for the #252/#261 lab-research smoke.
+
+Live entrypoint is ``FACTOGENT_LIVE=1 python3 factorio-mcp/smoke_lab_research.py``
+(with ``live_bootstrap_lab_research`` / ``live_ensure_power``) — this file has no
+Live unittest class.
+"""
 
 from __future__ import annotations
 
@@ -80,13 +85,20 @@ class TestSmokeLabResearchOffline(unittest.TestCase):
             _ok(_research(researched=True)),
         ]
         session = FakeSession(script)
+        fixture: list[bool] = []
         powered: list[bool] = []
         code, summary = smoke.run_vertical(
-            session, sleep_fn=lambda _s: None, ensure_power=lambda _s: powered.append(True)
+            session,
+            sleep_fn=lambda _s: None,
+            ensure_fixture=lambda _s: fixture.append(True),
+            ensure_power=lambda _s: powered.append(True),
         )
         self.assertEqual(code, smoke.EXIT_OK, summary)
         self.assertTrue(summary["automation_researched"]["ok"])
+        self.assertEqual(fixture, [True])
         self.assertEqual(powered, [True])
+        self.assertEqual(summary.get("fixture"), "ensured")
+        self.assertEqual(summary.get("power"), "ensured")
         names = {c[0] for c in session.calls}
         self.assertTrue({"place", "insert", "set_research"} <= names)
 

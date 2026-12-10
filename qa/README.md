@@ -45,7 +45,7 @@ QA may **cheat inventory via RCON** to set preconditions (skip mine/craft/gather
 python3 ../factorio-api/rcon_client.py '/silent-command <minimal Lua insert into agent character>'
 ```
 
-Details and boundaries: [`instructions.md`](instructions.md#fixture-setup-rcon-spawngive). Completion `player/` must not use this path.
+**Lab / research ([#261](https://github.com/s1rlon/factogent/issues/261)):** giving red packs does **not** unlock technology `automation`. Before `set_research automation`, either honestly craft a **`lab` item** (2.1 `craft-item: lab` trigger → `automation-science-pack` tech) or test-only set that tech `.researched=true`. Details: [`instructions.md`](instructions.md#fixture-setup-rcon-spawngive). Completion `player/` must not use this path.
 
 ## How the coordinator launches QA
 
