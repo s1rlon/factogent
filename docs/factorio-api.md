@@ -6,13 +6,13 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 
 | Path | Role |
 |---|---|
-| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`observe_common`/`observe`/`observe_counts`/`place`/`move`/`mine`/`craft`/`craft_queue`/`inventory`/`entity_inventory`/`tick`) |
+| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`observe_common`/`observe`/`observe_counts`/`place`/`move`/`mine`/`craft`/`craft_stats`/`craft_queue`/`inventory`/`entity_inventory`/`tick`) |
 | `factorio-api/mod/mod-list.json` | Enables official mods + `factogent-api` (Factorio may rewrite whitespace on server start — content matters, formatting does not) |
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost; creates saves with peaceful biters |
 | `factorio-api/map-gen-settings.dev.json` | Map-gen for `--create`: `peaceful_mode: true` until combat [#97](https://github.com/s1rlon/factogent/issues/97) |
 
-## Remote API (v0.3.12)
+## Remote API (v0.3.13)
 
 ### Zero-argument calls
 
@@ -29,7 +29,7 @@ Call pattern over RCON:
 /silent-command rcon.print(remote.call("factogent", "ping"))
 ```
 
-**`get_state` `agent` (v0.3.12):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position` `{x,y}` (SoT for verifying walk), capped `inventory` (top 20 by count from **main** inventory — gun/ammo slots are omitted here; for the **full** contents of all five inventories use `get_inventory`), capped `crafting_queue` (`size`, `progress`, up to 10 items — compact polling only; for the **full** queue use `get_craft_queue`), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk goal / pathing), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
+**`get_state` `agent` (v0.3.13):** present only when the mod-managed agent character already exists. Includes `unit_number`, `position` `{x,y}` (SoT for verifying walk), capped `inventory` (top 20 by count from **main** inventory — gun/ammo slots are omitted here; for the **full** contents of all five inventories use `get_inventory`), capped `crafting_queue` (`size`, `progress`, up to 10 items — compact polling only; for the **full** queue use `get_craft_queue`), optional `mining` (progressive job: `remaining_ticks`, name, position), optional `moving` (path/walk goal / pathing), and `last_error` when an async walk/mine step failed. `get_state` does **not** spawn the character — it is the SoT for polling multi-tick mine/move.
 
 **`get_inventory` ([#105](https://github.com/s1rlon/factogent/issues/105)):** read-only **full** contents of every player-equivalent inventory on the existing mod-managed agent character. Lookup matches `get_craft_queue` / `get_state` (nauvis/`player` force; **never** spawns). Always returns five keys under `inventories`: `main`, `guns`, `ammo`, `armor`, `trash`. Each inventory object carries:
 
@@ -54,7 +54,7 @@ Nil inventory (e.g. trash before logistics) → `{slots=0, free_slots=0, distinc
 
 Empty queue → `{ok=true, entries=0, size=0, progress=0, total_count=0, items=[]}`. Missing character → `{ok=false, error="no agent character"}`.
 
-### Argument-carrying calls (v0.3.12)
+### Argument-carrying calls (v0.3.13)
 
 Actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
 
@@ -72,7 +72,7 @@ Shared observe filters (both `observe` / `observe_counts`): `type` / `name` / `g
 | `factogent.mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds, default 1, max 30), `move` `{x,y}` | `{ok=true, status, name, position, …}` or `{ok=false, error}` |
 | `factogent.craft` | `recipe` (required), optional `count` (queue depth, default 1, max 50), `surface` | `{ok=true, recipe, queued, inventory, crafting_queue}` or `{ok=false, error}` |
 
-**Agent character (v0.3.12):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
+**Agent character (v0.3.13):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
 
 **Create-time starters ([#102](https://github.com/s1rlon/factogent/issues/102)):** on **first create** only (including stale-`unit_number` recreate), the mod grants vanilla freeplay-equivalent items — prefer `remote.call("freeplay", "get_created_items")` when that interface exists, else the freeplay default table (`iron-plate`×8, `wood`×1, `pistol`×1, `firearm-magazine`×10, `burner-mining-drill`×1, `stone-furnace`×1). Guns go into `character_guns` (pistol equipped in the weapon slot); ammo into `character_ammo`; the rest into main. Find / ensure-after-find / save→load **do not** wipe or re-grant. Burner path skills remain [#10](https://github.com/s1rlon/factogent/issues/10).
 
@@ -85,7 +85,7 @@ Shared observe filters (both `observe` / `observe_counts`): `type` / `name` / `g
 
 Errors: `no resource`, `out of range`, `bad arguments`, `unreachable` (async).
 
-**`craft`:** calls `character.begin_crafting` so ingredients leave inventory and crafts take game time / queue deps. `count` is queue depth, not free items. Classification order ([#227](https://github.com/s1rlon/factogent/issues/227)): `unknown recipe` → **`recipe locked`** (force recipe missing/`enabled ~= true`) → **`not hand-craftable`** (category / fluids / `force.get_hand_crafting_disabled_for_recipe`) → **`missing ingredients`** (enabled + hand-craftable but `get_craftable_count < 1` or `begin_crafting` queues 0) → `bad arguments`. Do not treat locked recipes as ingredient shortages. On Factorio **2.1**, `automation-science-pack` starts locked until the force crafts a **`lab`** item after `electronics` (research_trigger). Once unlocked, crafting the pack from **plates-only** relies on engine intermediate crafting (`allow_intermediates` — e.g. autocraft `iron-gear-wheel`); this is not a factogent multi-step planner. The craft result embeds a **capped** `crafting_queue` snippet (same as `get_state`); for the **full** queue poll **`get_craft_queue`**. Rich “missing: item xN” payloads stay out of this surface ([#134](https://github.com/s1rlon/factogent/issues/134)).
+**`craft`:** calls `character.begin_crafting` so ingredients leave inventory and crafts take game time / queue deps. `count` is queue depth, not free items. Classification order ([#227](https://github.com/s1rlon/factogent/issues/227)): `unknown recipe` → **`recipe locked`** (force recipe missing/`enabled ~= true`) → **`not hand-craftable`** (category / fluids / `force.get_hand_crafting_disabled_for_recipe`) → **`missing ingredients`** (enabled + hand-craftable but `get_craftable_count < 1` or `begin_crafting` queues 0) → `bad arguments`. Do not treat locked recipes as ingredient shortages. On Factorio **2.1**, `automation-science-pack` starts locked until the force crafts a **`lab`** item after `electronics` (research_trigger). **Agent hand-craft completion credits force item production statistics** (`on_flow`) so those `craft-item` research_triggers fire without a connected `LuaPlayer` ([#235](https://github.com/s1rlon/factogent/issues/235)). Once unlocked, crafting the pack from **plates-only** relies on engine intermediate crafting (`allow_intermediates` — e.g. autocraft `iron-gear-wheel`); this is not a factogent multi-step planner. The craft result embeds a **capped** `crafting_queue` snippet (same as `get_state`); for the **full** queue poll **`get_craft_queue`**. Rich “missing: item xN” payloads stay out of this surface ([#134](https://github.com/s1rlon/factogent/issues/134)).
 
 **`place`:** requires the place-result item in the agent character inventory, removes it, then places (or fails `missing items` / rolls back on place failure). Keeps `can_place_entity` / `unknown entity` / `cannot place`. Optional `direction` is a Factorio **2.1** `defines.direction` **string name** (`north`, `east`, `south`, `west`, octants, and fine 16-way names); omit → `north`. Numbers (legacy `0/2/4/6` or raw `0/4/8/12`) are rejected as `bad arguments`. Success echoes the canonical string `direction`. Agent character is always force `player`; `force` arg only owns the placed entity. No nested `place.move` — **compose** `move` then `place`.
 

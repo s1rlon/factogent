@@ -138,6 +138,49 @@ def _set_recipe_enabled(recipe: str, enabled: bool) -> None:
     assert "ok" in out, f"set_recipe_enabled {recipe}={enabled} failed: {out!r}"
 
 
+def _set_technologies_researched(names: list[str], researched: bool = True) -> None:
+    """Test-only fixture: set technology researched flags (not a player-path cheat)."""
+    flag = "true" if researched else "false"
+    parts = []
+    for name in names:
+        safe = name.replace("'", "")
+        parts.append(
+            f"local t=game.forces['player'].technologies['{safe}'];"
+            f"if t then t.researched={flag} end;"
+        )
+    lua = "".join(parts) + "rcon.print('ok')"
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"set_technologies_researched failed: {out!r}"
+
+
+def _item_production_input_count(item: str) -> int:
+    """Test-only: force item production statistics input count on nauvis."""
+    safe = item.replace("'", "")
+    lua = (
+        "local force=game.forces['player'];"
+        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        "local n=0;"
+        "if force and surf then "
+        f"n=force.get_item_production_statistics(surf).get_input_count('{safe}') or 0 "
+        "end;"
+        "rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().lstrip("-").isdigit(), f"production input count failed: {out!r}"
+    return int(out.strip())
+
+
+def _recipe_enabled(recipe: str) -> bool:
+    """Test-only: whether force recipe is enabled."""
+    safe = recipe.replace("'", "")
+    lua = (
+        f"local r=game.forces['player'].recipes['{safe}'];"
+        "if r and r.enabled then rcon.print('1') else rcon.print('0') end"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    return out.strip() == "1"
+
+
 def _main_item_count(name: str) -> int:
     """Test-only: count one item in agent character main via RCON."""
     safe = name.replace("'", "")
@@ -1129,6 +1172,121 @@ class TestLive(unittest.TestCase):
                 _set_recipe_enabled("automation-science-pack", False)
             except Exception as exc:  # noqa: BLE001
                 print(f"[live] #227 recipe restore warn: {exc}")
+            session.close()
+
+    def test_craft_lab_credits_stats_and_unlocks_pack(self) -> None:
+        """#235: MCP craft lab → production input count + automation-science-pack unlock."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+
+            # Fixture: unlock lab recipe via tech flags (not recipe-enable cheat for pack).
+            _set_technologies_researched(["steam-power", "electronics"], True)
+            _set_recipe_enabled("automation-science-pack", False)
+            self.assertFalse(
+                _recipe_enabled("automation-science-pack"),
+                "pack must start locked for this regression",
+            )
+
+            _clear_character_main()
+            # Lab = 10 circuit + 10 gear + 4 belt.
+            _insert_items(
+                {
+                    "electronic-circuit": 10,
+                    "iron-gear-wheel": 10,
+                    "transport-belt": 4,
+                }
+            )
+            before_lab_stats = _item_production_input_count("lab")
+
+            craft = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "lab", "count": 1}},
+            )["result"]
+            self.assertFalse(craft.get("isError", False), f"craft lab failed: {craft}")
+            queued = json.loads(craft["content"][0]["text"])
+            self.assertTrue(queued["ok"])
+            self.assertGreaterEqual(queued["queued"], 1)
+
+            got_lab = False
+            for _ in range(180):
+                time.sleep(0.5)
+                if _main_item_count("lab") >= 1:
+                    got_lab = True
+                    break
+                q = session.request(
+                    "tools/call", {"name": "get_craft_queue", "arguments": {}}
+                )["result"]
+                if not q.get("isError", False):
+                    qo = json.loads(q["content"][0]["text"])
+                    if int(qo.get("entries") or 0) == 0:
+                        got_lab = _main_item_count("lab") >= 1
+                        break
+            self.assertTrue(got_lab, "lab never appeared in inventory")
+
+            # Give the craft-stats tick a moment after queue drain.
+            time.sleep(0.5)
+            after_lab_stats = _item_production_input_count("lab")
+            self.assertGreaterEqual(
+                after_lab_stats,
+                before_lab_stats + 1,
+                f"lab production input count did not rise: "
+                f"before={before_lab_stats} after={after_lab_stats}",
+            )
+            self.assertTrue(
+                _recipe_enabled("automation-science-pack"),
+                "automation-science-pack recipe should unlock after crafting lab",
+            )
+
+            # Plates-only pack craft without recipe-enable helper.
+            _clear_character_main()
+            _insert_items({"iron-plate": 10, "copper-plate": 5})
+            pack_craft = session.request(
+                "tools/call",
+                {
+                    "name": "craft",
+                    "arguments": {"recipe": "automation-science-pack", "count": 1},
+                },
+            )["result"]
+            self.assertFalse(
+                pack_craft.get("isError", False),
+                f"honest pack craft after lab unlock failed: {pack_craft}",
+            )
+            got_pack = False
+            for _ in range(120):
+                time.sleep(0.5)
+                if _main_item_count("automation-science-pack") >= 1:
+                    got_pack = True
+                    break
+                q = session.request(
+                    "tools/call", {"name": "get_craft_queue", "arguments": {}}
+                )["result"]
+                if not q.get("isError", False):
+                    qo = json.loads(q["content"][0]["text"])
+                    if int(qo.get("entries") or 0) == 0:
+                        got_pack = _main_item_count("automation-science-pack") >= 1
+                        break
+            self.assertTrue(got_pack, "pack never appeared after honest unlock")
+            print(
+                f"[live] #235 lab_stats={after_lab_stats} "
+                f"pack={_main_item_count('automation-science-pack')}"
+            )
+        finally:
+            try:
+                _cancel_all_crafting()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] #235 craft teardown warn: {exc}")
+            try:
+                _set_recipe_enabled("automation-science-pack", False)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] #235 recipe restore warn: {exc}")
             session.close()
 
     def test_get_inventory_starters_beyond_cap_and_no_spawn(self) -> None:

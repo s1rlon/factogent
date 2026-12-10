@@ -1,9 +1,10 @@
--- Multi-tick agent jobs: path finish + per-tick walk / mining_state drive.
+-- Multi-tick agent jobs: path finish + per-tick walk / mining_state / craft-stats.
 
 local util = require("util")
 local agent = require("agent")
 local move = require("move")
 local mine = require("mine")
+local craft_stats = require("craft_stats")
 
 local tick = {}
 
@@ -64,18 +65,36 @@ function tick.register()
   end)
 
   script.on_event(defines.events.on_tick, function()
+    local craft_watch = craft_stats.is_armed()
     -- Early out when no agent jobs (avoid work every tick before character exists).
-    if not storage.agent_walk and not storage.agent_mine and not storage.agent_path_request_id then
+    if (
+      not storage.agent_walk
+      and not storage.agent_mine
+      and not storage.agent_path_request_id
+      and not craft_watch
+    ) then
       return
     end
     local surface = util.agent_surface()
     local force = game.forces["player"]
     if not surface or not force then
+      if craft_watch then
+        craft_stats.clear()
+      end
       return
     end
     local character = agent.find_agent_character(surface, force)
     if not character or not character.valid then
+      -- Missing/invalid character: drop craft watch so we do not spin (#198 caution).
+      if craft_watch then
+        craft_stats.clear()
+      end
       return
+    end
+
+    -- Credit force item production stats for completed agent hand-crafts (#235).
+    if craft_watch then
+      craft_stats.tick(character, force, surface)
     end
 
     -- Walk along path (unattached character keeps walking_state until cleared).
