@@ -978,6 +978,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("hand-craftable", item_lua)
         self.assertIn("place_result and place_result.name", item_lua)
         self.assertIn("proto.categories", item_lua)
+        self.assertIn('proto.has_category("crafting")', item_lua)
         self.assertIn("primary_recipe_category", item_lua)
         for filt in ("unlocked", "locked", "placeable", "hand-craftable"):
             self.assertIn(filt, item_lua)
