@@ -47,4 +47,4 @@ Optional: note failed place tiles in player ai-memory (`player` / `session1`). A
 
 ## Out of scope
 
-`set_recipe` / recipe clear, rotate, ground pickup, belt/inserter factory lines, module slots. Miner/drill consolidation (`setup-burner-drill` → parameterized setup-drill) stays on [#182](https://github.com/s1rlon/factogent/issues/182) — parallel pattern, separate PR.
+`set_recipe` / recipe clear, rotate, ground pickup, belt/inserter factory lines, module slots. Parameterized miner skill is `setup-mining-drill` ([#182](https://github.com/s1rlon/factogent/issues/182)); smelt/plates consolidation remains deferred on that Issue.
