@@ -46,6 +46,7 @@
         { "action": "skill", "resource": "aquilo-unique-properties", "effect": "allow" },
         { "action": "skill", "resource": "gleba-unique-properties", "effect": "allow" },
         { "action": "skill", "resource": "vulcanus-unique-properties", "effect": "allow" },
+        { "action": "skill", "resource": "space-platform-basics", "effect": "allow" },
         { "action": "skill", "resource": "goal-stack", "effect": "allow" },
         { "action": "skill", "resource": "critic-check", "effect": "allow" },
         { "action": "skill", "resource": "file-player-feedback", "effect": "allow" },
