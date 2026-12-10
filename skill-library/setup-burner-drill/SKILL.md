@@ -16,9 +16,12 @@ Need machine mining on an ore patch (iron-ore, coal, stone, copper-ore). Freepla
 1. **`get_inventory`** — confirm a `burner-mining-drill` and fuel (`wood` and/or `coal`) in character main. If fuel is missing, **`mine`** coal after finding it with **`observe`** (`resource_name: "coal"`). Do not invent items.
 2. **Find the patch** — **`observe`** with `resource_name` for the target ore; page until `has_more` / `resource_has_more` are false (or use world-state helpers over observe JSON). Prefer **`observe_counts`** only for tallies. Never invent ore.
 3. **`move`** near the patch (stand just short of the tile). Poll **`get_state.agent.position`** / `moving` until settled.
-4. **`place`** `burner-mining-drill` at the patch coordinates (item-cost). Orient so `drop_position` hits a planned collector when you can (exact facing may need [#197](https://github.com/s1rlon/factogent/issues/197)). On `missing items`, gather/craft — do not free-place.
+4. **`place`** `burner-mining-drill` at the patch coordinates (item-cost). Orient so `drop_position` hits a planned **belt** or **chest** when you can (exact facing may need [#197](https://github.com/s1rlon/factogent/issues/197)). On `missing items`, gather/craft — do not free-place. Do **not** treat a furnace input face as the drop cover.
 5. **`insert`** fuel into the drill (`item`: `wood` or `coal`, `inventory`: `fuel`). Prefer coal when wood is scarce.
-6. **`get_entity_inventory`** at the drill — confirm `fuel` has items. Burner drills have **no** `input`/`output` inventories; mined ore dumps onto the ground at the output port (`drop_position`). Prefer placing a **collector** (chest, belt, or furnace input face) at that drop and `take`/`get_entity_inventory` from **that** entity; otherwise hand-`mine` the patch (or ground piles via `mine` when reachable).
+6. **`get_entity_inventory`** at the drill — confirm `fuel` has items. Burner drills have **no** `input`/`output` inventories. Mined ore **dumps onto the ground** at the output port (`drop_position`). The drill **stalls after ~1 item** on that tile until the pile is cleared. Expected covers are **belt** or **chest** (not a furnace). Post-drop MCP verbs differ:
+   - **Belt** — clears/moves ore off the tile. Belts have **no** MCP `fuel`/`input`/`output`; do **not** `take` / `get_entity_inventory` the belt.
+   - **Chest** — ore enters chest inventory; `take` / `get_entity_inventory` with `output` on the chest.
+   Without a cover, hand-`mine` the patch (or ground piles via `mine` when reachable).
 
 ## Errors
 
@@ -26,7 +29,9 @@ Need machine mining on an ore patch (iron-ore, coal, stone, copper-ore). Freepla
 |---|---|
 | `out of range` | **`move`** closer; retry insert/place/take |
 | `missing items` | Mine/craft/gather the named item; never invent |
-| `no inventory` on drill `input`/`output` | Expected — use a collector at `drop_position` or hand-`mine` |
+| `no inventory` on drill `input`/`output` | Expected — cover `drop_position` with belt/chest or hand-`mine` |
+| `no inventory` on a **belt** | Expected — belts are not MCP inventory machines; use chest `output` to read or take |
+| drill fuel OK but only ~1 ore / no flow | Drop tile blocked — clear the ground pile or cover `drop_position` with belt/chest |
 | `no inventory` / `cannot insert` (fuel) | Wrong entity or full fuel slot — re-`observe`, pick another tile, or free fuel first |
 | `no entity` | Re-find with **`observe`**; do not assume coords |
 
