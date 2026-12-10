@@ -53,8 +53,15 @@ Workflow: **START → PICK SLICE → FIXTURE SETUP (optional) → VERIFY + TRY T
 
 ### 1. Local Grok CLI (~80% of QA runtime)
 
+Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds; do not widen the QA shell for `rm` / `start-server`.
+
 ```bash
-factorio-api/scripts/start-server.sh   # Terminal A — local/LAN Factorio
+# After TERM (or when no Factorio is up):
+factorio-api/scripts/reset-qa-world.sh
+# Or cold recreate in one step:
+#   FACTOGENT_FRESH_SAVE=1 factorio-api/scripts/start-server.sh
+
+factorio-api/scripts/start-server.sh   # Terminal A — local/LAN Factorio (create path)
 
 cd qa
 # One-time MCP attach (user or project scope). Never paste RCON password into prompts.
@@ -82,9 +89,10 @@ Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, plus narrow s
 Env SoT: [`.cursor/environment.json`](../.cursor/environment.json). Ops: [`docs/cursor-cloud.md`](../docs/cursor-cloud.md#qa-cloud).
 
 1. PM boots Cloud / Grok Build on that env.
-2. Background in-VM Factorio; wait for localhost RCON.
-3. `cd qa`; load `instructions.md`; attach Factorio MCP to **localhost RCON only**.
-4. Cloud-injected Issues credential OK for create/list/view on `s1rlon/factogent` — no PR/merge.
+2. Stop any prior in-VM Factorio (`kill -TERM`), then wipe (`reset-qa-world.sh`) **or** start with `FACTOGENT_FRESH_SAVE=1` (both refuse while RCON is live).
+3. Background in-VM Factorio; wait for localhost RCON.
+4. `cd qa`; load `instructions.md`; attach Factorio MCP to **localhost RCON only**. Start probes research / player machines / #102 starters and fail-closes on dirt.
+5. Cloud-injected Issues credential OK for create/list/view on `s1rlon/factogent` — no PR/merge.
 
 ## Check
 

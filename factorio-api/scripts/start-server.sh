@@ -2,8 +2,12 @@
 # Start local headless Factorio with RCON for factogent development.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-CACHE="$ROOT/.cache"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=fresh-save-lib.sh
+source "$SCRIPT_DIR/fresh-save-lib.sh"
+
+ROOT="${FACTOGENT_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
+CACHE="${FACTOGENT_CACHE:-$ROOT/.cache}"
 FACTORIO="$CACHE/factorio"
 SAVE="$CACHE/saves/agent.zip"
 SETTINGS="$CACHE/server-settings.json"
@@ -11,6 +15,7 @@ MAP_GEN_SETTINGS="$ROOT/factorio-api/map-gen-settings.dev.json"
 PASSWORD_FILE="$CACHE/rcon.password"
 MOD_DIR="$ROOT/factorio-api/mod"
 LOG="$CACHE/factorio-server.log"
+RCON_HOST="${FACTOGENT_RCON_HOST:-127.0.0.1}"
 RCON_PORT="${FACTOGENT_RCON_PORT:-27015}"
 GAME_PORT="${FACTOGENT_GAME_PORT:-34197}"
 # Game UDP bind only (default localhost). RCON always stays 127.0.0.1 — never public.
@@ -34,6 +39,31 @@ mkdir -p "$CACHE/saves"
 if [[ ! -x "$FACTORIO/bin/x64/factorio" ]]; then
   log "missing Factorio binary at $FACTORIO/bin/x64/factorio"
   exit 1
+fi
+
+# QA / live e2e: force recreate of disposable agent.zip (+ autosaves). Default
+# unset keeps resume behavior for completion player / join-and-watch demos (#284).
+if [[ "${FACTOGENT_FRESH_SAVE:-}" == "1" ]]; then
+  need_wipe=0
+  if [[ -e "$SAVE" ]]; then
+    need_wipe=1
+  else
+    shopt -s nullglob
+    autosaves=("$CACHE/saves"/_autosave*.zip)
+    shopt -u nullglob
+    if ((${#autosaves[@]} > 0)); then
+      need_wipe=1
+    fi
+  fi
+  if ((need_wipe)); then
+    if factogent_rcon_appears_live "$RCON_HOST" "$RCON_PORT"; then
+      log "refuse FACTOGENT_FRESH_SAVE=1: RCON appears live at ${RCON_HOST}:${RCON_PORT}"
+      log "stop Factorio first, or run factorio-api/scripts/reset-qa-world.sh after TERM"
+      exit 1
+    fi
+    factogent_delete_disposable_saves "$CACHE/saves" "$SAVE"
+    log "FACTOGENT_FRESH_SAVE=1: deleted disposable saves (will --create)"
+  fi
 fi
 
 if [[ ! -f "$PASSWORD_FILE" ]]; then
@@ -93,7 +123,7 @@ if [[ ! -f "$SAVE" ]]; then
     --map-gen-settings "$MAP_GEN_SETTINGS" \
     --create "$SAVE"
 else
-  log "using existing save $SAVE (map-gen changes need delete/recreate to apply)"
+  log "using existing save $SAVE (map-gen changes need delete/recreate to apply; QA: reset-qa-world.sh or FACTOGENT_FRESH_SAVE=1)"
 fi
 
 log "starting Factorio game=${GAME_BIND}:${GAME_PORT} rcon=127.0.0.1:${RCON_PORT}"

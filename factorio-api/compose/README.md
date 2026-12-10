@@ -43,15 +43,17 @@ docker compose down
 
 The entrypoint `exec`s Factorio as PID 1; Compose sends SIGTERM and waits up to `stop_grace_period: 30s` so the map can save on shutdown.
 
-### Fresh peaceful save
+### Fresh peaceful save / QA known map
 
-Map-gen changes apply only at save create. Wipe the data volume and recreate:
+Map-gen changes apply only at save create. For a clean peaceful map (or when QA/demo needs a known baseline, [#284](https://github.com/s1rlon/factogent/issues/284)), wipe the data volume and recreate — **after** `docker compose down` so Factorio is not live:
 
 ```bash
 docker compose down
 docker volume rm compose_factogent-data   # name may be prefixed by the project directory
 docker compose up -d --build
 ```
+
+Alternatively, with the stack stopped, delete only `saves/agent.zip` (and `_autosave*.zip`) inside the volume and `up` again so create-if-absent runs. Destructive for demo hosts — prefer volume wipe when the whole data dir can go. Local/Cloud headless QA uses `factorio-api/scripts/reset-qa-world.sh` / `FACTOGENT_FRESH_SAVE=1` instead of Compose `down -v`.
 
 ## Trust boundary (RCON)
 

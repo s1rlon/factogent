@@ -53,15 +53,21 @@ python3 factorio-api/rcon_client.py --state
 
 `start-server.sh` **blocks** (`exec` Factorio). In Cloud, run it in a **background shell or tmux**, then smoke from another shell. There is no `stop-server.sh` — stop with `kill -TERM` on the Factorio PID (it saves the map on shutdown).
 
+**Fresh disposable save (QA / live e2e preference, [#284](https://github.com/s1rlon/factogent/issues/284)):** after TERM, run `factorio-api/scripts/reset-qa-world.sh`, **or** start with `FACTOGENT_FRESH_SAVE=1 factorio-api/scripts/start-server.sh`. Both refuse while localhost RCON answers — never unlink `agent.zip` under a live server. Default unset `FACTOGENT_FRESH_SAVE` still resumes an existing save.
+
 RCON password is generated under gitignored `.cache/rcon.password` (mode `600`) by the start script — not a dashboard secret.
 
 ## Live MCP tests (e2e)
 
-Cloud Agents may run `factorio-mcp` **unit tests against the in-VM headless server** (localhost RCON). That is smoke/e2e for the bridge — **not** completion `player` play, and **not** a join-and-watch consultant demo (those run on the dedicated LAN Compose host — [`operations.md`](operations.md#join-and-watch-demos-capability-gates); **not** Cloud and **not** the isolated LXC/container dev env). Live e2e uses the same peaceful-biters save contract as local demos until combat [#97](https://github.com/s1rlon/factogent/issues/97) (`start-server.sh` + `map-gen-settings.dev.json`; delete a stale `.cache/saves/agent.zip` so create picks it up). Policy still forbids private LAN RCON from Cloud and forbids Factorio MCP on **generic delivery** Cloud agents. **`qa`** may attach Factorio MCP in Cloud **only** against this in-VM RCON ([qa (Cloud)](#qa-cloud)).
+Cloud Agents may run `factorio-mcp` **unit tests against the in-VM headless server** (localhost RCON). That is smoke/e2e for the bridge — **not** completion `player` play, and **not** a join-and-watch consultant demo (those run on the dedicated LAN Compose host — [`operations.md`](operations.md#join-and-watch-demos-capability-gates); **not** Cloud and **not** the isolated LXC/container dev env). Live e2e uses the same peaceful-biters save contract as local demos until combat [#97](https://github.com/s1rlon/factogent/issues/97) (`start-server.sh` + `map-gen-settings.dev.json`). Prefer a fresh map for comparable results: stop → `reset-qa-world.sh` or `FACTOGENT_FRESH_SAVE=1` → start ([#284](https://github.com/s1rlon/factogent/issues/284)). Policy still forbids private LAN RCON from Cloud and forbids Factorio MCP on **generic delivery** Cloud agents. **`qa`** may attach Factorio MCP in Cloud **only** against this in-VM RCON ([qa (Cloud)](#qa-cloud)).
 
 Recipe (repo root; Build has prepared `.cache/factorio`):
 
 ```bash
+# Prefer fresh map (after any prior TERM)
+factorio-api/scripts/reset-qa-world.sh
+# Or: FACTOGENT_FRESH_SAVE=1 factorio-api/scripts/start-server.sh
+
 # Terminal A — blocks until stopped
 factorio-api/scripts/start-server.sh
 
@@ -83,6 +89,10 @@ Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still pas
 **PM-spawned per-feature adversarial playtest** workspace [`qa/`](../qa/) (#185) — **not** a peer of completion `player/`, **not** full-game e2e. **Launch ownership:** PM spawns this worker (Cloud/Grok is a common path); completion **`player/`** stays a top-level **human-launched** agent. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`qa/README.md`](../qa/README.md).
 
 ```bash
+# Stop prior Factorio if any, then wipe (or FACTOGENT_FRESH_SAVE=1 on start)
+kill -TERM "$(pgrep -f '/.cache/factorio/bin/x64/factorio')" 2>/dev/null || true
+factorio-api/scripts/reset-qa-world.sh
+
 # Terminal A — in-VM Factorio (blocks)
 factorio-api/scripts/start-server.sh
 
@@ -91,14 +101,15 @@ python3 factorio-api/rcon_client.py --ping
 cd qa
 # Attach Factorio MCP to this VM’s RCON; load this dir’s instructions.md (Grok:
 #   grok --system-prompt-override "$(cat instructions.md)")
-# Optional fixture setup: rcon_client.py /silent-command inserts only — never paste
-# the RCON password; happy path under test still uses real factorio_* tools.
+# Start probes research / machines / #102 starters — fail-closed on dirty map (#284).
+# Optional fixture setup (only after baseline): rcon_client.py /silent-command inserts
+# only — never paste the RCON password; happy path under test still uses real factorio_* tools.
 # Feedback: file-player-feedback + gh issue list/view for label qa.
 # Cloud-injected Issues credential OK for create/list/view on s1rlon/factogent —
 # no PR/merge; never App merge powers; never paste tokens/passwords.
 ```
 
-Hard fails: private LAN RCON from Cloud; treating Cloud QA as blocked pending a new env; running completion **`player/`** as Cloud play; starting QA from `player/` cwd; using RCON spawn/give to fake the slice under test.
+Hard fails: private LAN RCON from Cloud; treating Cloud QA as blocked pending a new env; running completion **`player/`** as Cloud play; starting QA from `player/` cwd; using RCON spawn/give to fake the slice under test; continuing verify/break on a dirty resumed map without an explicit mission opt-in (#284).
 
 ## Secrets (dashboard only)
 
