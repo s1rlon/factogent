@@ -511,15 +511,20 @@ class TestServer(unittest.TestCase):
         self.assertEqual(result5["content"][0]["text"], mod.ERR_EMPTY)
 
     def test_create_only_starter_contract_in_agent_lua(self) -> None:
-        """Offline guard for #102/#341: gated orphan create_entity grant."""
+        """Offline guard for #338/#341: gated orphan create_entity project starters."""
         agent_lua = (ROOT / "factorio-api" / "mod" / "factogent-api" / "agent.lua").read_text(
             encoding="utf-8"
         )
-        self.assertIn("FALLBACK_CREATED_ITEMS", agent_lua)
+        self.assertIn("CREATED_ITEMS", agent_lua)
+        self.assertNotIn("FALLBACK_CREATED_ITEMS", agent_lua)
+        self.assertIn('["wood"] = 1', agent_lua)
         self.assertIn('["burner-mining-drill"] = 1', agent_lua)
         self.assertIn('["stone-furnace"] = 1', agent_lua)
         self.assertIn('["pistol"] = 1', agent_lua)
-        self.assertIn("get_created_items", agent_lua)
+        self.assertIn('["firearm-magazine"] = 2', agent_lua)
+        self.assertNotIn("iron-plate", agent_lua)
+        self.assertNotIn("get_created_items", agent_lua)
+        self.assertNotIn('remote.call("freeplay"', agent_lua)
         self.assertIn("character_guns", agent_lua)
         self.assertIn("character_ammo", agent_lua)
         self.assertIn("starters granted", agent_lua)

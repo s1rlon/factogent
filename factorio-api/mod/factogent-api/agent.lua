@@ -16,32 +16,19 @@ local SPAWN_PRECISION = 1
 -- Cheap chart-tag position sync while moving / standing (ticks).
 local CHART_TAG_SYNC_TICKS = 30
 
--- Vanilla freeplay created_items fallback when freeplay remote is absent.
-local FALLBACK_CREATED_ITEMS = {
-  ["iron-plate"] = 8,
+-- Project baseline create-time starters (#338) — not vanilla freeplay created_items.
+-- Always this constant; never prefer the freeplay remote (would reintroduce iron plates / mag×10).
+local CREATED_ITEMS = {
   ["wood"] = 1,
   ["pistol"] = 1,
-  ["firearm-magazine"] = 10,
+  ["firearm-magazine"] = 2,
   ["burner-mining-drill"] = 1,
   ["stone-furnace"] = 1,
 }
 
-local function resolve_created_items()
-  local ok, items = pcall(function()
-    if remote.interfaces.freeplay and remote.interfaces.freeplay.get_created_items then
-      return remote.call("freeplay", "get_created_items")
-    end
-    return nil
-  end)
-  if ok and type(items) == "table" then
-    return items
-  end
-  return FALLBACK_CREATED_ITEMS
-end
-
 -- Create-time grant only: guns → weapon slot, ammo → ammo, else main (insert_safe spirit).
 local function grant_starter_inventory(character)
-  local items = resolve_created_items()
+  local items = CREATED_ITEMS
   local guns = character.get_inventory(defines.inventory.character_guns)
   local ammo = character.get_inventory(defines.inventory.character_ammo)
   local main = character.get_main_inventory()
