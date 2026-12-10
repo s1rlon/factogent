@@ -1,6 +1,6 @@
 ---
 name: goal-stack
-description: Load the v0 curriculum (through local phase-0 red science) — what’s next, which MCP reads matter, which skills to compose.
+description: Load the v0 curriculum (through first lab research / automation researched) — what’s next, which MCP reads matter, which skills to compose.
 ---
 
 # Goal stack (v0)
@@ -15,6 +15,8 @@ You **may read** player ai-memory (`player` / `session1`) for resume / prior SI 
 4. **`iron-plates-held`** — ≥1 `iron-plate` via `get_inventory`.
 5. **`copper-ore-in-hand-or-sight`** — `get_inventory` has `copper-ore` **or** observe finds it (never invent).
 6. **`copper-plates-held`** — ≥1 `copper-plate` via `get_inventory`.
-7. **`automation-science-held`** — ≥1 `automation-science-pack` via `get_inventory` (local phase-0 gate).
+7. **`automation-science-held`** — ≥1 `automation-science-pack` via `get_inventory`.
+8. **`lab-placed`** — player-force `lab` via `observe` / `observe_counts`.
+9. **`automation-researched`** — technology `automation` with `researched=true` via `get_research` (local gate after packs).
 
-Active = first incomplete. Compose `setup-burner-drill` / `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates` / `make-red-science`. Verify with **`critic-check`**. Lab feed / research writes / Windows validation are deferred.
+Active = first incomplete. Compose `setup-burner-drill` / `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates` / `make-red-science` / `lab-research-automation`. Verify with **`critic-check`**. Windows validation / belt-assembler factory lines stay deferred.

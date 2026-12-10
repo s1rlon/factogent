@@ -7,12 +7,15 @@ from typing import Any
 
 from predicates import (
     check_agent_alive,
+    check_automation_researched,
     check_automation_science_held,
     check_burner_machines_placed,
     check_copper_ore_in_hand_or_sight,
     check_copper_plates_held,
     check_iron_ore_in_hand_or_sight,
     check_iron_plates_held,
+    check_lab_placed,
+    check_lab_research_running,
     evaluate_milestone,
 )
 
@@ -42,6 +45,21 @@ def _obs(*, entities: list | None = None, resources: list | None = None) -> dict
         "resource_matched": len(res),
         "has_more": False,
         "resource_has_more": False,
+    }
+
+
+def _research(*, researched: bool = False, current: str | None = None, progress: float = 0.0) -> dict:
+    return {
+        "ok": True,
+        "current_research": current,
+        "research_progress": progress,
+        "technologies": [
+            {
+                "name": "automation",
+                "researched": researched,
+                "current": current == "automation",
+            }
+        ],
     }
 
 
@@ -103,11 +121,59 @@ class TestCriticPredicates(unittest.TestCase):
         )
         self.assertFalse(check_automation_science_held(inventory=_inv()).ok)
 
+        self.assertTrue(
+            check_lab_placed(observe=_obs(entities=[{"name": "lab", "force": "player"}])).ok
+        )
+        self.assertTrue(check_lab_placed(observe_counts={"counts": {"lab": 1}}).ok)
+        self.assertFalse(
+            check_lab_placed(observe=_obs(entities=[{"name": "lab", "force": "enemy"}])).ok
+        )
+        self.assertFalse(check_lab_placed(observe=_obs(entities=[{"name": "lab", "ghost": True}])).ok)
+
+        self.assertTrue(check_automation_researched(research=_research(researched=True)).ok)
+        self.assertFalse(check_automation_researched(research=_research(researched=False)).ok)
+        self.assertFalse(check_automation_researched(research=None).ok)
+
+        self.assertTrue(
+            check_lab_research_running(
+                research=_research(current="automation", progress=0.1)
+            ).ok
+        )
+        self.assertTrue(
+            check_lab_research_running(
+                research=_research(current="automation", progress=0.0),
+                entity_inventories={
+                    "lab": {
+                        "inventories": {
+                            "input": {
+                                "items": [{"name": "automation-science-pack", "count": 2}]
+                            }
+                        }
+                    }
+                },
+            ).ok
+        )
+        self.assertFalse(
+            check_lab_research_running(research=_research(current=None, progress=0.0)).ok
+        )
+
         self.assertTrue(evaluate_milestone("agent-alive", state={"agent": {"x": 0}}).ok)
         self.assertTrue(
             evaluate_milestone(
                 "automation-science-held",
                 inventory=_inv(**{"automation-science-pack": 2}),
+            ).ok
+        )
+        self.assertTrue(
+            evaluate_milestone(
+                "lab-placed",
+                observe=_obs(entities=[{"name": "lab", "force": "player"}]),
+            ).ok
+        )
+        self.assertTrue(
+            evaluate_milestone(
+                "automation-researched",
+                research=_research(researched=True),
             ).ok
         )
         unknown = evaluate_milestone("lab-fed")

@@ -6,12 +6,19 @@ from typing import Any
 
 from entities import counts_name, entity_present, resource_counts_name, resource_present
 from inventory import capped_agent_item_count, main_item_count
+from research import (
+    current_research_name,
+    lab_input_pack_count,
+    research_progress_value,
+    tech_researched,
+)
 from result import CheckResult
 
 DRILL, FURNACE = "burner-mining-drill", "stone-furnace"
 IRON, PLATE = "iron-ore", "iron-plate"
 COPPER, COPPER_PLATE = "copper-ore", "copper-plate"
 RED_PACK = "automation-science-pack"
+LAB, AUTOMATION = "lab", "automation"
 
 
 def check_agent_alive(state: Any) -> CheckResult:
@@ -113,6 +120,46 @@ def check_automation_science_held(*, inventory: Any = None, state: Any = None) -
     )
 
 
+def check_lab_placed(*, observe: Any = None, observe_counts: Any = None) -> CheckResult:
+    placed = entity_present(observe, LAB) or counts_name(observe_counts, LAB)
+    return CheckResult(
+        ok=bool(placed),
+        check="lab-placed",
+        detail={"lab": bool(placed)},
+    )
+
+
+def check_automation_researched(*, research: Any = None) -> CheckResult:
+    ok = tech_researched(research, AUTOMATION)
+    return CheckResult(
+        ok=ok,
+        check="automation-researched",
+        detail={"technology": AUTOMATION, "researched": ok},
+    )
+
+
+def check_lab_research_running(
+    *,
+    research: Any = None,
+    state: Any = None,
+    entity_inventories: dict[str, Any] | None = None,
+) -> CheckResult:
+    """Diagnostic helper (not a curriculum milestone): research queued + progress or packs."""
+    current = current_research_name(research=research, state=state)
+    progress = research_progress_value(research=research, state=state)
+    packs = lab_input_pack_count(entity_inventories, RED_PACK)
+    ok = bool(current) and (progress > 0 or packs >= 1)
+    return CheckResult(
+        ok=ok,
+        check="lab-research-running",
+        detail={
+            "current_research": current,
+            "research_progress": progress,
+            "lab_packs": packs,
+        },
+    )
+
+
 PREDICATES = {
     "agent-alive": check_agent_alive,
     "iron-ore-in-hand-or-sight": check_iron_ore_in_hand_or_sight,
@@ -121,6 +168,8 @@ PREDICATES = {
     "copper-ore-in-hand-or-sight": check_copper_ore_in_hand_or_sight,
     "copper-plates-held": check_copper_plates_held,
     "automation-science-held": check_automation_science_held,
+    "lab-placed": check_lab_placed,
+    "automation-researched": check_automation_researched,
 }
 
 
@@ -132,6 +181,7 @@ def evaluate_milestone(
     observe: Any = None,
     observe_counts: Any = None,
     entity_inventories: dict[str, Any] | None = None,
+    research: Any = None,
 ) -> CheckResult:
     if milestone_id == "agent-alive":
         return check_agent_alive(state)
@@ -155,4 +205,8 @@ def evaluate_milestone(
         return check_copper_plates_held(inventory=inventory, state=state)
     if milestone_id == "automation-science-held":
         return check_automation_science_held(inventory=inventory, state=state)
+    if milestone_id == "lab-placed":
+        return check_lab_placed(observe=observe, observe_counts=observe_counts)
+    if milestone_id == "automation-researched":
+        return check_automation_researched(research=research)
     return CheckResult(ok=False, check=milestone_id, detail={"error": "unknown milestone"})

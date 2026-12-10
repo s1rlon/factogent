@@ -34,4 +34,4 @@ Optional: note failed craft sequences in player ai-memory (`player` / `session1`
 
 ## Out of scope
 
-Lab **place/feed** / `set_research` (#229), Windows validation, belt/assembler factory lines. `iron-stick` is not an early sanity craft.
+Lab **place/feed** / research — use **`lab-research-automation`** after packs are held. Windows validation, belt/assembler factory lines. `iron-stick` is not an early sanity craft.
