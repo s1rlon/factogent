@@ -24,7 +24,8 @@
         { "action": "skill", "resource": "*", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label qa *", "effect": "allow" },
-        { "action": "shell", "resource": "gh issue view * --repo s1rlon/factogent *", "effect": "allow" }
+        { "action": "shell", "resource": "gh issue view * --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 ../factorio-api/rcon_client.py *", "effect": "allow" }
       ]
     }
   }

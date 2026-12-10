@@ -21,3 +21,4 @@ When a local/PM session can reach ai-memory MCP, create that page with the body 
 - Docs/`qa/instructions.md` must stress per-feature verify + try to break; human vs PM launch ownership.
 - OpenCode `mode: "primary"` in `qa/opencode.jsonc` means session entrypoint in that cwd only — not product-peer status with `player`.
 - Mod-API/inspect MCP and seed `qa` Issues stay follow-ups (#190 / post-feature).
+- **Fixture setup:** QA may spawn/give items via RCON (`rcon_client.py` `/silent-command`) to skip mine/craft/gather that are not under test; the happy path for the slice still uses real MCP put/take/place/…. Completion `player/` must not cheat this way.
