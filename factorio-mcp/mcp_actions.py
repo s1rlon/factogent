@@ -116,15 +116,8 @@ def map_missing_remote_body(raw: str, fn: str | None = None) -> str | None:
     lower = raw.lower()
     if not any(hint in lower for hint in _REMOTE_MISSING_HINTS):
         return None
-    # Prefer explicit fn from the caller; else try to scrape a factogent.<name> hint.
-    name = fn
-    if not name:
-        for token in ("factogent",):
-            idx = lower.find(token)
-            if idx >= 0:
-                break
-        # Keep mapping even without a scraped name when hints match.
-    return err_mod_too_old(name or "remote")
+    # Prefer the caller's remote name; unknown → generic "remote".
+    return err_mod_too_old(fn or "remote")
 
 
 def _parse_ok_envelope(
