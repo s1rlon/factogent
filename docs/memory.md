@@ -78,6 +78,7 @@ Canonical staging bodies:
 - [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
 - [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → ingest as `decisions/offshore-pump-place-validity.md` (engine-backed MCP `can_place` / place preview; #369).
 - [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → ingest as `decisions/tree-mine-duration.md` (mine default 10s tree-safe; stumps not remine targets; prototype name guard #390).
+- [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → ingest as `decisions/move-goal-validation-polish.md` (tight sync move accept + `arrived`; #387/#389).
 
 ### PM detect / backport checklist
 
@@ -231,4 +232,5 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for observe ports + footprint (#363/#354): [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → `decisions/observe-entity-ports-footprint.md`
 - Staging for engine-backed `can_place` / offshore-pump place validity (#369): [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → `decisions/offshore-pump-place-validity.md`
 - Staging for tree-safe mine default duration (#390): [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → `decisions/tree-mine-duration.md`
+- Staging for move goal validation polish (#387/#389): [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → `decisions/move-goal-validation-polish.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`

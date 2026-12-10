@@ -1445,42 +1445,61 @@ class TestServer(unittest.TestCase):
         self.assertIn("Piles → **`mine`**", skill_drill)
 
     def test_move_destination_validation_contract(self) -> None:
-        """Static guard (#321): sync invalid destination before cancel/path."""
+        """Static guard (#321/#387/#389): tight sync accept + arrived before path."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
         mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        memory = (ROOT / "docs" / "memory.md").read_text(encoding="utf-8")
         mod = load_server()
 
         # Mod/MCP version equality lives in test_offline_version_pins (#240).
         self.assertIn("function move.validate_goal", move_lua)
         self.assertIn("move.PATH_GOAL_RADIUS = 1.5", move_lua)
+        self.assertIn("move.VALIDATE_STAND_RADIUS = 0.5", move_lua)
+        self.assertIn("move.ALREADY_THERE_RADIUS = 1.0", move_lua)
+        self.assertIn("function move.is_already_there", move_lua)
+        self.assertIn("function move.finish_arrived", move_lua)
+        self.assertIn('status = "arrived"', move_lua)
         self.assertIn("find_non_colliding_position", move_lua)
+        self.assertIn("move.VALIDATE_STAND_RADIUS,", move_lua)
         self.assertIn("is_chunk_generated", move_lua)
+        self.assertIn("tile_blocks_player", move_lua)
+        self.assertIn("surface.get_tile(goal.x, goal.y)", move_lua)
         self.assertIn('util.err_result("invalid destination")', move_lua)
         self.assertIn("move.validate_goal(surface, goal, character)", move_lua)
-        # Validate before cancel in move.run.
+        # Validate before cancel; already-there before begin_walk in move.run.
         validate_idx = move_lua.find('util.err_result("invalid destination")')
         cancel_idx = move_lua.find("move.cancel_jobs(character)", validate_idx)
-        begin_idx = move_lua.find("move.begin_walk", cancel_idx)
+        arrived_idx = move_lua.find("move.is_already_there(character, goal)", cancel_idx)
+        begin_idx = move_lua.find("move.begin_walk", arrived_idx)
         self.assertGreater(validate_idx, 0)
         self.assertGreater(cancel_idx, validate_idx)
-        self.assertGreater(begin_idx, cancel_idx)
-        # Nested mine.move shares the helper and validates before cancel.
+        self.assertGreater(arrived_idx, cancel_idx)
+        self.assertGreater(begin_idx, arrived_idx)
+        # Nested mine.move shares validate + already-there skip.
         self.assertIn("move.validate_goal(surface, walk_goal, character)", mine_lua)
         self.assertIn('util.err_result("invalid destination")', mine_lua)
+        self.assertIn("move.is_already_there(character, walk_goal)", mine_lua)
         mine_validate_idx = mine_lua.find('util.err_result("invalid destination")')
         mine_cancel_idx = mine_lua.find("move.cancel_jobs(character)", mine_validate_idx)
         self.assertGreater(mine_validate_idx, 0)
         self.assertGreater(mine_cancel_idx, mine_validate_idx)
-        # Docs + MCP tool prose list sync vs async errors.
+        # Docs + MCP tool prose list sync arrived + invalid destination vs async.
         self.assertIn("invalid destination", docs_api)
+        self.assertIn("arrived", docs_api)
+        self.assertIn("VALIDATE_STAND_RADIUS", docs_api)
+        self.assertIn("ALREADY_THERE_RADIUS", docs_api)
         self.assertIn("unreachable", docs_api)
         self.assertIn("stuck", docs_api)
         self.assertIn("invalid destination", readme)
+        self.assertIn("arrived", readme)
+        self.assertIn("staging-move-goal-validation-polish.md", memory)
+        self.assertIn("decisions/move-goal-validation-polish.md", memory)
         move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
         self.assertIn("invalid destination", move_tool["description"])
+        self.assertIn("arrived", move_tool["description"])
         self.assertIn("unreachable", move_tool["description"])
 
     def test_tree_mine_duration_contract(self) -> None:

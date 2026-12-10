@@ -246,8 +246,9 @@ function mine.run(args)
   local tname = target.name
   local tpos = { x = target.position.x, y = target.position.y }
 
-  if walk_goal then
+  if walk_goal and not move.is_already_there(character, walk_goal) then
     -- Nested mine.move is a compatibility shim over shared walk (durable UX: MCP move).
+    -- Already-there (#389): skip fake path; fall through to in-range mine start.
     storage.agent_pending_mine = {
       x = x,
       y = y,

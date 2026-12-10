@@ -5,8 +5,12 @@ local agent = require("agent")
 
 local move = {}
 
--- Arrival / standable probe radius — same as request_path `radius` (#321).
+-- Path arrival / request_path radius only (#321 / #387) — not sync validate.
 move.PATH_GOAL_RADIUS = 1.5
+-- Sync standable probe (#387 / #389) — ≪ PATH_GOAL_RADIUS; near WALK_WAYPOINT_EPS.
+move.VALIDATE_STAND_RADIUS = 0.5
+-- Sync already-there short-circuit (#389) — ≤1.0 QA silent no-ops; not full path radius.
+move.ALREADY_THERE_RADIUS = 1.0
 
 function move.stop_walking(character)
   if character and character.valid then
@@ -40,9 +44,31 @@ function move.tile_blocks_player(tile)
   return layers ~= nil and layers.player == true
 end
 
--- Sync standable check before pathing (#321). Fail closed on ungenerated chunks
--- and goals with no character footprint within PATH_GOAL_RADIUS (water/cliff/void/blocked).
--- character may be nil; when present, already-within-radius covers self-collision at goal.
+function move.is_already_there(character, goal)
+  if not character or not character.valid then
+    return false
+  end
+  if type(goal) ~= "table" or type(goal.x) ~= "number" or type(goal.y) ~= "number" then
+    return false
+  end
+  local dx = character.position.x - goal.x
+  local dy = character.position.y - goal.y
+  return (dx * dx + dy * dy) <= (move.ALREADY_THERE_RADIUS * move.ALREADY_THERE_RADIUS)
+end
+
+function move.finish_arrived(character, goal)
+  return util.ok_result({
+    status = "arrived",
+    move = goal,
+    inventory = agent.inventory_summary(character),
+    moving = agent.moving_snippet(),
+  })
+end
+
+-- Sync standable check before pathing (#321 / #387 / #389). Fail closed on
+-- ungenerated chunks, exact tiles that block the player (water/cliff/void), and
+-- goals with no character footprint within VALIDATE_STAND_RADIUS (entity-blocked).
+-- character may be nil; when present, already-within tight radius covers self-collision.
 function move.validate_goal(surface, goal, character)
   if type(goal) ~= "table" or type(goal.x) ~= "number" or type(goal.y) ~= "number" then
     return false
@@ -56,26 +82,27 @@ function move.validate_goal(surface, goal, character)
     return false
   end
 
+  local tile = surface.get_tile(goal.x, goal.y)
+  if move.tile_blocks_player(tile) then
+    return false
+  end
+
   local stand = surface.find_non_colliding_position(
     "character",
     { x = goal.x, y = goal.y },
-    move.PATH_GOAL_RADIUS,
+    move.VALIDATE_STAND_RADIUS,
     0.5
   )
   if stand then
     return true
   end
 
-  -- Character already within arrival radius can occupy the only standable spot
-  -- (find_non_colliding_position collides with self). Reject non-walkable tiles.
+  -- Character already within tight radius can occupy the only standable spot
+  -- (find_non_colliding_position collides with self). Exact tile already gated.
   if character and character.valid then
     local dx = character.position.x - goal.x
     local dy = character.position.y - goal.y
-    if (dx * dx + dy * dy) <= (move.PATH_GOAL_RADIUS * move.PATH_GOAL_RADIUS) then
-      local tile = surface.get_tile(goal.x, goal.y)
-      if move.tile_blocks_player(tile) then
-        return false
-      end
+    if (dx * dx + dy * dy) <= (move.VALIDATE_STAND_RADIUS * move.VALIDATE_STAND_RADIUS) then
       return true
     end
   end
@@ -146,8 +173,12 @@ function move.run(args)
     return util.err_result("invalid destination")
   end
 
-  -- Fresh move cancels in-flight walk/mine (same policy as mine).
+  -- Fresh move cancels in-flight walk/mine (same policy as mine), including already-there.
   move.cancel_jobs(character)
+
+  if move.is_already_there(character, goal) then
+    return move.finish_arrived(character, goal)
+  end
 
   move.begin_walk(character, surface, force, goal)
   return util.ok_result({
