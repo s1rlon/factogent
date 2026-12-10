@@ -273,6 +273,23 @@ class TestServer(unittest.TestCase):
         self.assertIn('i["get_research"]', cmd)
         self.assertIn("loaded mod too old — missing get_research", cmd)
 
+    def test_real_lua_errors_not_mapped_as_mod_too_old(self) -> None:
+        """Broad Lua throws must stay ERR_ACTION_NOT_JSON — not mod-too-old (#281 review)."""
+        mod = load_server()
+        from mcp_actions import map_missing_remote_body
+        from mcp_constants import err_mod_too_old
+
+        for raw in (
+            "attempt to call field 'x' (a nil value)",
+            "table index is nil: does not contain key foo",
+            "Lua error: attempt to index global 'storage' (a nil value)",
+        ):
+            result = mod._decode_action_result(raw, fn="craft")
+            self.assertTrue(result.get("isError", False), raw)
+            self.assertEqual(result["content"][0]["text"], mod.ERR_ACTION_NOT_JSON, raw)
+            self.assertNotEqual(result["content"][0]["text"], err_mod_too_old("craft"), raw)
+            self.assertIsNone(map_missing_remote_body(raw, "craft"), raw)
+
     def test_get_craft_queue_closed_port_hides_sentinel(self) -> None:
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"

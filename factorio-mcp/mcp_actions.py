@@ -103,11 +103,11 @@ def ping_ok(result: dict[str, Any]) -> bool:
     return isinstance(obj, dict) and obj.get("ok") == "pong"
 
 
+# Only Factorio missing-remote throw text from the RCON wrap / engine.
+# Do not include broad Lua errors (e.g. "attempt to call", "does not contain key").
 _REMOTE_MISSING_HINTS = (
     "no such function",
     "unknown interface",
-    "does not contain key",
-    "attempt to call",
 )
 
 
