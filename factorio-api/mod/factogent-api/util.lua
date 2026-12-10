@@ -8,7 +8,8 @@ util.QUEUE_CAP = 10
 util.MINE_RADIUS = 1
 util.CRAFT_COUNT_MAX = 50
 util.ENTITY_INV_COUNT_MAX = 1000
-util.MINE_DURATION_DEFAULT = 1
+-- Tree-safe default: vanilla trees fell in one gated call (#390).
+util.MINE_DURATION_DEFAULT = 10
 util.MINE_DURATION_MAX = 30
 util.WALK_WAYPOINT_EPS = 0.55
 -- No walk progress for this many ticks → last_error=stuck (#198).

@@ -212,6 +212,9 @@ class TestServer(unittest.TestCase):
             self.assertIn("move", mine_props)
             self.assertEqual(mine_props["move"]["required"], ["x", "y"])
             self.assertEqual(tool_map["mine"]["inputSchema"]["required"], ["x", "y"])
+            # #390: default duration string is tree-safe 10s (not 1s).
+            self.assertIn("default 10", mine_props["duration"]["description"])
+            self.assertIn("default 10", tool_map["mine"]["description"])
             self.assertEqual(tool_map["craft"]["inputSchema"]["required"], ["recipe"])
             # standalone move: x,y required; optional surface; no teleport.
             move_schema = tool_map["move"]["inputSchema"]
@@ -1479,6 +1482,40 @@ class TestServer(unittest.TestCase):
         move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
         self.assertIn("invalid destination", move_tool["description"])
         self.assertIn("unreachable", move_tool["description"])
+
+    def test_tree_mine_duration_contract(self) -> None:
+        """Static guard (#390): default mine duration 10s + prototype name error."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
+        mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        memory = (ROOT / "docs" / "memory.md").read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("util.MINE_DURATION_DEFAULT = 10", util_lua)
+        self.assertNotRegex(util_lua, r"util\.MINE_DURATION_DEFAULT\s*=\s*1\s*\n")
+        self.assertIn("prototypes.entity[name_filter]", mine_lua)
+        err = "unknown entity (use prototype e.g. tree-07; see observe)"
+        self.assertIn(f'util.err_result("{err}")', mine_lua)
+        self.assertLessEqual(len(err), 120)
+
+        mine_tool = next(t for t in mod.TOOLS if t["name"] == "mine")
+        self.assertIn("default 10", mine_tool["description"])
+        self.assertIn("stump", mine_tool["description"].lower())
+        self.assertIn(
+            "default 10",
+            mine_tool["inputSchema"]["properties"]["duration"]["description"],
+        )
+        self.assertIn("prototype", mine_tool["inputSchema"]["properties"]["name"]["description"])
+
+        self.assertIn("#390", docs_api)
+        self.assertIn("default **10**", docs_api)
+        self.assertIn(err, docs_api)
+        self.assertIn("*-stump", docs_api)
+        self.assertIn("default **10**", readme)
+        self.assertIn("staging-tree-mine-duration.md", memory)
+        self.assertIn("decisions/tree-mine-duration.md", memory)
 
     def test_observe_lua_contract(self) -> None:
         """Static guard: no top-25 / frequency sort; observe_counts registered."""

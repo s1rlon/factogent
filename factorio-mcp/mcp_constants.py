@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.26"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.27"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -383,7 +383,10 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Time-gated progressive mining_state of one real entity at (x, y) — "
             "resources, trees, and item-on-ground piles (loot → character main). "
-            "duration is seconds (default 1, max 30); poll get_state for progress. "
+            "duration is seconds (default 10 tree-safe, max 30); poll get_state. "
+            "Short duration can leave an unminable *-stump corpse — remine the "
+            "living tree (or a new tree), not the stump. Optional name must be a "
+            "real entity prototype (not type id like tree). "
             "Mid-job identity prefers unit_number when set; else name + near last "
             "position (nil unit_number on Factorio 2.1 resources/trees/piles). "
             "Optional move {x,y} is a shim over shared walk then mines if in range "
@@ -398,7 +401,10 @@ TOOLS: list[dict[str, Any]] = [
                 "y": {"type": "number", "description": "Mine target y coordinate."},
                 "name": {
                     "type": "string",
-                    "description": "Optional entity/resource prototype filter.",
+                    "description": (
+                        "Optional entity/resource prototype filter "
+                        "(not type id; e.g. tree-07)."
+                    ),
                 },
                 "surface": {
                     "type": "string",
@@ -406,7 +412,9 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "duration": {
                     "type": "number",
-                    "description": "Mine duration in seconds (default 1, max 30).",
+                    "description": (
+                        "Mine duration in seconds (default 10 tree-safe, max 30)."
+                    ),
                 },
                 "move": {
                     "type": "object",
