@@ -19,10 +19,10 @@ Or inline the same MCP sequences below. Game actions still only `factorio_*`.
 ## Workflow
 
 1. **`get_inventory`** — note drill, furnace, fuel, `iron-ore`, `iron-plate`.
-2. **Ore source (prefer machine):**
+2. **Ore source (prefer machine + collector):**
    - Load **`setup-burner-drill`** on **`iron-ore`** (or inline: `observe` → `move` → `place` drill → `insert` fuel).
-   - Poll **`get_entity_inventory`** on the drill; **`take`** `iron-ore` from drill `output` when present.
-   - **Fallback:** hand-`mine` iron-ore (`observe` + `mine` + poll `get_state` / `#8` smoke pattern) if the drill is missing, unfueled, or empty.
+   - Orient the drill so `drop_position` hits a collector (chest / belt / furnace input face) when practical; then `take` / read from **that** entity — **never** `take` ore from drill `output` (drills have none).
+   - **Fallback:** hand-`mine` iron-ore (`observe` + `mine` + poll `get_state` / `#8` smoke pattern) if there is no collector, the drill is missing/unfueled, or ore is still needed in character main.
 3. **Smelt:** load **`smelt-in-stone-furnace`** (or inline place/fuel/insert ore → poll → `take` `iron-plate` from furnace `output`).
 4. Confirm plates with **`get_inventory`** (full character read) — not the capped `get_state` snippet alone.
 
@@ -30,7 +30,7 @@ Fuel v0: starter **`wood`**, then mined **`coal`**. Do not invent ore or plates.
 
 ## Errors
 
-Same as sibling skills: `out of range` → `move`; `missing items` → gather; `cannot insert` / `no inventory` → re-observe and fix slots. Never fake resources.
+Same as sibling skills: `out of range` → `move`; `missing items` → gather; `no inventory` on drill `output` → expected (collector or hand-mine); `cannot insert` → re-observe and fix slots. Never fake resources.
 
 ## Memory
 

@@ -9,7 +9,7 @@ Place (or reuse) a `stone-furnace`, fuel it, load ore, wait for plates, and **`t
 
 ## When
 
-Need plates from ore already in character inventory or taken from a drill. Freeplay starters grant one furnace.
+Need plates from ore already in character inventory (hand-mined, or taken from a **collector** at a drill `drop_position` — not from drill `output`). Freeplay starters grant one furnace.
 
 ## Workflow
 
@@ -25,7 +25,7 @@ Need plates from ore already in character inventory or taken from a drill. Freep
 | MCP / mod text | What to do |
 |---|---|
 | `out of range` | **`move`** closer; retry |
-| `missing items` | Get ore/fuel/furnace via mine/craft/take — never invent |
+| `missing items` | Get ore/fuel/furnace via mine/craft/collector take — never invent |
 | `no inventory` / `cannot insert` | Wrong machine, full slot, or bad key — only `fuel`/`input`/`output` |
 | empty `output` after wait | Still smelting, out of fuel/ore, or wrong recipe input — re-read inventories |
 
