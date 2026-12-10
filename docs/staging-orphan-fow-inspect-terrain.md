@@ -16,7 +16,7 @@ Cloud-staged Decision/Why/Consequences for PM backport into ai-memory `decisions
 
 ## Consequences
 
-- `#367 find_nearest` stays **blocked** until orphan FoW charting ships.
+- `#367 find_nearest` was **blocked** until orphan FoW charting shipped (#376); charted-only nearest may now be planned/implemented after SIGNOFF.
 - Headless worlds may still need an observer for minimap paint; API `is_chunk_charted` is the Done criterion for tools.
 - `#66` remains complementary (filter god-view entity peeks); this slice produces chart, it does not replace the observe filter.
 - Vision chart region steps when the orphan crosses chunk boundaries (vanilla chunk-centering), not a smooth tile disk.
