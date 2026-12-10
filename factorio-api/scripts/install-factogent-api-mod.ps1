@@ -19,7 +19,7 @@
     (use -Force to reinstall). Pass -Version to install a specific release
     (e.g. to match a demo host that pins an older mod version).
 
-    After installing, enable the mod in Factorio and restart Factorio — mods
+    After installing, enable the mod in Factorio and restart Factorio -- mods
     are not hot-reloaded. The desktop Factorio version must match the demo
     host FACTORIO_VERSION (default 2.1.25) with the Space Age expansion mods
     enabled (elevated-rails, quality, recycler, space-age).
@@ -44,8 +44,13 @@
     powershell -ExecutionPolicy Bypass -File .\install-factogent-api-mod.ps1 -Version 0.3.9 -Force
 
 .NOTES
-    Part of factogent — see docs/operations.md (join-and-watch demos) and
+    Part of factogent -- see docs/operations.md (join-and-watch demos) and
     .github/workflows/release-factogent-api.yml (what publishes the zips).
+
+    Keep this file ASCII-only: Windows PowerShell 5.1 decodes BOM-less
+    scripts as ANSI/CP1252, so UTF-8 punctuation (em-dash, smart quotes)
+    can corrupt or break parsing. If non-ASCII is ever required, save with
+    a UTF-8 BOM.
 #>
 [CmdletBinding()]
 param(
@@ -129,6 +134,12 @@ try {
         Fail "Unexpected asset name '$($asset.name)' (expected factogent-api_<version>.zip)."
     }
     $modVersion = $Matches[1]
+    # Hardening: the version string comes from the asset name and flows into
+    # Join-Path / Remove-Item -Recurse. Reject anything with path separators
+    # (or awkward leading characters) so the target cannot escape $ModsDir.
+    if ($modVersion -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
+        Fail "Unsafe version string '$modVersion' in asset name (expected factogent-api_<version>.zip)."
+    }
     $modFolder = "factogent-api_$modVersion"
     $targetDir = Join-Path $ModsDir $modFolder
 
@@ -136,7 +147,7 @@ try {
     Write-Host "Asset          : $($asset.name)"
 
     if ((Test-Path -LiteralPath $targetDir) -and -not $Force) {
-        Write-Host "$modFolder is already installed at $targetDir — nothing to do (use -Force to reinstall)."
+        Write-Host "$modFolder is already installed at $targetDir -- nothing to do (use -Force to reinstall)."
         exit 0
     }
 
@@ -194,7 +205,7 @@ try {
     Write-Host ''
     Write-Host 'Next steps:'
     Write-Host "  1. Enable the '$modFolder' mod in Factorio (mods -> Manage mods)."
-    Write-Host '  2. Restart Factorio if it is running — mods are not hot-reloaded.'
+    Write-Host '  2. Restart Factorio if it is running -- mods are not hot-reloaded.'
     Write-Host '  3. Desktop Factorio must match the demo host FACTORIO_VERSION'
     Write-Host '     (default 2.1.25) with Space Age expansion mods enabled.'
     Write-Host '  4. Multiplayer -> Direct connect -> <demo-host> game port.'

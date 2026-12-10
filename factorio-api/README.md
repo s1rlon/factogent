@@ -14,7 +14,7 @@ Full picture: [docs/factorio-api.md](../docs/factorio-api.md), [docs/operations.
 - `rcon_client.py` — Source-RCON client (`--ping`, `--state`, or raw commands)
 - `map-gen-settings.dev.json` — `peaceful_mode: true` and fixed **`seed`: `284042001`** for new saves via `scripts/start-server.sh` / compose (identical wipe+recreate maps for QA #284 **and** programmatic/scripted tests with stable coords; demos until combat #97)
 - `compose/` — Docker Compose stack for the LAN join-and-watch demo host ([README](compose/README.md); see [`docs/operations.md`](../docs/operations.md#join-and-watch-demos-capability-gates))
-- `scripts/` — host/demo ops helpers: `start-server.sh`, `reset-qa-world.sh`, `fresh-save-lib.sh`, and `install-factogent-api-mod.ps1` (Windows desktop one-shot installer for the latest mod release)
+- `scripts/` — host/demo ops helpers: `start-server.sh`, `reset-qa-world.sh`, `fresh-save-lib.sh`, `test_fresh_save_offline.sh`, and `install-factogent-api-mod.ps1` (Windows desktop one-shot installer for the latest mod release)
 - Runtime (gitignored): Factorio under `../.cache/factorio/`, RCON password in `../.cache/rcon.password`
 
 ## Smoke
