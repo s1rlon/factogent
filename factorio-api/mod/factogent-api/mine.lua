@@ -1,5 +1,6 @@
 -- Time-gated mining_state; optional nested move delegates to shared walk; never teleports.
--- Duration unit: seconds (default 1, max 30). No amount= loot knob.
+-- Duration unit: seconds (default 10 tree-safe, max 30). No amount= loot knob.
+-- Stump corpses (*-stump) are not minable — remine after a fell is expected no resource.
 
 local util = require("util")
 local agent = require("agent")
@@ -187,6 +188,10 @@ function mine.run(args)
   local name_filter = args.name
   if name_filter ~= nil and type(name_filter) ~= "string" then
     return util.err_result("bad arguments")
+  end
+  -- Prototype name only — type ids like "tree" throw in find_entities_filtered (#390).
+  if name_filter and name_filter ~= "" and not prototypes.entity[name_filter] then
+    return util.err_result("unknown entity (use prototype e.g. tree-07; see observe)")
   end
 
   local duration = args.duration

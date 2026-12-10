@@ -68,7 +68,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 | `place` | `name`, `x`, `y` (required), `direction` (Factorio 2.1 name, default `north`), `surface`, `force` | `{ok, name, position, direction, inventory}` or `isError` (spends agent inventory; tile must be within `build_distance` else `out of range`) |
 | `insert` | `x`, `y`, `item`, `inventory` (`fuel`/`input`/`output`); optional `count` (≤1000), `name`, `surface` | `{ok, name, position, unit_number, inventory, item, count, agent_inventory}` or `isError` — character main → machine |
 | `take` | same as `insert` | same success shape — machine → character main |
-| `mine` | `x`, `y` (required); optional `name`, `surface`, `duration` (seconds), nested `move` `{x,y}` | `{ok, status, …}` or `isError` — time-gated; **no amount/loot**; **no teleport** |
+| `mine` | `x`, `y` (required); optional `name` (prototype), `surface`, `duration` (seconds, default **10** tree-safe), nested `move` `{x,y}` | `{ok, status, …}` or `isError` — time-gated; **no amount/loot**; **no teleport**; short duration can leave unminable `*-stump` |
 | `craft` | `recipe` (required), optional `count` (queue depth ≤50), `surface` | `{ok, recipe, queued, inventory, crafting_queue}` or `isError` |
 | `get_research` | optional `filter` (`current`/`queued`/`locked`/`researched`/`available`); optional `name` | `{ok, current_research, research_progress, queue, matched, technologies[…]}` — each tech has `prerequisites` + `science_cost`; force `player` |
 | `get_item` | optional exact `name`; optional `filter` (`unlocked`/`locked`/`placeable`/`hand-craftable`); optional `prefix`; list `offset`/`limit` | `{ok, matched, items[…]}` with unlock_path + craft recipes + place_cost; list needs filter and/or prefix; force `player`; never spawns |
@@ -103,7 +103,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 **Explore / position:** call standalone **`move`**, then poll **`get_state.agent.position`** (optional `agent.moving` / `last_error`). Compose `move` then `place`, `mine`, `insert`, `take`, or `get_entity_inventory` when in range. Nested `mine.move` remains a short-term shim over the same shared walk.
 
-**Find ore before mine:** `observe` (filter `resource_name` and/or page via `world-state.collect_observe`) → `nearest_resource` / `richest_resource` → `move` (or nested `mine.move`) near the patch → duration `mine` + **`get_state` poll**. Prefer **`observe_counts`** for tallies / status / ghost counts. The mod only mines a real entity at/near that point and only when in range.
+**Find ore before mine:** `observe` (filter `resource_name` and/or page via `world-state.collect_observe`) → `nearest_resource` / `richest_resource` → `move` (or nested `mine.move`) near the patch → duration `mine` + **`get_state` poll**. Prefer **`observe_counts`** for tallies / status / ghost counts. The mod only mines a real entity at/near that point and only when in range. **Trees (#390):** omit `duration` (default **10s**) to fell in one call; do not remine `*-stump` corpses; optional `name` must be a prototype (e.g. `tree-07`), not type `tree`.
 
 **`resources`:** read-only richness from the mod. Paginated with the same `offset`/`limit` as entities (independent windows); never silently truncated. Use filters / `collect_observe` so coal cannot hide iron.
 

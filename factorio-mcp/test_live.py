@@ -1320,6 +1320,184 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_tree_mine_default_duration(self) -> None:
+        """#390: omit duration fells a tree; name:'tree' → clear prototype error.
+
+        Live gate seed: ``284042001``. Relies on orphan vision/ensure chart near spawn.
+        """
+        import time
+
+        session = McpSession()
+        try:
+            session.initialize()
+
+            # Unknown / type-as-name → clear error (not pcall bad arguments).
+            bad = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {"x": 0.0, "y": 0.0, "name": "tree", "duration": 0.5},
+                },
+            )["result"]
+            self.assertTrue(bad.get("isError"), bad)
+            bad_text = bad["content"][0]["text"]
+            self.assertIn("prototype", bad_text.lower())
+            self.assertNotIn("bad arguments", bad_text.lower())
+            print(f"[live] mine name=tree → {bad_text}")
+
+            # Find a living tree near spawn via observe.
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "radius": 64,
+                        "type": "tree",
+                        "limit": 50,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError"), obs)
+            obs_obj = json.loads(obs["content"][0]["text"])
+            trees = [
+                e
+                for e in (obs_obj.get("entities") or [])
+                if e.get("type") == "tree" and "stump" not in str(e.get("name") or "")
+            ]
+            if not trees:
+                print("[live] no living trees in ±64 (skip default-duration fell)")
+                return
+
+            tree = trees[0]
+            tx = float(tree["position"]["x"])
+            ty = float(tree["position"]["y"])
+            tname = tree["name"]
+
+            inv_before = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_before.get("isError"), inv_before)
+            before_main = json.loads(inv_before["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            wood_before = _inv_count(before_main, "wood")
+
+            # Walk near the tree then mine with default duration (omit duration).
+            move = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": tx, "y": ty}},
+            )["result"]
+            self.assertFalse(move.get("isError"), move)
+            for _ in range(40):
+                time.sleep(0.5)
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                if st.get("isError"):
+                    continue
+                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            mine = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {"x": tx, "y": ty, "name": tname},
+                },
+            )["result"]
+            if mine.get("isError"):
+                err = mine["content"][0]["text"]
+                if "out of range" in err or "no resource" in err:
+                    print(f"[live] tree mine deferred ({err})")
+                    return
+                self.fail(f"mine failed: {err}")
+            mined = json.loads(mine["content"][0]["text"])
+            self.assertTrue(mined.get("ok"))
+            self.assertIn(mined.get("status"), {"mining", "moving"})
+            # Default duration → 10s → 600 ticks when mining starts in range.
+            if mined.get("status") == "mining":
+                self.assertEqual(int(mined.get("duration_ticks") or 0), 600)
+
+            settled = False
+            for _ in range(30):
+                time.sleep(0.5)
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                if st.get("isError"):
+                    continue
+                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not agent.get("mining") and not agent.get("moving"):
+                    settled = True
+                    break
+            self.assertTrue(settled, "mine job did not settle")
+
+            # Living tree gone (stump corpse OK); wood gained.
+            obs2 = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": tx,
+                        "y": ty,
+                        "radius": 2,
+                        "name": tname,
+                        "limit": 10,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs2.get("isError"), obs2)
+            living = [
+                e
+                for e in (json.loads(obs2["content"][0]["text"]).get("entities") or [])
+                if e.get("name") == tname
+            ]
+            self.assertEqual(living, [], f"living {tname} still present after default mine")
+
+            inv_after = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_after.get("isError"), inv_after)
+            after_main = json.loads(inv_after["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            wood_after = _inv_count(after_main, "wood")
+            self.assertGreater(
+                wood_after, wood_before, "default tree mine should gain wood"
+            )
+            print(
+                f"[live] default mine felled {tname}@{tx},{ty} "
+                f"wood {wood_before}→{wood_after}"
+            )
+
+            # Stump remine stays no resource — do not mine corpses.
+            stump_name = f"{tname}-stump"
+            stump = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {
+                        "x": tx,
+                        "y": ty,
+                        "name": stump_name,
+                        "duration": 1,
+                    },
+                },
+            )["result"]
+            if stump.get("isError"):
+                stump_text = stump["content"][0]["text"].lower()
+                # Unknown stump prototype on some trees, or no resource — both OK.
+                self.assertTrue(
+                    "no resource" in stump_text or "unknown entity" in stump_text,
+                    stump_text,
+                )
+                print(f"[live] stump remine → {stump['content'][0]['text']}")
+        finally:
+            session.close()
+
     def test_mine_craft_place_smoke(self) -> None:
         """observe_counts + observe → optional move → mine + get_state; craft; place."""
         import time
