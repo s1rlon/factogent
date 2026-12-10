@@ -67,6 +67,7 @@ Canonical staging bodies:
 - [`staging-get-item-catalog.md`](staging-get-item-catalog.md) → ingest as `decisions/get-item-catalog.md` (item browser unlock/craft/place cost #258 vs live craftable #134).
 - [`staging-ping-exposes-loaded-mod-version.md`](staging-ping-exposes-loaded-mod-version.md) → ingest as `decisions/ping-exposes-loaded-mod-version.md` (`ping.mod_version` + missing-remote map #266; complements #224 `mcp_version`).
 - [`staging-qa-fresh-known-world-at-start.md`](staging-qa-fresh-known-world-at-start.md) → ingest as `decisions/qa-fresh-known-world-at-start.md` (QA Start fresh disposable save + fail-closed baseline #284).
+- [`staging-mcp-chat-tool.md`](staging-mcp-chat-tool.md) → ingest as `decisions/mcp-chat-tool.md` (intentional MCP `chat` / `[Clanker]` outbox #293 vs #262 announce).
 
 ### PM detect / backport checklist
 

@@ -110,6 +110,8 @@ Include `FACTOGENT_RCON_PORT` whenever the published port is not `27015`. `FACTO
 
 **Chat visibility (#262):** set `FACTOGENT_ANNOUNCE=1` on the MCP process so write tools (`move` / `mine` / …) print `[factogent] …` into the Factorio chat console for co-present observers. Default is **off** (unset/`0`) so Offline CI and headless smokes stay quiet. High-frequency reads (`ping` / `get_state` / `observe*`) and heavy inventory/research/item reads stay silent. Announce is best-effort and never fails the primary tool.
 
+**Intentional dialogue (#293):** MCP tool `chat` posts `[Clanker] …` via the same `factogent.announce` remote and works with `FACTOGENT_ANNOUNCE` unset. Use it for player-authored status/answers — not a substitute for the automatic tool stream.
+
 Stdout is redacted JSON (tick / positions / inventory snippet / loop status). First concrete gates (#93): **move** + **mine** (iron/coal). On a barren map, a watchable `move` plus an explicit `no_ore_nearby` mine failure still counts for this gate. Later capabilities (build, shoot, ship, planet, …) are **follow-up Issues** — not implemented here.
 
 **Dev-env note:** `factorio-api/scripts/start-server.sh` remains the **LXC/dev smoke** path (localhost bind). It is **not** the join-and-watch demo host.

@@ -19,6 +19,7 @@ from mcp_constants import (
     err_mod_too_old,
 )
 from mcp_announce import maybe_announce
+from mcp_chat import format_chat_message
 from mcp_rcon import (
     RconError,
     map_exception,
@@ -40,6 +41,7 @@ __all__ = [
     "decode_entity_inventory_result",
     "call_tool",
     "call_action_tool",
+    "call_chat_tool",
     "call_craft_queue_tool",
     "call_inventory_tool",
     "call_entity_inventory_tool",
@@ -274,6 +276,33 @@ def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
         return tool_result(map_exception(exc), is_error=True)
     return decode_action_result(out, fn=fn)
+
+
+def call_chat_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Post intentional `[Clanker] …` chat via factogent.announce (#293)."""
+    if not isinstance(arguments, dict):
+        return tool_result(ERR_ARGS, is_error=True)
+    for key in arguments:
+        if key != "message":
+            return tool_result(ERR_ARGS, is_error=True)
+    message = arguments.get("message")
+    if not isinstance(message, str) or message == "":
+        return tool_result(ERR_ARGS, is_error=True)
+
+    formatted = format_chat_message(message)
+    try:
+        args_json = json.dumps({"message": formatted}, separators=(",", ":"))
+    except (TypeError, ValueError):
+        return tool_result(ERR_ARGS, is_error=True)
+    err = validate_args_json(args_json)
+    if err:
+        return tool_result(err, is_error=True)
+    # Do not maybe_announce("chat") — the message is already the visible line.
+    try:
+        out = remote_call_with_args("announce", args_json)
+    except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
+        return tool_result(map_exception(exc), is_error=True)
+    return decode_action_result(out, fn="announce")
 
 
 def call_craft_queue_tool() -> dict[str, Any]:
