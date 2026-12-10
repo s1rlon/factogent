@@ -60,6 +60,8 @@ Canonical staging bodies:
 - [`staging-player-feedback-gh-issue.md`](staging-player-feedback-gh-issue.md) → ingest as `decisions/player-feedback-gh-issue.md` (player feedback via allowlisted `gh issue create` skill #184; no GitHub MCP).
 - [`staging-qa-opencode-agent.md`](staging-qa-opencode-agent.md) → ingest as `decisions/qa-opencode-agent.md` (PM-spawned `qa/` worker dir; Grok / Cloud via `.cursor/environment.json` #185).
 - [`staging-player-skills-how-only.md`](staging-player-skills-how-only.md) → ingest as `decisions/player-skills-how-only.md` (skills = how/mechanics only; what/goals → learning/SI; related #182).
+- [`staging-lab-feed-set-research.md`](staging-lab-feed-set-research.md) → ingest as `decisions/lab-feed-set-research.md` (lab `lab_input` + get/set research MCP #229 / #251).
+- [`staging-lab-research-loop.md`](staging-lab-research-loop.md) → ingest as `decisions/lab-research-loop-curriculum.md` (goal-stack/critic/skills first lab research #252).
 
 ### PM detect / backport checklist
 
