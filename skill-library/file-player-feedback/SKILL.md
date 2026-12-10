@@ -1,13 +1,23 @@
 ---
 name: file-player-feedback
-description: File a labeled GitHub Issue on s1rlon/factogent when play instructions are wrong or Factorio tools are missing/broken (local gh issue create only).
+description: File a labeled GitHub Issue on s1rlon/factogent when play/QA instructions are wrong or Factorio tools are missing/broken (allowlisted gh issue create).
 ---
 
 # File player feedback (v0)
 
-Open **one** labeled Issue on `s1rlon/factogent` when play is blocked by clearly wrong instructions or a missing / broken / failing Factorio tool path. Create-only — then resume play. Not every hiccup or retryable `ok=false`.
+Open **one** labeled Issue on `s1rlon/factogent` when play (or QA verify) is blocked by clearly wrong instructions or a missing / broken / failing Factorio tool path. Create-only — then resume. Not every hiccup or retryable `ok=false`.
 
-Game actions stay on **`factorio_*`**. This skill is the **only** allowed shell path: `gh issue create --repo s1rlon/factogent …`. No GitHub MCP. No Cloud / App delivery tokens — local play-host `gh` auth only.
+Game actions stay on **`factorio_*`**. This skill is the **only** allowed shell path for filing: `gh issue create --repo s1rlon/factogent …`. No GitHub MCP.
+
+## Auth (by harness)
+
+| Harness | Credential |
+|---|---|
+| Completion **`player/`** (local) | Play-host `gh` only (`gh auth login` / local credential). **Never** Cloud Agent `GH_TOKEN`, **never** `donotmakemistake` App token. |
+| **`qa/`** Cloud path | Ambient Cloud-injected Issues credential OK for **create** (env `GH_TOKEN` PAT and/or built-in `cursor`/`ghs_*`). Do **not** wrap with `GH_TOKEN="$(scripts/gh-app-token)"` — QA shell allowlist denies env assignment / compound commands; App mint is for reviewer/auditor, not this skill. Never paste tokens. |
+| **`qa/`** local | Play-host `gh`, same create shape. |
+
+**Auth precheck:** `gh auth status` logged-in (exit 0) is enough. Do **not** use `gh api user` as a gate — Cursor/`donotmakemistake` installation tokens return **403** `Resource not accessible by integration` while **`gh issue create` still works**. Ignore a `Missing required token scopes: 'read:org'` warning when create succeeds. Cloud secrets inject **at boot only** — after attach/rotate, start a **new** run.
 
 ## When to file
 
@@ -46,6 +56,7 @@ Optional fallback if `--body` quoting fails: `--body-file /tmp/factogent-player-
 
 ## Hard rules
 
-- One Issue per distinct problem; resume play after create.
-- Never `gh pr`, `issue close`, `issue edit`, `issue comment`, `api`, or `auth`.
+- One Issue per distinct problem; resume play/QA after create.
+- Never `gh pr`, `issue close`, `issue edit`, `issue comment`, or `gh api`.
+- Never `gh auth login` / `gh auth refresh` / `gh auth status --show-token`. QA Start may run bare `gh auth status` (allowlisted there); completion `player/` checks auth on the host outside the locked session.
 - Never paste RCON password, tokens, emails, or absolute home paths.

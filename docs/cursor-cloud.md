@@ -105,15 +105,19 @@ cd qa
 # Optional fixture setup (only after baseline): rcon_client.py /silent-command inserts
 # only — never paste the RCON password; happy path under test still uses real factorio_* tools.
 # Feedback: file-player-feedback + gh issue list/view for label qa.
-# Cloud-injected Issues credential OK for create/list/view on s1rlon/factogent —
-# no PR/merge; never App merge powers; never paste tokens/passwords.
+# Ambient Cloud Issues credential OK for create/list/view on s1rlon/factogent —
+# (env GH_TOKEN PAT and/or built-in cursor token). Start: gh auth status only —
+# do not gate on gh api user (integration 403 is a false fail; create still works).
+# Do not wrap QA create with scripts/gh-app-token (shell allowlist). Secrets
+# inject at boot only — new run after attach/rotate. No PR/merge; never paste
+# tokens/passwords (#351).
 ```
 
 Hard fails: private LAN RCON from Cloud; treating Cloud QA as blocked pending a new env; running completion **`player/`** as Cloud play; starting QA from `player/` cwd; using RCON spawn/give to fake the slice under test; continuing verify/break on a dirty resumed map without an explicit mission opt-in (#284).
 
 ## Secrets (dashboard only)
 
-Inject via the Cloud Agents **Secrets** tab (not `environment.json`). Never commit values; never paste secrets into prompts, Issues, or PR text.
+Inject via the Cloud Agents **Secrets** tab (not `environment.json`). **Inject-at-boot only** — attaching or rotating a secret does not update an already-running VM; start a **new** agent run. Never commit values; never paste secrets into prompts, Issues, or PR text.
 
 | Secret | When |
 |---|---|
@@ -124,11 +128,12 @@ Inject via the Cloud Agents **Secrets** tab (not `environment.json`). Never comm
 | `DONOTMAKEMISTAKE_INSTALLATION_ID` | Installation ID for **this** repo |
 | `DONOTMAKEMISTAKE_APP_PRIVATE_KEY` | App private key **PEM body** (preferred Cloud path; `scripts/gh-app-token` writes a mode-`600` temp file and deletes it on exit — never log it) |
 | `DONOTMAKEMISTAKE_APP_PRIVATE_KEY_B64` | Optional base64 of the PEM if the dashboard mangles multiline secrets |
-| `GH_TOKEN` | Optional fine-grained PAT **fallback only** when App secrets are absent (Issue write ACL / same-account reviews) |
+| `GH_TOKEN` | Fine-grained PAT for Issue write ACL / same-account reviews; **ambient** credential for locked-down **`qa/`** `gh issue create` (App wrap not allowlisted there). Still useful when App secrets exist |
 
-### donotmakemistake App (preferred over PAT)
+### donotmakemistake App (preferred over PAT for reviews)
 
-- **Prefer App token** whenever `DONOTMAKEMISTAKE_APP_ID` + `DONOTMAKEMISTAKE_INSTALLATION_ID` + PEM material are present: `GH_TOKEN="$(scripts/gh-app-token)" gh …`. No local `.secrets/*.env` file is required in Cloud — env vars alone are enough ([#137](https://github.com/s1rlon/factogent/issues/137)).
+- **Prefer App token for reviewer/auditor writes** whenever `DONOTMAKEMISTAKE_APP_ID` + `DONOTMAKEMISTAKE_INSTALLATION_ID` + PEM material are present: `GH_TOKEN="$(scripts/gh-app-token)" gh …`. No local `.secrets/*.env` file is required in Cloud — env vars alone are enough ([#137](https://github.com/s1rlon/factogent/issues/137)).
+- **`qa/` / `file-player-feedback`:** use **ambient** `GH_TOKEN` or the built-in cursor token for `gh issue create` — do **not** require App wrap (OpenCode QA shell denies `GH_TOKEN="$(scripts/gh-app-token)" …`). Built-in cursor can create Issues; `gh api user` 403 on integration tokens is **not** an auth failure for create ([#351](https://github.com/s1rlon/factogent/issues/351)).
 - Local machines still use gitignored `.secrets/donotmakemistake.env` + `DONOTMAKEMISTAKE_APP_KEY_PATH` (see `scripts/donotmakemistake.env.example`).
 - Reviewer/auditor contracts: App mode default; same-account Verdict/`gh` fallback if App secrets missing ([`../review/AGENTS.md`](../review/AGENTS.md), [`../audit/AGENTS.md`](../audit/AGENTS.md)).
 - **Harness write-deny:** some Cloud sessions forbid `gh` writes even with a valid token. Do **not** bypass with the raw GitHub HTTP API. Draft the review/Issue body and hand it to the PM or a local session that can post as the App ([#138](https://github.com/s1rlon/factogent/issues/138)).

@@ -30,7 +30,7 @@ OpenCode picks the `player` agent (`default_agent`), starts `factorio-mcp` over 
 
 ### Player feedback (`gh` on the play host)
 
-Feedback/bugs from a play session land on GitHub Issues via skill **`file-player-feedback`** (#184) — **not** GitHub MCP, **not** Cloud Agent `GH_TOKEN`, **not** the `donotmakemistake` App token.
+Feedback/bugs from a play session land on GitHub Issues via skill **`file-player-feedback`** (#184) — **not** GitHub MCP, **not** Cloud Agent `GH_TOKEN`, **not** the `donotmakemistake` App token. (Cloud **`qa/`** may use ambient Cloud Issues credentials for the same skill — see [`../qa/instructions.md`](../qa/instructions.md) / [#351](https://github.com/s1rlon/factogent/issues/351); completion play stays local-auth only.)
 
 1. On the **local play host**: `gh auth login` (or existing local credential) with Issues write on `s1rlon/factogent`. Check with `gh auth status`.
 2. In `cd player && opencode`, load skill `file-player-feedback` and create one throwaway labeled Issue (`player-feedback` + `bug` or `enhancement`); consultant may close it after verify.
