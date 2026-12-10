@@ -38,6 +38,7 @@
         { "action": "skill", "resource": "steel-and-furnaces", "effect": "allow" },
         { "action": "skill", "resource": "rocket-silo-and-launch", "effect": "allow" },
         { "action": "skill", "resource": "oil-processing-basics", "effect": "allow" },
+        { "action": "skill", "resource": "logistic-chest-roles", "effect": "allow" },
         { "action": "skill", "resource": "goal-stack", "effect": "allow" },
         { "action": "skill", "resource": "critic-check", "effect": "allow" },
         { "action": "skill", "resource": "file-player-feedback", "effect": "allow" },
