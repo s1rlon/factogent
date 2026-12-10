@@ -1,5 +1,10 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  // Factorio MCP + skill-library are attached at root so a coordinator-launched
+  // `qa` subagent can play without `cd qa`. Delivery subagents deny factorio_*;
+  // root also denies factorio_* so the PM/coordinator session cannot play —
+  // only the `qa` agent allowlist re-allows it (last match wins). Completion
+  // play stays the human primary harness under player/opencode.jsonc.
   "skills": ["skill-library"],
   "mcp": {
     "servers": {
@@ -19,8 +24,24 @@
     { "action": "subagent", "resource": "implementor", "effect": "allow" },
     { "action": "subagent", "resource": "reviewer", "effect": "allow" },
     { "action": "subagent", "resource": "qa", "effect": "allow" },
+    { "action": "factorio_*", "resource": "*", "effect": "deny" },
     { "action": "shell", "resource": "gh pr merge *", "effect": "deny" },
+    { "action": "shell", "resource": "git push", "effect": "deny" },
+    { "action": "shell", "resource": "git push origin main", "effect": "deny" },
     { "action": "shell", "resource": "git push origin main *", "effect": "deny" },
-    { "action": "shell", "resource": "git push * HEAD:main *", "effect": "deny" }
+    { "action": "shell", "resource": "git push origin HEAD:main", "effect": "deny" },
+    { "action": "shell", "resource": "git push origin HEAD:main *", "effect": "deny" },
+    { "action": "shell", "resource": "git push --force origin main", "effect": "deny" },
+    { "action": "shell", "resource": "git push --force origin main *", "effect": "deny" },
+    { "action": "shell", "resource": "git push -f origin main", "effect": "deny" },
+    { "action": "shell", "resource": "git push -f origin main *", "effect": "deny" },
+    { "action": "shell", "resource": "git push --force origin HEAD:main", "effect": "deny" },
+    { "action": "shell", "resource": "git push --force origin HEAD:main *", "effect": "deny" },
+    { "action": "shell", "resource": "git push * HEAD:main", "effect": "deny" },
+    { "action": "shell", "resource": "git push * HEAD:main *", "effect": "deny" },
+    { "action": "shell", "resource": "git push -u origin main", "effect": "deny" },
+    { "action": "shell", "resource": "git push -u origin main *", "effect": "deny" },
+    { "action": "shell", "resource": "git push --set-upstream origin main", "effect": "deny" },
+    { "action": "shell", "resource": "git push --set-upstream origin main *", "effect": "deny" }
   ]
 }

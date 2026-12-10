@@ -36,9 +36,11 @@ On the repo-root OpenCode coordinator session, **spawning a delivery/playtest ro
 | `reviewer` | [`.opencode/agents/reviewer.md`](../.opencode/agents/reviewer.md) | [`../review/AGENTS.md`](../review/AGENTS.md) |
 | `qa` | [`.opencode/agents/qa.md`](../.opencode/agents/qa.md) | [`../qa/instructions.md`](../qa/instructions.md) (allowlist SoT: [`../qa/opencode.jsonc`](../qa/opencode.jsonc)) |
 
-Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`, then allows only those IDs. Each agent file sets mechanical permissions (no `gh pr merge` / push to `main`; reviewer/auditor edit-denied; `qa` deny-`*` + Factorio allowlist). **Do not duplicate** role contracts into the agent Markdown bodies — `*/AGENTS.md` (and `qa/instructions.md`) stay SoT.
+Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`, then allows only those IDs. Each agent file sets mechanical permissions (no `gh pr merge` / push to `main` — including bare forms like `git push origin main`, not only `… main *`; reviewer/auditor edit-denied; `qa` deny-`*` + Factorio allowlist). **Do not duplicate** role contracts into the agent Markdown bodies — `*/AGENTS.md` (and `qa/instructions.md`) stay SoT.
 
-**`player`** remains the **human-launched primary** play harness (`player/opencode.jsonc`); it is **not** a root delivery subagent. **`qa`** is a **coordinator-dispatched subagent** (like planner/auditor/…), not a peer primary of `player`. Planner/auditor “smarter tier” stays coordinator discipline until a second OpenCode model is configured.
+**Root MCP tradeoff:** root `opencode.jsonc` also attaches Factorio MCP + `skill-library` so a **root-launched `qa`** can play without `cd qa`. The coordinator session **denies `factorio_*`**; only the `qa` subagent re-allows it (last match wins). Completion play stays under human-launched `player/opencode.jsonc`.
+
+**`player`** remains the **human-launched primary** play harness (`player/opencode.jsonc`); it is **not** a root delivery subagent. **`qa`** is a **coordinator-dispatched subagent** (like planner/auditor/…), not a peer primary of `player`. Planner/auditor “smarter tier” stays coordinator discipline until a second OpenCode model is configured. For `qa` memory pin `qa` / `session1`, prefer the `cd qa` entrypoint — a root-launched session may stay on delivery `default` / `factogent`.
 
 ## End-to-end loop
 

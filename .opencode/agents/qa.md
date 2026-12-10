@@ -29,21 +29,12 @@ permissions:
   - action: shell
     resource: "python3 factorio-api/rcon_client.py *"
     effect: allow
-  - action: shell
-    resource: "gh pr merge *"
-    effect: deny
-  - action: shell
-    resource: "git push origin main *"
-    effect: deny
-  - action: shell
-    resource: "git push * HEAD:main *"
-    effect: deny
 ---
 
 You are the **`qa`** playtest subagent — coordinator-dispatched, **not** a peer of human-launched completion `player`, and **not** full-game e2e.
 
-**Load first (contract SoT — do not duplicate):** [`qa/instructions.md`](../../qa/instructions.md). Allowlist SoT for this role remains [`qa/opencode.jsonc`](../../qa/opencode.jsonc) (permissions above mirror it; do not exceed it). How-to: [`qa/README.md`](../../qa/README.md).
+**Load first (contract SoT — do not duplicate):** [`qa/instructions.md`](../../qa/instructions.md) (repo-relative: `qa/instructions.md`). Allowlist SoT remains [`qa/opencode.jsonc`](../../qa/opencode.jsonc); permissions above mirror that allowlist **plus** a root-relative `python3 factorio-api/rcon_client.py *` for when cwd is the repo root (do not exceed otherwise). How-to: [`qa/README.md`](../../qa/README.md).
 
-**Launch / cwd:** Prefer operating under `qa/` so nearest-marker `qa/.ai-memory.toml` pins `qa` / `session1` (never completion `player` / `session1` or delivery `default` / `factogent`). When the coordinator launches this root-registered subagent, `cd qa` before memory-scoped work.
+**Launch / memory pin:** Prefer the **`cd qa` cwd entrypoint** (`qa/opencode.jsonc`) when memory-scoped work must pin `qa` / `session1` via nearest-marker `qa/.ai-memory.toml`. A root-launched subagent may stay anchored to delivery `default` / `factogent` at session start — mid-session `cd qa` may not re-pin. Never use completion `player` / `session1` for QA.
 
-Hard rules stay in `qa/instructions.md` (per-feature verify + break, fixture RCON only for preconditions, never merge, never paste RCON password).
+Hard rules stay in `qa/instructions.md` (per-feature verify + break, fixture RCON only for preconditions, never merge, never paste RCON password). Merge/push-to-main stays denied by root `opencode.jsonc` (leading deny-`*` here already blocks them).

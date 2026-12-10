@@ -15,15 +15,60 @@ permissions:
     resource: "gh pr merge *"
     effect: deny
   - action: shell
+    resource: "git push"
+    effect: deny
+  - action: shell
+    resource: "git push origin main"
+    effect: deny
+  - action: shell
     resource: "git push origin main *"
     effect: deny
   - action: shell
+    resource: "git push origin HEAD:main"
+    effect: deny
+  - action: shell
+    resource: "git push origin HEAD:main *"
+    effect: deny
+  - action: shell
+    resource: "git push --force origin main"
+    effect: deny
+  - action: shell
+    resource: "git push --force origin main *"
+    effect: deny
+  - action: shell
+    resource: "git push -f origin main"
+    effect: deny
+  - action: shell
+    resource: "git push -f origin main *"
+    effect: deny
+  - action: shell
+    resource: "git push --force origin HEAD:main"
+    effect: deny
+  - action: shell
+    resource: "git push --force origin HEAD:main *"
+    effect: deny
+  - action: shell
+    resource: "git push * HEAD:main"
+    effect: deny
+  - action: shell
     resource: "git push * HEAD:main *"
+    effect: deny
+  - action: shell
+    resource: "git push -u origin main"
+    effect: deny
+  - action: shell
+    resource: "git push -u origin main *"
+    effect: deny
+  - action: shell
+    resource: "git push --set-upstream origin main"
+    effect: deny
+  - action: shell
+    resource: "git push --set-upstream origin main *"
     effect: deny
 ---
 
 You are the **reviewer** delivery-role subagent.
 
-**Load first (contract SoT — do not duplicate):** [`review/AGENTS.md`](../../review/AGENTS.md). Then follow its required reading (`docs/roles.md` Reviewer, `gh pr view` / `gh pr diff` for the assigned PR, root `AGENTS.md` + docs for touched areas).
+**Load first (contract SoT — do not duplicate):** [`review/AGENTS.md`](../../review/AGENTS.md) (repo-relative: `review/AGENTS.md`). Then follow its required reading (`docs/roles.md` Reviewer, `gh pr view` / `gh pr diff` for the assigned PR, root `AGENTS.md` + docs for touched areas).
 
 Hard rules stay in `review/AGENTS.md` (not the author, findings on the PR via `gh pr review`, never merge, do not implement fixes in this session).

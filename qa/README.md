@@ -47,7 +47,7 @@ python3 ../factorio-api/rcon_client.py '/silent-command <minimal Lua insert into
 
 Details and boundaries: [`instructions.md`](instructions.md#fixture-setup-rcon-spawngive). Completion `player/` must not use this path.
 
-## How the PM launches QA
+## How the coordinator launches QA
 
 Workflow: **START → PICK SLICE → FIXTURE SETUP (optional) → VERIFY + TRY TO BREAK → FILE FEEDBACK → STOP → HANDOFF TO PM** (`instructions.md`). Feedback via **`file-player-feedback`** (#184). Board: Issues labeled **`qa`**.
 

@@ -73,7 +73,7 @@ For each gate:
 | **Dev env (LXC/container)** | Agent coding host; `start-server.sh` smoke/RCON only — game port **not** joinable from outside |
 | **Cloud headless e2e** | In-VM Factorio + `FACTOGENT_LIVE=1` unittest smoke ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)); no joinable consultant session; Factorio MCP is not a generic Cloud delivery tool |
 | **`player/` completion** | Top-level **human-launched** play agent ([#50](https://github.com/s1rlon/factogent/issues/50)); different from no-LLM verification demos |
-| **`qa/`** | **PM-spawned per-feature adversarial playtest** dir (#185; not full-game e2e); Cloud/Grok on [`.cursor/environment.json`](../.cursor/environment.json) + **in-VM localhost RCON** ([`cursor-cloud.md`](cursor-cloud.md#qa-cloud)); never private LAN RCON |
+| **`qa/`** | **Coordinator-dispatched per-feature adversarial playtest** dir (#185/#216; not full-game e2e); Cloud/Grok on [`.cursor/environment.json`](../.cursor/environment.json) + **in-VM localhost RCON** ([`cursor-cloud.md`](cursor-cloud.md#qa-cloud)); never private LAN RCON |
 
 ### Offline CI vs live
 
@@ -81,7 +81,7 @@ For each gate:
 - **Reviewers / implementors:** treat green Offline CI as the offline `unittest discover` proof for `factorio-mcp` / `world-state` / `goal-stack` / `critic` — do not re-run those suites by hand when the check passed (`review/AGENTS.md`, `implement/AGENTS.md`). CI does not replace a different-agent Verdict or consultant merge.
 - **Live MCP e2e** stays Cloud/LXC with `FACTOGENT_LIVE=1` ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)).
 - **Join-and-watch** stays LAN Compose ([Join-and-watch demos](#join-and-watch-demos-capability-gates)).
-- Completion **`player/`** is the top-level **human-launched** play agent — separate from CI and no-LLM demos. **`qa/`** is a **PM-spawned per-feature adversarial playtest** worker (separate dir; not full-game e2e) and may use Cloud on `.cursor/environment.json` with in-VM RCON only ([`qa/README.md`](../qa/README.md)).
+- Completion **`player/`** is the top-level **human-launched** play agent — separate from CI and no-LLM demos. **`qa`** is a **coordinator-dispatched per-feature adversarial playtest** worker (separate dir; not full-game e2e) and may use Cloud on `.cursor/environment.json` with in-VM RCON only ([`qa/README.md`](../qa/README.md)).
 
 ### Join recipe (LAN Compose host)
 

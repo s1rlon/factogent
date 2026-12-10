@@ -71,7 +71,7 @@ Classical production/tech planners come later, after the bridge and early skills
 | Directory | Role |
 |---|---|
 | `player/` | Top-level human-launched completion agent workspace (exists, v0) |
-| `qa/` | PM-spawned per-feature adversarial playtest workspace (#185) |
+| `qa/` | Coordinator-dispatched per-feature adversarial playtest workspace (#185/#216) |
 | `factorio-api/` | RCON + Lua bridge (exists) |
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
 | `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |
