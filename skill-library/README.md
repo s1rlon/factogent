@@ -19,5 +19,6 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `make-red-science` | Plates → gear → `automation-science-pack` (#13) |
 | `goal-stack` | v0 curriculum through red science packs held (#12/#13) |
 | `critic-check` | Verify active milestone from live MCP state (#12/#13) |
+| `file-player-feedback` | Allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |
 
-Deny-`*` except `factorio_*`, minimal `memory_*` (existing ai-memory global plugin → **`player` / `session1`** via `player/.ai-memory.toml`), and these seven skill IDs — not `skill` / `*` broadly. Memory may inform SI / learning continuity and `goal-stack` resume notes in that player scope only; **critic** and game facts stay **live** Factorio MCP only. Packages: [`goal-stack/`](../goal-stack/), [`critic/`](../critic/). Smokes: `smoke_burner_plates.py`, `smoke_goal_critic.py`, `smoke_red_science.py`.
+Deny-`*` except `factorio_*`, minimal `memory_*` (existing ai-memory global plugin → **`player` / `session1`** via `player/.ai-memory.toml`), these eight skill IDs, and one narrow shell allow (`gh issue create --repo s1rlon/factogent *`) — not `skill` / `shell` / `*` broadly. Memory may inform SI / learning continuity and `goal-stack` resume notes in that player scope only; **critic** and game facts stay **live** Factorio MCP only. Packages: [`goal-stack/`](../goal-stack/), [`critic/`](../critic/). Smokes: `smoke_burner_plates.py`, `smoke_goal_critic.py`, `smoke_red_science.py`.

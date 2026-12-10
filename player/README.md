@@ -24,7 +24,15 @@ cd player
 opencode
 ```
 
-OpenCode picks the `player` agent (`default_agent`), starts `factorio-mcp` over stdio, and loads client skills from `../skill-library`. Permissions: deny-`*`, then allow `factorio_*`, minimal `memory_*` (existing [ai-memory](https://github.com/akitaonrails/ai-memory) **global** OpenCode plugin — no second server in this repo), plus allowlisted skill IDs only (`setup-burner-drill`, `smelt-in-stone-furnace`, `burner-iron-plates`, `burner-copper-plates`, `make-red-science`, `goal-stack`, `critic-check`) — not `skill` / `*` broadly, and not shell/edit/web. Skills are OpenCode procedures; game actions stay on Factorio MCP tools.
+OpenCode picks the `player` agent (`default_agent`), starts `factorio-mcp` over stdio, and loads client skills from `../skill-library`. Permissions: deny-`*`, then allow `factorio_*`, minimal `memory_*` (existing [ai-memory](https://github.com/akitaonrails/ai-memory) **global** OpenCode plugin — no second server in this repo), allowlisted skill IDs (`setup-burner-drill`, `smelt-in-stone-furnace`, `burner-iron-plates`, `burner-copper-plates`, `make-red-science`, `goal-stack`, `critic-check`, `file-player-feedback`), plus one narrow shell allow — `gh issue create --repo s1rlon/factogent *` only (for `file-player-feedback`). Not `skill` / `shell` / `*` broadly, and not edit/web / `gh pr` / Issue comment-close. Skills are OpenCode procedures; game actions stay on Factorio MCP tools.
+
+### Player feedback (`gh` on the play host)
+
+Feedback/bugs from a play session land on GitHub Issues via skill **`file-player-feedback`** (#184) — **not** GitHub MCP, **not** Cloud Agent `GH_TOKEN`, **not** the `donotmakemistake` App token.
+
+1. On the **local play host**: `gh auth login` (or existing local credential) with Issues write on `s1rlon/factogent`. Check with `gh auth status`.
+2. In `cd player && opencode`, load skill `file-player-feedback` and create one throwaway labeled Issue (`player-feedback` + `bug` or `enhancement`); consultant may close it after verify.
+3. Confirm deny still blocks unrelated shell (e.g. `gh pr list`, bare `echo`). Cloud delivery agents do not play and do not use this path.
 
 ### ai-memory (local SI / learning)
 
@@ -41,7 +49,7 @@ cd player
 opencode mcp list
 ```
 
-Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm allowlisted skills are listed/loadable (`skill` tool → burner + red-science + `goal-stack` / `critic-check`), and that a `memory_*` tool (e.g. `memory_query` / `memory_briefing`) is callable under lockdown against **`player` / `session1`** (not delivery `factogent`). Cloud builds usually lack OpenCode and **must not** tunnel LAN memory; run this locally.
+Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm allowlisted skills are listed/loadable (`skill` tool → burner + red-science + `goal-stack` / `critic-check` / `file-player-feedback`), and that a `memory_*` tool (e.g. `memory_query` / `memory_briefing`) is callable under lockdown against **`player` / `session1`** (not delivery `factogent`). Cloud builds usually lack OpenCode and **must not** tunnel LAN memory; run this locally.
 
 ## Other MCP clients
 
