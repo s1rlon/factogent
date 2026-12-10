@@ -387,7 +387,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(result5["content"][0]["text"], mod.ERR_EMPTY)
 
     def test_create_only_starter_contract_in_agent_lua(self) -> None:
-        """Offline guard for #102: create-path grant + gun slot + no re-grant wording."""
+        """Offline guard for #102/#225: gated create-path grant + non-colliding spawn."""
         agent_lua = (ROOT / "factorio-api" / "mod" / "factogent-api" / "agent.lua").read_text(
             encoding="utf-8"
         )
@@ -399,17 +399,64 @@ class TestServer(unittest.TestCase):
         self.assertIn("character_guns", agent_lua)
         self.assertIn("character_ammo", agent_lua)
         self.assertIn("starters granted", agent_lua)
+        self.assertIn("find_non_colliding_position", agent_lua)
+        self.assertIn("agent_starters_granted", agent_lua)
+        self.assertIn("function agent.bootstrap_if_needed", agent_lua)
+        self.assertIn("agent_world_bootstrapped", agent_lua)
         # Grant call sits on the create path after create_entity; find never grants.
         ensure_fn = agent_lua.find("function agent.ensure_agent_character")
         find_fn = agent_lua.find("function agent.find_agent_character")
+        bootstrap_fn = agent_lua.find("function agent.bootstrap_if_needed")
         self.assertGreater(ensure_fn, 0)
         self.assertGreater(find_fn, 0)
-        ensure_body = agent_lua[ensure_fn:]
+        self.assertGreater(bootstrap_fn, 0)
+        ensure_body = agent_lua[ensure_fn:bootstrap_fn]
         create_idx = ensure_body.find("create_entity")
         grant_call_idx = ensure_body.find("grant_starter_inventory(character)")
         self.assertGreater(create_idx, 0)
         self.assertGreater(grant_call_idx, create_idx)
+        self.assertIn("not storage.agent_starters_granted", ensure_body)
         self.assertNotIn("grant_starter_inventory", agent_lua[find_fn:ensure_fn])
+
+    def test_world_ready_bootstrap_lua_contract(self) -> None:
+        """Offline guard #225: bootstrap in on_init/tick; reads stay find-only."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        agent_lua = (mod_dir / "agent.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+        inv_lua = (mod_dir / "inventory.lua").read_text(encoding="utf-8")
+        cq_lua = (mod_dir / "craft_queue.lua").read_text(encoding="utf-8")
+
+        self.assertIn("bootstrap_if_needed", control_lua)
+        self.assertIn("bootstrap_if_needed", tick_lua)
+        self.assertIn("agent_world_bootstrapped", tick_lua)
+        # on_load must not create / ensure / bootstrap entities.
+        on_load_idx = control_lua.find("script.on_load")
+        on_cfg_idx = control_lua.find("script.on_configuration_changed")
+        self.assertGreater(on_load_idx, 0)
+        self.assertGreater(on_cfg_idx, on_load_idx)
+        on_load_body = control_lua[on_load_idx:on_cfg_idx]
+        self.assertNotIn("bootstrap_if_needed", on_load_body)
+        self.assertNotIn("ensure_agent_character", on_load_body)
+        self.assertNotIn("create_entity", on_load_body)
+
+        # get_state body stays find-only (bootstrap lives in on_init, not get_state).
+        get_state_idx = control_lua.find("get_state = function")
+        observe_idx = control_lua.find("observe = function")
+        self.assertGreater(get_state_idx, 0)
+        self.assertGreater(observe_idx, get_state_idx)
+        get_state_body = control_lua[get_state_idx:observe_idx]
+        self.assertIn("find_agent_character", get_state_body)
+        self.assertNotIn("ensure_agent_character", get_state_body)
+        self.assertNotIn("bootstrap_if_needed", get_state_body)
+
+        self.assertIn("find_agent_character", inv_lua)
+        self.assertNotIn("ensure_agent_character", inv_lua)
+        self.assertNotIn("bootstrap_if_needed", inv_lua)
+        self.assertIn("find_agent_character", cq_lua)
+        self.assertNotIn("ensure_agent_character", cq_lua)
+        self.assertNotIn("bootstrap_if_needed", cq_lua)
+        self.assertIn("find_non_colliding_position", agent_lua)
 
     def test_craft_queue_decoder_unit(self) -> None:
         """decode_craft_queue_result: full payload, truncate reject, empty {}, missing char."""
