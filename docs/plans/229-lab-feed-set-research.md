@@ -71,15 +71,24 @@ Wire: mod domain helper (prefer small `research.lua` required from `control.lua`
 
 **Out of this tool:** cancel research, reorder full queue, list all technologies, `set_recipe`, module slots.
 
-### 3. Reads (existing — document, do not reinvent)
+### 3. Reads — `get_research` (consultant expand on feature PR)
 
-- Progress / current tech: **`get_state`** force fields already sufficient for “research started / progressed / completed” critic checks.
-- Optional tiny doc-only note: after `set_research` + lab feed, poll `get_state` until `current_research` clears / progress hits done — **no** new `get_research` tool in this PR unless auditor forces it.
+**Consultant direction (PR #251):** ship **`get_research`** in the same PR as `set_research` (supersedes the earlier “no get_research unless auditor forces it” note).
+
+| Field | Rule |
+|---|---|
+| Arg `filter` | Optional string or array of `current` / `queued` / `locked` / `researched` / `available` (OR across values). Default: `current+queued+available` |
+| Arg `name` | Optional technology id — narrow to one tech (`unknown technology` if missing) |
+| Force | Always **`player`** |
+| Success | `{ current_research, research_progress, research_enabled, queue, filter, matched, technologies[] }` where each tech has `prerequisites`, `science_cost` `{count, energy, ingredients[{name,amount}]}`, and status flags |
+| Side effects | Read-only; no spawn; no cheats |
+
+`get_state` force fields remain a compact progress poll. Prefer `get_research` for browsing / prereqs / pack cost.
 
 ### 4. Versions / docs
 
-- Mod `info.json`: **0.3.14 → 0.3.15**
-- MCP `SERVER_INFO`: **0.3.11 → 0.3.12** (new tool)
+- Mod `info.json`: **0.3.14 → 0.3.16** (lab_input + get/set research on the feature PR)
+- MCP `SERVER_INFO`: **0.3.11 → 0.3.13** (get_research + set_research)
 - Docs: [`docs/factorio-api.md`](../factorio-api.md), [`factorio-mcp/README.md`](../../factorio-mcp/README.md), architecture tool list bullet if it enumerates writes — lab `input` = `lab_input`; `set_research` queues via `add_research`. Touch `player/` / `qa/` instructions only if a one-liner prevents repeating #229’s “no research tool” dead end.
 - Offline version pin site (#240) keeps reading `info.json` / `SERVER_INFO` — no new scattered literals.
 
@@ -87,18 +96,17 @@ Wire: mod domain helper (prefer small `research.lua` required from `control.lua`
 
 - Fix lab inventory alias in `entity_inventory.lua` (+ any offline Lua source guards that assert `lab_input`).
 - New mod `set_research` remote + MCP tool + schemas/dispatch/docs.
-- Version bumps **0.3.15** / **0.3.12**.
+- Version bumps **0.3.16** / **0.3.13**.
 - **Tests:**
-  - **Offline CI green** (`.github/workflows/ci.yml`): tool listed; schema/`ACTION_TOOLS`; Lua mentions `lab_input` + `add_research` (or agreed queue write); version pins.
-  - **Live (`FACTOGENT_LIVE=1`):** place or fixture a `lab` + give packs in character main (test-only RCON give OK); MCP `insert` `automation-science-pack` → lab `input`; `get_entity_inventory` shows packs; `set_research` `automation` (or another red-pack tech available in the fixture) → `get_state` shows `current_research`; unknown / already-researched paths return stable errors without `researched=true` cheats. Prefer advancing progress with packs present when the live server can run long enough; if tick budget is tight, assert queue + non-zero progress or documented wait helper.
+  - **Offline CI green** (`.github/workflows/ci.yml`): tools listed; schema/`ACTION_TOOLS`; Lua mentions `lab_input` + `add_research` + get_research filters; version pins.
+  - **Live (`FACTOGENT_LIVE=1`):** place or fixture a `lab` + give packs in character main (test-only RCON give OK); MCP `insert` `automation-science-pack` → lab `input`; `get_entity_inventory` shows packs; `get_research` available/current filters show prereqs + science_cost; `set_research` `automation` → `get_state` / `get_research` show `current_research`; unknown / already-researched paths return stable errors without `researched=true` cheats. Prefer advancing progress with packs present when the live server can run long enough; if tick budget is tight, assert queue + non-zero progress or documented wait helper.
   - **QA (post-merge):** coordinator-dispatched `qa` retests #229 spirit — place lab, feed pack, set research, verify via live reads (no achievements).
 - **Why one PR:** one inventory fix + one write tool + versions/docs/tests. Expected **≈ 150–350 lines net**.
 
 ## Out of scope
 
 - `set_recipe`, rotate, deconstruct, ground item pickup — [#199](https://github.com/s1rlon/factogent/issues/199) follow-ups (separate Issues).
-- Full tech-tree list / `get_craftable`-style research browser — new Issue if wanted (`list_technologies`).
-- Cancel / reorder research queue UI.
+- Cancel / reorder research queue UI (browse/filter is `get_research` on this PR).
 - Goal-stack / critic milestone “automation researched” curriculum expansion (optional thin follow-up; not required to ship primitives).
 - Fixture free lab in starter inventory (#226 hygiene stays separate).
 - Closing #199 in the feature PR (PM may check off the lab/research bullet after merge).
@@ -119,17 +127,16 @@ Wire: mod domain helper (prefer small `research.lua` required from `control.lua`
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** consumed before coding.
 - [ ] MCP `insert` into a reachable `lab` with `inventory=input` moves science packs into `lab_input`; `get_entity_inventory` shows them.
-- [ ] MCP `set_research` queues a researchable tech on force `player`; `get_state` reflects `current_research` / progress; cheat unlocks are unused.
-- [ ] Stable errors for unknown / not-researchable techs; Offline CI green; mod **0.3.15** / MCP **0.3.12**.
-- [ ] Docs state lab feed + `set_research` compose path; feature PR ≪ 500 lines net; agents do not merge.
+- [ ] MCP `get_research` filters + prereqs/science_cost; `set_research` queues a researchable tech on force `player`; `get_state` / `get_research` reflect `current_research` / progress; cheat unlocks are unused.
+- [ ] Stable errors for unknown / not-researchable techs; Offline CI green; mod **0.3.16** / MCP **0.3.13**.
+- [ ] Docs state lab feed + get/set research compose path; agents do not merge.
 - [ ] Post-merge coordinator-dispatched **`qa`** exercises #229 (pass or filed findings).
 
 ## Follow-ups (queue, not this PR)
 
 1. [#199](https://github.com/s1rlon/factogent/issues/199) — open small Issues for `set_recipe`, rotate / pickup as next critical-path or parallel slices.
-2. Optional `list_technologies` / research-queue read tool if agents cannot hardcode early tech ids.
-3. Goal-stack / critic “first red-science research completed” milestone once primitives are QA-green.
-4. [#198](https://github.com/s1rlon/factogent/issues/198) remainder; [#227](https://github.com/s1rlon/factogent/issues/227) close after residual craft QA.
+2. Goal-stack / critic “first red-science research completed” milestone once primitives are QA-green.
+3. [#198](https://github.com/s1rlon/factogent/issues/198) remainder; [#227](https://github.com/s1rlon/factogent/issues/227) close after residual craft QA.
 
 ## Risks / open questions
 
@@ -142,8 +149,8 @@ Wire: mod domain helper (prefer small `research.lua` required from `control.lua`
 
 **Target page:** `decisions/lab-feed-set-research.md`
 
-**Decision:** Lab feeding reuses MCP `insert`/`take`/`get_entity_inventory` with Factorio 2.1 `defines.inventory.lab_input` for `type=="lab"`; research starts via a dedicated `set_research` tool wrapping `LuaForce.add_research` on force `player`. Progress continues to be read from `get_state`. No `researched=true` cheat on the play path.
+**Decision:** Lab feeding reuses MCP `insert`/`take`/`get_entity_inventory` with Factorio 2.1 `defines.inventory.lab_input` for `type=="lab"`; research browse uses `get_research` (filters + prereqs/science cost); research starts via `set_research` wrapping `LuaForce.add_research` on force `player`. Compact progress also on `get_state`. No `researched=true` cheat on the play path.
 
-**Why:** #229 / #199 — packs and labs are reachable after craft/place unlocks, but research cannot run without a correct lab inventory alias and a queue write. `crafter_input` is the wrong define for labs; `get_state` already observes research.
+**Why:** #229 / #199 — packs and labs are reachable after craft/place unlocks, but research cannot run without a correct lab inventory alias and a queue write; consultant expanded the feature PR to include a filtered tech browser. `crafter_input` is the wrong define for labs.
 
-**Consequences:** Implementors fix the alias and add one write tool; QA can complete “first red-science research” without silent-command; `set_recipe` / rotate remain later Issues under #199.
+**Consequences:** Implementors fix the alias and add get/set research tools; QA can complete “first red-science research” without silent-command; `set_recipe` / rotate remain later Issues under #199.

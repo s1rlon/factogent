@@ -180,6 +180,15 @@ local function register_interface()
       return result
     end,
 
+    get_research = function(args)
+      local ok, result = pcall(research.get, args or {})
+      if not ok then
+        util.flog("get_research pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
     set_research = function(args)
       local ok, result = pcall(research.set, args or {})
       if not ok then

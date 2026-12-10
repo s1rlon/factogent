@@ -2179,6 +2179,33 @@ class TestLive(unittest.TestCase):
             _cancel_research_queue()
             _set_technologies_researched(["automation"], researched=False)
 
+            available = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {"filter": "available", "name": "automation"},
+                },
+            )["result"]
+            self.assertFalse(available.get("isError", False), available)
+            avail_obj = json.loads(available["content"][0]["text"])
+            self.assertEqual(avail_obj.get("matched"), 1)
+            self.assertEqual(len(avail_obj.get("technologies") or []), 1)
+            auto_row = avail_obj["technologies"][0]
+            self.assertEqual(auto_row["name"], "automation")
+            self.assertTrue(auto_row.get("available"))
+            self.assertIsInstance(auto_row.get("prerequisites"), list)
+            cost = auto_row.get("science_cost") or {}
+            self.assertIn("count", cost)
+            self.assertIn("ingredients", cost)
+            self.assertIsInstance(cost["ingredients"], list)
+            self.assertTrue(
+                any(
+                    row.get("name") == "automation-science-pack"
+                    for row in cost["ingredients"]
+                ),
+                cost,
+            )
+
             queued = session.request(
                 "tools/call",
                 {"name": "set_research", "arguments": {"name": "automation"}},
@@ -2191,6 +2218,23 @@ class TestLive(unittest.TestCase):
 
             current, _progress = _player_force_research()
             self.assertEqual(current, "automation")
+
+            current_list = session.request(
+                "tools/call",
+                {"name": "get_research", "arguments": {"filter": ["current", "queued"]}},
+            )["result"]
+            self.assertFalse(current_list.get("isError", False), current_list)
+            cur_obj = json.loads(current_list["content"][0]["text"])
+            self.assertEqual(cur_obj.get("current_research"), "automation")
+            self.assertIn("automation", cur_obj.get("queue") or [])
+            self.assertGreaterEqual(cur_obj.get("matched") or 0, 1)
+            self.assertTrue(
+                any(
+                    row.get("name") == "automation" and row.get("current")
+                    for row in cur_obj.get("technologies") or []
+                ),
+                cur_obj,
+            )
 
             # Already researched → cannot research (no researched=true cheat on play path).
             _cancel_research_queue()

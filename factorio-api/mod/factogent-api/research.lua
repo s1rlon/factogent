@@ -1,8 +1,226 @@
--- Queue research via LuaForce.add_research (no researched=true cheats).
+-- Research queue write (add_research) + filtered technology read.
+-- No researched=true cheats on the play path.
 
 local util = require("util")
 
 local research = {}
+
+local FILTER_NAMES = {
+  current = true,
+  queued = true,
+  locked = true,
+  researched = true,
+  available = true,
+}
+
+local DEFAULT_FILTERS = { "current", "queued", "available" }
+
+local function prereqs_met(tech)
+  for _, pre in pairs(tech.prerequisites) do
+    if not pre.researched then
+      return false
+    end
+  end
+  return true
+end
+
+local function is_available(tech, force)
+  if tech.researched or not force.research_enabled or not tech.enabled then
+    return false
+  end
+  return prereqs_met(tech)
+end
+
+local function is_locked(tech, force)
+  if tech.researched then
+    return false
+  end
+  if not force.research_enabled or not tech.enabled then
+    return true
+  end
+  return not prereqs_met(tech)
+end
+
+local function prereq_names(tech)
+  local names = {}
+  for name, _ in pairs(tech.prerequisites) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  return names
+end
+
+local function science_cost(tech)
+  local ingredients = {}
+  local raw = tech.research_unit_ingredients
+  if raw then
+    for _, ing in pairs(raw) do
+      local iname = ing.name
+      local amount = ing.amount
+      if type(iname) == "string" and type(amount) == "number" then
+        ingredients[#ingredients + 1] = { name = iname, amount = amount }
+      end
+    end
+  end
+  table.sort(ingredients, function(a, b)
+    return a.name < b.name
+  end)
+  return {
+    count = tech.research_unit_count,
+    energy = tech.research_unit_energy,
+    ingredients = ingredients,
+  }
+end
+
+local function normalize_filters(raw)
+  if raw == nil then
+    local set = {}
+    for _, name in ipairs(DEFAULT_FILTERS) do
+      set[name] = true
+    end
+    return set, DEFAULT_FILTERS, nil
+  end
+  if type(raw) == "string" then
+    if raw == "" or not FILTER_NAMES[raw] then
+      return nil, nil, "bad arguments"
+    end
+    return { [raw] = true }, { raw }, nil
+  end
+  if type(raw) ~= "table" then
+    return nil, nil, "bad arguments"
+  end
+  local set = {}
+  local list = {}
+  for _, item in pairs(raw) do
+    if type(item) ~= "string" or item == "" or not FILTER_NAMES[item] then
+      return nil, nil, "bad arguments"
+    end
+    if not set[item] then
+      set[item] = true
+      list[#list + 1] = item
+    end
+  end
+  if #list == 0 then
+    return nil, nil, "bad arguments"
+  end
+  table.sort(list)
+  return set, list, nil
+end
+
+local function queue_snapshot(force)
+  local queued_set = {}
+  local queue_names = {}
+  local q = force.research_queue
+  if q then
+    for _, tech in pairs(q) do
+      local name = type(tech) == "string" and tech or (tech and tech.name)
+      if type(name) == "string" and name ~= "" and not queued_set[name] then
+        queued_set[name] = true
+        queue_names[#queue_names + 1] = name
+      end
+    end
+  end
+  return queued_set, queue_names
+end
+
+local function tech_row(tech, force, queued_set, current_name)
+  local name = tech.name
+  local current = current_name == name
+  local queued = queued_set[name] == true
+  local researched = tech.researched == true
+  local available = is_available(tech, force)
+  local locked = is_locked(tech, force)
+  return {
+    name = name,
+    prerequisites = prereq_names(tech),
+    science_cost = science_cost(tech),
+    researched = researched,
+    enabled = tech.enabled == true,
+    current = current,
+    queued = queued,
+    available = available,
+    locked = locked,
+  }
+end
+
+local function matches_filters(row, filters)
+  if filters.current and row.current then
+    return true
+  end
+  if filters.queued and row.queued then
+    return true
+  end
+  if filters.researched and row.researched then
+    return true
+  end
+  if filters.available and row.available then
+    return true
+  end
+  if filters.locked and row.locked then
+    return true
+  end
+  return false
+end
+
+function research.get(args)
+  args = args or {}
+  local filters, filter_list, ferr = normalize_filters(args.filter)
+  if ferr then
+    return util.err_result(ferr)
+  end
+
+  local name_filter = args.name
+  if name_filter ~= nil and type(name_filter) ~= "string" then
+    return util.err_result("bad arguments")
+  end
+  if name_filter == "" then
+    return util.err_result("bad arguments")
+  end
+
+  local force, forcerr = util.resolve_force("player")
+  if forcerr then
+    return util.err_result(forcerr)
+  end
+
+  local queued_set, queue_names = queue_snapshot(force)
+  local current = force.current_research
+  local current_name = current and current.name or nil
+
+  local technologies = {}
+  if name_filter then
+    local tech = force.technologies[name_filter]
+    if not tech then
+      return util.err_result("unknown technology")
+    end
+    local row = tech_row(tech, force, queued_set, current_name)
+    if matches_filters(row, filters) then
+      technologies[1] = row
+    end
+  else
+    for _, tech in pairs(force.technologies) do
+      if tech and tech.valid then
+        local row = tech_row(tech, force, queued_set, current_name)
+        if matches_filters(row, filters) then
+          technologies[#technologies + 1] = row
+        end
+      end
+    end
+    table.sort(technologies, function(a, b)
+      return a.name < b.name
+    end)
+  end
+
+  util.flog("get_research matched=" .. tostring(#technologies))
+  return util.ok_result({
+    current_research = current_name,
+    research_progress = force.research_progress,
+    research_enabled = force.research_enabled == true,
+    queue = queue_names,
+    filter = filter_list,
+    matched = #technologies,
+    technologies = technologies,
+  })
+end
 
 function research.set(args)
   local name = args.name
