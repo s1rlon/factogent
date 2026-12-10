@@ -16,7 +16,7 @@ Need plates from ore already in character inventory (hand-mined, or taken from a
 1. **`get_inventory`** — confirm `stone-furnace` (if placing), fuel (`wood`/`coal`), and ore (`iron-ore` or `copper-ore`). Mine coal if fuel is gone.
 2. **`move`** to a clear tile near the ore source (not on the resource tile). Poll position until settled.
 3. **`place`** `stone-furnace` if none is already in reach (item-cost). On `missing items`, gather first.
-4. **`insert`** fuel (`inventory`: `fuel`) then ore (`inventory`: `input`). Compose **`move`** if `out of range`.
+4. **`insert`** fuel (`inventory`: `fuel`) then ore (`inventory`: `input`). Compose **`move`** if `out of range`. Never `insert` into furnace `output` — crafter output is take-only (`cannot insert`).
 5. **Poll** — call **`get_entity_inventory`** (and optionally **`observe_counts`**) until `output` has plates (`iron-plate` / `copper-plate`). Furnaces are real-time; do not assume same-tick products. Bound the wait; if empty after a long poll, check fuel/input and refuel/reload.
 6. **`take`** plates from `output` into character main.
 
@@ -26,7 +26,7 @@ Need plates from ore already in character inventory (hand-mined, or taken from a
 |---|---|
 | `out of range` | **`move`** closer; retry |
 | `missing items` | Get ore/fuel/furnace via mine/craft/collector take — never invent |
-| `no inventory` / `cannot insert` | Wrong machine, full slot, or bad key — only `fuel`/`input`/`output` |
+| `no inventory` / `cannot insert` | Wrong machine, full slot, bad key, or insert into crafter `output` (take-only) — fuel/input in; plates out via `take` |
 | empty `output` after wait | Still smelting, out of fuel/ore, or wrong recipe input — re-read inventories |
 
 No unbounded “smelt forever” daemon in this skill — one load → wait → take cycle. No module inventory (#163).

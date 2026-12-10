@@ -1465,6 +1465,96 @@ class TestLive(unittest.TestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_crafter_output_insert_rejected(self) -> None:
+        """Coal→furnace output returns cannot insert with no inventory mutation (#208)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            self.assertGreater(_insert_main_items("coal", 5), 0)
+
+            furnace_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                place_f = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                    },
+                )["result"]
+                if not place_f.get("isError", False):
+                    obj = json.loads(place_f["content"][0]["text"])
+                    furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                    break
+
+            if furnace_pos is None:
+                self.skipTest("could not place stone-furnace (map-tolerant)")
+
+            fx, fy = furnace_pos
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(16):
+                time.sleep(0.4)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            main_before = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            out_before = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "output", "coal"
+            )
+
+            rejected = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "output",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(rejected.get("isError", False), rejected)
+            self.assertEqual(rejected["content"][0]["text"], "cannot insert")
+
+            main_after = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            out_after = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "output", "coal"
+            )
+            self.assertEqual(main_after, main_before, "character coal must be unchanged")
+            self.assertEqual(out_after, out_before, "furnace output must stay empty of coal")
+            print(f"[live] crafter output insert reject furnace={furnace_pos} ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()
