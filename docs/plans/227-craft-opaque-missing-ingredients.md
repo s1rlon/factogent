@@ -18,7 +18,7 @@
 
 ## Goal
 
-Stop lying about craft failures and restore an honest path to hold ≥1 `automation-science-pack` via Factorio MCP `craft` on Factorio **2.1.25** (Space Age enabled). Done means: (1) `craft` returns distinct short errors for **locked** / **not hand-craftable** / **true missing ingredients**; (2) `make-red-science` + `smoke_red_science` follow the **2.1 research_trigger** unlock chain so pack craft can succeed without cheats; (3) live/offline gates prove the regression. **Agents do not merge.**
+Stop lying about craft failures and restore an honest path to hold ≥1 `automation-science-pack` via Factorio MCP `craft` on Factorio **2.1.25** (Space Age enabled). Done means: (1) `craft` returns distinct short errors for **locked** / **not hand-craftable** / **true missing ingredients**; (2) `make-red-science` + `smoke_red_science` follow the **2.1 research_trigger** unlock chain so pack craft can succeed without cheats; (3) live/offline gates prove the regression; (4) after the feature PR merges, **coordinator-dispatched `qa`** runs the **QA e2e cases** below against live MCP (not a separate harness, not full-game e2e). **Agents do not merge.**
 
 ## Today on `main` (`7c522ce`)
 
@@ -85,14 +85,27 @@ Use `force.recipes[recipe]` (enabled flag) rather than only `prototypes.recipe`.
 - Mod `info.json` **0.3.11 → 0.3.12**
 - MCP `SERVER_INFO` **0.3.8 → 0.3.9**; refresh offline version asserts / doc `v0.3.*` markers that pin these.
 
+### QA e2e (binding — coordinator-dispatched `qa` after implement)
+
+After the feature PR merges (and Offline CI / live unittests are green), the **PM/coordinator launches registered `qa`** ([`qa/instructions.md`](../../qa/instructions.md)) against this slice — **not** a separate harness, **not** completion `player/`, **not** full-game e2e. Fixture RCON may seed **preconditions only** (plates / clear inventory); happy-path **`craft` / `get_craft_queue` / `get_inventory`** must be real MCP. File findings via `file-player-feedback` if any case fails.
+
+| # | Case | Setup (fixture OK) | Act (MCP only) | Assert |
+|---|---|---|---|---|
+| **Q1** | Craft succeed / fail taxonomy | (a) plates enough for `iron-gear-wheel`; (b) empty of gear ingredients; (c) optional smelting recipe name | `craft` gear (ok); `craft` gear with no plates; `craft` a furnace-only recipe (e.g. `copper-plate` / iron-plate smelt id if used) | (a) queues ≥1, queue drains, product in inventory; (b) **`missing ingredients`** only when recipe is enabled+hand-craftable; (c) **`not hand-craftable`** (never opaque false ingredients). Stress wrong args → `bad arguments` / `unknown recipe` as today. |
+| **Q2** | Tech / recipe prereqs | Inventory holds direct ingredients for a **locked** early recipe (prefer `automation-science-pack` with gear+copper present, and/or `iron-stick` with plates, and/or `lab` before `electronics`) on a force where that recipe is still disabled | `craft` the locked recipe; optionally walk honest unlock path (or document live helper) then retry | While locked → **`recipe locked`** (not `missing ingredients`). After unlock → craft queues. Prereq path is visible via clear errors + successful craft only once enabled — no silent “gather forever.” |
+| **Q3** | Autocraft intermediates (plates-only → red science) | Character main holds **only** `copper-plate` + `iron-plate` (no `iron-gear-wheel` / circuits / lab / packs). Two sub-runs: **(Q3a)** pack recipe still **locked**; **(Q3b)** pack recipe **unlocked** (after 2.1 trigger path / test unlock helper) | Single `craft` `automation-science-pack` `count: 1` (do **not** pre-craft gears). Poll `get_craft_queue` + `get_inventory` | **Q3a:** fails with **`recipe locked`** (not `missing ingredients`); inventory still plates-only (no partial gear cheat). **Q3b:** vanilla hand-craft **autocrafts intermediates** (`iron-gear-wheel` as prerequisite queue entries / consumed plates → gear → pack). Assert via `get_craft_queue` (prerequisite entries or gear-then-pack progression) and final ≥1 `automation-science-pack` with plates decreased accordingly. Document in `docs/factorio-api.md` / skill that unlocked pack craft from plates relies on engine intermediate crafting (`allow_intermediates`), not a factogent multi-step planner. |
+
+**QA out of this dispatch:** lab place/feed / `set_research` (#229); character get_state vs move (#225); full `list_craftable` (#134). If Q3b cannot run because unlock helpers are missing, file a finding — do not fake pack success with RCON give.
+
 ## In scope
 
 - [`factorio-api/mod/factogent-api/craft.lua`](../../factorio-api/mod/factogent-api/craft.lua) (+ tiny helper in `util.lua` only if it keeps `craft.lua` readable).
 - Skill / smoke / short docs: `skill-library/make-red-science/SKILL.md`, `factorio-mcp/smoke_red_science.py` + `test_smoke_red_science.py`, `docs/factorio-api.md`, `factorio-mcp/README.md`, and any single-line player/goal-stack mentions that still claim the 1.1 pack path.
 - Tests:
   - **Offline:** Lua source guards for the three error strings; version pins **0.3.12** / **0.3.9**; smoke unit stubs cover unlock-before-pack (or locked error if stubbing mid-path).
-  - **Live (`FACTOGENT_LIVE=1`):** regression for #227 — pack with ingredients but locked → `recipe locked`; after unlock path/helper → craft pack succeeds; optional `iron-stick` while locked → `recipe locked` (not ingredients); known smelting recipe → `not hand-craftable`. Update any live craft tests that assumed `pipe`/other locked recipes always queue on a fresh save (accept `recipe locked` or ensure triggers fired).
-- **Why one PR:** one Lua classifier + skill/smoke honesty + tests/docs. Expected **≈ 200–400 lines net** (smoke expansion is the bulk). Still ≪ 500 preferred; split only if smoke blows past reviewability.
+  - **Live (`FACTOGENT_LIVE=1`):** regression for #227 — pack with ingredients but locked → `recipe locked`; after unlock path/helper → craft pack succeeds; optional `iron-stick` while locked → `recipe locked` (not ingredients); known smelting recipe → `not hand-craftable`. Update any live craft tests that assumed `pipe`/other locked recipes always queue on a fresh save (accept `recipe locked` or ensure triggers fired). Prefer at least one live case that crafts pack from **plates-only** when unlocked (engine intermediate queue) so Q3 is not QA-only.
+  - **QA e2e (post-merge):** coordinator-dispatched `qa` runs **Q1–Q3** above; implementor leaves the cases copy-pasteable in the feature PR body or a short `qa/` tip only if docs already point QA at the Issue — do **not** invent a new harness.
+- **Why one PR:** one Lua classifier + skill/smoke honesty + tests/docs. Expected **≈ 200–400 lines net** (smoke expansion is the bulk). Still ≪ 500 preferred; split only if smoke blows past reviewability. QA is a **post-merge dispatch**, not extra feature-PR LOC.
 
 ## Out of scope
 
@@ -107,18 +120,21 @@ Use `force.recipes[recipe]` (enabled flag) rather than only `prototypes.recipe`.
 
 1. Branch from `main` only after auditor **`Plan signoff: SIGNOFF`** on this plan. Do not implement in the planning session.
 2. Implement craft error classification per Contract; bump mod **0.3.12**.
-3. Update skill + smoke (+ offline stubs) for the 2.1 unlock chain; bump MCP **0.3.9**.
-4. Offline guards + live #227 regressions; fix collateral live craft assumptions on locked recipes.
-5. Docs (`factorio-api` craft errors; MCP README; skill pointers).
+3. Update skill + smoke (+ offline stubs) for the 2.1 unlock chain **and** document plates-only intermediate autocraft when unlocked; bump MCP **0.3.9**.
+4. Offline guards + live #227 regressions (include plates-only unlocked pack when practical); fix collateral live craft assumptions on locked recipes.
+5. Docs (`factorio-api` craft errors + intermediate note; MCP README; skill pointers). Feature PR body lists **Q1–Q3** for the post-merge `qa` dispatch.
 6. Open small `fix:` PR referencing #227. Different-agent review; consultant merges. Do not merge.
+7. **After merge:** PM/coordinator dispatches **`qa`** on #227 with cases **Q1–Q3**; triage any new feedback Issues before closing #227.
 
 ## Done when
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** consumed before coding.
 - [ ] Locked recipes return **`recipe locked`** (not `missing ingredients`) when ingredients are present; smelting / non-hand categories return **`not hand-craftable`**; true shortages still **`missing ingredients`**.
 - [ ] After the documented 2.1 trigger path (or live unlock helper), `craft` `automation-science-pack` queues and pack appears in `get_inventory`; `make-red-science` / smoke match that path.
-- [ ] Docs list the new craft errors; mod **0.3.12** / MCP **0.3.9**; Offline CI green.
+- [ ] Unlocked pack craft from **plates-only** autocrafts gear intermediates (engine behavior) — covered by live test and/or QA **Q3b**; locked plates-only attempt is **`recipe locked`** (**Q3a**).
+- [ ] Docs list the new craft errors + intermediate autocraft note; mod **0.3.12** / MCP **0.3.9**; Offline CI green.
 - [ ] Feature PR stays reviewable (≪ 500 lines net preferred); conventional commits; agents do not merge.
+- [ ] Post-merge coordinator-dispatched **`qa`** completed **Q1–Q3** (pass or filed findings).
 
 ## Follow-ups (queue, not this PR)
 
@@ -128,7 +144,8 @@ Use `force.recipes[recipe]` (enabled flag) rather than only `prototypes.recipe`.
 
 ## Risks / open questions
 
-- **`research_trigger` counting:** triggers use force craft statistics — long-lived QA saves may already have steam/electronics/lab triggers satisfied (or partially). Live tests must assert recipe `enabled` (via behavior) rather than assuming a blank tech tree; smoke on fresh `.cache/saves/agent.zip` is the honest path.
+- **`research_trigger` counting:** triggers use force craft statistics — long-lived QA saves may already have steam/electronics/lab triggers satisfied (or partially). Live tests / QA must assert recipe lock vs unlock **via craft behavior**, not assume a blank tech tree; smoke on fresh `.cache/saves/agent.zip` is the honest path. For **Q3a**, force a locked pack (fresh save or test disable) so plates-only cannot falsely pass.
+- **Intermediate autocraft:** Factorio `begin_crafting` / `get_craftable_count` chain intermediates when the recipe allows it (`allow_intermediates`). If live 2.1.25 unexpectedly does **not** queue gear as a prerequisite from plates-only when unlocked, that is a **finding** (engine vs docs) — do not paper over with a factogent multi-craft loop in this slice unless auditor amends.
 - **Smoke size:** walking electronics → lab → pack can add several craft/poll steps; keep helpers shared with burner smokes; if the feature PR exceeds ~500 lines net, split “error taxonomy” and “smoke/skill path” only with a new plan amend + re-signoff (prefer one PR).
 - **Issue Status / labels:** `#227` is sole **`active-plan`**, Status **`Todo`** (PM sets Project/Issue Status if token lacks Projects write). Related #225/#229 stay Backlog / not `active-plan`.
 
@@ -140,4 +157,4 @@ Use `force.recipes[recipe]` (enabled flag) rather than only `prototypes.recipe`.
 
 **Why:** `get_craftable_count` returns 0 for disabled recipes; collapsing that into `missing ingredients` makes agents gather forever and blocks `automation-science-held`. Space Age/2.1 data gates the pack recipe behind crafting a lab.
 
-**Consequences:** Implementors classify in `craft.lua`; skills/smokes teach the trigger chain; full craftable listing stays #134; lab feed / set_research stay #229.
+**Consequences:** Implementors classify in `craft.lua`; skills/smokes teach the trigger chain and plates-only intermediate autocraft; coordinator-dispatched `qa` verifies Q1–Q3 after merge; full craftable listing stays #134; lab feed / set_research stay #229.
