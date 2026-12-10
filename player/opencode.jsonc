@@ -48,6 +48,7 @@
         { "action": "skill", "resource": "vulcanus-unique-properties", "effect": "allow" },
         { "action": "skill", "resource": "space-platform-basics", "effect": "allow" },
         { "action": "skill", "resource": "machine-to-machine-feed", "effect": "allow" },
+        { "action": "skill", "resource": "power-poles-and-steam", "effect": "allow" },
         { "action": "skill", "resource": "goal-stack", "effect": "allow" },
         { "action": "skill", "resource": "critic-check", "effect": "allow" },
         { "action": "skill", "resource": "file-player-feedback", "effect": "allow" },

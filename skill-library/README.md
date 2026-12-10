@@ -22,7 +22,7 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `burner-iron-plates` | Early iron-plate loop (#10) |
 | `burner-copper-plates` | Early copper-plate loop (#13) |
 | `make-red-science` | 2.1 electronics→lab unlock → `automation-science-pack` (#13/#227) |
-| `lab-research-automation` | Place/power/feed lab → `set_research` `automation` → verify (#252/#261; needs pack **tech** via lab craft) |
+| `lab-research-automation` | Place/feed lab → `set_research` `automation` → verify; power via `power-poles-and-steam` (#252/#261/#403; needs pack **tech** via lab craft) |
 | `craft-place-crafting-machine` | Parameterized craft+place for a crafting-machine `name` (e.g. `assembling-machine-1`; #290 / [#182](https://github.com/s1rlon/factogent/issues/182); no `set_recipe`) |
 | `inserter-mechanics` | Place/fuel/verify inserters (all tiers via `name`); insertion limits + burner self-fuel (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `belt-lanes-and-splitters` | Place belts/splitters; two lanes + splitter lane preservation via observe (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |
@@ -41,6 +41,7 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `vulcanus-unique-properties` | Vulcanus-only: lava offshore pumps, calcite, tungsten/`big-mining-drill`, foundry metallurgy, acid neutralisation, power quirks (surface-unique; [#418](https://github.com/s1rlon/factogent/issues/418) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `space-platform-basics` | Space-surface-unique platform how: starter pack → hub/foundation, asteroids, collectors/crushers, thrusters, space-science craft; MCP-honest remote-view/ghost/tile gaps deferred ([#422](https://github.com/s1rlon/factogent/issues/422) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `machine-to-machine-feed` | Continuous machine↔machine solid-item handoff without hand-carry; compose inserters + belts + chests (#406 / #375; [#182](https://github.com/s1rlon/factogent/issues/182)) |
+| `power-poles-and-steam` | Coast `offshore-pump` + land boiler/engine + poles (`inspect_terrain` → `can_place` → `place`); lab coast fix (#403 / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `goal-stack` | v0 curriculum through assembler craft+place / `assembling-machine-placed` (#12/#13/#252/#290) |
 | `critic-check` | Verify active milestone from live MCP state (#12/#13/#252/#290) |
 | `file-player-feedback` | Allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |
