@@ -2260,7 +2260,7 @@ class TestLive(unittest.TestCase):
             session.close()
 
     def test_get_item_catalog(self) -> None:
-        """Live get_item: craft cost, place_cost, locked unlock_path, unknown item (#258)."""
+        """Live get_item: craft cost, place_cost, locked unlock_path, unknown item (#258/#271)."""
         session = McpSession()
         try:
             session.initialize()
@@ -2290,6 +2290,11 @@ class TestLive(unittest.TestCase):
                 ),
                 recipes,
             )
+            for rec in recipes:
+                if isinstance(rec, dict):
+                    cat = rec.get("category")
+                    self.assertIsInstance(cat, str, rec)
+                    self.assertTrue(cat, rec)
             self.assertTrue(gear_row.get("hand_craftable") or gear_row.get("unlocked"))
 
             placeable = session.request(
@@ -2304,6 +2309,38 @@ class TestLive(unittest.TestCase):
             cost = place_row.get("place_cost") or {}
             self.assertEqual(cost.get("name"), "stone-furnace")
             self.assertGreaterEqual(int(cost.get("amount") or 0), 1)
+
+            # Filter spot-checks (#271): placeable rows have place_result; gear is hand-craftable.
+            placeable_list = session.request(
+                "tools/call",
+                {
+                    "name": "get_item",
+                    "arguments": {"filter": "placeable", "prefix": "stone-", "limit": 20},
+                },
+            )["result"]
+            self.assertFalse(placeable_list.get("isError", False), placeable_list)
+            placeable_obj = json.loads(placeable_list["content"][0]["text"])
+            placeable_items = placeable_obj.get("items") or []
+            self.assertGreaterEqual(len(placeable_items), 1, placeable_obj)
+            for row in placeable_items:
+                if isinstance(row, dict):
+                    self.assertIsNotNone(row.get("place_result"), row)
+
+            hand = session.request(
+                "tools/call",
+                {
+                    "name": "get_item",
+                    "arguments": {"filter": "hand-craftable", "prefix": "iron-gear"},
+                },
+            )["result"]
+            self.assertFalse(hand.get("isError", False), hand)
+            hand_obj = json.loads(hand["content"][0]["text"])
+            hand_names = {
+                row.get("name")
+                for row in (hand_obj.get("items") or [])
+                if isinstance(row, dict)
+            }
+            self.assertIn("iron-gear-wheel", hand_names, hand_obj)
 
             # Early locked recipe item: assembler-1 needs automation tech unlock.
             locked = session.request(

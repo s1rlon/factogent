@@ -977,6 +977,9 @@ class TestServer(unittest.TestCase):
         self.assertIn("unlock-recipe", item_lua)
         self.assertIn("hand-craftable", item_lua)
         self.assertIn("place_result and place_result.name", item_lua)
+        self.assertIn("proto.categories", item_lua)
+        self.assertIn('proto.has_category("crafting")', item_lua)
+        self.assertIn("primary_recipe_category", item_lua)
         for filt in ("unlocked", "locked", "placeable", "hand-craftable"):
             self.assertIn(filt, item_lua)
         self.assertIn('util.err_result("unknown item")', item_lua)
@@ -985,6 +988,11 @@ class TestServer(unittest.TestCase):
         self.assertIsNone(
             re.search(r"require\([\"']agent[\"']\)", item_lua),
             "get_item must not pull agent (no spawn path)",
+        )
+        # Factorio 2.1 removed LuaRecipePrototype.category (#271).
+        self.assertIsNone(
+            re.search(r"proto\.category\b", item_lua),
+            "item.lua must not read removed recipe proto.category",
         )
         # Factorio 2.1 place_result is userdata — forbid string/table type branches.
         self.assertIsNone(
