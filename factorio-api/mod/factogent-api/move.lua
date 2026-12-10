@@ -5,6 +5,9 @@ local agent = require("agent")
 
 local move = {}
 
+-- Arrival / standable probe radius — same as request_path `radius` (#321).
+move.PATH_GOAL_RADIUS = 1.5
+
 function move.stop_walking(character)
   if character and character.valid then
     character.walking_state = { walking = false, direction = defines.direction.north }
@@ -27,6 +30,54 @@ function move.cancel_jobs(character)
   storage.agent_last_error = nil
 end
 
+-- Sync standable check before pathing (#321). Fail closed on ungenerated chunks
+-- and goals with no character footprint within PATH_GOAL_RADIUS (water/cliff/void/blocked).
+-- character may be nil; when present, already-within-radius covers self-collision at goal.
+function move.validate_goal(surface, goal, character)
+  if type(goal) ~= "table" or type(goal.x) ~= "number" or type(goal.y) ~= "number" then
+    return false
+  end
+  if not surface or not surface.valid then
+    return false
+  end
+
+  local chunk = { x = math.floor(goal.x / 32), y = math.floor(goal.y / 32) }
+  if not surface.is_chunk_generated(chunk) then
+    return false
+  end
+
+  local stand = surface.find_non_colliding_position(
+    "character",
+    { x = goal.x, y = goal.y },
+    move.PATH_GOAL_RADIUS,
+    0.5
+  )
+  if stand then
+    return true
+  end
+
+  -- Character already within arrival radius can occupy the only standable spot
+  -- (find_non_colliding_position collides with self). Reject non-walkable tiles.
+  if character and character.valid then
+    local dx = character.position.x - goal.x
+    local dy = character.position.y - goal.y
+    if (dx * dx + dy * dy) <= (move.PATH_GOAL_RADIUS * move.PATH_GOAL_RADIUS) then
+      local tile = surface.get_tile(goal.x, goal.y)
+      if not tile or not tile.valid then
+        return false
+      end
+      local mask = tile.prototype and tile.prototype.collision_mask
+      local layers = mask and mask.layers
+      if layers and layers.player then
+        return false
+      end
+      return true
+    end
+  end
+
+  return false
+end
+
 -- Factorio 2.1 request_path needs an origin-centered box table + entity_to_ignore.
 function move.request_walk(character, surface, force, goal)
   local box = character.prototype.collision_box
@@ -42,12 +93,12 @@ function move.request_walk(character, surface, force, goal)
     start = { x = character.position.x, y = character.position.y },
     goal = goal,
     force = force,
-    radius = 1.5,
+    radius = move.PATH_GOAL_RADIUS,
     entity_to_ignore = character,
   })
 end
 
--- Start pathing toward goal. Caller owns pending_mine / cancel policy.
+-- Start pathing toward goal. Caller owns pending_mine / cancel policy / validate_goal.
 function move.begin_walk(character, surface, force, goal)
   storage.agent_pending_move = goal
   local req_id = move.request_walk(character, surface, force, goal)
@@ -84,10 +135,15 @@ function move.run(args)
     return util.err_result(cerr)
   end
 
+  local goal = { x = x, y = y }
+  -- Validate before cancel so a bad goal does not abort an in-flight walk/mine (#321 / #323).
+  if not move.validate_goal(surface, goal, character) then
+    return util.err_result("invalid destination")
+  end
+
   -- Fresh move cancels in-flight walk/mine (same policy as mine).
   move.cancel_jobs(character)
 
-  local goal = { x = x, y = y }
   move.begin_walk(character, surface, force, goal)
   return util.ok_result({
     status = "moving",

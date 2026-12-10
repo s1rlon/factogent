@@ -173,6 +173,16 @@ function mine.run(args)
     return util.err_result(cerr)
   end
 
+  -- Nested walk goal: validate before cancel so a bad destination does not abort
+  -- in-flight work (shared helper with factogent.move — #321).
+  local walk_goal = nil
+  if move_arg then
+    walk_goal = { x = move_arg.x, y = move_arg.y }
+    if not move.validate_goal(surface, walk_goal, character) then
+      return util.err_result("invalid destination")
+    end
+  end
+
   -- Cancel prior walk/mine jobs for a fresh command (shared with factogent.move).
   move.cancel_jobs(character)
 
@@ -184,21 +194,20 @@ function mine.run(args)
   local tname = target.name
   local tpos = { x = target.position.x, y = target.position.y }
 
-  if move_arg then
+  if walk_goal then
     -- Nested mine.move is a compatibility shim over shared walk (durable UX: MCP move).
-    local goal = { x = move_arg.x, y = move_arg.y }
     storage.agent_pending_mine = {
       x = x,
       y = y,
       name = name_filter,
       duration_ticks = duration_ticks,
     }
-    move.begin_walk(character, surface, force, goal)
+    move.begin_walk(character, surface, force, walk_goal)
     return util.ok_result({
       status = "moving",
       name = tname,
       position = tpos,
-      move = goal,
+      move = walk_goal,
       duration = duration,
       duration_ticks = duration_ticks,
       inventory = agent.inventory_summary(character),
