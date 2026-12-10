@@ -36,6 +36,7 @@
         { "action": "skill", "resource": "belt-lanes-and-splitters", "effect": "allow" },
         { "action": "skill", "resource": "fluid-pipe-networks", "effect": "allow" },
         { "action": "skill", "resource": "steel-and-furnaces", "effect": "allow" },
+        { "action": "skill", "resource": "rocket-silo-and-launch", "effect": "allow" },
         { "action": "skill", "resource": "goal-stack", "effect": "allow" },
         { "action": "skill", "resource": "critic-check", "effect": "allow" },
         { "action": "skill", "resource": "file-player-feedback", "effect": "allow" },
