@@ -21,7 +21,7 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `burner-copper-plates` | Early copper-plate loop (#13) |
 | `make-red-science` | 2.1 electronics→lab unlock → `automation-science-pack` (#13/#227) |
 | `lab-research-automation` | Place/power/feed lab → `set_research` `automation` → verify (#252) |
-| `craft-place-assembler` | Craft + place `assembling-machine-1` after Automation (#290; no `set_recipe`) |
+| `craft-place-crafting-machine` | Parameterized craft+place for a crafting-machine `name` (e.g. `assembling-machine-1`; #290 / [#182](https://github.com/s1rlon/factogent/issues/182); no `set_recipe`) |
 | `goal-stack` | v0 curriculum through assembler craft+place / `assembling-machine-placed` (#12/#13/#252/#290) |
 | `critic-check` | Verify active milestone from live MCP state (#12/#13/#252/#290) |
 | `file-player-feedback` | Allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |

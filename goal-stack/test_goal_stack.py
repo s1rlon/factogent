@@ -58,7 +58,7 @@ class TestGoalStack(unittest.TestCase):
         self.assertIn("get_research", researched.mcp_reads)
         held = get_milestone("assembling-machine-held")
         self.assertIsNotNone(held)
-        self.assertIn("craft-place-assembler", held.burner_skills)
+        self.assertIn("craft-place-crafting-machine", held.burner_skills)
         placed = get_milestone("assembling-machine-placed")
         self.assertIsNotNone(placed)
         self.assertIn("observe", placed.mcp_reads)

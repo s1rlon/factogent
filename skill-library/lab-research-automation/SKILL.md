@@ -45,4 +45,4 @@ Optional: note failed power/reach approaches in player ai-memory (`player` / `se
 
 ## Out of scope
 
-`set_recipe`, rotate, ground pickup, belt/inserter factory lines for packs, cancel/reorder research queue, techs beyond first `automation`. Craft+place of `assembling-machine-1` after Automation → skill **`craft-place-assembler`**.
+`set_recipe`, rotate, ground pickup, belt/inserter factory lines for packs, cancel/reorder research queue, techs beyond first `automation`. Craft+place of crafting machines (e.g. `assembling-machine-1` after Automation) → parameterized skill **`craft-place-crafting-machine`**.

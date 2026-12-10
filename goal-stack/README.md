@@ -18,7 +18,7 @@ v0 curriculum through assembler craft+place (`assembling-machine-placed`). Pure 
 
 API: `list_milestones()`, `get_milestone(id)`, `current(progress)`, `next_after(id)`. Progress is in-process only.
 
-Player reachability: OpenCode skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + skill **`critic-check`**. Lab research: **`lab-research-automation`**. Assembler craft+place: **`craft-place-assembler`**. Local gate after Automation = **assembler crafted + placed**; recipe config / belt-assembler factory lines stay deferred (#253+).
+Player reachability: OpenCode skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + skill **`critic-check`**. Lab research: **`lab-research-automation`**. Craft+place machines: parameterized **`craft-place-crafting-machine`** (`name=assembling-machine-1` for this gate; [#182](https://github.com/s1rlon/factogent/issues/182)). Local gate after Automation = **assembler crafted + placed**; recipe config / belt-assembler factory lines stay deferred (#253+).
 
 ```bash
 python3 -m unittest discover -s goal-stack -v

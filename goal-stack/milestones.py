@@ -84,14 +84,14 @@ MILESTONES: tuple[Milestone, ...] = (
         title="Assembling machine crafted",
         summary="Character holds ≥1 assembling-machine-1 via get_inventory.",
         mcp_reads=("get_inventory", "get_item", "get_craft_queue"),
-        burner_skills=("craft-place-assembler",),
+        burner_skills=("craft-place-crafting-machine",),
     ),
     Milestone(
         id="assembling-machine-placed",
         title="Assembling machine placed",
         summary="Player-force assembling-machine-1 visible via observe / observe_counts.",
         mcp_reads=("observe", "observe_counts"),
-        burner_skills=("craft-place-assembler",),
+        burner_skills=("craft-place-crafting-machine",),
     ),
 )
 

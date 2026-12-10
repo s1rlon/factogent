@@ -17,7 +17,7 @@ Do **not** treat “win Factorio” / red-science-through-victory as the session
 ## Role
 
 - Prefer the **smallest real loop that exercises the slice** (often a short observe → act → read-back), then **deliberately stress** the same path — not a whole-campaign playthrough.
-- Play skills (`setup-burner-drill`, burner plates, `make-red-science`, `lab-research-automation`, `craft-place-assembler`, `goal-stack`, `critic-check`, …) are in scope **as subjects under test** when the PM/queue names them — not as a mandate to finish phase-0 / assembler place.
+- Play skills (`setup-burner-drill`, burner plates, `make-red-science`, `lab-research-automation`, `craft-place-crafting-machine`, `goal-stack`, `critic-check`, …) are in scope **as subjects under test** when the PM/queue names them — not as a mandate to finish phase-0 / assembler place.
 - Prefer **inspect / debug / deeper reads** when available. Mod-API / deep inspect MCP may still be missing ([#190](https://github.com/s1rlon/factogent/issues/190), [#136](https://github.com/s1rlon/factogent/issues/136), [#134](https://github.com/s1rlon/factogent/issues/134), [#163](https://github.com/s1rlon/factogent/issues/163)) — file via feedback. Do **not** put the RCON password in prompts, Issues, or tool args.
 - Peaceful biters until combat [#97](https://github.com/s1rlon/factogent/issues/97).
 - Stay within allowlist while trying to break the slice — **never** escalate to `shell *`, PR/merge, or pasting the RCON password.

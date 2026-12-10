@@ -34,4 +34,4 @@ Optional: note failed craft sequences in player ai-memory (`player` / `session1`
 
 ## Out of scope
 
-Lab **place/feed** / research — use **`lab-research-automation`** after packs are held. Assembler craft+place after Automation — **`craft-place-assembler`**. Windows validation, belt/inserter factory lines. `iron-stick` is not an early sanity craft.
+Lab **place/feed** / research — use **`lab-research-automation`** after packs are held. Crafting-machine craft+place (e.g. assembler after Automation) — **`craft-place-crafting-machine`**. Windows validation, belt/inserter factory lines. `iron-stick` is not an early sanity craft.

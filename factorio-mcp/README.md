@@ -215,7 +215,7 @@ Live time budget: test-only RCON give of packs / pre-placed power is OK (same cl
 
 ## Assembler craft+place smoke (#290)
 
-No-LLM proof of first assembling-machine craft+place (compose existing MCP tools; OpenCode skill `craft-place-assembler` is not an MCP tool):
+No-LLM proof of first assembling-machine craft+place (compose existing MCP tools; OpenCode skill `craft-place-crafting-machine` with `name=assembling-machine-1` is not an MCP tool):
 
 ```text
 test-only RCON unlock automation + give plates/gears/circuits

@@ -9,8 +9,8 @@
 
 # Assembler craft+place before set_recipe
 
-**Decision:** Ship **craft + place `assembling-machine-1`** as a curriculum/skill/smoke gate **before** MCP `set_recipe`, reusing existing `craft`/`place`/`get_item` tools on fixed-seed QA world `284042001`.
+**Decision:** Ship **craft + place `assembling-machine-1`** as a curriculum/smoke gate **before** MCP `set_recipe`, exposed via a **parameterized** OpenCode skill `craft-place-crafting-machine` (`name=` machine id; assembler-1 is the #290 target) — not a separate place-assembler-only skill — reusing existing `craft`/`place`/`get_item` on fixed-seed QA world `284042001`. Aligns with [#182](https://github.com/s1rlon/factogent/issues/182) (parameterized skills, how-only).
 
-**Why:** Consultant: a run must reach building/placing an assembler before recipe configuration. #253 alone would add recipe writes without a player-facing proof that an assembler can be obtained and stamped on the map.
+**Why:** Consultant: a run must reach building/placing an assembler before recipe configuration, and skills must not proliferate one-entity variants. #253 alone would add recipe writes without a player-facing proof that an assembler can be obtained and stamped on the map.
 
-**Consequences:** Implementors ship curriculum + skill + smoke only; #253 remains the next MCP write; QA can verify assembler place without `set_recipe`; recipe automation of science stays a later slice.
+**Consequences:** Implementors ship curriculum + parameterized skill + smoke only; #253 remains the next MCP write; later assemblers reuse the same skill surface; QA can verify assembler place without `set_recipe`; full burner-* consolidation stays on #182.

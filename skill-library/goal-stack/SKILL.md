@@ -21,4 +21,4 @@ You **may read** player ai-memory (`player` / `session1`) for resume / prior SI 
 10. **`assembling-machine-held`** — ≥1 `assembling-machine-1` via `get_inventory`.
 11. **`assembling-machine-placed`** — player-force `assembling-machine-1` via `observe` / `observe_counts` (local gate after Automation; #290).
 
-Active = first incomplete. Compose `setup-burner-drill` / `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates` / `make-red-science` / `lab-research-automation` / `craft-place-assembler`. Verify with **`critic-check`**. Recipe config (`set_recipe`) / belt-assembler factory lines stay deferred.
+Active = first incomplete. Compose `setup-burner-drill` / `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates` / `make-red-science` / `lab-research-automation` / `craft-place-crafting-machine` (`name=assembling-machine-1`). Verify with **`critic-check`**. Recipe config (`set_recipe`) / belt-assembler factory lines stay deferred.
