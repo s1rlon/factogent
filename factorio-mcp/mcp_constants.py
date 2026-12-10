@@ -364,7 +364,7 @@ TOOLS: list[dict[str, Any]] = [
             "Time-gated progressive mining_state of one real entity at (x, y). "
             "duration is seconds (default 1, max 30); poll get_state for progress. "
             "Optional move {x,y} is a shim over shared walk then mines if in range "
-            "(prefer standalone move for explore). "
+            "(prefer standalone move for explore; same sync invalid destination check). "
             "No teleport; no amount/loot count. Find coords with observe → world-state first."
         ),
         "inputSchema": {
@@ -556,8 +556,11 @@ TOOLS: list[dict[str, Any]] = [
         "name": "move",
         "description": (
             "Walk the agent character to (x, y) via pathfinder + walking_state "
-            "(AAI-style; no teleport). Poll get_state.agent.position / moving / last_error. "
-            "Cancels in-flight walk or mine. Compose move then place/mine when in range."
+            "(AAI-style; no teleport). Rejects invalid destinations sync "
+            "(water/cliff/ungenerated → invalid destination) before pathing; "
+            "poll get_state.agent.position / moving / last_error (unreachable/stuck async). "
+            "Cancels in-flight walk or mine only after the goal validates. "
+            "Compose move then place/mine when in range."
         ),
         "inputSchema": {
             "type": "object",

@@ -1160,6 +1160,46 @@ class TestServer(unittest.TestCase):
         self.assertIn("out of range", place_tool["description"])
         self.assertIn("compose move", place_tool["description"])
 
+    def test_move_destination_validation_contract(self) -> None:
+        """Static guard (#321): sync invalid destination before cancel/path."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
+        mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        info = load_mod_info()
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertEqual(info["version"], "0.3.23")
+        self.assertIn("function move.validate_goal", move_lua)
+        self.assertIn("move.PATH_GOAL_RADIUS = 1.5", move_lua)
+        self.assertIn("find_non_colliding_position", move_lua)
+        self.assertIn("is_chunk_generated", move_lua)
+        self.assertIn('util.err_result("invalid destination")', move_lua)
+        self.assertIn("move.validate_goal(surface, goal, character)", move_lua)
+        # Validate before cancel in move.run.
+        validate_idx = move_lua.find('util.err_result("invalid destination")')
+        cancel_idx = move_lua.find("move.cancel_jobs(character)", validate_idx)
+        begin_idx = move_lua.find("move.begin_walk", cancel_idx)
+        self.assertGreater(validate_idx, 0)
+        self.assertGreater(cancel_idx, validate_idx)
+        self.assertGreater(begin_idx, cancel_idx)
+        # Nested mine.move shares the helper and validates before cancel.
+        self.assertIn("move.validate_goal(surface, walk_goal, character)", mine_lua)
+        self.assertIn('util.err_result("invalid destination")', mine_lua)
+        mine_validate_idx = mine_lua.find('util.err_result("invalid destination")')
+        mine_cancel_idx = mine_lua.find("move.cancel_jobs(character)", mine_validate_idx)
+        self.assertGreater(mine_validate_idx, 0)
+        self.assertGreater(mine_cancel_idx, mine_validate_idx)
+        # Docs + MCP tool prose list sync vs async errors.
+        self.assertIn("invalid destination", docs_api)
+        self.assertIn("unreachable", docs_api)
+        self.assertIn("stuck", docs_api)
+        self.assertIn("invalid destination", readme)
+        move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
+        self.assertIn("invalid destination", move_tool["description"])
+        self.assertIn("unreachable", move_tool["description"])
+
     def test_observe_lua_contract(self) -> None:
         """Static guard: no top-25 / frequency sort; observe_counts registered."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"

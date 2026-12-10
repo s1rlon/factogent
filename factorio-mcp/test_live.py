@@ -926,6 +926,33 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_move_rejects_invalid_destination_sync(self) -> None:
+        """#321: ungenerated/far goal → sync invalid destination; nearby land → moving."""
+        session = McpSession()
+        try:
+            session.initialize()
+            # Ungenerated / out-of-map style goal (fail closed; seed 284042001 worlds).
+            bad = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 100000.0, "y": 100000.0}},
+            )["result"]
+            self.assertTrue(bad.get("isError"), bad)
+            self.assertEqual(bad["content"][0]["text"], "invalid destination")
+            print("[live] move far goal → invalid destination")
+
+            good = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 4.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(good.get("isError"), good)
+            payload = json.loads(good["content"][0]["text"])
+            self.assertTrue(payload.get("ok"))
+            self.assertEqual(payload.get("status"), "moving")
+            self.assertEqual(payload.get("move"), {"x": 4.0, "y": 0.0})
+            print("[live] move land goal → moving")
+        finally:
+            session.close()
+
     def test_mine_craft_place_smoke(self) -> None:
         """observe_counts + observe → optional move → mine + get_state; craft; place."""
         import time
