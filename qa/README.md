@@ -36,9 +36,20 @@ Not a peer of completion `player/` and not a second human play agent. The **PM**
 
 Password stays out of prompts, Issues, and PR text.
 
+### Fixture setup (spawn/give)
+
+QA may **cheat inventory via RCON** to set preconditions (skip mine/craft/gather that are not under test). The **happy path under test** still uses real MCP `place` / `insert` / `take` / … — do not spawn the outcome of the slice. Prefer:
+
+```bash
+# from qa/ — password from .cache/rcon.password / FACTOGENT_RCON_PASSWORD (never paste it)
+python3 ../factorio-api/rcon_client.py '/silent-command <minimal Lua insert into agent character>'
+```
+
+Details and boundaries: [`instructions.md`](instructions.md#fixture-setup-rcon-spawngive). Completion `player/` must not use this path.
+
 ## How the PM launches QA
 
-Workflow: **START → PICK WORK → PLAYTEST / VERIFY → FILE FEEDBACK → STOP → HANDOFF TO PM** (`instructions.md`). Feedback via **`file-player-feedback`** (#184). Board: Issues labeled **`qa`**.
+Workflow: **START → PICK SLICE → FIXTURE SETUP (optional) → VERIFY + TRY TO BREAK → FILE FEEDBACK → STOP → HANDOFF TO PM** (`instructions.md`). Feedback via **`file-player-feedback`** (#184). Board: Issues labeled **`qa`**.
 
 ### 1. Local Grok CLI (~80% of QA runtime)
 
@@ -60,7 +71,7 @@ cd qa
 opencode   # default_agent is qa in this cwd only
 ```
 
-Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, plus narrow shell — create / `list --label qa` / `view` on `s1rlon/factogent` only.
+Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, plus narrow shell — create / `list --label qa` / `view` on `s1rlon/factogent`, and `python3 ../factorio-api/rcon_client.py *` for **fixture setup only**.
 
 ### 3. Cloud Grok (common PM launch path)
 
