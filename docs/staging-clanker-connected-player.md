@@ -2,7 +2,7 @@
 
 **Target ai-memory path:** `decisions/clanker-connected-player.md` (and patch `decisions/headless-character-actor.md` to point here / mark superseded on the LuaPlayer deferral).  
 **Source:** Issue [#133](https://github.com/s1rlon/factogent/issues/133); consultant pick 2026-12-10 (real connected player **Clanker**, not chart_tag/rendering); plan [`plans/133-clanker-connected-player.md`](plans/133-clanker-connected-player.md).  
-**Status:** staging for local/PM ingest (cloud-originated; do not tunnel ai-memory). Plan not yet SIGNOFF / feature not shipped.  
+**Status:** staging for local/PM ingest (cloud-originated; do not tunnel ai-memory). Plan SIGNOFF [#297](https://github.com/s1rlon/factogent/issues/297); feature implementing / shipping on `main` after consultant merge.  
 **Procedures:** [`memory.md`](memory.md) § Harnesses / PM detect–backport.
 
 When a local/PM session can reach ai-memory MCP, create or **patch** the decision page(s) with the body below (H1 title included). Prefer patching the old headless-actor page’s “LuaPlayer not required” claim over leaving two contradictory pages.
