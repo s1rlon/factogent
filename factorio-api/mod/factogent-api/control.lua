@@ -14,6 +14,7 @@ local craft_queue = require("craft_queue")
 local inventory = require("inventory")
 local entity_inventory = require("entity_inventory")
 local research = require("research")
+local item = require("item")
 local tick = require("tick")
 
 local function register_interface()
@@ -184,6 +185,15 @@ local function register_interface()
       local ok, result = pcall(research.get, args or {})
       if not ok then
         util.flog("get_research pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    get_item = function(args)
+      local ok, result = pcall(item.get, args or {})
+      if not ok then
+        util.flog("get_item pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

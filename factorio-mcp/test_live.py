@@ -2259,6 +2259,86 @@ class TestLive(unittest.TestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_get_item_catalog(self) -> None:
+        """Live get_item: craft cost, place_cost, locked unlock_path, unknown item (#258)."""
+        session = McpSession()
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            gear = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "iron-gear-wheel"}},
+            )["result"]
+            self.assertFalse(gear.get("isError", False), gear)
+            gear_obj = json.loads(gear["content"][0]["text"])
+            self.assertEqual(gear_obj.get("matched"), 1)
+            gear_row = (gear_obj.get("items") or [None])[0]
+            self.assertIsInstance(gear_row, dict)
+            self.assertEqual(gear_row.get("name"), "iron-gear-wheel")
+            recipes = gear_row.get("recipes") or []
+            self.assertGreaterEqual(len(recipes), 1)
+            self.assertTrue(
+                any(
+                    any(
+                        ing.get("name") == "iron-plate" and int(ing.get("amount") or 0) >= 1
+                        for ing in (rec.get("ingredients") or [])
+                        if isinstance(ing, dict)
+                    )
+                    for rec in recipes
+                    if isinstance(rec, dict)
+                ),
+                recipes,
+            )
+            self.assertTrue(gear_row.get("hand_craftable") or gear_row.get("unlocked"))
+
+            placeable = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "stone-furnace"}},
+            )["result"]
+            self.assertFalse(placeable.get("isError", False), placeable)
+            place_obj = json.loads(placeable["content"][0]["text"])
+            place_row = (place_obj.get("items") or [None])[0]
+            self.assertIsInstance(place_row, dict)
+            self.assertEqual(place_row.get("place_result"), "stone-furnace")
+            cost = place_row.get("place_cost") or {}
+            self.assertEqual(cost.get("name"), "stone-furnace")
+            self.assertGreaterEqual(int(cost.get("amount") or 0), 1)
+
+            # Early locked recipe item: assembler-1 needs automation tech unlock.
+            locked = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "assembling-machine-1"}},
+            )["result"]
+            self.assertFalse(locked.get("isError", False), locked)
+            locked_obj = json.loads(locked["content"][0]["text"])
+            locked_row = (locked_obj.get("items") or [None])[0]
+            self.assertIsInstance(locked_row, dict)
+            # Map-tolerant: either locked now, or already unlocked in this save.
+            if locked_row.get("locked"):
+                paths = []
+                for rec in locked_row.get("recipes") or []:
+                    if isinstance(rec, dict):
+                        paths.extend(rec.get("unlock_path") or [])
+                self.assertTrue(paths, locked_row)
+
+            unknown = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "not-a-real-item-xyz"}},
+            )["result"]
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"], "unknown item")
+
+            bad = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {}},
+            )["result"]
+            self.assertTrue(bad.get("isError", False), bad)
+            self.assertEqual(bad["content"][0]["text"], "bad arguments")
+            print("[live] get_item catalog ok")
+        finally:
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()
