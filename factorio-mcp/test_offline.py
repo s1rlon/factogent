@@ -46,7 +46,7 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly seventeen tools in this order (#135 / #229 / #258 / #293).
+            # Must be exactly eighteen tools in this order (#135 / #229 / #258 / #293 / #253).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
@@ -64,6 +64,7 @@ class TestServer(unittest.TestCase):
                     "get_research",
                     "get_item",
                     "set_research",
+                    "set_recipe",
                     "move",
                     "get_craft_queue",
                     "chat",
@@ -114,12 +115,20 @@ class TestServer(unittest.TestCase):
                 "mine",
                 "craft",
                 "set_research",
+                "set_recipe",
                 "move",
                 "chat",
             ):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
                 )
+            set_recipe_schema = tool_map["set_recipe"]["inputSchema"]
+            self.assertEqual(set_recipe_schema["required"], ["x", "y"])
+            self.assertFalse(set_recipe_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(set_recipe_schema["properties"].keys()),
+                {"x", "y", "recipe", "name", "surface"},
+            )
             get_research_schema = tool_map["get_research"]["inputSchema"]
             self.assertFalse(get_research_schema.get("additionalProperties", True))
             self.assertEqual(
@@ -369,7 +378,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/get_research/get_item/set_research/move closed-port."""
+        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -387,6 +396,10 @@ class TestServer(unittest.TestCase):
             ("get_research", {"filter": "available"}),
             ("get_item", {"name": "iron-gear-wheel"}),
             ("set_research", {"name": "automation"}),
+            (
+                "set_recipe",
+                {"x": 0, "y": 0, "recipe": "iron-gear-wheel"},
+            ),
             ("move", {"x": 1, "y": 1}),
         )
         for tool_name, arguments in calls:
@@ -1088,6 +1101,41 @@ class TestServer(unittest.TestCase):
         self.assertIn("set_research", mod.SERVER_INSTRUCTIONS)
         self.assertIn("lab_input", mod.SERVER_INSTRUCTIONS)
 
+    def test_set_recipe_lua_contract(self) -> None:
+        """Static guard: set_recipe.lua assembling-machine only; furnace rejected (#253)."""
+        import re
+
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        recipe_lua = (mod_dir / "set_recipe.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn("function set_recipe.run", recipe_lua)
+        self.assertIn("entity.set_recipe", recipe_lua)
+        self.assertIn('entity.type ~= "assembling-machine"', recipe_lua)
+        self.assertIn('util.err_result("not assembling-machine")', recipe_lua)
+        self.assertIn('util.err_result("unknown recipe")', recipe_lua)
+        self.assertIn('util.err_result("recipe locked")', recipe_lua)
+        self.assertIn('util.err_result("cannot set recipe")', recipe_lua)
+        self.assertIn('util.err_result("bad arguments")', recipe_lua)
+        self.assertIn("can_reach_entity", recipe_lua)
+        self.assertIn("find_entity_target", recipe_lua)
+        self.assertIn("spill_item_stack", recipe_lua)
+        self.assertIn("force.recipes", recipe_lua)
+        # No cheat unlock / researched assignment.
+        self.assertIsNone(
+            re.search(r"\.researched\s*=(?!=)", recipe_lua),
+            "must not assign .researched (cheat unlock)",
+        )
+        self.assertIsNone(
+            re.search(r"\.enabled\s*=\s*true", recipe_lua),
+            "must not cheat-enable recipes",
+        )
+        self.assertIn('require("set_recipe")', control_lua)
+        self.assertIn("set_recipe = function", control_lua)
+        mod = load_server()
+        self.assertIn("set_recipe", mod.ACTION_TOOLS)
+        self.assertIn("set_recipe", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("assembling-machine", mod.SERVER_INSTRUCTIONS)
+
     def test_get_item_lua_contract(self) -> None:
         """Static guard: item.lua get_item; no character spawn; filter + recipe cap."""
         import re
@@ -1535,7 +1583,16 @@ class TestServer(unittest.TestCase):
         self.assertEqual(
             mcp_announce.ANNOUNCE_TOOLS,
             frozenset(
-                {"move", "mine", "place", "craft", "insert", "take", "set_research"}
+                {
+                    "move",
+                    "mine",
+                    "place",
+                    "craft",
+                    "insert",
+                    "take",
+                    "set_research",
+                    "set_recipe",
+                }
             ),
         )
         for silent in (

@@ -25,6 +25,7 @@ ANNOUNCE_TOOLS = frozenset(
         "insert",
         "take",
         "set_research",
+        "set_recipe",
     }
 )
 

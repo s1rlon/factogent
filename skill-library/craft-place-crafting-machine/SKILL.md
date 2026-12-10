@@ -1,6 +1,6 @@
 ---
 name: craft-place-crafting-machine
-description: Parameterized craft+place for crafting-machine entities (name=assembling-machine-1|2|…); get_item → craft → clear footprint → place → observe; no set_recipe; no per-tier one-off skills.
+description: Parameterized craft+place for crafting-machine entities (name=assembling-machine-1|2|…); get_item → craft → clear footprint → place → observe; recipe config via set_recipe after place; no per-tier one-off skills.
 ---
 
 # Craft + place crafting machine
@@ -13,7 +13,7 @@ One how-only skill for **crafting-machine** placeables — same consolidation sh
 |---|---|
 | `name` | Vanilla item / placeable entity id (`assembling-machine-1`, later `-2` / `-3`, …). Confirm live via **`get_item`**. |
 
-Never invent unlocks, costs, or footprints. Curriculum gate (#290) uses **`name=assembling-machine-1`** after Automation. Placed machines may have **no recipe** — `set_recipe` is a separate tool, not this skill.
+Never invent unlocks, costs, or footprints. Curriculum gate (#290) uses **`name=assembling-machine-1`** after Automation. Placed machines may have **no recipe** — configure afterward with MCP **`set_recipe`** (#253), then `insert` ingredients; this skill stops at place.
 
 ## When
 
@@ -39,7 +39,7 @@ Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.
 | `out of range` | **`move`** closer; retry place |
 | `missing items` | Craft the machine first; never invent the item |
 
-No same-tick assumptions. Do **not** call or invent `set_recipe`. Do **not** add sibling skills per assembler tier.
+No same-tick assumptions. Recipe config is **`set_recipe`** after place (not part of this skill). Do **not** add sibling skills per assembler tier.
 
 ## Memory
 
@@ -47,4 +47,4 @@ Optional: note failed place tiles in player ai-memory (`player` / `session1`). A
 
 ## Out of scope
 
-`set_recipe` / recipe clear, rotate, ground pickup, belt/inserter factory lines, module slots. Parameterized miner skill is `setup-mining-drill` ([#182](https://github.com/s1rlon/factogent/issues/182)); smelt/plates consolidation remains deferred on that Issue.
+Recipe set/clear (use MCP **`set_recipe`** after place — furnaces stay `insert`-only), rotate (#254), ground pickup, belt/inserter factory lines, module slots. Parameterized miner skill is `setup-mining-drill` ([#182](https://github.com/s1rlon/factogent/issues/182)); smelt/plates consolidation remains deferred on that Issue.
