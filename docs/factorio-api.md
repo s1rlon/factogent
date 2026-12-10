@@ -18,7 +18,7 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 
 | Function | Returns |
 |---|---|
-| `factogent.ping` | `"pong"` |
+| `factogent.ping` | `"pong"` (plain text). The Factorio MCP `ping` tool wraps a successful reply as compact JSON `{"ok":"pong","mcp_version":"<running SERVER_INFO.version>"}` — `mcp_version` is the **Python MCP process**, not this mod version. |
 | `factogent.get_state` | JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 | `factogent.get_inventory` | JSON `{ok, unit_number, tick, inventories}` (full five inventories) or `{ok=false, error}` |
 | `factogent.get_craft_queue` | JSON `{ok, entries, size, progress, total_count, items}` (full queue) or `{ok=false, error}` |

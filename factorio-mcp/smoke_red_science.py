@@ -14,6 +14,7 @@ for path in (ROOT / "factorio-mcp", ROOT / "critic"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
+from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
 from predicates import evaluate_milestone  # noqa: E402
 import smoke_burner_plates as burner  # noqa: E402
@@ -292,7 +293,7 @@ def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, A
     summary: dict[str, Any] = {"status": "started"}
     try:
         ping = tool_call(session, "ping", {})
-        if ping.get("isError") or tool_text(ping) != "pong":
+        if not ping_ok(ping):
             return EXIT_MCP, {**summary, "status": "mcp failed", "step": "ping"}
         items = inventory(session)
         summary["main_before"] = {

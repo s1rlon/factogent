@@ -30,6 +30,9 @@ from mcp_actions import (  # noqa: E402
     decode_craft_queue_result,
     decode_entity_inventory_result,
     decode_inventory_result,
+    decode_ping_result,
+    ping_ok,
+    ping_success_payload,
     tool_result,
 )
 from mcp_constants import (  # noqa: E402
@@ -72,6 +75,9 @@ _decode_action_result = decode_action_result
 _decode_craft_queue_result = decode_craft_queue_result
 _decode_inventory_result = decode_inventory_result
 _decode_entity_inventory_result = decode_entity_inventory_result
+_decode_ping_result = decode_ping_result
+_ping_ok = ping_ok
+_ping_success_payload = ping_success_payload
 _tool_result = tool_result
 _call_tool = call_tool
 _call_action_tool = call_action_tool

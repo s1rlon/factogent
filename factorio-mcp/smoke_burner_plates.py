@@ -14,6 +14,7 @@ MCP_DIR = ROOT / "factorio-mcp"
 if str(MCP_DIR) not in sys.path:
     sys.path.insert(0, str(MCP_DIR))
 
+from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
 import smoke_mine_iron as iron  # noqa: E402
 
@@ -125,7 +126,7 @@ def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, A
     summary: dict[str, Any] = {"status": "started"}
     try:
         ping = tool_call(session, "ping", {})
-        if ping.get("isError") or tool_text(ping) != "pong":
+        if not ping_ok(ping):
             return EXIT_MCP_FAILED, {**summary, "status": "mcp failed", "step": "ping"}
 
         items = inventory(session)

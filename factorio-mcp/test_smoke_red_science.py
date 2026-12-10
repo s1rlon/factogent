@@ -14,7 +14,10 @@ from mcp_test_support import McpSession
 
 
 def _pong() -> dict[str, Any]:
-    return {"result": {"content": [{"type": "text", "text": "pong"}], "isError": False}}
+    from mcp_actions import ping_success_payload
+
+    text = json.dumps(ping_success_payload(), separators=(",", ":"))
+    return {"result": {"content": [{"type": "text", "text": text}], "isError": False}}
 
 
 def _ok(obj: Any) -> dict[str, Any]:

@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 import smoke_move
+from mcp_actions import ping_success_payload
 from mcp_test_support import McpSession
 
 
@@ -28,10 +29,14 @@ def _tool_ok(text: str) -> dict:
     return {"result": {"content": [{"type": "text", "text": text}], "isError": False}}
 
 
+def _pong() -> dict:
+    return _tool_ok(json.dumps(ping_success_payload(), separators=(",", ":")))
+
+
 class TestSmokeMoveOffline(unittest.TestCase):
     def test_run_ok_when_position_approaches_goal(self) -> None:
         replies = [
-            _tool_ok("pong"),
+            _pong(),
             _tool_ok(json.dumps({"ok": True, "status": "moving", "move": {"x": 4, "y": 0}})),
             _tool_ok(
                 json.dumps(
@@ -72,7 +77,7 @@ class TestSmokeMoveOffline(unittest.TestCase):
     def test_run_refuses_error_move(self) -> None:
         session = FakeSession(
             [
-                _tool_ok("pong"),
+                _pong(),
                 {
                     "result": {
                         "content": [{"type": "text", "text": "bad arguments"}],

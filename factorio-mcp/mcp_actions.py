@@ -15,6 +15,7 @@ from mcp_constants import (
     ERR_INVENTORY_INCOMPLETE,
     ERR_NOT_JSON,
     ERR_QUEUE_INCOMPLETE,
+    SERVER_INFO,
 )
 from mcp_rcon import (
     RconError,
@@ -27,6 +28,9 @@ from mcp_rcon import (
 __all__ = [
     "ACTION_TOOLS",
     "tool_result",
+    "ping_success_payload",
+    "ping_ok",
+    "decode_ping_result",
     "decode_action_result",
     "decode_craft_queue_result",
     "decode_inventory_result",
@@ -44,6 +48,36 @@ _ENTITY_INVENTORY_KEYS = ("fuel", "input", "output")
 
 def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def ping_success_payload() -> dict[str, str]:
+    """Successful MCP ping body: mod liveness + process-imported SERVER_INFO.version."""
+    return {"ok": "pong", "mcp_version": str(SERVER_INFO["version"])}
+
+
+def decode_ping_result(raw: str) -> dict[str, Any]:
+    """Enrich a successful mod `pong` with the running MCP version (#224)."""
+    text = raw.strip()
+    if text != "pong":
+        return tool_result(text)
+    return tool_result(json.dumps(ping_success_payload(), separators=(",", ":")))
+
+
+def ping_ok(result: dict[str, Any]) -> bool:
+    """True when a tools/call ping result is success with ok == 'pong'."""
+    if result.get("isError"):
+        return False
+    content = result.get("content") or []
+    if not content:
+        return False
+    text = content[0].get("text") if isinstance(content[0], dict) else None
+    if not isinstance(text, str):
+        return False
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(obj, dict) and obj.get("ok") == "pong"
 
 
 def _parse_ok_envelope(raw: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
@@ -117,6 +151,8 @@ def call_tool(fn: str) -> dict[str, Any]:
         return tool_result(map_exception(exc), is_error=True)
     if not out.strip():
         return tool_result(ERR_EMPTY, is_error=True)
+    if fn == "ping":
+        return decode_ping_result(out)
     if fn == "get_state":
         try:
             return tool_result(json.dumps(json.loads(out), separators=(",", ":")))

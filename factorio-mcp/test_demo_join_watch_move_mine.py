@@ -10,6 +10,7 @@ from unittest import mock
 
 import demo_join_watch_move_mine as demo
 import smoke_mine_iron as mine_smoke
+from mcp_actions import ping_success_payload
 
 
 def _ok(text: str) -> dict[str, Any]:
@@ -18,6 +19,10 @@ def _ok(text: str) -> dict[str, Any]:
 
 def _ok_json(obj: dict[str, Any]) -> dict[str, Any]:
     return _ok(json.dumps(obj))
+
+
+def _pong() -> dict[str, Any]:
+    return _ok(json.dumps(ping_success_payload(), separators=(",", ":")))
 
 
 def _agent(x: float, y: float, *, moving: Any = None, inventory: list | None = None) -> dict[str, Any]:
@@ -73,7 +78,7 @@ def _explore_ok() -> list[dict[str, Any]]:
 class TestDemoJoinWatchOffline(unittest.TestCase):
     def test_sequence_move_then_mine_iron(self) -> None:
         iron = {"name": "iron-ore", "position": {"x": 10.0, "y": 2.0}, "amount": 40}
-        script = [_ok("pong"), *_explore_ok()]
+        script = [_pong(), *_explore_ok()]
         script.append(_ok_json(_agent(4.0, 0.0, inventory=[])))
         script.append(_observe([iron]))
         script.append(_ok_json({"ok": True, "status": "moving"}))
@@ -92,7 +97,7 @@ class TestDemoJoinWatchOffline(unittest.TestCase):
         self.assertEqual(mine_args["duration"], demo.MINE_DURATION)
 
     def test_barren_map_fallback_after_watchable_move(self) -> None:
-        script = [_ok("pong"), *_explore_ok(), _ok_json(_agent(4.0, 0.0, inventory=[]))]
+        script = [_pong(), *_explore_ok(), _ok_json(_agent(4.0, 0.0, inventory=[]))]
         for _ore in demo.ORE_PREF:
             for _x, _y in mine_smoke.OBSERVE_CENTERS:
                 script.append(_observe([]))
@@ -108,7 +113,7 @@ class TestDemoJoinWatchOffline(unittest.TestCase):
     def test_move_failure_short_circuits(self) -> None:
         session = FakeSession(
             [
-                _ok("pong"),
+                _pong(),
                 _ok_json(_agent(0.0, 0.0)),
                 {"result": {"content": [{"type": "text", "text": "bad arguments"}], "isError": True}},
             ]
