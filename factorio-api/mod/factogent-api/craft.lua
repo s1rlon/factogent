@@ -4,6 +4,7 @@
 
 local util = require("util")
 local agent = require("agent")
+local craft_stats = require("craft_stats")
 
 local craft = {}
 
@@ -88,6 +89,9 @@ function craft.run(args)
   if not queued or queued < 1 then
     return util.err_result("missing ingredients")
   end
+
+  -- Arm tick watch so completed crafts credit force item production stats (#235).
+  craft_stats.arm(character, force, surface)
 
   util.flog(
     "craft recipe="
