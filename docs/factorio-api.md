@@ -6,13 +6,13 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 
 | Path | Role |
 |---|---|
-| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`observe_common`/`observe`/`observe_counts`/`place`/`move`/`mine`/`craft`/`craft_stats`/`craft_queue`/`inventory`/`entity_inventory`/`research`/`item`/`tick`) |
+| `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`announce`/`observe_common`/`observe`/`observe_counts`/`place`/`move`/`mine`/`craft`/`craft_stats`/`craft_queue`/`inventory`/`entity_inventory`/`research`/`item`/`tick`) |
 | `factorio-api/mod/mod-list.json` | Enables official mods + `factogent-api` (Factorio may rewrite whitespace on server start — content matters, formatting does not) |
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost; creates saves with peaceful biters |
 | `factorio-api/map-gen-settings.dev.json` | Map-gen for `--create`: `peaceful_mode: true` until combat [#97](https://github.com/s1rlon/factogent/issues/97) |
 
-## Remote API (v0.3.18)
+## Remote API (v0.3.19)
 
 ### Zero-argument calls
 
@@ -54,7 +54,7 @@ Nil inventory (e.g. trash before logistics) → `{slots=0, free_slots=0, distinc
 
 Empty queue → `{ok=true, entries=0, size=0, progress=0, total_count=0, items=[]}`. Missing character → `{ok=false, error="no agent character"}`.
 
-### Argument-carrying calls (v0.3.18)
+### Argument-carrying calls (v0.3.19)
 
 Actions take a **single Lua table** (decoded from a JSON string) and return a JSON `{ok, ...}` / `{ok=false, error}` envelope.
 
@@ -62,6 +62,7 @@ Shared observe filters (both `observe` / `observe_counts`): `type` / `name` / `g
 
 | Function | Key args | Returns |
 |---|---|---|
+| `factogent.announce` | `message` (required string; unknown keys → `bad arguments`; capped at 120 chars) | `{ok=true}` or `{ok=false, error}` — `game.print` to chat console for all players; **not** an MCP `tools/list` tool (server-internal when `FACTOGENT_ANNOUNCE=1`) |
 | `factogent.observe_counts` | `x`, `y` (required) + shared filters (**no** `offset`/`limit`) | `{ok, center, radius, matched, counts, status_counts}` plus optional `ghost_counts` / `resource_matched` / `resource_counts` / `resource_amounts` — **no** entity/resource row arrays |
 | `factogent.observe` | `x`, `y` (required) + shared filters + `offset` (default 0) + `limit` (default 50, max 100) | `{ok, center, radius, matched, offset, returned, has_more, next_offset?, entities}` plus resource twins (`resource_matched`, `resource_offset`, `resource_returned`, `resource_has_more`, `resource_next_offset?`, `resources?`). One `offset`/`limit` applied **independently** to both lists. Stable order `(name, x, y)`. **No** aggregate `counts`/`status_counts` on detail pages |
 | `factogent.place` | `name`, `x`, `y` (required); optional `direction` (Factorio 2.1 string name, default `north`), `surface`, `force` | `{ok=true, name, position, direction, inventory}` or `{ok=false, error}` |
@@ -75,7 +76,7 @@ Shared observe filters (both `observe` / `observe_counts`): `type` / `name` / `g
 | `factogent.get_item` | optional exact `name`; optional `filter` (`unlocked`/`locked`/`placeable`/`hand-craftable`, string or array; OR); optional `prefix`; list `offset`/`limit` (default 50, max 100) | `{ok=true, filter?, prefix?, matched, offset?, returned, has_more, next_offset?, items}` or `{ok=false, error}` — force `player`; list mode requires `filter` and/or `prefix` (no full dump); never spawns |
 | `factogent.set_research` | `name` (required technology id, e.g. `automation`) | `{ok=true, name, queued=true, current_research, research_progress}` or `{ok=false, error}` — always force `player`; wraps `LuaForce.add_research` (**no** `researched=true` cheats) |
 
-**Agent character (v0.3.18):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). **World-ready bootstrap ([#225](https://github.com/s1rlon/factogent/issues/225)):** `on_init` and the first ready `on_tick` after a characterless load call `ensure` once (persisted `agent_world_bootstrapped`); `on_load` never creates entities. Read remotes (`get_state` / `get_inventory` / `get_craft_queue` / `get_research` / `get_item` / observe) stay **find-only** and never spawn. Mid-session destroy that clears the unit number does **not** tick-auto-respawn (bootstrap already ran); a later write `ensure` recreates. Spawn uses `surface.find_non_colliding_position` (widen once; else `cannot spawn character`) rather than raw `{0,0}` ([#198](https://github.com/s1rlon/factogent/issues/198) item 4 only — stuck-walk / mine / place remain open on that Issue). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
+**Agent character (v0.3.19):** create-if-missing **visible** `character` entity on force `player`, stored in Factorio 2.x `storage` (unit number + surface + position). **World-ready bootstrap ([#225](https://github.com/s1rlon/factogent/issues/225)):** `on_init` and the first ready `on_tick` after a characterless load call `ensure` once (persisted `agent_world_bootstrapped`); `on_load` never creates entities. Read remotes (`get_state` / `get_inventory` / `get_craft_queue` / `get_research` / `get_item` / observe) stay **find-only** and never spawn. Mid-session destroy that clears the unit number does **not** tick-auto-respawn (bootstrap already ran); a later write `ensure` recreates. Spawn uses `surface.find_non_colliding_position` (widen once; else `cannot spawn character`) rather than raw `{0,0}` ([#198](https://github.com/s1rlon/factogent/issues/198) item 4 only — stuck-walk / mine / place remain open on that Issue). Tools always target this character; they **never** assign or drive a connected human’s `LuaPlayer.character`. A joining human must be able to **see** the AI character in-world.
 
 **Create-time starters ([#102](https://github.com/s1rlon/factogent/issues/102), one-time flag [#198](https://github.com/s1rlon/factogent/issues/198).4 / [#225](https://github.com/s1rlon/factogent/issues/225)):** on create, the mod grants vanilla freeplay-equivalent items **at most once** per `storage.agent_starters_granted` lifetime — prefer `remote.call("freeplay", "get_created_items")` when that interface exists, else the freeplay default table (`iron-plate`×8, `wood`×1, `pistol`×1, `firearm-magazine`×10, `burner-mining-drill`×1, `stone-furnace`×1). Guns go into `character_guns` (pistol equipped in the weapon slot); ammo into `character_ammo`; the rest into main. Find / ensure-after-find / save→load / recreate while the grant flag is set **do not** wipe or re-grant. Live/test recreate helpers clear the grant flag when a fresh starter dump is required. Burner path skills remain [#10](https://github.com/s1rlon/factogent/issues/10).
 

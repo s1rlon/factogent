@@ -17,6 +17,7 @@ from mcp_constants import (
     ERR_QUEUE_INCOMPLETE,
     SERVER_INFO,
 )
+from mcp_announce import maybe_announce
 from mcp_rcon import (
     RconError,
     map_exception,
@@ -187,6 +188,7 @@ def decode_craft_queue_result(raw: str) -> dict[str, Any]:
 
 
 def call_tool(fn: str) -> dict[str, Any]:
+    maybe_announce(fn)
     try:
         out = remote_call(fn)
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
@@ -212,6 +214,7 @@ def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
     err = validate_args_json(args_json)
     if err:
         return tool_result(err, is_error=True)
+    maybe_announce(fn, arguments)
     try:
         out = remote_call_with_args(fn, args_json)
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
@@ -221,6 +224,7 @@ def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
 def call_craft_queue_tool() -> dict[str, Any]:
     """Zero-arg get_craft_queue with completeness-checked decode."""
+    maybe_announce("get_craft_queue")
     try:
         out = remote_call("get_craft_queue")
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
@@ -278,6 +282,7 @@ def decode_inventory_result(raw: str) -> dict[str, Any]:
 
 def call_inventory_tool() -> dict[str, Any]:
     """Zero-arg get_inventory with completeness-checked decode."""
+    maybe_announce("get_inventory")
     try:
         out = remote_call("get_inventory")
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
@@ -314,6 +319,7 @@ def call_entity_inventory_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     err = validate_args_json(args_json)
     if err:
         return tool_result(err, is_error=True)
+    maybe_announce("get_entity_inventory", arguments)
     try:
         out = remote_call_with_args("get_entity_inventory", args_json)
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
