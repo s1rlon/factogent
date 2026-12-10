@@ -4,6 +4,8 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 
 **How only:** skills teach Factorio mechanics (like a human tutorial); never goals, next steps, or strategy. Goal selection / “what to do” belongs to learning/SI (ai-memory providers), not skills — see [`docs/staging-player-skills-how-only.md`](../docs/staging-player-skills-how-only.md) (ingest → `decisions/player-skills-how-only.md`). Related: [#182](https://github.com/s1rlon/factogent/issues/182).
 
+**Delivery loop:** play-touching plans/implementations must update relevant skills (or justify N/A) — [`plan/AGENTS.md`](../plan/AGENTS.md), [`implement/AGENTS.md`](../implement/AGENTS.md); *why* [`docs/staging-planner-implementer-skill-updates.md`](../docs/staging-planner-implementer-skill-updates.md). Shared mechanics stay surface-agnostic ([`docs/staging-skills-surface-agnostic.md`](../docs/staging-skills-surface-agnostic.md)).
+
 **Tips → skills (#299):** some skills are curated paraphrases of Factorio Tips and Tricks mechanics (offline locale as authoring aid only). **No** verbatim Wube tip bodies, **no** `__CONTROL__` / `__ALT_CONTROL__` tokens, **no** live `get_tips` MCP — scrub controls to MCP verbs (`observe`, `place`, `insert`, …) and parameterize by entity/item name (align [#182](https://github.com/s1rlon/factogent/issues/182); no tip-per-tier skill IDs).
 
 | Layer | Role |

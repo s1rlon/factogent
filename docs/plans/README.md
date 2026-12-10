@@ -31,7 +31,7 @@ Do **not** put a `**Status:**` line in plan markdown (and do not open docs PRs t
 
 ## Loop
 
-Full loop: [`../workflow.md`](../workflow.md).
+Full loop: [`../workflow.md`](../workflow.md). Plan body shape (including **Player skills** when the slice touches play): [`../../plan/AGENTS.md`](../../plan/AGENTS.md).
 
 1. **Feature/product** slice exists as a **GitHub Issue**. **Docs/process PRs skip this** (no Issue, no plan file).
 2. **Planner** writes `docs/plans/<n>-<slug>.md`, labels Issue `#n` **`active-plan`**, sets Issue Status to `Todo`.
