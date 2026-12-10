@@ -15,7 +15,7 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 
 | ID | Purpose |
 |---|---|
-| `setup-burner-drill` | Place + fuel drill on a real ore patch (#10) |
+| `setup-mining-drill` | Place + power a mining drill on a real ore patch (`entity` / `resource_name`; #182, was #10 burner-only) |
 | `smelt-in-stone-furnace` | Place/fuel furnace, load ore, take plates (#10) |
 | `burner-iron-plates` | Early iron-plate loop (#10) |
 | `burner-copper-plates` | Early copper-plate loop (#13) |

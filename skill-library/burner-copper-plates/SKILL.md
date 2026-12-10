@@ -9,12 +9,12 @@ Produce **`copper-plate`**. Prefer machines; never invent ore/plates.
 
 ## When
 
-Need copper for red science. Compose `setup-burner-drill` (on **`copper-ore`**), `smelt-in-stone-furnace`, or inline the same `factorio_*` calls. One starter drill may already sit on iron — craft a second drill or hand-`mine`.
+Need copper for red science. Compose `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=copper-ore`), `smelt-in-stone-furnace`, or inline the same `factorio_*` calls. One starter drill may already sit on iron — craft a second drill or hand-`mine`.
 
 ## Workflow
 
 1. **`get_inventory`** — note drill/furnace/fuel/`copper-ore`/`copper-plate`.
-2. Ore: `setup-burner-drill` on copper **or** hand-`mine` (`observe` + `mine` + poll). Prefer a **collector** at the drill `drop_position` and `take` from that entity; **never** `take` from drill `output` (absent). Hand-`mine` when no collector.
+2. Ore: `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=copper-ore`) **or** hand-`mine` (`observe` + `mine` + poll). Prefer a **belt** or **chest** at the drill `drop_position`; `take` from a **chest** cover — **never** `take` from drill `output` (absent) and do **not** use a furnace input face as cover. Hand-`mine` when no cover.
 3. Smelt via `smelt-in-stone-furnace`; confirm with **`get_inventory`**.
 
 ## Errors

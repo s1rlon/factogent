@@ -11,7 +11,7 @@ Produce early **`iron-plate`** with the burner drill → furnace path. Prefer ma
 
 Need iron plates for crafting before belts/inserters. Compose sibling skills when helpful:
 
-- OpenCode **`skill`** `setup-burner-drill` (iron-ore patch)
+- OpenCode **`skill`** `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=iron-ore`)
 - OpenCode **`skill`** `smelt-in-stone-furnace`
 
 Or inline the same MCP sequences below. Game actions still only `factorio_*`.
@@ -20,9 +20,9 @@ Or inline the same MCP sequences below. Game actions still only `factorio_*`.
 
 1. **`get_inventory`** — note drill, furnace, fuel, `iron-ore`, `iron-plate`.
 2. **Ore source (prefer machine + collector):**
-   - Load **`setup-burner-drill`** on **`iron-ore`** (or inline: `observe` → `move` → `place` drill → `insert` fuel).
-   - Orient the drill so `drop_position` hits a collector (chest / belt / furnace input face) when practical; then `take` / read from **that** entity — **never** `take` ore from drill `output` (drills have none).
-   - **Fallback:** hand-`mine` iron-ore (`observe` + `mine` + poll `get_state` / `#8` smoke pattern) if there is no collector, the drill is missing/unfueled, or ore is still needed in character main.
+   - Load **`setup-mining-drill`** with `entity=burner-mining-drill` and `resource_name=iron-ore` (or inline: `observe` → `move` → `place` drill → `insert` fuel).
+   - Orient the drill so `drop_position` hits a **belt** or **chest** when practical; then `take` / read from a **chest** cover — **never** `take` ore from drill `output` (drills have none) and do **not** treat a furnace input face as the drop cover.
+   - **Fallback:** hand-`mine` iron-ore (`observe` + `mine` + poll `get_state` / `#8` smoke pattern) if there is no cover, the drill is missing/unfueled, or ore is still needed in character main.
 3. **Smelt:** load **`smelt-in-stone-furnace`** (or inline place/fuel/insert ore → poll → `take` `iron-plate` from furnace `output`).
 4. Confirm plates with **`get_inventory`** (full character read) — not the capped `get_state` snippet alone.
 

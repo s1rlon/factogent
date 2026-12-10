@@ -1,0 +1,56 @@
+---
+name: setup-mining-drill
+description: Place a mining drill on a real ore patch (burner or electric) using Factorio MCP tools (observe, move, place, insert, get_entity_inventory). Parameters entity, resource_name; fuel when burner.
+---
+
+# Setup mining drill
+
+Place one mining drill on a **real** ore patch and power it (fuel or electricity). Act only through Factorio MCP tools (`factorio_*` in OpenCode).
+
+## Parameters
+
+Callers / the model supply these (not an MCP schema):
+
+| Param | Meaning |
+|---|---|
+| `entity` | Drill item/entity to `place` — at least `burner-mining-drill` or `electric-mining-drill`. Unknown later types: same place/power pattern; do not invent items |
+| `resource_name` | Ore/patch filter for `observe` — e.g. `iron-ore`, `copper-ore`, `coal`, `stone` |
+| Fuel (burner only) | `insert` into `fuel` — `wood` / `coal`; mine coal when missing |
+| Power (electric only) | Drill needs electricity to run. This skill does **not** place a power grid — state the dependency; compose existing `place` / `observe` if poles/network already exist; do not fake power |
+
+## When
+
+Need machine mining on an ore patch. Freeplay starters already grant one `burner-mining-drill`.
+
+## Workflow
+
+1. **`get_inventory`** — confirm the chosen `entity` in character main. For **`burner-mining-drill`**, also need fuel (`wood` and/or `coal`); if fuel is missing, **`mine`** coal after finding it with **`observe`** (`resource_name: "coal"`). For **`electric-mining-drill`**, confirm a powered network reaches the tile (or note that the drill will sit dark until powered). Do not invent items.
+2. **Find the patch** — **`observe`** with `resource_name` for the target ore; page until `has_more` / `resource_has_more` are false (or use world-state helpers over observe JSON). Prefer **`observe_counts`** only for tallies. Never invent ore.
+3. **`move`** near the patch (stand just short of the tile). Poll **`get_state.agent.position`** / `moving` until settled.
+4. **`place`** the chosen `entity` at the patch coordinates (item-cost). Orient so `drop_position` hits a planned **belt** or **chest** when you can (exact facing may need [#197](https://github.com/s1rlon/factogent/issues/197)). On `missing items`, gather/craft — do not free-place. Do **not** treat a furnace input face as the drop cover.
+5. **Power the drill:**
+   - **Burner** — **`insert`** fuel (`item`: `wood` or `coal`, `inventory`: `fuel`). Prefer coal when wood is scarce. Then **`get_entity_inventory`** at the drill — confirm `fuel` has items. Burner drills have **no** `input`/`output` inventories (`no inventory` on those slots is expected).
+   - **Electric** — ensure electricity reaches the drill (existing poles/network). No fuel `insert`. Without power the drill does not mine.
+6. Mined ore **dumps onto the ground** at the output port (`drop_position`). The drill **stalls after ~1 item** on that tile until the pile is cleared. Expected covers are **belt** or **chest** (not a furnace). Post-drop MCP verbs differ:
+   - **Belt** — clears/moves ore off the tile. Belts have **no** MCP `fuel`/`input`/`output`; do **not** `take` / `get_entity_inventory` the belt.
+   - **Chest** — ore enters chest inventory; `take` / `get_entity_inventory` with `output` on the chest.
+   Without a cover, hand-`mine` the patch (or ground piles via `mine` when reachable).
+
+## Errors
+
+| MCP / mod text | What to do |
+|---|---|
+| `out of range` | **`move`** closer; retry insert/place/take |
+| `missing items` | Mine/craft/gather the named item; never invent |
+| `no inventory` on drill `input`/`output` | Expected (esp. burner) — cover `drop_position` with belt/chest or hand-`mine` |
+| `no inventory` on a **belt** | Expected — belts are not MCP inventory machines; use chest `output` to read or take |
+| drill fueled/powered but only ~1 ore / no flow | Drop tile blocked — clear the ground pile or cover `drop_position` with belt/chest |
+| electric drill placed but idle | No electricity — connect power (do not invent power tools in this skill) |
+| `no inventory` / `cannot insert` (fuel) | Wrong entity, electric drill, or full fuel slot — re-`observe`, pick another tile, or free fuel first |
+| `no entity` | Re-find with **`observe`**; do not assume coords |
+
+No Lua, shell, or raw RCON. Module slots are out of scope (#163). Power-pole / grid tutorial is out of scope for this skill.
+
+## Memory
+
+Optional: persist a short lesson / failed approach in player ai-memory (`player` / `session1`) when useful. Always **re-observe live** before place/mine/insert/take — never treat stored inventory counts or coords as truth. Never write into delivery `factogent`.
