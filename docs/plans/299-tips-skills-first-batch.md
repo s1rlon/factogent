@@ -24,7 +24,7 @@ Ship the **first reviewable batch** of Tips-and-Tricks–sourced player skills: 
 | How-only | Procedures, constraints, MCP sequences, errors — **never** goals / next steps / strategy ([`docs/staging-player-skills-how-only.md`](../staging-player-skills-how-only.md)). |
 | Paraphrase | **No verbatim** Wube tip bodies / locale strings in git. Offline locale is an authoring aid only (`.cache/` / install; gitignored). |
 | Control tokens | Scrub `__CONTROL__…__` / `__ALT_CONTROL__…__` / rich-text GUI bindings → name MCP tools (`observe`, `place`, `insert`, `take`, `move`, `get_entity_inventory`, …) **or** omit the tip as GUI-only skip. |
-| Parameterize (#182) | Prefer **one skill per mechanic theme** with entity/item args (`get_item` / live observe). **Do not** mint `burner-inserter-*` / per-chest-type / per-belt-tier skill IDs. Do not grow existing `burner-*-plates` / `setup-burner-drill` into tip clones. |
+| Parameterize (#182) | Prefer **one skill per mechanic theme** with entity/item args (`get_item` / live observe). **Do not** mint `burner-inserter-*` / per-chest-type / per-belt-tier skill IDs. Do not grow existing `burner-*-plates` / `setup-mining-drill` into tip clones. |
 | Version pin | Author against **`FACTORIO_VERSION` 2.1.25**; note pack = `base` for this batch. |
 | No tips MCP | **No** `get_tips`, no tip remotes, no committed game data. |
 
@@ -51,7 +51,7 @@ Classify using prototype **ids** (structure from `tips-and-tricks.lua`; bodies o
 |---|---|---|
 | Electric / steam | `steam-power`, `electric-pole-connections`, `low-power` (`electric-network`, `connect-switch` as needed) | `power-poles-and-steam` |
 | Fast-replace | `fast-replace`, `fast-replace-direction`, `fast-replace-belt-splitter`, `fast-replace-belt-underground` | **one** parameterized `fast-replace` skill |
-| Logistics chests | `passive-provider-chest`, `storage-chest`, `requester-chest`, `active-provider-chest`, `buffer-chest` (+ thin `logistic-network` intro if needed) | parameterized `logistic-chest-roles` |
+| Logistics chests / network | `passive-provider-chest`, `storage-chest`, `requester-chest`, `active-provider-chest`, `buffer-chest` (+ thin `logistic-network` intro if needed); **`personal-logistics`**, **`construction-robots`** (**defer** — logistic-network; GUI/character logistics until MCP verbs; [#304](https://github.com/s1rlon/factogent/issues/304)) | parameterized `logistic-chest-roles` (+ robot/personal logistics later) |
 | Drag-building poles/belts | `drag-building`, `drag-building-poles`, `pole-dragging-coverage`, `drag-building-underground-belts`, `fast-belt-bending`, `fast-obstacle-traversing` | only where MCP has a verb; else skip |
 
 ### Base — skip (GUI / binding / planner-heavy unless MCP gains verbs)
@@ -72,9 +72,9 @@ Two thin OpenCode client skills (dirs under `skill-library/`):
 |---|---|
 | **When** | Need to place/fuel/use inserters between machines/chests/belts; understand handoff limits and burner self-fuel. |
 | **Parameters** | Inserter entity/item name (`burner-inserter`, `inserter`, `long-handed-inserter`, …) via `get_item`; source/target entity positions from live `observe`. |
-| **MCP compose** | `get_inventory` / `get_item` → `observe` clear footprint → `move` → `place` inserter → orient toward pickup/drop (document known place-direction limits; do not invent rotate if MCP lacks it — point at [#254](https://github.com/s1rlon/factogent/issues/254) only as OOS recovery) → for burner: `insert` fuel (`fuel`) → verify with `get_entity_inventory` / `observe`. Teach **insertion limits** and **chest limits** as live stop conditions (poll inventories; do not invent counts). |
+| **MCP compose** | `get_inventory` / `get_item` → `observe` clear footprint → `move` → `place` inserter with **`place.direction`** (Factorio 2.1 name enum already on MCP; [#254](https://github.com/s1rlon/factogent/issues/254) is post-place rotate OOS only) → for burner: `insert` fuel (`fuel`) → verify with `get_entity_inventory` / `observe`. Teach **insertion limits** and **chest limits** as live stop conditions (poll inventories; do not invent counts). |
 | **Errors** | `out of range`, `missing items`, `cannot place`, `no inventory` / `cannot insert` — same recovery pattern as burner skills. |
-| **#182** | Single skill for all inserter tiers; **forbid** new `burner-inserter-*` skill IDs. Cross-link fuel `insert` pattern from `setup-burner-drill` / `smelt-in-stone-furnace` without duplicating plate loops. |
+| **#182** | Single skill for all inserter tiers; **forbid** new `burner-inserter-*` skill IDs. Cross-link fuel `insert` pattern from `setup-mining-drill` / `smelt-in-stone-furnace` without duplicating plate loops. |
 
 ### 2. `belt-lanes-and-splitters`
 
@@ -82,7 +82,7 @@ Two thin OpenCode client skills (dirs under `skill-library/`):
 |---|---|
 | **When** | Need transport belts / underground / splitters and correct lane / splitter behavior. |
 | **Parameters** | Belt/splitter item names by tier via `get_item`; lane side and splitter priority expressed in prose + observe checks (no GUI filters). |
-| **MCP compose** | `get_item` → `place` belts/splitters on clear tiles → `observe` entities/items on belts. Belts have **no** MCP fuel/input/output — do **not** `take` / `get_entity_inventory` belts (same rule as `setup-burner-drill`). Splitters: teach lane preservation / side outputs as mechanics, verified by observe, not GUI. |
+| **MCP compose** | `get_item` → `place` belts/splitters on clear tiles → `observe` entities/items on belts. Belts have **no** MCP fuel/input/output — do **not** `take` / `get_entity_inventory` belts (same rule as `setup-mining-drill`). Splitters: teach lane preservation / side outputs as mechanics, verified by observe, not GUI. |
 | **Errors** | `cannot place` / `missing items` / `out of range`; document that belt inventory reads are expected failures. |
 | **#182** | One skill for all belt tiers + splitter variants; no `transport-belt` vs `fast-transport-belt` duplicate skills. |
 
@@ -149,7 +149,7 @@ Tip inventory lives **in this plan** (already). Feature PR: 2× `SKILL.md` + all
 - **Locale access on implement host:** Cloud/CI may lack `.cache/factorio` locale; paraphrase from research samples + public prototype ids is enough; never commit `.cfg`.
 - **Parallel vs #290:** implement only after SIGNOFF; rebase on `main` if #290 merges mid-flight; allowlist conflicts are additive skill lines only.
 - **Issue Status `Todo`:** Cloud often cannot write Projects — PM/consultant flip when convenient; not a plan gate.
-- **Skill count:** player README “nine skills” → eleven after this batch; keep the count honest.
+- **Skill count:** `skill-library/README.md` lists **10** skills after #298 → **12** after this batch; keep README/allowlist counts honest.
 
 ## Durable why (stage for PM backport)
 

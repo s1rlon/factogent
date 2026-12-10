@@ -1,0 +1,49 @@
+---
+name: inserter-mechanics
+description: How to place, fuel, and verify inserters between machines/chests/belts via Factorio MCP — parameterized by inserter name; insertion limits and burner self-fuel; no per-tier tip skills.
+---
+
+# Inserter mechanics
+
+Place and fuel **inserters** so they move items between entities. One parameterized how-skill for all vanilla inserter tiers (#182 / #299 tip paraphrase). Act only through Factorio MCP (`factorio_*`).
+
+**Parameters** (caller supplies; this skill does not pick goals):
+
+| Arg | Meaning |
+|---|---|
+| `name` | Inserter item / entity id — confirm live via **`get_item`** (`burner-inserter`, `inserter`, `long-handed-inserter`, `fast-inserter`, …). |
+| source / target | Live positions from **`observe`** (machine, chest, or belt tiles). |
+
+## When
+
+Need an inserter handoff between machines, chests, and/or belts — including burner fuel and stop-when-full behavior.
+
+## Workflow
+
+1. **`get_item`** `name=<name>` — unlock path, craft/place cost, reach (long-handed reaches farther than standard). Re-`get_research` if locked. Never invent unlocks.
+2. **`get_inventory`** — ensure ≥1 of `name` (and fuel for `burner-inserter`: `wood` / `coal`). Craft/gather first; never invent.
+3. **Footprint** — **`observe`** clear 1×1 place tiles beside source and target so the inserter’s pickup and drop faces match the handoff. **`move`** within build distance; poll **`get_state.agent.position`** / `moving` until settled.
+4. **`place`** `name=<name>` with **`direction`** set to a Factorio 2.1 name (`north`, `east`, `south`, `west`, … — MCP enum; default `north`). Face so the arm swings from pickup toward drop. Confirm the entity with **`observe`**. There is **no** post-place rotate tool yet — wrong facing → observe, pick another tile / re-place, or leave recovery to [#254](https://github.com/s1rlon/factogent/issues/254). Do **not** invent rotate.
+5. **Burner fuel** — for `burner-inserter` only: **`insert`** fuel (`inventory`: `fuel`, `item`: `wood` or `coal`). Prefer coal when wood is scarce. Burner inserters also self-refuel when they pick fuel items from a belt/chest they are pulling from — still verify with live reads; do not assume fuel forever.
+6. **Verify** — **`get_entity_inventory`** on burner fuel; **`observe`** / **`observe_counts`** for items moving. Belts have **no** MCP `fuel`/`input`/`output` — do **not** `take` / `get_entity_inventory` belts (same rule as `setup-mining-drill`). Read chests with `output`; machines with their real keys.
+7. **Insertion limits (live stop)** — inserters do **not** always fill the whole destination. Fuel targets (furnaces, boilers, burner machines, …) typically stop around a small fuel buffer; recipe machines and labs stop after a short craft/research buffer. **Poll** destination inventories; if flow stalls with items still on the belt, check whether the destination already holds its automatic limit (or is full / wrong item) before re-placing.
+8. **Chest stop** — inserters stop when the destination cannot accept more (full inventory or blocked slots). There is **no** MCP chest-slot-limit control yet — treat fullness as a live **`get_entity_inventory`** / observe fact, not a GUI action.
+
+Cross-link fuel **`insert`** patterns from `setup-mining-drill` / `smelt-in-stone-furnace` without duplicating plate loops. Do **not** mint `burner-inserter-*` or per-tier tip skill IDs.
+
+## Errors
+
+| MCP / mod text | What to do |
+|---|---|
+| `out of range` | **`move`** closer; retry place/insert |
+| `missing items` | Craft/gather the named inserter or fuel; never invent |
+| `cannot place` | Clear tile / pick another spot; re-`observe` |
+| `no inventory` / `cannot insert` (fuel) | Wrong entity, full fuel, or non-burner — re-`observe`; only burner inserters take `fuel` |
+| `no inventory` on a **belt** | Expected — belts are not MCP inventory machines |
+| placed but no handoff | Wrong `direction`, out of reach (use long-handed or closer tile), destination at insertion limit / full, or no power on electric inserters — re-`observe` and adjust |
+
+No Lua, shell, or raw RCON. Module slots OOS (#163). Lab-to-lab pack shuttles deferred (tip `move-between-labs`).
+
+## Memory
+
+Optional: note a failed facing/tile in player ai-memory (`player` / `session1`). Always re-`observe` live before place/insert — never trust stored coords or counts. Never write into delivery `factogent`.
