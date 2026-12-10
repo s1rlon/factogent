@@ -227,10 +227,12 @@ function entity_inventory.insert(args)
 
   local inserted = inv.insert({ name = item, count = count })
   if inserted < count then
-    local remainder = count - inserted
-    if remainder > 0 then
-      main.insert({ name = item, count = remainder })
+    -- All-or-nothing (#196): undo any partial machine insert, then fully
+    -- restore character main to the pre-transfer count.
+    if inserted > 0 then
+      inv.remove({ name = item, count = inserted })
     end
+    main.insert({ name = item, count = count })
     return util.err_result("cannot insert")
   end
 
@@ -291,10 +293,12 @@ function entity_inventory.take(args)
 
   local inserted = main.insert({ name = item, count = count })
   if inserted < count then
-    local remainder = count - inserted
-    if remainder > 0 then
-      inv.insert({ name = item, count = remainder })
+    -- All-or-nothing (#196): undo any partial character insert, then fully
+    -- restore the machine inventory to the pre-transfer count.
+    if inserted > 0 then
+      main.remove({ name = item, count = inserted })
     end
+    inv.insert({ name = item, count = count })
     return util.err_result("cannot insert")
   end
 
