@@ -4,16 +4,17 @@ Scope for this repo: **workspace `default` / project `factogent`** (see `.ai-mem
 
 This doc is the **project override** for “what agents put in memory.” Role `AGENTS.md` files point here. Hooks still capture routine session noise automatically — do **not** hand-journal every tool call.
 
-## Single project (not one per role)
+## Single project for delivery roles (player is separate)
 
-factogent uses **one** ai-memory project for all roles (PM, planner, implementor, reviewer, auditor). Do **not** create `factogent-pm`, `factogent-audit`, etc.
+factogent uses **one** ai-memory project for all **delivery roles** (PM, planner, implementor, reviewer, auditor): `default` / `factogent`. Do **not** create `factogent-pm`, `factogent-audit`, etc.
 
 - Shared `decisions/`, notes, and session continuity stay searchable without `scopes` gymnastics.
 - Role contracts live in git (`*/AGENTS.md`); cross-role delivery uses **GitHub Issues** + `docs/plans/<n>-<slug>.md`.
-- Optional: read a **sibling** project with `memory_query` `scopes: [{workspace, project}, …]` when you need shared practice elsewhere. Still **write** factogent knowledge only to `default` / `factogent` unless the PM says otherwise.
+- Optional: read a **sibling** project with `memory_query` `scopes: [{workspace, project}, …]` when you need shared practice elsewhere. Still **write** delivery knowledge only to `default` / `factogent` unless the PM says otherwise.
 - `global=true` searches every project (FTS-only) when you do not know where a fact lives.
+- **Player exception ([#99](https://github.com/s1rlon/factogent/issues/99) / [#172](https://github.com/s1rlon/factogent/issues/172)):** the local OpenCode player uses workspace **`player`** / project **`session1`** (see [Player harness](#player-harness-local)). That is **not** a delivery-role project and must not receive play writes into `default` / `factogent`.
 
-Rationale: ai-memory `decisions/ai-memory-adoption.md`.
+Rationale: ai-memory `decisions/ai-memory-adoption.md` (delivery single-project); player pin staged in [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md).
 
 ## Harnesses: local vs cloud
 
@@ -23,6 +24,10 @@ Rationale: ai-memory `decisions/ai-memory-adoption.md`.
 | **Cloud** (Cursor Cloud, Antigravity Remote Agents, …) | **Unavailable by policy** — never wire/tunnel MCP to the LAN memory server | **Git only** (`AGENTS.md`, `docs/`, plans, GitHub Issues) |
 
 This is a **project policy** choice, not a claim that cloud platforms cannot run MCP or private networking in general (see Issue [#18](https://github.com/s1rlon/factogent/issues/18) research note). We keep memory on the LAN side to avoid exposing private infrastructure. Env setup for those harnesses stays on [#18](https://github.com/s1rlon/factogent/issues/18) / [#19](https://github.com/s1rlon/factogent/issues/19); **memory process** ownership is [#22](https://github.com/s1rlon/factogent/issues/22).
+
+### Player harness (local)
+
+The OpenCode **player** (`player/`) is **local-only**. It uses the **same** existing ai-memory instance via the consultant’s **global** OpenCode plugin (not a second server) under deny-`*` + allowlisted `memory_*` in `player/opencode.jsonc`. Scope is pinned by **`player/.ai-memory.toml`**: workspace **`player`**, project **`session1`** (wipe by bumping to `session2`+). Start with `cd player && opencode` so the nearest-marker walk hits that file — not root `.ai-memory.toml` (`default` / `factogent`). SI / learning continuity writes go **only** to `player` / `session1`; live Factorio MCP remains SoT for tick / inventory / map / win. Cloud delivery agents stay git-only and **never** tunnel LAN memory. How-to: [`player/README.md`](../player/README.md). Staging *why:* [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md).
 
 ### Cloud agents (git-only)
 
@@ -194,3 +199,4 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Conventional commits + Issues board: [`process.md`](process.md)
 - Staging for cloud-git-only decision: [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md)
 - Staging for headless character actor (#62): [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → `decisions/headless-character-actor.md`
+- Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`

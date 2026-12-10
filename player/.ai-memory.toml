@@ -1,0 +1,5 @@
+# Player play-memory scope (nearest marker when cwd is player/).
+# Delivery roles keep repository-root .ai-memory.toml (default / factogent).
+# Wipe play memory by bumping project to session2, session3, …
+workspace = "player"
+project = "session1"

@@ -5,7 +5,7 @@ description: Verify the active goal-stack milestone using live Factorio MCP read
 
 # Critic check (v0)
 
-Ask **did that work?** Mirrors `critic/` predicates. Call only the MCP tools needed:
+Ask **did that work?** Mirrors `critic/` predicates. **Live Factorio MCP predicates only** — never achievements, never memory-as-pass. Call only the MCP tools needed:
 
 | Milestone | Reads | Pass |
 |---|---|---|

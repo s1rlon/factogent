@@ -32,6 +32,10 @@ Fuel v0: starter **`wood`**, then mined **`coal`**. Do not invent ore or plates.
 
 Same as sibling skills: `out of range` → `move`; `missing items` → gather; `cannot insert` / `no inventory` → re-observe and fix slots. Never fake resources.
 
+## Memory
+
+Optional: persist lessons / failed approaches in player ai-memory (`player` / `session1`) when useful. Always re-`get_inventory` / re-observe before the next place/mine/insert/take — never treat stored counts as truth. Never write into delivery `factogent`.
+
 ## Out of scope here
 
 Module inventory (#163) and unbounded “produce N plates forever” daemons — stop after one successful plate take (or a clear bounded failure). Red packs: compose `make-red-science`.

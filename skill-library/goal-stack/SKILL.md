@@ -7,6 +7,8 @@ description: Load the v0 curriculum (through local phase-0 red science) — what
 
 Ask **what’s next?** Game truth only from Factorio MCP. Not a new MCP tool.
 
+You **may read** player ai-memory (`player` / `session1`) for resume / prior SI notes when choosing what’s next. Still **verify** the active milestone with live MCP before acting. Do not treat memory as tick/inventory/map truth; do not write into delivery `factogent`.
+
 1. **`agent-alive`** — `get_state` has an agent.
 2. **`iron-ore-in-hand-or-sight`** — `get_inventory` has `iron-ore` **or** `observe` / `observe_counts` finds it (never invent).
 3. **`burner-machines-placed`** — player-force `burner-mining-drill` + `stone-furnace` via observe (optional `get_entity_inventory` fuel).
