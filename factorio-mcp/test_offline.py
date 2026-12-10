@@ -1165,12 +1165,11 @@ class TestServer(unittest.TestCase):
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
         mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
-        info = load_mod_info()
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         mod = load_server()
 
-        self.assertEqual(info["version"], "0.3.23")
+        # Mod/MCP version equality lives in test_offline_version_pins (#240).
         self.assertIn("function move.validate_goal", move_lua)
         self.assertIn("move.PATH_GOAL_RADIUS = 1.5", move_lua)
         self.assertIn("find_non_colliding_position", move_lua)
