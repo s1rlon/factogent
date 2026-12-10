@@ -92,7 +92,7 @@ def run_vertical(session: Any) -> tuple[int, dict[str, Any]]:
         summary["milestones"] = [m.id for m in list_milestones()]
         if (
             results
-            and results[-1].get("check") == "automation-researched"
+            and results[-1].get("check") == "assembling-machine-placed"
             and results[-1].get("ok")
         ):
             summary["status"] = "ok"

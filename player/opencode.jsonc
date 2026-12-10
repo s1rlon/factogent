@@ -27,6 +27,7 @@
         { "action": "skill", "resource": "burner-copper-plates", "effect": "allow" },
         { "action": "skill", "resource": "make-red-science", "effect": "allow" },
         { "action": "skill", "resource": "lab-research-automation", "effect": "allow" },
+        { "action": "skill", "resource": "craft-place-crafting-machine", "effect": "allow" },
         { "action": "skill", "resource": "goal-stack", "effect": "allow" },
         { "action": "skill", "resource": "critic-check", "effect": "allow" },
         { "action": "skill", "resource": "file-player-feedback", "effect": "allow" },

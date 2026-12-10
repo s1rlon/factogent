@@ -1,4 +1,4 @@
-"""v0 curriculum milestones (through first lab research)."""
+"""v0 curriculum milestones (through assembler craft+place)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ class Milestone:
     burner_skills: tuple[str, ...]
 
 
-# Ordered early path — append after packs held; do not renumber shipped ids.
+# Ordered early path — append after automation-researched; do not renumber shipped ids.
 MILESTONES: tuple[Milestone, ...] = (
     Milestone(
         id="agent-alive",
@@ -78,6 +78,20 @@ MILESTONES: tuple[Milestone, ...] = (
         summary="Force player has technology automation researched via get_research.",
         mcp_reads=("get_research", "get_state"),
         burner_skills=("lab-research-automation",),
+    ),
+    Milestone(
+        id="assembling-machine-held",
+        title="Assembling machine crafted",
+        summary="Character holds ≥1 assembling-machine-1 via get_inventory.",
+        mcp_reads=("get_inventory", "get_item", "get_craft_queue"),
+        burner_skills=("craft-place-crafting-machine",),
+    ),
+    Milestone(
+        id="assembling-machine-placed",
+        title="Assembling machine placed",
+        summary="Player-force assembling-machine-1 visible via observe / observe_counts.",
+        mcp_reads=("observe", "observe_counts"),
+        burner_skills=("craft-place-crafting-machine",),
     ),
 )
 

@@ -69,6 +69,12 @@ def _lab_entities() -> list[dict[str, Any]]:
     return _machines() + [{"name": "lab", "force": "player", "ghost": False}]
 
 
+def _assembler_entities() -> list[dict[str, Any]]:
+    return _lab_entities() + [
+        {"name": "assembling-machine-1", "force": "player", "ghost": False}
+    ]
+
+
 def _research_done() -> dict[str, Any]:
     return {
         "ok": True,
@@ -91,10 +97,11 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                         "copper-ore": 1,
                         "copper-plate": 1,
                         "automation-science-pack": 1,
+                        "assembling-machine-1": 1,
                     }
                 ),
                 "observe": _observe(
-                    entities=_lab_entities(),
+                    entities=_assembler_entities(),
                     resources=[
                         {"name": "iron-ore", "amount": 10},
                         {"name": "copper-ore", "amount": 10},
@@ -103,7 +110,7 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                 "research": _research_done(),
             }
         )
-        self.assertEqual(len(rows), 9)
+        self.assertEqual(len(rows), 11)
         self.assertTrue(all(r["ok"] for r in rows))
 
     def test_evaluate_stops_on_first_fail(self) -> None:
@@ -123,20 +130,31 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                         "copper-ore": 1,
                         "copper-plate": 1,
                         "automation-science-pack": 1,
+                        "assembling-machine-1": 1,
                     }
                 )
             ),
             _ok(_research_done()),
             _ok(
                 _observe(
-                    entities=_lab_entities(),
+                    entities=_assembler_entities(),
                     resources=[
                         {"name": "iron-ore", "amount": 100},
                         {"name": "copper-ore", "amount": 50},
                     ],
                 )
             ),
-            _ok({"ok": True, "counts": {"burner-mining-drill": 1, "stone-furnace": 1, "lab": 1}}),
+            _ok(
+                {
+                    "ok": True,
+                    "counts": {
+                        "burner-mining-drill": 1,
+                        "stone-furnace": 1,
+                        "lab": 1,
+                        "assembling-machine-1": 1,
+                    },
+                }
+            ),
         ]
         fail_script = [
             _pong(),
@@ -153,7 +171,8 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
         play(ok_script)
         code, summary = smoke.run_vertical(session)
         self.assertEqual(code, smoke.EXIT_OK)
-        self.assertEqual(len(summary["checks"]), 9)
+        self.assertEqual(len(summary["checks"]), 11)
+        self.assertEqual(summary["checks"][-1]["check"], "assembling-machine-placed")
 
         play(fail_script)
         code, summary = smoke.run_vertical(session)

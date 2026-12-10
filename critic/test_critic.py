@@ -7,6 +7,8 @@ from typing import Any
 
 from predicates import (
     check_agent_alive,
+    check_assembling_machine_held,
+    check_assembling_machine_placed,
     check_automation_researched,
     check_automation_science_held,
     check_burner_machines_placed,
@@ -135,6 +137,33 @@ class TestCriticPredicates(unittest.TestCase):
         self.assertFalse(check_automation_researched(research=None).ok)
 
         self.assertTrue(
+            check_assembling_machine_held(inventory=_inv(**{"assembling-machine-1": 1})).ok
+        )
+        self.assertFalse(check_assembling_machine_held(inventory=_inv()).ok)
+        self.assertTrue(
+            check_assembling_machine_placed(
+                observe=_obs(
+                    entities=[{"name": "assembling-machine-1", "force": "player", "ghost": False}]
+                )
+            ).ok
+        )
+        self.assertTrue(
+            check_assembling_machine_placed(
+                observe_counts={"counts": {"assembling-machine-1": 1}}
+            ).ok
+        )
+        self.assertFalse(
+            check_assembling_machine_placed(
+                observe=_obs(entities=[{"name": "assembling-machine-1", "force": "enemy"}])
+            ).ok
+        )
+        self.assertFalse(
+            check_assembling_machine_placed(
+                observe=_obs(entities=[{"name": "assembling-machine-1", "ghost": True}])
+            ).ok
+        )
+
+        self.assertTrue(
             check_lab_research_running(
                 research=_research(current="automation", progress=0.1)
             ).ok
@@ -174,6 +203,20 @@ class TestCriticPredicates(unittest.TestCase):
             evaluate_milestone(
                 "automation-researched",
                 research=_research(researched=True),
+            ).ok
+        )
+        self.assertTrue(
+            evaluate_milestone(
+                "assembling-machine-held",
+                inventory=_inv(**{"assembling-machine-1": 1}),
+            ).ok
+        )
+        self.assertTrue(
+            evaluate_milestone(
+                "assembling-machine-placed",
+                observe=_obs(
+                    entities=[{"name": "assembling-machine-1", "force": "player"}]
+                ),
             ).ok
         )
         unknown = evaluate_milestone("lab-fed")
