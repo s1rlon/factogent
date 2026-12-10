@@ -19,6 +19,7 @@ IRON, PLATE = "iron-ore", "iron-plate"
 COPPER, COPPER_PLATE = "copper-ore", "copper-plate"
 RED_PACK = "automation-science-pack"
 LAB, AUTOMATION = "lab", "automation"
+ASSEMBLER = "assembling-machine-1"
 
 
 def check_agent_alive(state: Any) -> CheckResult:
@@ -138,6 +139,28 @@ def check_automation_researched(*, research: Any = None) -> CheckResult:
     )
 
 
+def check_assembling_machine_held(*, inventory: Any = None, state: Any = None) -> CheckResult:
+    held = main_item_count(inventory, ASSEMBLER)
+    source = "get_inventory"
+    if held <= 0:
+        held = capped_agent_item_count(state, ASSEMBLER)
+        source = "get_state.agent.inventory"
+    return CheckResult(
+        ok=held >= 1,
+        check="assembling-machine-held",
+        detail={"held": held, "source": source},
+    )
+
+
+def check_assembling_machine_placed(*, observe: Any = None, observe_counts: Any = None) -> CheckResult:
+    placed = entity_present(observe, ASSEMBLER) or counts_name(observe_counts, ASSEMBLER)
+    return CheckResult(
+        ok=bool(placed),
+        check="assembling-machine-placed",
+        detail={"assembling_machine": bool(placed)},
+    )
+
+
 def check_lab_research_running(
     *,
     research: Any = None,
@@ -170,6 +193,8 @@ PREDICATES = {
     "automation-science-held": check_automation_science_held,
     "lab-placed": check_lab_placed,
     "automation-researched": check_automation_researched,
+    "assembling-machine-held": check_assembling_machine_held,
+    "assembling-machine-placed": check_assembling_machine_placed,
 }
 
 
@@ -209,4 +234,8 @@ def evaluate_milestone(
         return check_lab_placed(observe=observe, observe_counts=observe_counts)
     if milestone_id == "automation-researched":
         return check_automation_researched(research=research)
+    if milestone_id == "assembling-machine-held":
+        return check_assembling_machine_held(inventory=inventory, state=state)
+    if milestone_id == "assembling-machine-placed":
+        return check_assembling_machine_placed(observe=observe, observe_counts=observe_counts)
     return CheckResult(ok=False, check=milestone_id, detail={"error": "unknown milestone"})

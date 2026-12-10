@@ -1,6 +1,6 @@
 # goal-stack
 
-v0 curriculum through first lab research (`automation-researched`). Pure data + thin progression helpers (stdlib). No Factorio I/O.
+v0 curriculum through assembler craft+place (`assembling-machine-placed`). Pure data + thin progression helpers (stdlib). No Factorio I/O.
 
 | ID | Meaning |
 |---|---|
@@ -12,11 +12,13 @@ v0 curriculum through first lab research (`automation-researched`). Pure data + 
 | `copper-plates-held` | ≥1 `copper-plate` via `get_inventory` |
 | `automation-science-held` | ≥1 `automation-science-pack` via `get_inventory` |
 | `lab-placed` | Player-force `lab` via observe / observe_counts |
-| `automation-researched` | Technology `automation` `researched=true` via `get_research` (local gate after packs; #252) |
+| `automation-researched` | Technology `automation` `researched=true` via `get_research` (#252) |
+| `assembling-machine-held` | ≥1 `assembling-machine-1` via `get_inventory` (#290) |
+| `assembling-machine-placed` | Player-force `assembling-machine-1` via observe / observe_counts (#290) |
 
 API: `list_milestones()`, `get_milestone(id)`, `current(progress)`, `next_after(id)`. Progress is in-process only.
 
-Player reachability: OpenCode skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + skill **`critic-check`**. Lab research compose: skill **`lab-research-automation`**. Windows validation / belt-assembler factory lines stay deferred.
+Player reachability: OpenCode skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + skill **`critic-check`**. Lab research: **`lab-research-automation`**. Assembler craft+place: **`craft-place-assembler`**. Local gate after Automation = **assembler crafted + placed**; recipe config / belt-assembler factory lines stay deferred (#253+).
 
 ```bash
 python3 -m unittest discover -s goal-stack -v

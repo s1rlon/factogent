@@ -51,10 +51,10 @@ The agent’s body is a real Factorio **`character` entity**, **spawned and owne
 
 **Direction after #11 (Voyager-shaped):**
 
-1. Hierarchical milestones (`goal-stack/` — **v0** curriculum through first lab research / `automation-researched`, #12/#13/#252).
+1. Hierarchical milestones (`goal-stack/` — **v0** curriculum through assembler craft+place / `assembling-machine-placed`, #12/#13/#252/#290).
 2. The player calls Factorio MCP tools and skills, not an in-process `exec` REPL.
-3. A critic checks live game state (`critic/` — **v0** predicates over MCP snapshots, #12/#13/#252; never achievements).
-4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12/#13/#252).
+3. A critic checks live game state (`critic/` — **v0** predicates over MCP snapshots, #12/#13/#252/#290; never achievements).
+4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12/#13/#252/#290).
 
 Classical production/tech planners come later, after the bridge and early skills work.
 
@@ -75,9 +75,9 @@ Classical production/tech planners come later, after the bridge and early skills
 | `factorio-api/` | RCON + Lua bridge (exists) |
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
 | `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |
-| `goal-stack/` | Milestones / curriculum (v0 through first lab research / `automation-researched`, #12/#13/#252) |
-| `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + lab research #252 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
-| `critic/` | Success checks from live MCP state (v0 through `automation-researched`, #12/#13/#252; never achievements) |
+| `goal-stack/` | Milestones / curriculum (v0 through assembler craft+place / `assembling-machine-placed`, #12/#13/#252/#290) |
+| `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + lab research #252 + craft+place assembler #290 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
+| `critic/` | Success checks from live MCP state (v0 through `assembling-machine-placed`, #12/#13/#252/#290; never achievements) |
 | `context/` | History clip + summarization (sized for a ~128k window) |
 
 There is no `repl/` or `agent/`, and no Node/TS harness. The in-process code-exec REPL and the hosted-model harness scaffold were dropped (consultant, 2026-12-08); why: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md#durable-why-staged-for-pm-backport).

@@ -13,8 +13,10 @@ Live-state milestone checks over Factorio MCP JSON. Pure functions → `{ok, che
 | `automation-science-held` | ≥1 `automation-science-pack` |
 | `lab-placed` | player-force `lab` via observe / observe_counts |
 | `automation-researched` | `get_research` shows technology `automation` with `researched=true` (#252) |
+| `assembling-machine-held` | ≥1 `assembling-machine-1` via `get_inventory` (#290) |
+| `assembling-machine-placed` | player-force `assembling-machine-1` via observe / observe_counts (#290) |
 
-`evaluate_milestone(id, state=…, inventory=…, observe=…, research=…)`. Player: OpenCode skill **`critic-check`**. Smokes: `factorio-mcp/smoke_goal_critic.py`, `factorio-mcp/smoke_red_science.py`, `factorio-mcp/smoke_lab_research.py`. Windows / belt-assembler factory checks stay out of scope.
+`evaluate_milestone(id, state=…, inventory=…, observe=…, research=…)`. Player: OpenCode skill **`critic-check`**. Smokes: `factorio-mcp/smoke_goal_critic.py`, `factorio-mcp/smoke_red_science.py`, `factorio-mcp/smoke_lab_research.py`, `factorio-mcp/smoke_assembler_place.py`. Recipe config / belt-assembler factory checks stay out of scope (#253+).
 
 ```bash
 python3 -m unittest discover -s critic -v

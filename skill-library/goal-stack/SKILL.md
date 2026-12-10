@@ -1,6 +1,6 @@
 ---
 name: goal-stack
-description: Load the v0 curriculum (through first lab research / automation researched) — what’s next, which MCP reads matter, which skills to compose.
+description: Load the v0 curriculum (through assembler craft+place / assembling-machine-placed) — what’s next, which MCP reads matter, which skills to compose.
 ---
 
 # Goal stack (v0)
@@ -17,6 +17,8 @@ You **may read** player ai-memory (`player` / `session1`) for resume / prior SI 
 6. **`copper-plates-held`** — ≥1 `copper-plate` via `get_inventory`.
 7. **`automation-science-held`** — ≥1 `automation-science-pack` via `get_inventory`.
 8. **`lab-placed`** — player-force `lab` via `observe` / `observe_counts`.
-9. **`automation-researched`** — technology `automation` with `researched=true` via `get_research` (local gate after packs).
+9. **`automation-researched`** — technology `automation` with `researched=true` via `get_research`.
+10. **`assembling-machine-held`** — ≥1 `assembling-machine-1` via `get_inventory`.
+11. **`assembling-machine-placed`** — player-force `assembling-machine-1` via `observe` / `observe_counts` (local gate after Automation; #290).
 
-Active = first incomplete. Compose `setup-burner-drill` / `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates` / `make-red-science` / `lab-research-automation`. Verify with **`critic-check`**. Windows validation / belt-assembler factory lines stay deferred.
+Active = first incomplete. Compose `setup-burner-drill` / `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates` / `make-red-science` / `lab-research-automation` / `craft-place-assembler`. Verify with **`critic-check`**. Recipe config (`set_recipe`) / belt-assembler factory lines stay deferred.

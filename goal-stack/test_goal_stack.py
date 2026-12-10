@@ -9,7 +9,7 @@ from milestones import MILESTONE_IDS, MILESTONES
 
 
 class TestGoalStack(unittest.TestCase):
-    def test_ordered_through_lab_research(self) -> None:
+    def test_ordered_through_assembler_place(self) -> None:
         ids = [m.id for m in list_milestones()]
         self.assertEqual(
             ids,
@@ -23,10 +23,12 @@ class TestGoalStack(unittest.TestCase):
                 "automation-science-held",
                 "lab-placed",
                 "automation-researched",
+                "assembling-machine-held",
+                "assembling-machine-placed",
             ],
         )
         self.assertEqual(ids, list(MILESTONE_IDS))
-        self.assertEqual(len(MILESTONES), 9)
+        self.assertEqual(len(MILESTONES), 11)
 
     def test_current_and_next(self) -> None:
         self.assertEqual(current(None).id, "agent-alive")
@@ -38,7 +40,9 @@ class TestGoalStack(unittest.TestCase):
         self.assertEqual(next_after("iron-plates-held").id, "copper-ore-in-hand-or-sight")
         self.assertEqual(next_after("automation-science-held").id, "lab-placed")
         self.assertEqual(next_after("lab-placed").id, "automation-researched")
-        self.assertEqual(next_after("automation-researched"), None)
+        self.assertEqual(next_after("automation-researched").id, "assembling-machine-held")
+        self.assertEqual(next_after("assembling-machine-held").id, "assembling-machine-placed")
+        self.assertEqual(next_after("assembling-machine-placed"), None)
         self.assertEqual(next_after("nope"), None)
 
     def test_get_milestone(self) -> None:
@@ -52,6 +56,12 @@ class TestGoalStack(unittest.TestCase):
         researched = get_milestone("automation-researched")
         self.assertIsNotNone(researched)
         self.assertIn("get_research", researched.mcp_reads)
+        held = get_milestone("assembling-machine-held")
+        self.assertIsNotNone(held)
+        self.assertIn("craft-place-assembler", held.burner_skills)
+        placed = get_milestone("assembling-machine-placed")
+        self.assertIsNotNone(placed)
+        self.assertIn("observe", placed.mcp_reads)
         self.assertIsNone(get_milestone("lab-fed"))
 
 
