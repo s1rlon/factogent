@@ -25,6 +25,7 @@ for path in (MCP_DIR, WS_DIR):
         sys.path.insert(0, str(path))
 
 from find import nearest_resource  # type: ignore  # noqa: E402
+from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
 import smoke_mine_iron as mine_smoke  # noqa: E402
 
@@ -209,7 +210,7 @@ def run_loop(session: Session, *, loops: int = 1, sleep_fn=time.sleep) -> tuple[
     summary: dict[str, Any] = {"demo": "join-watch-move-mine", "loops": []}
     try:
         ping = tool_call(session, "ping", {})
-        if ping.get("isError") or tool_text(ping) != "pong":
+        if not ping_ok(ping):
             return EXIT_MCP_FAILED, {**summary, "status": "mcp failed", "step": "ping"}
 
         any_mine_ok = False

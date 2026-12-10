@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.10"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.11"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -146,7 +146,11 @@ _OBSERVE_FILTER_PROPERTIES: dict[str, Any] = {
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "ping",
-        "description": "Call factogent.ping over RCON; returns pong when the mod is loaded.",
+        "description": (
+            "Call factogent.ping over RCON; on success returns compact JSON "
+            "with ok=pong and mcp_version equal to the running SERVER_INFO.version "
+            "(mod liveness plus MCP process identity for drift checks)."
+        ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
     },

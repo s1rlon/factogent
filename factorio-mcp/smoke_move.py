@@ -18,6 +18,7 @@ MCP_DIR = ROOT / "factorio-mcp"
 if str(MCP_DIR) not in sys.path:
     sys.path.insert(0, str(MCP_DIR))
 
+from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
 
 GOAL = {"x": 4.0, "y": 0.0}
@@ -68,7 +69,7 @@ def dist(a: dict[str, float], b: dict[str, float]) -> float:
 
 def run(session: Session) -> int:
     ping = tool_call(session, "ping")
-    if ping.get("isError") or tool_text(ping) != "pong":
+    if not ping_ok(ping):
         return fail(EXIT_MCP_FAILED)
 
     move_result = tool_call(session, "move", dict(GOAL))

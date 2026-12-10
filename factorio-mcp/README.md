@@ -52,7 +52,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 | Tool | Input | Result |
 |---|---|---|
-| `ping` | — | text `pong` |
+| `ping` | — | compact JSON `{"ok":"pong","mcp_version":"<SERVER_INFO.version>"}` (mod liveness + **running** MCP process version; not the mod `info.json` version) |
 | `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 | `get_inventory` | — | `{ok, unit_number, tick, inventories}` **full** five character inventories (every stack) or `isError` — not the capped `get_state` snippet |
 | `get_entity_inventory` | `x`, `y` (required); optional `name`, `surface` | `{ok, name, position, unit_number, tick, inventories}` with present `fuel`/`input`/`output` or `isError` — reachable machine only; no spawn; no `module` |

@@ -165,6 +165,24 @@ class TestServer(unittest.TestCase):
             session.close()
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
+    def test_decode_ping_enriches_mcp_version(self) -> None:
+        """Successful mod pong → JSON with process SERVER_INFO.version (#224)."""
+        mod = load_server()
+        pins = version_pins()
+        result = mod._decode_ping_result("pong")
+        self.assertFalse(result.get("isError", False))
+        body = json.loads(result["content"][0]["text"])
+        self.assertEqual(body, {"ok": "pong", "mcp_version": pins["mcp"]})
+        self.assertTrue(mod._ping_ok(result))
+
+        unexpected = mod._decode_ping_result("not-pong")
+        self.assertFalse(unexpected.get("isError", False))
+        self.assertEqual(unexpected["content"][0]["text"], "not-pong")
+        self.assertFalse(mod._ping_ok(unexpected))
+
+        error_result = {"content": [{"type": "text", "text": "rcon unreachable"}], "isError": True}
+        self.assertFalse(mod._ping_ok(error_result))
+
     def test_get_craft_queue_closed_port_hides_sentinel(self) -> None:
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"

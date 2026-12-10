@@ -9,7 +9,7 @@ import sys
 import unittest
 from typing import Any
 
-from mcp_test_support import ROOT, McpSession
+from mcp_test_support import ROOT, McpSession, version_pins
 
 
 def _inv_count(inventory: Any, name: str) -> int:
@@ -476,7 +476,9 @@ class TestLive(unittest.TestCase):
             session.initialize()
             ping = session.request("tools/call", {"name": "ping", "arguments": {}})
             self.assertFalse(ping["result"].get("isError", False))
-            self.assertEqual(ping["result"]["content"][0]["text"], "pong")
+            ping_body = json.loads(ping["result"]["content"][0]["text"])
+            self.assertEqual(ping_body["ok"], "pong")
+            self.assertEqual(ping_body["mcp_version"], version_pins()["mcp"])
             state = session.request("tools/call", {"name": "get_state", "arguments": {}})
             self.assertFalse(state["result"].get("isError", False))
             self.assertIsInstance(json.loads(state["result"]["content"][0]["text"])["tick"], int)

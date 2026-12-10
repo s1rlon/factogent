@@ -46,6 +46,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 6. **Module shape:** flag new megafile growth, unrelated domains crammed into one file, or layout inconsistency vs peer tools ([`../docs/architecture.md`](../docs/architecture.md#code-structure-module-shape)). PR-size ≪ 500 does not excuse catch-all modules — prefer **REQUEST CHANGES** when the file is already hard to edit.
 7. PII and secrets accidentally introduced in the diff.
 8. For `factorio-api/` / game bridge changes: RCON safety (no password logging), localhost/LAN assumptions, empty-body / multi-packet handling when relevant, mod/`remote` consistency with docs.
+9. **MCP version bump:** PRs that change `factorio-mcp/` behavior or `factorio-api/rcon_client.py` imports used by MCP **must** bump `SERVER_INFO.version` in `factorio-mcp/mcp_constants.py` (or explicitly justify why not). A missed bump is a finding — agents/QA rely on `ping.mcp_version` to detect stale long-lived MCP processes.
 
 ## How to post the review
 
