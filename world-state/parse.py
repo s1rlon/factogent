@@ -7,6 +7,7 @@ from typing import Any
 
 from models import (
     EntityRef,
+    FluidBoxRef,
     Observation,
     ObservationCounts,
     Position,
@@ -82,6 +83,49 @@ def _normalize_list(raw: Any, what: str) -> list[Any]:
     return raw
 
 
+def _optional_position(data: dict[str, Any], key: str) -> Position | None:
+    if key not in data or data.get(key) is None:
+        return None
+    return _parse_position(data.get(key), key)
+
+
+def _optional_nonneg_int_field(data: dict[str, Any], key: str) -> int | None:
+    if key not in data or data.get(key) is None:
+        return None
+    return _require_nonneg_int(data, key)
+
+
+def _parse_fluidbox(obj: Any) -> FluidBoxRef:
+    data = _require_dict(obj, "fluidbox")
+    index = _require_nonneg_int(data, "index")
+    if index < 1:
+        raise WorldStateError("missing or invalid field: index")
+
+    production_type = data.get("production_type")
+    if production_type is not None and not isinstance(production_type, str):
+        raise WorldStateError("missing or invalid field: production_type")
+
+    position = _optional_position(data, "position")
+
+    fname = data.get("name")
+    if fname is not None and not isinstance(fname, str):
+        raise WorldStateError("missing or invalid field: name")
+
+    amount = data.get("amount")
+    if amount is not None:
+        if not isinstance(amount, (int, float)) or isinstance(amount, bool):
+            raise WorldStateError("missing or invalid field: amount")
+        amount = float(amount)
+
+    return FluidBoxRef(
+        index=index,
+        production_type=production_type,
+        position=position,
+        name=fname,
+        amount=amount,
+    )
+
+
 def _parse_entity(obj: Any) -> EntityRef:
     data = _require_dict(obj, "entity")
     name = data.get("name")
@@ -114,6 +158,25 @@ def _parse_entity(obj: Any) -> EntityRef:
     if status is not None and not isinstance(status, str):
         raise WorldStateError("missing or invalid field: status")
 
+    direction = data.get("direction")
+    if direction is not None and not isinstance(direction, str):
+        raise WorldStateError("missing or invalid field: direction")
+
+    mirroring = data.get("mirroring")
+    if mirroring is not None and not isinstance(mirroring, bool):
+        raise WorldStateError("missing or invalid field: mirroring")
+
+    drop_position = _optional_position(data, "drop_position")
+    pickup_position = _optional_position(data, "pickup_position")
+
+    fluidboxes = None
+    if "fluidboxes" in data and data.get("fluidboxes") is not None:
+        raw_boxes = _normalize_list(data.get("fluidboxes"), "fluidboxes")
+        fluidboxes = tuple(_parse_fluidbox(item) for item in raw_boxes)
+
+    tile_width = _optional_nonneg_int_field(data, "tile_width")
+    tile_height = _optional_nonneg_int_field(data, "tile_height")
+
     return EntityRef(
         name=name,
         position=_parse_position(data.get("position"), "position"),
@@ -123,6 +186,13 @@ def _parse_entity(obj: Any) -> EntityRef:
         force=force,
         health_ratio=health_ratio,
         status=status,
+        direction=direction,
+        mirroring=mirroring,
+        drop_position=drop_position,
+        pickup_position=pickup_position,
+        fluidboxes=fluidboxes,
+        tile_width=tile_width,
+        tile_height=tile_height,
     )
 
 

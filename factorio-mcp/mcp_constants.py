@@ -275,10 +275,12 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "observe",
         "description": (
-            "Filtered, paginated area detail: entity rows (type/ghost/status/health) and "
-            "resource patches. Same offset/limit applied independently to both lists; page "
-            "until has_more and resource_has_more are false (nothing silently dropped). "
-            "Tallies live on observe_counts. Find ore here (then world-state) before mine."
+            "Filtered, paginated area detail: entity rows (type/ghost/status/health; "
+            "orientation direction+mirroring; live drop_position/pickup_position ports; "
+            "fluidboxes; tile_width/tile_height footprint) and resource patches. Same "
+            "offset/limit applied independently to both lists; page until has_more and "
+            "resource_has_more are false (nothing silently dropped). Tallies live on "
+            "observe_counts. Find ore here (then world-state) before mine."
         ),
         "inputSchema": {
             "type": "object",
@@ -492,8 +494,9 @@ TOOLS: list[dict[str, Any]] = [
             "requires filter and/or prefix (no full-catalog dump); page with "
             "offset/limit (default 50, max 100). Filters: unlocked, locked, "
             "placeable, hand-craftable (OR). Rows include recipes (cap 8), "
-            "place_result/place_cost, unlock_path. Compose get_research for "
-            "tech prereqs; not live craftable counts."
+            "place_result/place_cost, tile_width/tile_height when placeable, "
+            "unlock_path. Compose get_research for tech prereqs; not live "
+            "craftable counts."
         ),
         "inputSchema": {
             "type": "object",

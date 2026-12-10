@@ -27,14 +27,14 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
 1. **`get_inventory`** — confirm the chosen `entity` in character main. For **`burner-mining-drill`**, also need fuel (`wood` and/or `coal`); if fuel is missing, **`mine`** coal after finding it with **`observe`** (`resource_name: "coal"`). For **`electric-mining-drill`**, confirm a powered network reaches the tile (or note that the drill will sit dark until powered). Do not invent items.
 2. **Find the patch** — **`observe`** with `resource_name` for the target ore; page until `has_more` / `resource_has_more` are false (or use world-state helpers over observe JSON). Prefer **`observe_counts`** only for tallies. Never invent ore.
 3. **`move`** near the patch (stand just short of the tile). Poll **`get_state.agent.position`** / `moving` until settled.
-4. **`place`** the chosen `entity` at the patch coordinates (item-cost). Orient so `drop_position` hits a planned **belt** or **chest** when you can (exact facing may need [#197](https://github.com/s1rlon/factogent/issues/197)). On `missing items`, gather/craft — do not free-place. Do **not** treat a furnace input face as the drop cover.
+4. **`place`** the chosen `entity` at the patch coordinates (item-cost) with a Factorio 2.1 **`direction`**. Confirm footprint via **`get_item`** `tile_width`/`tile_height` (burner drill is **not** 3×3) and after place read live **`observe`** `direction` / `mirroring` / **`drop_position`** — aim that dump tile at a planned **belt** or **chest**. On `missing items`, gather/craft — do not free-place. Do **not** treat a furnace input face as the drop cover; do **not** invent dump offsets from facing alone.
 5. **Power the drill:**
    - **Burner** — **`insert`** fuel (`item`: `wood` or `coal`, `inventory`: `fuel`). Prefer coal when wood is scarce. Then **`get_entity_inventory`** at the drill — confirm `fuel` has items. Burner drills have **no** `input`/`output` inventories (`no inventory` on those slots is expected).
    - **Electric** — ensure electricity reaches the drill (existing poles/network). No fuel `insert`. Without power the drill does not mine.
-6. Mined ore **dumps onto the ground** at the output port (`drop_position`). The drill **stalls after ~1 item** on that tile until the pile is cleared. Expected covers are **belt** or **chest** (not a furnace). Post-drop MCP verbs differ:
+6. Mined ore **dumps onto the ground** at the live observe **`drop_position`**. The drill **stalls after ~1 item** on that tile until the pile is cleared. Expected covers are **belt** or **chest** (not a furnace). Post-drop MCP verbs differ:
    - **Belt** — clears/moves ore off the tile. Belts have **no** MCP `fuel`/`input`/`output`; do **not** `take` / `get_entity_inventory` the belt.
    - **Chest** — ore enters chest inventory; `take` / `get_entity_inventory` with `output` on the chest.
-   Without a cover, hand-`mine` **adjacent uncovered ore** or **`mine` at `drop_position` piles** — **never** the tiles under the drill footprint. Piles → **`mine`** (not `take`).
+   Without a cover, hand-`mine` **adjacent uncovered ore** or **`mine` at `drop_position` piles** — **never** the tiles under the drill footprint (`tile_width`×`tile_height`). Piles → **`mine`** (not `take`).
 
 ## Errors
 

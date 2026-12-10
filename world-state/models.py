@@ -12,6 +12,17 @@ class Position:
 
 
 @dataclass(frozen=True)
+class FluidBoxRef:
+    """Compact observe fluid-box / pipe-connection summary (#363)."""
+
+    index: int
+    production_type: str | None = None
+    position: Position | None = None
+    name: str | None = None
+    amount: float | None = None
+
+
+@dataclass(frozen=True)
 class EntityRef:
     name: str
     position: Position
@@ -21,6 +32,13 @@ class EntityRef:
     force: str | None = None
     health_ratio: float | None = None
     status: str | None = None
+    direction: str | None = None
+    mirroring: bool | None = None
+    drop_position: Position | None = None
+    pickup_position: Position | None = None
+    fluidboxes: tuple[FluidBoxRef, ...] | None = None
+    tile_width: int | None = None
+    tile_height: int | None = None
 
 
 @dataclass(frozen=True)

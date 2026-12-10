@@ -1,6 +1,7 @@
 -- Shared area / filter / row helpers for observe and observe_counts.
 
 local util = require("util")
+local observe_entity_detail = require("observe_entity_detail")
 
 local observe_common = {}
 
@@ -354,6 +355,7 @@ function observe_common.entity_row(ent)
   if st ~= nil then
     row.status = st
   end
+  observe_entity_detail.enrich(row, ent, ghost)
   return row
 end
 

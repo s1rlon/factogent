@@ -1356,6 +1356,73 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("result.resources", counts_lua)
         self.assertNotIn("entities =", counts_lua)
 
+    def test_observe_ports_footprint_contract(self) -> None:
+        """Static guard (#363/#354): orientation, ports, fluids, footprint on detail rows."""
+        import re
+
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        common_lua = (mod_dir / "observe_common.lua").read_text(encoding="utf-8")
+        detail_lua = (mod_dir / "observe_entity_detail.lua").read_text(encoding="utf-8")
+        item_lua = (mod_dir / "item.lua").read_text(encoding="utf-8")
+        util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
+        counts_lua = (mod_dir / "observe_counts.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        skill_craft = (
+            ROOT / "skill-library" / "craft-place-crafting-machine" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_inserter = (
+            ROOT / "skill-library" / "inserter-mechanics" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_drill = (
+            ROOT / "skill-library" / "setup-mining-drill" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+        pins = version_pins()
+
+        self.assertEqual(pins["mod"], load_mod_info()["version"])
+        self.assertIn("function util.direction_name", util_lua)
+        self.assertIn("function util.prototype_tile_size", util_lua)
+        self.assertIn('require("observe_entity_detail")', common_lua)
+        self.assertIn("observe_entity_detail.enrich", common_lua)
+        # Detail enrichment lives in observe_entity_detail.lua.
+        self.assertIn("row.direction", detail_lua)
+        self.assertIn("row.mirroring", detail_lua)
+        self.assertIn("supports_direction", detail_lua)
+        self.assertIn("pickup_position", detail_lua)
+        self.assertIn("drop_position", detail_lua)
+        self.assertIn("fluidboxes", detail_lua)
+        self.assertIn("get_fluid_box_pipe_connections", detail_lua)
+        self.assertIn("tile_width", detail_lua)
+        self.assertIn("tile_height", detail_lua)
+        self.assertIn('etype == "inserter"', detail_lua)
+        self.assertIn('etype == "mining-drill"', detail_lua)
+        # get_item placeable footprint.
+        self.assertIn("tile_width", item_lua)
+        self.assertIn("util.prototype_tile_size", item_lua)
+        # Must not grow observe_counts aggregates with ports/footprint.
+        self.assertNotIn("drop_position", counts_lua)
+        self.assertNotIn("tile_width", counts_lua)
+        self.assertNotIn("fluidboxes", counts_lua)
+        # Docs + MCP tool prose.
+        self.assertIn("tile_width", docs_api)
+        self.assertIn("mirroring", docs_api)
+        self.assertIn("pickup_position", docs_api)
+        self.assertIn("fluidboxes", docs_api)
+        observe_tool = next(t for t in mod.TOOLS if t["name"] == "observe")
+        self.assertIn("drop_position", observe_tool["description"])
+        self.assertIn("tile_width", observe_tool["description"])
+        get_item_tool = next(t for t in mod.TOOLS if t["name"] == "get_item")
+        self.assertIn("tile_width", get_item_tool["description"])
+        # Skills: read live dims/ports — no “typically 3×3” assumption.
+        self.assertIn("tile_width", skill_craft)
+        self.assertNotIn("typically **3×3**", skill_craft)
+        self.assertIn("pickup_position", skill_inserter)
+        self.assertIn("drop_position", skill_drill)
+        self.assertIn("tile_width", skill_drill)
+        # No invented from/to aliases in the mod contract.
+        self.assertIsNone(re.search(r'row\.from\s*=', detail_lua))
+        self.assertIsNone(re.search(r'row\.to\s*=', detail_lua))
+
     def test_observe_empty_list_normalization(self) -> None:
         """decode_action_result: Lua {} entities/resources → []."""
         mod = load_server()
