@@ -94,6 +94,37 @@ function util.resolve_direction(name)
   return value, name, nil
 end
 
+-- Reverse map defines.direction id → Factorio 2.1 string name (same enum as place).
+local DIRECTION_NAMES = {}
+for name, id in pairs(defines.direction) do
+  if type(name) == "string" and type(id) == "number" then
+    DIRECTION_NAMES[id] = name
+  end
+end
+
+util.DIRECTION_NAMES = DIRECTION_NAMES
+
+--- Map a defines.direction value to its canonical string name, or nil.
+function util.direction_name(value)
+  if type(value) ~= "number" then
+    return nil
+  end
+  return DIRECTION_NAMES[value]
+end
+
+--- Integer tile footprint from a LuaEntityPrototype (Factorio 2.1).
+function util.prototype_tile_size(proto)
+  if not proto then
+    return nil, nil
+  end
+  local tw = proto.tile_width
+  local th = proto.tile_height
+  if type(tw) == "number" and type(th) == "number" then
+    return tw, th
+  end
+  return nil, nil
+end
+
 function util.dist2(a, b)
   local dx = a.x - b.x
   local dy = a.y - b.y

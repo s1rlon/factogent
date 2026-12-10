@@ -8,7 +8,14 @@ from typing import Any
 
 from collect import collect_observe
 from find import nearest_resource, richest_resource, resources_by_name
-from models import EntityRef, Observation, ObservationCounts, Position, ResourcePatch
+from models import (
+    EntityRef,
+    FluidBoxRef,
+    Observation,
+    ObservationCounts,
+    Position,
+    ResourcePatch,
+)
 from parse import (
     WorldStateError,
     observation_counts_from_result,
@@ -127,6 +134,82 @@ class ParseTests(unittest.TestCase):
         obs = observation_from_result(payload)
         self.assertTrue(obs.entities[0].ghost)
         self.assertEqual(obs.entities[0].ghost_name, "burner-mining-drill")
+
+    def test_parse_ports_and_footprint_optional(self) -> None:
+        """Optional #363/#354 fields parse; old rows without them still work."""
+        payload = _canned_observe(with_resources=False)
+        payload["entities"] = [
+            {
+                "name": "burner-mining-drill",
+                "type": "mining-drill",
+                "position": {"x": 5.0, "y": 5.0},
+                "ghost": False,
+                "force": "player",
+                "direction": "east",
+                "mirroring": False,
+                "drop_position": {"x": 7.0, "y": 5.0},
+                "tile_width": 2,
+                "tile_height": 2,
+            },
+            {
+                "name": "inserter",
+                "type": "inserter",
+                "position": {"x": 1.0, "y": 1.0},
+                "ghost": False,
+                "direction": "north",
+                "mirroring": False,
+                "pickup_position": {"x": 1.0, "y": 0.0},
+                "drop_position": {"x": 1.0, "y": 2.0},
+                "tile_width": 1,
+                "tile_height": 1,
+            },
+            {
+                "name": "chemical-plant",
+                "type": "assembling-machine",
+                "position": {"x": 10.0, "y": 10.0},
+                "ghost": False,
+                "direction": "north",
+                "mirroring": True,
+                "tile_width": 3,
+                "tile_height": 3,
+                "fluidboxes": [
+                    {
+                        "index": 1,
+                        "production_type": "input",
+                        "position": {"x": 9.0, "y": 10.0},
+                        "name": "water",
+                        "amount": 12.5,
+                    }
+                ],
+            },
+        ]
+        payload["matched"] = 3
+        payload["returned"] = 3
+        obs = observation_from_result(payload)
+        drill = obs.entities[0]
+        self.assertEqual(drill.direction, "east")
+        self.assertIs(drill.mirroring, False)
+        self.assertEqual(drill.drop_position, Position(7.0, 5.0))
+        self.assertEqual(drill.tile_width, 2)
+        self.assertEqual(drill.tile_height, 2)
+        inserter = obs.entities[1]
+        self.assertEqual(inserter.pickup_position, Position(1.0, 0.0))
+        self.assertEqual(inserter.drop_position, Position(1.0, 2.0))
+        plant = obs.entities[2]
+        self.assertIs(plant.mirroring, True)
+        self.assertIsNotNone(plant.fluidboxes)
+        assert plant.fluidboxes is not None
+        self.assertEqual(len(plant.fluidboxes), 1)
+        box = plant.fluidboxes[0]
+        self.assertIsInstance(box, FluidBoxRef)
+        self.assertEqual(box.index, 1)
+        self.assertEqual(box.production_type, "input")
+        self.assertEqual(box.name, "water")
+        self.assertEqual(box.amount, 12.5)
+        # Legacy rows without new keys remain valid.
+        legacy = observation_from_result(_canned_observe(with_resources=False))
+        self.assertIsNone(legacy.entities[2].direction)
+        self.assertIsNone(legacy.entities[2].tile_width)
 
     def test_reject_counts_on_detail(self) -> None:
         payload = _canned_observe()

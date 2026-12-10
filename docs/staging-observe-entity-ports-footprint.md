@@ -4,7 +4,7 @@ Cloud-staged Decision/Why/Consequences for PM backport into ai-memory `decisions
 
 ## Decision
 
-1. Extend **`observe` detail rows** (not a new MCP tool, not `observe_counts`) with orientation (`direction` string + `mirroring`), live miner/inserter port positions, and a compact fluid-box summary.
+1. Extend **`observe` detail rows** (not a new MCP tool, not `observe_counts`) with orientation (`direction` string + `mirroring`), live miner `drop_position` / inserter `pickup_position`+`drop_position`, and a compact `fluidboxes[]` summary (`index`, `production_type`, world `position`, optional fluid `name`/`amount`).
 2. Fold **footprint** (`tile_width` / `tile_height`) into the same observe-row enrichment PR, and emit the same dims on **`get_item`** when `place_result` is set.
 3. Prefer live engine values; ports are interpreted only with **direction + mirroring together**.
 

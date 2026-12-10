@@ -323,11 +323,19 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   local place_result_name = place_result and place_result.name or nil
 
   local place_cost = nil
+  local tile_width = nil
+  local tile_height = nil
   if place_result_name then
     place_cost = place_cost_for_entity(place_result_name)
+    -- Footprint from place_result entity prototype (#354).
+    local eproto = place_result
+    if not eproto or eproto.tile_width == nil then
+      eproto = prototypes.entity[place_result_name]
+    end
+    tile_width, tile_height = util.prototype_tile_size(eproto)
   end
 
-  return {
+  local row = {
     name = iname,
     stack_size = iproto.stack_size,
     place_result = place_result_name,
@@ -337,6 +345,11 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
     hand_craftable = flags.hand_craftable,
     recipes = recipe_payload_rows(producing, iname, force, unlock_index),
   }
+  if tile_width ~= nil and tile_height ~= nil then
+    row.tile_width = tile_width
+    row.tile_height = tile_height
+  end
+  return row
 end
 
 local function page_rows(rows, offset, limit)

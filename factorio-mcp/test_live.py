@@ -2717,6 +2717,183 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_observe_ports_footprint(self) -> None:
+        """Live #363/#354: direction+drop on drill, inserter from→to, footprints, mirroring."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Catalog footprints: burner drill / stone furnace ≠ assembler-1 (3×3).
+            footprints: dict[str, tuple[int, int]] = {}
+            for iname in (
+                "burner-mining-drill",
+                "stone-furnace",
+                "assembling-machine-1",
+                "inserter",
+            ):
+                gi = session.request(
+                    "tools/call", {"name": "get_item", "arguments": {"name": iname}}
+                )["result"]
+                self.assertFalse(gi.get("isError", False), gi)
+                row = (json.loads(gi["content"][0]["text"]).get("items") or [None])[0]
+                self.assertIsInstance(row, dict, iname)
+                self.assertIsInstance(row.get("tile_width"), int, row)
+                self.assertIsInstance(row.get("tile_height"), int, row)
+                footprints[iname] = (int(row["tile_width"]), int(row["tile_height"]))
+            self.assertEqual(footprints["assembling-machine-1"], (3, 3))
+            self.assertNotEqual(
+                footprints["burner-mining-drill"], footprints["assembling-machine-1"]
+            )
+            self.assertNotEqual(
+                footprints["stone-furnace"], footprints["assembling-machine-1"]
+            )
+
+            self.assertGreaterEqual(_insert_main_items("burner-mining-drill", 2), 2)
+            self.assertGreaterEqual(_insert_main_items("inserter", 2), 2)
+
+            offsets = (
+                (14, 14),
+                (18, 14),
+                (14, 18),
+                (22, 14),
+                (14, 22),
+                (-14, 14),
+                (14, -14),
+            )
+
+            def _place(name: str, direction: str) -> dict[str, Any] | None:
+                for ox, oy in offsets:
+                    if any(abs(px - ox) < 2 and abs(py - oy) < 2 for _, px, py in placed):
+                        continue
+                    place = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {
+                                "name": name,
+                                "x": float(ox),
+                                "y": float(oy),
+                                "direction": direction,
+                            },
+                        },
+                    )["result"]
+                    if place.get("isError", False):
+                        continue
+                    obj = json.loads(place["content"][0]["text"])
+                    if not obj.get("ok"):
+                        continue
+                    px, py = obj["position"]["x"], obj["position"]["y"]
+                    placed.append((name, px, py))
+                    return obj
+                return None
+
+            north_drill = _place("burner-mining-drill", "north")
+            east_drill = _place("burner-mining-drill", "east")
+            if north_drill is None or east_drill is None:
+                self.skipTest("could not place drills for ports assert (map-tolerant)")
+
+            def _observe_named(name: str, x: float, y: float) -> dict[str, Any] | None:
+                obs = session.request(
+                    "tools/call",
+                    {
+                        "name": "observe",
+                        "arguments": {
+                            "x": float(x),
+                            "y": float(y),
+                            "radius": 4,
+                            "name": name,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(obs.get("isError", False), obs)
+                body = json.loads(obs["content"][0]["text"])
+                for ent in body.get("entities") or []:
+                    if (
+                        isinstance(ent, dict)
+                        and ent.get("name") == name
+                        and abs(float(ent["position"]["x"]) - x) < 1.1
+                        and abs(float(ent["position"]["y"]) - y) < 1.1
+                    ):
+                        return ent
+                return None
+
+            n_ent = _observe_named(
+                "burner-mining-drill",
+                north_drill["position"]["x"],
+                north_drill["position"]["y"],
+            )
+            e_ent = _observe_named(
+                "burner-mining-drill",
+                east_drill["position"]["x"],
+                east_drill["position"]["y"],
+            )
+            self.assertIsNotNone(n_ent, north_drill)
+            self.assertIsNotNone(e_ent, east_drill)
+            assert n_ent is not None and e_ent is not None
+            self.assertEqual(n_ent.get("direction"), "north")
+            self.assertEqual(e_ent.get("direction"), "east")
+            self.assertIs(n_ent.get("mirroring"), False)
+            self.assertIn("drop_position", n_ent)
+            self.assertIn("drop_position", e_ent)
+            self.assertNotEqual(
+                (n_ent["drop_position"]["x"], n_ent["drop_position"]["y"]),
+                (e_ent["drop_position"]["x"], e_ent["drop_position"]["y"]),
+            )
+            self.assertEqual(
+                (n_ent.get("tile_width"), n_ent.get("tile_height")),
+                footprints["burner-mining-drill"],
+            )
+
+            north_ins = _place("inserter", "north")
+            east_ins = _place("inserter", "east")
+            if north_ins is None or east_ins is None:
+                self.skipTest("could not place inserters for ports assert (map-tolerant)")
+            ni = _observe_named(
+                "inserter", north_ins["position"]["x"], north_ins["position"]["y"]
+            )
+            ei = _observe_named(
+                "inserter", east_ins["position"]["x"], east_ins["position"]["y"]
+            )
+            self.assertIsNotNone(ni)
+            self.assertIsNotNone(ei)
+            assert ni is not None and ei is not None
+            self.assertEqual(ni.get("direction"), "north")
+            self.assertEqual(ei.get("direction"), "east")
+            self.assertIn("pickup_position", ni)
+            self.assertIn("drop_position", ni)
+            self.assertNotEqual(
+                (ni["pickup_position"]["x"], ni["pickup_position"]["y"]),
+                (ei["pickup_position"]["x"], ei["pickup_position"]["y"]),
+            )
+            self.assertNotEqual(
+                (ni["drop_position"]["x"], ni["drop_position"]["y"]),
+                (ei["drop_position"]["x"], ei["drop_position"]["y"]),
+            )
+            # Flip writes remain #254 — live assert field presence / false only.
+            self.assertIs(ni.get("mirroring"), False)
+            print("[live] observe ports + footprint ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] observe-ports teardown warn: {exc}")
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()

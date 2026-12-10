@@ -21,11 +21,11 @@ You already need a crafting-machine item or entity on the map (caller chose `nam
 
 ## Workflow
 
-1. **`get_item`** `name=<name>` — confirm unlocked / ingredients / `place_result` / collision size. Re-`get_research` if locked.
+1. **`get_item`** `name=<name>` — confirm unlocked / ingredients / `place_result` / live **`tile_width`×`tile_height`**. Re-`get_research` if locked. Never invent sizes (assembler-1 is 3×3; drills/furnaces differ).
 2. **`get_inventory`** — ensure those ingredients (compose plate / circuit / gear skills as needed). Never invent.
 3. **`craft`** `recipe=<name>` → poll **`get_craft_queue`** / **`get_inventory`** until ≥1 held.
-4. **Clear footprint** — **`observe`** / **`move`** within build distance; leave space for the entity’s collision box (assemblers are typically **3×3**). Avoid trees, rocks, water, and existing machines.
-5. **`place`** `name=<name>` at the chosen tile. Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count).
+4. **Clear footprint** — **`observe`** / **`move`** within build distance; leave space matching the item’s **`tile_width`/`tile_height`** (or the placed row’s dims after a scout place). Avoid trees, rocks, water, and existing machines.
+5. **`place`** `name=<name>` at the chosen tile. Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count); read orientation/`tile_*` from the observe row when needed.
 
 Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.g. `assembling-machine-held` / `assembling-machine-placed` when `name=assembling-machine-1`).
 

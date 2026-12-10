@@ -2,7 +2,14 @@
 
 from collect import collect_observe
 from find import nearest_resource, richest_resource, resources_by_name
-from models import EntityRef, Observation, ObservationCounts, Position, ResourcePatch
+from models import (
+    EntityRef,
+    FluidBoxRef,
+    Observation,
+    ObservationCounts,
+    Position,
+    ResourcePatch,
+)
 from parse import (
     WorldStateError,
     observation_counts_from_result,
@@ -13,6 +20,7 @@ from parse import (
 
 __all__ = [
     "EntityRef",
+    "FluidBoxRef",
     "Observation",
     "ObservationCounts",
     "Position",
