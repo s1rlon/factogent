@@ -19,6 +19,7 @@ from mcp_constants import (  # noqa: E402
     ERR_PASSWORD,
     ERR_RCON,
     ERR_UNREACHABLE,
+    err_mod_too_old,
 )
 
 LOG = logging.getLogger("factogent.mcp")
@@ -42,11 +43,43 @@ def map_exception(exc: BaseException) -> str:
     return ERR_UNREACHABLE
 
 
+def _missing_remote_json(fn: str) -> str:
+    """Lua expression that prints {ok:false,error:loaded mod too old — missing <fn>}."""
+    # fn comes from our tool allowlist / known remotes — not user free text.
+    err = err_mod_too_old(fn).replace("\\", "\\\\").replace('"', '\\"')
+    return f'helpers.table_to_json({{ok=false,error="{err}"}})'
+
+
+def _remote_call_cmd(fn: str, args_expr: str | None = None) -> str:
+    """silent-command: missing factogent.<fn> → JSON error; else remote.call.
+
+    Interface check is precise (avoids labeling unrelated Lua throws as mod-too-old).
+    pcall still wraps the call so a missing-remote race / throw prints JSON instead of
+    an empty RCON body; non-missing errors are re-printed as text for existing decoders.
+    """
+    if args_expr is None:
+        call_expr = f'remote.call("factogent","{fn}")'
+    else:
+        call_expr = f'remote.call("factogent","{fn}",{args_expr})'
+    missing = _missing_remote_json(fn)
+    return (
+        "/silent-command "
+        f'local i=remote.interfaces["factogent"];'
+        f'if not i or not i["{fn}"] then rcon.print({missing}) else '
+        f"local ok,r=pcall(function() return {call_expr} end);"
+        "if ok then rcon.print(r) else "
+        "local e=string.lower(tostring(r));"
+        'if string.find(e,"no such function",1,true) or '
+        'string.find(e,"unknown interface",1,true) then '
+        f"rcon.print({missing}) else rcon.print(tostring(r)) end end end"
+    )
+
+
 def remote_call(fn: str) -> str:
     """One RCON connection; retry once on empty body (mirrors rcon_client CLI)."""
     password = load_password(None)  # may SystemExit → callers map to isError
     host, port = host_port()
-    cmd = f'/silent-command rcon.print(remote.call("factogent", "{fn}"))'
+    cmd = _remote_call_cmd(fn)
     with RconClient(host, port, password) as client:
         out = client.command(cmd)
         if not out.strip():
@@ -64,10 +97,8 @@ def remote_call_with_args(fn: str, args_json: str) -> str:
     """
     password = load_password(None)  # may SystemExit → callers map to isError
     host, port = host_port()
-    cmd = (
-        f"/silent-command rcon.print(remote.call("
-        f'"factogent", "{fn}", helpers.json_to_table(\'{args_json}\')))'
-    )
+    args_expr = f"helpers.json_to_table('{args_json}')"
+    cmd = _remote_call_cmd(fn, args_expr)
     with RconClient(host, port, password) as client:
         out = client.command(cmd)
         if not out.strip():
@@ -95,5 +126,6 @@ __all__ = [
     "remote_call",
     "remote_call_with_args",
     "validate_args_json",
+    "_remote_call_cmd",
     "LOG",
 ]

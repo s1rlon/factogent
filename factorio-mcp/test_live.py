@@ -502,6 +502,7 @@ class TestLive(unittest.TestCase):
             ping_body = json.loads(ping["result"]["content"][0]["text"])
             self.assertEqual(ping_body["ok"], "pong")
             self.assertEqual(ping_body["mcp_version"], version_pins()["mcp"])
+            self.assertEqual(ping_body["mod_version"], version_pins()["mod"])
             state = session.request("tools/call", {"name": "get_state", "arguments": {}})
             self.assertFalse(state["result"].get("isError", False))
             self.assertIsInstance(json.loads(state["result"]["content"][0]["text"])["tick"], int)

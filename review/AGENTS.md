@@ -47,6 +47,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 7. PII and secrets accidentally introduced in the diff.
 8. For `factorio-api/` / game bridge changes: RCON safety (no password logging), localhost/LAN assumptions, empty-body / multi-packet handling when relevant, mod/`remote` consistency with docs.
 9. **MCP version bump:** PRs that change `factorio-mcp/` behavior or `factorio-api/rcon_client.py` imports used by MCP **must** bump `SERVER_INFO.version` in `factorio-mcp/mcp_constants.py` (or explicitly justify why not). A missed bump is a finding — agents/QA rely on `ping.mcp_version` to detect stale long-lived MCP processes.
+10. **Mod version bump / Factorio restart:** PRs that change `factorio-api/mod/factogent-api/` remotes or behavior **must** bump `info.json` version (or explicitly justify why not). Reviewers/QA: Factorio **does not hot-reload mods** — after merge, operators must **restart Factorio** (and ensure `mods/` matches checkout / Release zip) so `ping.mod_version` matches the pin; a fresh MCP process alone is not enough.
 
 ## How to post the review
 
