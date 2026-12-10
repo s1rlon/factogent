@@ -38,6 +38,14 @@ REASON = {
 }
 # Offsets from agent for a 3×3 footprint; prefer clear ground near spawn.
 PLACE_OFFSETS = ((4, 0), (5, 0), (4, 1), (-4, 0), (0, 4), (6, 0), (-5, 0), (0, -4), (3, 3), (-3, 3))
+# Stand west of place center — outside assembling-machine-1 ~3×3 half-extent (~1.5),
+# still inside character build_distance. Do **not** move onto the place tile (#309).
+PLACE_STAND_CLEAR = 3.0
+
+
+def stand_clear_of_place(fx: float, fy: float) -> tuple[float, float]:
+    """Stand outside the 3×3 footprint so can_place_entity is not blocked by the character."""
+    return fx - PLACE_STAND_CLEAR, fy
 
 
 def tool_call(session: Any, name: str, arguments: dict | None = None) -> dict[str, Any]:
@@ -131,7 +139,8 @@ def place_assembler(session: Any, *, sleep_fn: Callable[[float], None]) -> tuple
     ax, ay = agent_xy(session)
     for ox, oy in PLACE_OFFSETS:
         fx, fy = ax + ox, ay + oy
-        tool_call(session, "move", {"x": fx, "y": fy})
+        sx, sy = stand_clear_of_place(fx, fy)
+        tool_call(session, "move", {"x": sx, "y": sy})
         wait_settle(session, sleep_fn=sleep_fn)
         place = tool_call(session, "place", {"name": ASSEMBLER, "x": fx, "y": fy})
         if not place.get("isError"):

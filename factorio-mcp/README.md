@@ -221,11 +221,11 @@ No-LLM proof of first assembling-machine craft+place (compose existing MCP tools
 test-only RCON unlock automation + give plates/gears/circuits
   → get_item assembling-machine-1
   → craft assembling-machine-1 (default count 2 so one stays held after place)
-  → place on clear 3×3 near agent
+  → move beside (not onto) a clear 3×3 tile → place assembling-machine-1
   → critic assembling-machine-held + assembling-machine-placed via observe
 ```
 
-**Bootstrap path (sole documented live path):** test-only tech unlock for `automation` + RCON-give of ingredients — **not** lab compose / pack-give ([#261](https://github.com/s1rlon/factogent/issues/261)). Skill/play path stays honest `lab-research-automation` + gather. Never `set_recipe`; never free `create_entity` on the assertion path. Disposable world: map-gen seed **`284042001`** (#284/#288).
+**Bootstrap path (sole documented live path):** test-only tech unlock for `automation` + RCON-give of ingredients — **not** lab compose / pack-give ([#261](https://github.com/s1rlon/factogent/issues/261)). Ingredient give resolves the agent via `remote.call('factogent','get_state')` (not scenario `/silent-command` `storage` — [#310](https://github.com/s1rlon/factogent/issues/310) / [#248](https://github.com/s1rlon/factogent/issues/248)). Place stands **clear of the 3×3 footprint** then places at the offset ([#309](https://github.com/s1rlon/factogent/issues/309)). Skill/play path stays honest `lab-research-automation` + gather. Never `set_recipe`; never free `create_entity` on the assertion path. Disposable world: map-gen seed **`284042001`** (#284/#288).
 
 ```bash
 python3 factorio-mcp/smoke_assembler_place.py

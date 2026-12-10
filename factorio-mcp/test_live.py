@@ -102,7 +102,11 @@ def _insert_iron_plates(count: int = 200) -> None:
 
 
 def _insert_items(counts: dict[str, int]) -> None:
-    """Test-only RCON fixture: insert named items into the agent character main inventory."""
+    """Test-only RCON fixture: insert named items into the agent character main inventory.
+
+    Resolves the agent via ``remote.call('factogent','get_state')`` — ``/silent-command``
+    ``storage`` is scenario storage, not factogent-api mod storage (#248 / #310).
+    """
     parts: list[str] = []
     for name, count in counts.items():
         n = int(count)
@@ -112,16 +116,18 @@ def _insert_items(counts: dict[str, int]) -> None:
         parts.append(f"n=n+e.insert({{name='{safe}',count={n}}});")
     assert parts, "insert_items requires at least one positive count"
     body = "".join(parts)
+    # Prefer unit from get_state; fall back to first player-force character when
+    # get_state has no agent payload (same practical path QA used on #310).
     lua = (
-        "local unit=storage.agent_character_unit_number;"
-        "local surf_name=storage.agent_character_surface;"
-        "local surf=(surf_name and game.surfaces[surf_name])"
-        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local raw=remote.call('factogent','get_state');"
+        "local data=(type(raw)=='string' and helpers.json_to_table(raw)) or raw;"
+        "local unit=data and data.agent and data.agent.unit_number;"
+        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
         "local force=game.forces['player'];"
         "local n=0;"
-        "if unit and surf and force then "
+        "if surf and force then "
         "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
-        "if e.valid and e.unit_number==unit then "
+        "if e.valid and ((unit and e.unit_number==unit) or (not unit)) then "
         f"{body}"
         "break end end end;"
         "rcon.print(tostring(n))"
