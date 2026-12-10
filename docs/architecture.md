@@ -76,7 +76,7 @@ Classical production/tech planners come later, after the bridge and early skills
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
 | `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |
 | `goal-stack/` | Milestones / curriculum (v0 through assembler craft+place / `assembling-machine-placed`, #12/#13/#252/#290) |
-| `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + lab research #252 + parameterized craft+place crafting-machine #290/#182 + tips→skills inserters/belts #299 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
+| `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + lab research #252 + parameterized craft+place crafting-machine #290/#182 + tips→skills inserters/belts #299 + cargo-landing-pad #412/#375 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
 | `critic/` | Success checks from live MCP state (v0 through `assembling-machine-placed`, #12/#13/#252/#290; never achievements) |
 | `context/` | History clip + summarization (sized for a ~128k window) |
 
