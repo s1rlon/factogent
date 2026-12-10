@@ -14,7 +14,7 @@ Need copper for red science. Compose `setup-mining-drill` (`entity=burner-mining
 ## Workflow
 
 1. **`get_inventory`** — note drill/furnace/fuel/`copper-ore`/`copper-plate`.
-2. Ore: `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=copper-ore`) **or** hand-`mine` (`observe` + `mine` + poll). Prefer a **belt** or **chest** at the drill `drop_position`; `take` from a **chest** cover — **never** `take` from drill `output` (absent) and do **not** use a furnace input face as cover. Hand-`mine` when no cover.
+2. Ore: `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=copper-ore`) **or** hand-`mine` (`observe` + `mine` + poll). Prefer a **belt** or **chest** at the drill `drop_position`; `take` from a **chest** cover — **never** `take` from drill `output` (absent) and do **not** use a furnace input face as cover. **No cover:** `mine` adjacent uncovered copper-ore or **`drop_position` piles** — never under the drill; piles → **`mine`**, not `take`.
 3. Smelt via `smelt-in-stone-furnace`; confirm with **`get_inventory`**.
 
 ## Errors

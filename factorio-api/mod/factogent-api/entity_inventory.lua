@@ -69,6 +69,18 @@ local function has_any_machine_inventory(entity)
   return false
 end
 
+local function is_ground_collectible(ent)
+  -- item-on-ground / trees / resources: use mine, not take (#319).
+  if not ent.valid or ent.name == "character" then
+    return false
+  end
+  if ent.type == "resource" or ent.type == "item-entity" or ent.type == "tree" then
+    return true
+  end
+  local props = ent.prototype and ent.prototype.mineable_properties
+  return props and props.minable and not has_any_machine_inventory(ent)
+end
+
 function entity_inventory.find_entity_target(surface, x, y, name_filter)
   local area = {
     { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
@@ -81,16 +93,28 @@ function entity_inventory.find_entity_target(surface, x, y, name_filter)
   local ents = surface.find_entities_filtered(filter)
   local best
   local best_d2
+  local ground_d2
   for _, ent in pairs(ents) do
-    if ent.valid and ent.name ~= "character" and has_any_machine_inventory(ent) then
+    if ent.valid and ent.name ~= "character" then
       local dx = ent.position.x - x
       local dy = ent.position.y - y
       local d2 = dx * dx + dy * dy
-      if not best_d2 or d2 < best_d2 then
-        best = ent
-        best_d2 = d2
+      if has_any_machine_inventory(ent) then
+        if not best_d2 or d2 < best_d2 then
+          best = ent
+          best_d2 = d2
+        end
+      elseif is_ground_collectible(ent) then
+        if not ground_d2 or d2 < ground_d2 then
+          ground_d2 = d2
+        end
       end
     end
+  end
+  -- Aiming at a pile/resource/tree must not snap to a nearby empty machine
+  -- and misreport missing items — caller should mine (#319).
+  if ground_d2 and (not best_d2 or ground_d2 <= best_d2) then
+    return nil
   end
   return best
 end
