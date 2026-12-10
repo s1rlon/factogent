@@ -65,6 +65,7 @@ Canonical staging bodies:
 - [`staging-lab-feed-set-research.md`](staging-lab-feed-set-research.md) → ingest as `decisions/lab-feed-set-research.md` (lab `lab_input` + get/set research MCP #229 / #251).
 - [`staging-lab-research-loop.md`](staging-lab-research-loop.md) → ingest as `decisions/lab-research-loop-curriculum.md` (goal-stack/critic/skills first lab research #252).
 - [`staging-assembler-craft-place-before-set-recipe.md`](staging-assembler-craft-place-before-set-recipe.md) → ingest as `decisions/assembler-craft-place-before-set-recipe.md` (craft+place assembler before `set_recipe` #290).
+- [`staging-project-starter-inventory.md`](staging-project-starter-inventory.md) → ingest as `decisions/project-starter-inventory.md` (AI starters = project baseline, not freeplay #338).
 - [`staging-parameterized-miner-skill.md`](staging-parameterized-miner-skill.md) → ingest as `decisions/parameterized-miner-skill.md` (one parameterized `setup-mining-drill` skill #182; not per-type burner/electric).
 - [`staging-get-item-catalog.md`](staging-get-item-catalog.md) → ingest as `decisions/get-item-catalog.md` (item browser unlock/craft/place cost #258 vs live craftable #134).
 - [`staging-ping-exposes-loaded-mod-version.md`](staging-ping-exposes-loaded-mod-version.md) → ingest as `decisions/ping-exposes-loaded-mod-version.md` (`ping.mod_version` + missing-remote map #266; complements #224 `mcp_version`).
