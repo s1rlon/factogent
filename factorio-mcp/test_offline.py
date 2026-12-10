@@ -65,13 +65,15 @@ class TestServer(unittest.TestCase):
                     "get_item",
                     "set_research",
                     "set_recipe",
+                    "inspect_terrain",
                     "move",
                     "get_craft_queue",
                     "chat",
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
-            # observe_counts/observe/get_craft_queue/get_research/get_item; writes are NOT.
+            # observe_counts/observe/inspect_terrain/get_craft_queue/get_research/get_item;
+            # writes are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -79,6 +81,7 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["get_entity_inventory"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe_counts"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["inspect_terrain"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_research"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_item"]["annotations"]["readOnlyHint"])
@@ -128,6 +131,13 @@ class TestServer(unittest.TestCase):
             self.assertEqual(
                 set(set_recipe_schema["properties"].keys()),
                 {"x", "y", "recipe", "name", "surface"},
+            )
+            terrain_schema = tool_map["inspect_terrain"]["inputSchema"]
+            self.assertEqual(terrain_schema["required"], ["x", "y"])
+            self.assertFalse(terrain_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(terrain_schema["properties"].keys()),
+                {"x", "y", "radius", "surface"},
             )
             get_research_schema = tool_map["get_research"]["inputSchema"]
             self.assertFalse(get_research_schema.get("additionalProperties", True))
@@ -378,7 +388,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/move closed-port."""
+        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/inspect_terrain/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -400,6 +410,7 @@ class TestServer(unittest.TestCase):
                 "set_recipe",
                 {"x": 0, "y": 0, "recipe": "iron-gear-wheel"},
             ),
+            ("inspect_terrain", {"x": 0, "y": 0}),
             ("move", {"x": 1, "y": 1}),
         )
         for tool_name, arguments in calls:
@@ -587,11 +598,18 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("on_player_joined_game", control_lua)
         self.assertNotIn("show_on_map", agent_lua)
 
-        # Orphan ensure + optional chart-tag blip.
+        # Orphan ensure + optional chart-tag blip + ongoing vision chart (#366).
         self.assertIn('create_entity({\n    name = "character"', agent_lua)
         self.assertIn("add_chart_tag", agent_lua)
         self.assertIn("sync_chart_tag", agent_lua)
         self.assertIn("maybe_sync_chart_tag", tick_lua)
+        self.assertIn("function agent.chart_vision", agent_lua)
+        self.assertIn("function agent.maybe_chart_vision", agent_lua)
+        self.assertIn("VISION_CHART_CHUNK_RADIUS = 2", agent_lua)
+        self.assertIn("5×5 chunks", agent_lua)
+        self.assertNotIn("VISION_CHART_RADIUS = 64", agent_lua)
+        self.assertIn("maybe_chart_vision", tick_lua)
+        self.assertIn("agent.chart_vision", tick_lua)
         bootstrap_body = agent_lua[bootstrap_fn:]
         self.assertIn("ensure_agent_character", bootstrap_body)
 
@@ -1100,6 +1118,30 @@ class TestServer(unittest.TestCase):
         self.assertIn("get_research", mod.SERVER_INSTRUCTIONS)
         self.assertIn("set_research", mod.SERVER_INSTRUCTIONS)
         self.assertIn("lab_input", mod.SERVER_INSTRUCTIONS)
+
+    def test_inspect_terrain_lua_contract(self) -> None:
+        """Static guard: inspect_terrain charted-only + walkability (#358/#366)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        terrain_lua = (mod_dir / "inspect_terrain.lua").read_text(encoding="utf-8")
+        move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        import mcp_announce
+        import mcp_constants as mod
+
+        self.assertIn("function inspect_terrain.run", terrain_lua)
+        self.assertIn("is_chunk_charted", terrain_lua)
+        self.assertIn("MAX_RADIUS = 16", terrain_lua)
+        self.assertIn("DEFAULT_RADIUS = 8", terrain_lua)
+        self.assertIn("SAMPLE_CAP = 20", terrain_lua)
+        self.assertIn("move.tile_blocks_player", terrain_lua)
+        self.assertIn("charted_tiles", terrain_lua)
+        self.assertNotIn("force = args.force", terrain_lua)
+        self.assertIn("function move.tile_blocks_player", move_lua)
+        self.assertIn('require("inspect_terrain")', control_lua)
+        self.assertIn("inspect_terrain = function", control_lua)
+        self.assertIn("inspect_terrain", mod.ACTION_TOOLS)
+        self.assertIn("inspect_terrain", mod.SERVER_INSTRUCTIONS)
+        self.assertNotIn("inspect_terrain", mcp_announce.ANNOUNCE_TOOLS)
 
     def test_set_recipe_lua_contract(self) -> None:
         """Static guard: set_recipe.lua assembling-machine only; furnace rejected (#253)."""
