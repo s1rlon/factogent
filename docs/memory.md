@@ -12,7 +12,7 @@ factogent uses **one** ai-memory project for all **delivery roles** (PM, planner
 - Role contracts live in git (`*/AGENTS.md`); cross-role delivery uses **GitHub Issues** + `docs/plans/<n>-<slug>.md`.
 - Optional: read a **sibling** project with `memory_query` `scopes: [{workspace, project}, …]` when you need shared practice elsewhere. Still **write** delivery knowledge only to `default` / `factogent` unless the PM says otherwise.
 - `global=true` searches every project (FTS-only) when you do not know where a fact lives.
-- **Player exception ([#99](https://github.com/s1rlon/factogent/issues/99) / [#172](https://github.com/s1rlon/factogent/issues/172)):** the local OpenCode player uses workspace **`player`** / project **`session1`** (see [Player harness](#player-harness-local)). That is **not** a delivery-role project and must not receive play writes into `default` / `factogent`.
+- **Player / QA exceptions ([#99](https://github.com/s1rlon/factogent/issues/99) / [#172](https://github.com/s1rlon/factogent/issues/172) / [#185](https://github.com/s1rlon/factogent/issues/185)):** completion OpenCode uses workspace **`player`** / project **`session1`**; QA uses **`player-qa`** / **`session1`** (separate dir — see [Player harness](#player-harness-local) and [`../player-qa/README.md`](../player-qa/README.md)). Neither is a delivery-role project; do not write play/QA notes into `default` / `factogent`.
 
 Rationale: ai-memory `decisions/ai-memory-adoption.md` (delivery single-project); player pin staged in [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md).
 
@@ -27,7 +27,11 @@ This is a **project policy** choice, not a claim that cloud platforms cannot run
 
 ### Player harness (local)
 
-The OpenCode **player** (`player/`) is **local-only**. It uses the **same** existing ai-memory instance via the consultant’s **global** OpenCode plugin (not a second server) under deny-`*` + allowlisted `memory_*` in `player/opencode.jsonc`. Scope is pinned by **`player/.ai-memory.toml`**: workspace **`player`**, project **`session1`** (wipe by bumping to `session2`+). Start with `cd player && opencode` so the nearest-marker walk hits that file — not root `.ai-memory.toml` (`default` / `factogent`). SI / learning continuity writes go **only** to `player` / `session1`; live Factorio MCP remains SoT for tick / inventory / map / win. Cloud delivery agents stay git-only and **never** tunnel LAN memory. How-to: [`player/README.md`](../player/README.md). Staging *why:* [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md).
+The OpenCode **completion player** (`player/`) is **local-only** and **human-launched**. It uses the **same** existing ai-memory instance via the consultant’s **global** OpenCode plugin (not a second server) under deny-`*` + allowlisted `memory_*` in `player/opencode.jsonc`. Scope is pinned by **`player/.ai-memory.toml`**: workspace **`player`**, project **`session1`** (wipe by bumping to `session2`+). Start with `cd player && opencode` so the nearest-marker walk hits that file — not root `.ai-memory.toml` (`default` / `factogent`). SI / learning continuity writes go **only** to `player` / `session1`; live Factorio MCP remains SoT for tick / inventory / map / win. Cloud delivery agents stay git-only and **never** tunnel LAN memory. How-to: [`player/README.md`](../player/README.md). Staging *why:* [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md).
+
+### QA harness (`player-qa/`)
+
+**PM-spawned QA worker** dir ([#185](https://github.com/s1rlon/factogent/issues/185)): **`player-qa/.ai-memory.toml`** pins workspace **`player-qa`** / project **`session1`** — not completion `player` / `session1` and not delivery `factogent`. PM launches the worker (`cd player-qa` before OpenCode/Grok so the nearest marker is correct). Cloud QA stays git-only for delivery memory and must not tunnel LAN ai-memory. How-to: [`player-qa/README.md`](../player-qa/README.md). Staging *why:* [`staging-player-qa-opencode-agent.md`](staging-player-qa-opencode-agent.md).
 
 ### Cloud agents (git-only)
 
@@ -53,7 +57,7 @@ Canonical staging bodies:
 - [`staging-goal-stack-critic-opencode-skills.md`](staging-goal-stack-critic-opencode-skills.md) → ingest as `decisions/goal-stack-critic-opencode-skills.md` (goal-stack + critic v0 via OpenCode skills #12; live MCP critic, no new tools).
 - [`staging-phase-0-red-science-local-skills.md`](staging-phase-0-red-science-local-skills.md) → ingest as `decisions/phase-0-red-science-local-skills.md` (phase-0 red science via OpenCode skills #13; packs held, no new MCP tools).
 - [`staging-player-feedback-gh-issue.md`](staging-player-feedback-gh-issue.md) → ingest as `decisions/player-feedback-gh-issue.md` (player feedback via allowlisted `gh issue create` skill #184; no GitHub MCP).
-- [`staging-player-qa-opencode-agent.md`](staging-player-qa-opencode-agent.md) → ingest as `decisions/player-qa-opencode-agent.md` (separate `player-qa` agent, Grok-CLI-primary / Cloud QA via `.cursor/environment.json` #185).
+- [`staging-player-qa-opencode-agent.md`](staging-player-qa-opencode-agent.md) → ingest as `decisions/player-qa-opencode-agent.md` (PM-spawned `player-qa/` worker dir; Grok / Cloud via `.cursor/environment.json` #185).
 
 ### PM detect / backport checklist
 

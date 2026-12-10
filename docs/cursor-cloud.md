@@ -80,7 +80,7 @@ Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still pas
 
 ## player-qa (Cloud)
 
-Separate QA agent (#185) — **not** completion `player`. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`player/README.md`](../player/README.md).
+**PM-spawned QA worker** workspace [`player-qa/`](../player-qa/) (#185) — **not** a peer of completion `player/`. **Launch ownership:** PM spawns this worker (Cloud/Grok is a common path); completion **`player/`** stays a top-level **human-launched** agent. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`player-qa/README.md`](../player-qa/README.md).
 
 ```bash
 # Terminal A — in-VM Factorio (blocks)
@@ -88,15 +88,15 @@ factorio-api/scripts/start-server.sh
 
 # Terminal B — localhost RCON only (never FACTOGENT_RCON_HOST=LAN)
 python3 factorio-api/rcon_client.py --ping
-cd player
-# Attach Factorio MCP to this VM’s RCON; load qa-instructions.md (Grok:
-#   grok --system-prompt-override "$(cat qa-instructions.md)")
+cd player-qa
+# Attach Factorio MCP to this VM’s RCON; load this dir’s instructions.md (Grok:
+#   grok --system-prompt-override "$(cat instructions.md)")
 # Feedback: file-player-feedback + gh issue list/view for label player-qa.
 # Cloud-injected Issues credential OK for create/list/view on s1rlon/factogent —
 # no PR/merge; never App merge powers; never paste tokens/passwords.
 ```
 
-Hard fails: private LAN RCON from Cloud; treating Cloud QA as blocked pending a new env; running completion **`player`** as Cloud play.
+Hard fails: private LAN RCON from Cloud; treating Cloud QA as blocked pending a new env; running completion **`player/`** as Cloud play; starting QA from `player/` cwd.
 
 ## Secrets (dashboard only)
 

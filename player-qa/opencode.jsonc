@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "player-qa",
+  "skills": ["../skill-library"],
+  "mcp": {
+    "servers": {
+      "factorio": {
+        "type": "local",
+        "command": ["python3", "../factorio-mcp/server.py"],
+        "cwd": ".",
+        "protocol": "legacy",
+        "codemode": false
+      }
+    }
+  },
+  "agents": {
+    "player-qa": {
+      "mode": "primary",
+      "system": "{file:./instructions.md}",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "factorio_*", "resource": "*", "effect": "allow" },
+        { "action": "memory_*", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "*", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label player-qa *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue view * --repo s1rlon/factogent *", "effect": "allow" }
+      ]
+    }
+  }
+}

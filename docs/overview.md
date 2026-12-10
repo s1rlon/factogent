@@ -31,7 +31,8 @@ implement/         # implementing agent instructions
 review/            # PR-reviewing agent instructions
 audit/             # post-merge audit + plan signoff instructions
 factorio-api/      # game bridge tool (mod + RCON client)
-player/            # player workspace: instructions + OpenCode config (exists, v0)
+player/            # top-level human-launched completion agent (exists, v0)
+player-qa/         # PM-spawned QA worker workspace (#185)
 factorio-mcp/      # local Factorio MCP server over factorio-api (exists, v0)
 .cursor/           # Cursor Cloud Agent env (Dockerfile + install)
 .grok/             # Grok workflows (e.g. /next-steps)
@@ -41,7 +42,7 @@ scripts/           # delivery-loop helpers (gh-app-token; not a Factorio tool)
 .secrets/          # App credentials / token cache (gitignored; never commit)
 ```
 
-`player/` holds the play AI's instructions and local MCP-client config only; game bridges and models of the world are **tools**, each its own top-level subdirectory, exposed to the player through the local Factorio MCP server (`factorio-mcp/`). `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, and `scripts/` are role/docs/helper layout, not tools. Runtime game files never go in git.
+`player/` holds the top-level **human-launched** completion agent's instructions and MCP-client config. `player-qa/` is a **PM-spawned QA worker** workspace (separate dir). Game bridges and models of the world are **tools**, each its own top-level subdirectory, exposed through the Factorio MCP server (`factorio-mcp/`). `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, and `scripts/` are role/docs/helper layout, not tools. Runtime game files never go in git.
 
 ## Delivery path
 

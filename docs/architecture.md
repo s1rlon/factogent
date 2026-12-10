@@ -13,7 +13,8 @@ See [factorio-api.md](factorio-api.md).
 What a human starts locally to tell an AI "complete Factorio". It has two parts (plan: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)):
 
 - **`factorio-mcp/` — the game interface.** A local **Factorio MCP server** over `factorio-api`/RCON (Python stdlib, stdio transport). Every game interaction by the player goes through it. Current tools (v0.3): `ping` and `get_state` (read-only); **`get_inventory`** (full uncapped five-inventory read, #105; prefer over the capped `get_state.agent.inventory` snippet); **`get_entity_inventory`** / **`insert`** / **`take`** (reachable machine fuel/input/output, #135; module slots deferred #163); **`observe_counts`** (cheap aggregates) + **`observe`** (filtered paginated detail, #100; prefer counts for tallies, page detail until `has_more` false); **`get_craft_queue`** (full uncapped craft-queue read, #106; prefer over the capped `get_state.agent.crafting_queue` snippet); `place` (item-cost from agent inventory); `mine` / `craft` on the mod-managed character via player-like APIs (#62); standalone **`move`** for explore/walk (#89; verify via `get_state.agent.position`; nested `mine.move` is a shared-walk shim). Find ore with `observe` → `world-state.collect_observe` → `move`/`mine`; nothing in observe/world-state creates resources. Chart/fog filter remains #66. First no-LLM vertical play proof (#8): MCP stdio + in-process `nearest_resource(..., name="iron-ore")` (`factorio-mcp/smoke_mine_iron.py`) — not raw RCON CLI. Consultant join-and-watch packaging for move+mine: `factorio-mcp/demo_join_watch_move_mine.py` (#93; see [`operations.md`](operations.md#join-and-watch-demos-capability-gates)).
-- **`player/` — the workspace.** `player/instructions.md` is the client-neutral prompt for the completion **`player`** agent. Sibling **`player-qa`** (#185) uses `player/qa-instructions.md` — a **separate** QA verifier with a **superset** allowlist (not “player + adversarial prompt”). `player/opencode.jsonc` wires both for **OpenCode**: it starts `factorio-mcp`, discovers **`../skill-library`** OpenCode client skills (burner path #10; goal-stack + critic #12; phase-0 red science #13; player feedback #184), keeps `default_agent` = `player` (eight skill IDs + create-only `gh`), and defines primary `player-qa` (`skill` `*` + create/list/view `gh` for the `player-qa` board). Local **Grok CLI** is the day-to-day **`player-qa`** runtime (~80%); OpenCode/Qwen4 is secondary. Feedback is allowlisted skill `file-player-feedback` + `gh issue create` — no GitHub MCP (#184). No code lives here.
+- **`player/` — top-level human-launched completion agent.** `player/instructions.md` + `player/opencode.jsonc` (`default_agent: player`; eight skill IDs + create-only `gh`; ai-memory pin `player` / `session1`). Local-only play. No code.
+- **`player-qa/` — PM-spawned QA worker (#185), not a peer of `player`.** Separate top-level dir (not under `player/`) so cwd alone selects instructions, OpenCode allowlist, and memory pin. `player-qa/instructions.md` + `player-qa/opencode.jsonc` (session entrypoint `default_agent: player-qa` when the PM launches that cwd; **superset** allowlist; pin `player-qa` / `session1`). Not “player + adversarial prompt” and not a second human play agent. PM launches it (often Cloud/Grok on [`.cursor/environment.json`](../.cursor/environment.json) with in-VM RCON; local Grok CLI ~80% of QA runtime; OpenCode/Qwen4 secondary). Both discover **`../skill-library`**. Feedback via `file-player-feedback` + `gh issue create` — no GitHub MCP.
 
 ### Headless actor (character)
 
@@ -36,9 +37,11 @@ The agent’s body is a real Factorio **`character` entity**, **spawned and owne
 **Where it runs:**
 
 - Completion **`player`**: **locally only** (localhost/LAN RCON). Cloud Agents develop the repo; they do **not** run completion play sessions or attach Factorio MCP for that harness.
-- **`player-qa` exception (#185):** Cloud Grok may run QA on the **ready** env [`.cursor/environment.json`](../.cursor/environment.json) (Dockerfile/`install.sh` already provide Factorio under `.cache/`) with **in-VM localhost RCON only**. Never tunnel private LAN RCON from Cloud. Recipes: [`player/README.md`](../player/README.md), [`cursor-cloud.md`](cursor-cloud.md#player-qa-cloud).
+- **`player-qa` exception (#185):** Cloud Grok may run QA on the **ready** env [`.cursor/environment.json`](../.cursor/environment.json) (Dockerfile/`install.sh` already provide Factorio under `.cache/`) with **in-VM localhost RCON only**. Never tunnel private LAN RCON from Cloud. Recipes: [`player-qa/README.md`](../player-qa/README.md), [`cursor-cloud.md`](cursor-cloud.md#player-qa-cloud).
 
-**Model (preference):** completion OpenCode play prefers locally hosted **Qwen4-35B-A3B** on the **local model host**. **`player-qa`** prefers **local Grok CLI** for most sessions; OpenCode/Qwen4 is for secondary QA checks; Cloud Grok is the third path on `.cursor/environment.json`. Provider/endpoint config stays out of git. Wiring completion play models remains (#50); #11 verified MCP + OpenCode without a model turn.
+**Launch ownership:** **`player/`** = top-level **human-launched** completion agent. **`player-qa/`** = **PM subagent** (PM spawns the worker; not a peer primary like `player`). QA runtime preference: Grok (local CLI ~80% or Cloud); OpenCode/Qwen4 secondary when the PM wants a Qwen4 check.
+
+**Model (preference):** completion OpenCode play prefers locally hosted **Qwen4-35B-A3B** on the **local model host**. QA prefers **Grok**. Provider/endpoint config stays out of git. Wiring completion play models remains (#50); #11 verified MCP + OpenCode without a model turn.
 
 **Expected runtime characteristics** (design inputs, not gates): about **128k-token context** and about **90 tok/s** generation.
 
@@ -67,7 +70,8 @@ Classical production/tech planners come later, after the bridge and early skills
 
 | Directory | Role |
 |---|---|
-| `player/` | Player workspace: completion + QA instructions + OpenCode config (`player` / `player-qa`), no code (exists, v0) |
+| `player/` | Top-level human-launched completion agent workspace (exists, v0) |
+| `player-qa/` | PM-spawned QA worker workspace: own instructions + OpenCode + `.ai-memory.toml` (#185) |
 | `factorio-api/` | RCON + Lua bridge (exists) |
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
 | `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |

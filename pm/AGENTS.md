@@ -81,7 +81,7 @@ Out-of-band after cloud docs land: ingest staging such as [`docs/staging-cloud-h
 
 1. **Drive the workflow loop** in `docs/workflow.md`: after merge → spawn planner → await audit Issues → gate on `SIGNOFF` → spawn implementor → spawn reviewer → hand merge to consultant → repeat.
 2. **GitHub identity duty:** ensure reviewer/auditor sessions prefer the `donotmakemistake` App (`scripts/gh-app-token`) when secrets exist; keep author/PR-open identity off the App. When a Cloud harness write-denies `gh`, accept drafted review/Issue bodies from agents and post (or spawn a local session) — do not ask them to raw-API around the deny.
-3. **Spawn the right role** with the right contract file loaded. Prefer many focused subagents over one overloaded session.
+3. **Spawn the right role** with the right contract file loaded. Prefer many focused subagents over one overloaded session. For Factorio tool/skill verify, spawn the **`player-qa`** worker from [`player-qa/`](../player-qa/) (separate dir; PM-owned launch — often Cloud/Grok; not a peer of human-launched `player/`).
 4. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier.
 5. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
 6. **Own the GitHub Issues board** (slices + standing work + audit triage). In-repo `ISSUES.md` is deprecated.

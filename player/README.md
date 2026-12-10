@@ -1,82 +1,22 @@
 # player
 
-Workspace for Factorio agents. **Instructions + local MCP-client config only — no code.**
+Workspace for the AI that **plays** Factorio (completion harness). **Instructions + local MCP-client config only — no code.**
 
-Two **sibling** primary agents share this cwd:
+**Local only.** Play sessions run against private RCON on localhost/LAN. Cloud delivery agents never play and never get the Factorio MCP.
 
-| Agent | Role | Instructions | Cloud Factorio? |
-|---|---|---|---|
-| **`player`** (default) | Completion play | `instructions.md` | **No** — local/LAN only |
-| **`player-qa`** | Separate QA verifier (superset tools) | `qa-instructions.md` | **Yes** — ready path on [`.cursor/environment.json`](../.cursor/environment.json), **in-VM RCON only** |
-
-`player-qa` is **not** a subset of `player` and **not** “player + adversarial prompt.” Play skills are a small subset of QA work. OpenCode `agents.player-qa` is the reviewable allowlist SoT; other harnesses must not exceed it.
+**Launch ownership:** this is a **top-level human-launched** completion agent (consultant starts the local OpenCode play session). QA is a **PM-spawned worker** in a **separate directory** — [`../player-qa/`](../player-qa/) — not a peer play agent. Do not run QA from here.
 
 ## Contents
 
 | File | Role |
 |---|---|
-| `instructions.md` | Completion `player` prompt (client-neutral) |
-| `qa-instructions.md` | QA `player-qa` prompt (client-neutral; shared across harnesses) |
-| `opencode.jsonc` | OpenCode: starts `factorio-mcp`, discovers `../skill-library`, defines `player` + `player-qa` |
+| `instructions.md` | Client-neutral prompt (goal, tools-only, live-state rules) |
+| `opencode.jsonc` | OpenCode project config: starts `factorio-mcp`, discovers `../skill-library`, defines the `player` agent |
 | `.ai-memory.toml` | Nearest-marker pin: workspace `player` / project `session1` (not delivery `factogent`) |
 
-No model, provider, endpoint, or key is committed.
+No model, provider, endpoint, or key is committed. The local model (preference: Qwen4-35B-A3B on the LAN host) lives in the consultant's global OpenCode config or env.
 
-## RCON / MCP by path
-
-| Path | Factorio / RCON |
-|---|---|
-| Local Grok CLI / OpenCode | Private LAN or localhost on the play host |
-| **Cloud Grok** ([`.cursor/environment.json`](../.cursor/environment.json)) | **In-VM** Factorio + **localhost** RCON only — never private LAN tunnel; never publish LAN RCON |
-| Completion **`player`** | Local/LAN only — never Cloud play / never Factorio MCP on generic delivery Cloud agents |
-
-Password stays out of prompts, Issues, and PR text.
-
----
-
-## `player-qa` — triple harness
-
-Whole-session workflow (all paths): **START → PICK WORK → PROBE / VERIFY → FILE FEEDBACK → STOP → HANDOFF TO PM**. Details in `qa-instructions.md`. Feedback via skill **`file-player-feedback`** (#184). Board pick: Issues labeled **`player-qa`** (seed queue is a follow-up after this harness lands).
-
-### 1. Local Grok CLI (primary ~80%)
-
-```bash
-# Terminal A — headless Factorio (local/LAN)
-factorio-api/scripts/start-server.sh
-
-# Terminal B — from this directory
-cd player
-# One-time (user or project scope). Do not paste RCON password into prompts.
-grok mcp add factorio -- python3 ../factorio-mcp/server.py
-# QA session: override system prompt; keep allow surface ≤ OpenCode player-qa SoT
-grok --system-prompt-override "$(cat qa-instructions.md)"
-```
-
-Confirm with a live `factorio_ping` / `factorio_get_state` (or `grok mcp doctor`). Use `file-player-feedback` + allowlisted `gh issue list/view` for the `player-qa` queue. Do not enable `shell *`.
-
-### 2. OpenCode / Qwen4 (secondary)
-
-```bash
-cd player
-opencode   # select agent player-qa (default_agent stays player)
-```
-
-Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, plus narrow shell — `gh issue create --repo s1rlon/factogent *`, `gh issue list --repo s1rlon/factogent --label player-qa *`, `gh issue view * --repo s1rlon/factogent *`.
-
-### 3. Cloud Grok (ready third path)
-
-Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (Dockerfile + [`install.sh`](../.cursor/install.sh) already install Factorio under `.cache/` — not a future build-out). Ops: [`docs/cursor-cloud.md`](../docs/cursor-cloud.md).
-
-1. Boot a Cloud / Grok Build session on that env.
-2. Background in-VM Factorio (`factorio-api/scripts/start-server.sh`); wait for localhost RCON (`rcon_client.py --ping`).
-3. `cd player`; load `qa-instructions.md`; attach Factorio MCP to **localhost RCON only** (same intent as local Grok; never LAN host/password from Cloud).
-4. Cloud-injected Issues credential OK for create/list/view on `s1rlon/factogent` only — no PR/merge; never App merge powers.
-
-Contrast: **QA Cloud ready** on this env vs **completion `player` Cloud forbidden**.
-
----
-
-## Completion `player` (OpenCode, local only)
+## OpenCode session
 
 1. Start the headless Factorio server (`factorio-api/scripts/start-server.sh`).
 2. From this directory:
@@ -90,13 +30,13 @@ OpenCode picks the `player` agent (`default_agent`), starts `factorio-mcp` over 
 
 ### Player feedback (`gh` on the play host)
 
-Feedback/bugs from a **completion** play session land on GitHub Issues via skill **`file-player-feedback`** (#184) — **not** GitHub MCP, **not** Cloud Agent `GH_TOKEN`, **not** the `donotmakemistake` App token.
+Feedback/bugs from a play session land on GitHub Issues via skill **`file-player-feedback`** (#184) — **not** GitHub MCP, **not** Cloud Agent `GH_TOKEN`, **not** the `donotmakemistake` App token.
 
 1. On the **local play host**: `gh auth login` (or existing local credential) with Issues write on `s1rlon/factogent`. Check with `gh auth status`.
 2. In `cd player && opencode`, load skill `file-player-feedback` and create one throwaway labeled Issue (`player-feedback` + `bug` or `enhancement`); consultant may close it after verify.
 3. Confirm deny still blocks unrelated shell (e.g. `gh pr list`, bare `echo`). Cloud delivery agents do not play and do not use this path.
 
-(`player-qa` reuses the same create skill; Cloud QA may use Cloud-injected Issues auth — see above.)
+(`player-qa/` reuses the same create skill; see [`../player-qa/README.md`](../player-qa/README.md).)
 
 ### ai-memory (local SI / learning)
 
@@ -117,7 +57,7 @@ Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can
 
 ## Other MCP clients
 
-Reuse `instructions.md` (completion) or `qa-instructions.md` (QA) as the system prompt. Launch the server with:
+Reuse `instructions.md` as the system prompt. Launch the server with:
 
 ```bash
 python3 <repo>/factorio-mcp/server.py
@@ -127,4 +67,4 @@ python3 <repo>/factorio-mcp/server.py
 
 **Join-and-watch (not this harness):** consultant observes scripted move+mine demos without OpenCode — `factorio-mcp/demo_join_watch_move_mine.py` (#93). Join recipe: [`docs/operations.md`](../docs/operations.md#join-and-watch-demos-capability-gates). LLM play while a human watches remains [#50](https://github.com/s1rlon/factogent/issues/50).
 
-Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness).
+Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness). QA: [`../player-qa/README.md`](../player-qa/README.md).
