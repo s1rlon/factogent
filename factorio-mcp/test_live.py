@@ -312,6 +312,129 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_place_direction_cardinals(self) -> None:
+        """place.direction string names orient a drill on all four cardinals (#197)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Unknown / numeric directions must fail before placement.
+            bad = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "burner-mining-drill",
+                        "x": 50,
+                        "y": 50,
+                        "direction": "not-a-direction",
+                    },
+                },
+            )["result"]
+            self.assertTrue(bad.get("isError", False), bad)
+            self.assertEqual(bad["content"][0]["text"], "bad arguments")
+
+            bad_num = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "burner-mining-drill",
+                        "x": 50,
+                        "y": 50,
+                        "direction": 8,
+                    },
+                },
+            )["result"]
+            self.assertTrue(bad_num.get("isError", False), bad_num)
+            self.assertEqual(bad_num["content"][0]["text"], "bad arguments")
+
+            # Four drills for four cardinals (test fixture; starters only grant one).
+            self.assertGreaterEqual(_insert_main_items("burner-mining-drill", 4), 4)
+
+            expected = {
+                "north": 0,
+                "east": 4,
+                "south": 8,
+                "west": 12,
+            }
+            oriented: dict[str, bool] = {}
+            offsets = ((12, 12), (16, 12), (12, 16), (20, 12), (12, 20), (24, 12), (-12, 12), (12, -12))
+            for name, want in expected.items():
+                placed_one = False
+                for ox_try, oy_try in offsets:
+                    # Skip tiles already used by this test.
+                    if any(abs(px - ox_try) < 2 and abs(py - oy_try) < 2 for _, px, py in placed):
+                        continue
+                    place = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {
+                                "name": "burner-mining-drill",
+                                "x": float(ox_try),
+                                "y": float(oy_try),
+                                "direction": name,
+                            },
+                        },
+                    )["result"]
+                    if place.get("isError", False):
+                        continue
+                    obj = json.loads(place["content"][0]["text"])
+                    self.assertTrue(obj["ok"], obj)
+                    self.assertEqual(obj["direction"], name)
+                    ox, oy = obj["position"]["x"], obj["position"]["y"]
+                    placed.append(("burner-mining-drill", ox, oy))
+                    raw = _rcon_exec(
+                        "/silent-command "
+                        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                        f"local ents=surf.find_entities_filtered{{name='burner-mining-drill',"
+                        f"position={{x={ox},y={oy}}},radius=1}};"
+                        "local d=-1;"
+                        "for _,e in pairs(ents) do if e.valid then d=e.direction break end end;"
+                        "rcon.print(tostring(d))"
+                    )
+                    self.assertEqual(
+                        int(raw.strip()),
+                        want,
+                        f"in-world direction for {name}: got {raw!r}, want {want}",
+                    )
+                    oriented[name] = True
+                    placed_one = True
+                    break
+                if not placed_one:
+                    print(f"[live] place direction={name} blocked on tried tiles (map-tolerant)")
+
+            if len(oriented) == 0:
+                self.skipTest("could not place drill for any cardinal (map-tolerant)")
+            missing = [n for n in expected if n not in oriented]
+            if missing:
+                self.skipTest(
+                    f"placed {sorted(oriented)} but map blocked {missing} (map-tolerant)"
+                )
+            print(f"[live] place direction cardinals ok ({sorted(oriented)})")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place-direction teardown warn: {exc}")
+            session.close()
+
     def test_freeplay_starter_inventory(self) -> None:
         """Create grants starters + gun-slot pistol; ensure-after-find does not re-grant (#102)."""
         _force_recreate_agent_character()

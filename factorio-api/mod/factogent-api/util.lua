@@ -74,6 +74,22 @@ function util.direction_toward(from, to)
   return util.DIR_OCTANTS[octant + 1]
 end
 
+-- Resolve place.direction string names via defines.direction (Factorio 2.1).
+-- Returns direction_value, canonical_name, err. Numbers are never accepted.
+function util.resolve_direction(name)
+  if name == nil then
+    return defines.direction.north, "north", nil
+  end
+  if type(name) ~= "string" or name == "" then
+    return nil, nil, "bad arguments"
+  end
+  local value = defines.direction[name]
+  if value == nil then
+    return nil, nil, "bad arguments"
+  end
+  return value, name, nil
+end
+
 function util.dist2(a, b)
   local dx = a.x - b.x
   local dy = a.y - b.y
