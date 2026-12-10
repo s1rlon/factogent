@@ -9,7 +9,11 @@
         "command": ["python3", "../factorio-mcp/server.py"],
         "cwd": ".",
         "protocol": "legacy",
-        "codemode": false
+        "codemode": false,
+        // #262 / #356: co-present humans see [factogent] write-tool lines.
+        "environment": {
+          "FACTOGENT_ANNOUNCE": "1"
+        }
       }
     }
   },

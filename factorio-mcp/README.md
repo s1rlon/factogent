@@ -48,7 +48,7 @@ Env (same as `factorio-api`):
 | `FACTOGENT_RCON_HOST` | `127.0.0.1` |
 | `FACTOGENT_RCON_PORT` | `27015` |
 | `FACTOGENT_RCON_PASSWORD` | (else `.cache/rcon.password`) |
-| `FACTOGENT_ANNOUNCE` | unset/`0` (off). Set to `1` to print write-tool calls into the Factorio chat console via `factogent.announce` (`[factogent] <tool> <args>`). Silent for `ping` / `get_state` / `observe*` / heavy reads. Default **off**. |
+| `FACTOGENT_ANNOUNCE` | unset/`0` (off) for bare Python / Offline CI. Set to `1` to print write-tool calls into Factorio chat via `factogent.announce` (`[factogent] <tool> <args>`). Silent for `ping` / `get_state` / `observe*` / heavy reads. OpenCode local MCP configs set `environment.FACTOGENT_ANNOUNCE=1` ([#356](https://github.com/s1rlon/factogent/issues/356)); restart the MCP process after config changes. |
 | `FACTOGENT_LOG_LEVEL` | `WARNING` (logs → stderr only) |
 
 Stdout is JSON-RPC only. Logs go to stderr.

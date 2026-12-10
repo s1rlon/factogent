@@ -15,7 +15,11 @@
         "command": ["python3", "../factorio-mcp/server.py"],
         "cwd": ".",
         "protocol": "legacy",
-        "codemode": false
+        "codemode": false,
+        // #262 / #356: join-and-watch / live-demo tool stream in chat.
+        "environment": {
+          "FACTOGENT_ANNOUNCE": "1"
+        }
       }
     }
   },
