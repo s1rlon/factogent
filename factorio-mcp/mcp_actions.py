@@ -109,6 +109,23 @@ def _normalize_empty_list_field(obj: dict[str, Any], key: str) -> None:
         obj[key] = []
 
 
+def _normalize_research_lists(obj: dict[str, Any]) -> None:
+    """Normalize empty Lua {} lists on get_research payloads."""
+    _normalize_empty_list_field(obj, "technologies")
+    _normalize_empty_list_field(obj, "queue")
+    _normalize_empty_list_field(obj, "filter")
+    techs = obj.get("technologies")
+    if not isinstance(techs, list):
+        return
+    for tech in techs:
+        if not isinstance(tech, dict):
+            continue
+        _normalize_empty_list_field(tech, "prerequisites")
+        cost = tech.get("science_cost")
+        if isinstance(cost, dict):
+            _normalize_empty_list_field(cost, "ingredients")
+
+
 def decode_action_result(raw: str) -> dict[str, Any]:
     """Decode a {ok,...} JSON result from the mod into a tool result dict."""
     obj, err = _parse_ok_envelope(raw)
@@ -118,6 +135,8 @@ def decode_action_result(raw: str) -> dict[str, Any]:
     # observe detail pages; harmless no-ops for other action tools.
     _normalize_empty_list_field(obj, "entities")
     _normalize_empty_list_field(obj, "resources")
+    # get_research lists (also no-op when keys absent).
+    _normalize_research_lists(obj)
     return tool_result(json.dumps(obj, separators=(",", ":")))
 
 

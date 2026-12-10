@@ -9,11 +9,10 @@ local entity_inventory = {}
 local INV_KEY_ORDER = { "fuel", "input", "output" }
 
 -- defines.inventory numeric constants collide across entity types (chest == fuel == 1;
--- crafter_input == mining_drill_modules == 2). Gate by entity.type before using them.
+-- crafter_input == mining_drill_modules == 2; lab_input is distinct). Gate by type.
 local CRAFTER_INV_TYPES = {
   ["assembling-machine"] = true,
   ["furnace"] = true,
-  ["lab"] = true,
   ["rocket-silo"] = true,
 }
 
@@ -26,6 +25,13 @@ local CHEST_TYPES = {
 }
 
 local function resolve_machine_inventory(entity, key)
+  -- Labs use lab_input only (#229); never crafter_input / fuel / output aliases.
+  if entity.type == "lab" then
+    if key == "input" then
+      return entity.get_inventory(defines.inventory.lab_input)
+    end
+    return nil
+  end
   if key == "fuel" then
     return entity.get_fuel_inventory()
   end

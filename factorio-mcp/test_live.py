@@ -2041,6 +2041,224 @@ class TestLive(unittest.TestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_lab_feed_and_set_research(self) -> None:
+        """Lab insert uses lab_input; set_research queues tech on force player (#229)."""
+        import time
+
+        def _player_force_research() -> tuple[str | None, float]:
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            payload = json.loads(state["result"]["content"][0]["text"])
+            for force in payload.get("forces") or []:
+                if force.get("name") == "player":
+                    return force.get("current_research"), float(
+                        force.get("research_progress") or 0
+                    )
+            return None, 0.0
+
+        def _cancel_research_queue() -> None:
+            lua = (
+                "local f=game.forces['player'];"
+                "if f then f.research_queue={}; f.cancel_current_research() end;"
+                "rcon.print('ok')"
+            )
+            out = _rcon_exec(f"/silent-command {lua}")
+            assert "ok" in out, f"cancel research failed: {out!r}"
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Fixture: lab item + red packs in character main (test-only RCON give).
+            self.assertGreater(_insert_main_items("lab", 1), 0)
+            self.assertGreater(_insert_main_items("automation-science-pack", 10), 0)
+
+            lab_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                place_lab = session.request(
+                    "tools/call",
+                    {"name": "place", "arguments": {"name": "lab", "x": ox, "y": oy}},
+                )["result"]
+                if not place_lab.get("isError", False):
+                    obj = json.loads(place_lab["content"][0]["text"])
+                    lab_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("lab", lab_pos[0], lab_pos[1]))
+                    break
+
+            if lab_pos is None:
+                self.skipTest("could not place lab (map-tolerant)")
+
+            lx, ly = lab_pos
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": lx, "y": ly}},
+            )
+            for _ in range(16):
+                time.sleep(0.4)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            feed = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": lx,
+                        "y": ly,
+                        "name": "lab",
+                        "item": "automation-science-pack",
+                        "inventory": "input",
+                        "count": 5,
+                    },
+                },
+            )["result"]
+            self.assertFalse(feed.get("isError", False), feed)
+            feed_obj = json.loads(feed["content"][0]["text"])
+            self.assertEqual(feed_obj["inventory"], "input")
+            self.assertEqual(feed_obj["item"], "automation-science-pack")
+            self.assertEqual(feed_obj["count"], 5)
+
+            read_lab = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": lx, "y": ly, "name": "lab"},
+                },
+            )["result"]
+            self.assertFalse(read_lab.get("isError", False), read_lab)
+            lab_inv = json.loads(read_lab["content"][0]["text"])["inventories"]
+            self.assertIn("input", lab_inv)
+            self.assertNotIn("fuel", lab_inv)
+            self.assertNotIn("output", lab_inv)
+            self.assertGreaterEqual(
+                _inv_count(lab_inv["input"]["items"], "automation-science-pack"), 5
+            )
+
+            # Lab fuel/output stay unavailable.
+            no_fuel = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": lx,
+                        "y": ly,
+                        "name": "lab",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(no_fuel.get("isError", False), no_fuel)
+            self.assertEqual(no_fuel["content"][0]["text"], "no inventory")
+
+            unknown = session.request(
+                "tools/call",
+                {
+                    "name": "set_research",
+                    "arguments": {"name": "not-a-real-technology-xyz"},
+                },
+            )["result"]
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"], "unknown technology")
+
+            _cancel_research_queue()
+            _set_technologies_researched(["automation"], researched=False)
+
+            available = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {"filter": "available", "name": "automation"},
+                },
+            )["result"]
+            self.assertFalse(available.get("isError", False), available)
+            avail_obj = json.loads(available["content"][0]["text"])
+            self.assertEqual(avail_obj.get("matched"), 1)
+            self.assertEqual(len(avail_obj.get("technologies") or []), 1)
+            auto_row = avail_obj["technologies"][0]
+            self.assertEqual(auto_row["name"], "automation")
+            self.assertTrue(auto_row.get("available"))
+            self.assertIsInstance(auto_row.get("prerequisites"), list)
+            cost = auto_row.get("science_cost") or {}
+            self.assertIn("count", cost)
+            self.assertIn("ingredients", cost)
+            self.assertIsInstance(cost["ingredients"], list)
+            self.assertTrue(
+                any(
+                    row.get("name") == "automation-science-pack"
+                    for row in cost["ingredients"]
+                ),
+                cost,
+            )
+
+            queued = session.request(
+                "tools/call",
+                {"name": "set_research", "arguments": {"name": "automation"}},
+            )["result"]
+            self.assertFalse(queued.get("isError", False), queued)
+            queued_obj = json.loads(queued["content"][0]["text"])
+            self.assertTrue(queued_obj.get("queued"))
+            self.assertEqual(queued_obj.get("name"), "automation")
+            self.assertEqual(queued_obj.get("current_research"), "automation")
+
+            current, _progress = _player_force_research()
+            self.assertEqual(current, "automation")
+
+            current_list = session.request(
+                "tools/call",
+                {"name": "get_research", "arguments": {"filter": ["current", "queued"]}},
+            )["result"]
+            self.assertFalse(current_list.get("isError", False), current_list)
+            cur_obj = json.loads(current_list["content"][0]["text"])
+            self.assertEqual(cur_obj.get("current_research"), "automation")
+            self.assertIn("automation", cur_obj.get("queue") or [])
+            self.assertGreaterEqual(cur_obj.get("matched") or 0, 1)
+            self.assertTrue(
+                any(
+                    row.get("name") == "automation" and row.get("current")
+                    for row in cur_obj.get("technologies") or []
+                ),
+                cur_obj,
+            )
+
+            # Already researched → cannot research (no researched=true cheat on play path).
+            _cancel_research_queue()
+            _set_technologies_researched(["automation"], researched=True)
+            already = session.request(
+                "tools/call",
+                {"name": "set_research", "arguments": {"name": "automation"}},
+            )["result"]
+            self.assertTrue(already.get("isError", False), already)
+            self.assertEqual(already["content"][0]["text"], "cannot research")
+            print(f"[live] lab feed + set_research lab={lab_pos} ok")
+        finally:
+            try:
+                _cancel_research_queue()
+                _set_technologies_researched(["automation"], researched=False)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] research teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()

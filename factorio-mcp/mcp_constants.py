@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.11"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.13"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -29,17 +29,22 @@ PLACE_DIRECTION_NAMES = (
 )
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
-    "get_entity_inventory, observe_counts, observe, get_craft_queue) and write "
-    "(place, insert, take, mine, craft, move) on the visible mod-managed agent character. "
+    "get_entity_inventory, observe_counts, observe, get_craft_queue, get_research) and "
+    "write (place, insert, take, mine, craft, set_research, move) on the visible "
+    "mod-managed agent character. "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
     "optional nested mine.move still walks then mines if in range; never teleport. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
     "character inventory contents matter. "
     "Use insert/take/get_entity_inventory for reachable machines (burner drill fuel only; "
-    "stone furnace fuel+input+output; chests as output). Crafter output is take-only — "
-    "insert into furnace/assembler/lab/silo output returns cannot insert; chests still use "
-    "output as their inventory key. Drills dump ore at drop_position — take from a collector "
-    "or hand-mine, never from drill output. Prefer these over raw RCON. "
+    "stone furnace fuel+input+output; lab input via lab_input; chests as output). "
+    "Crafter output is take-only — insert into furnace/assembler/silo output returns "
+    "cannot insert; chests still use output as their inventory key. Feed labs with "
+    "insert inventory=input; browse techs with get_research (filter current/queued/"
+    "locked/researched/available — each row has prerequisites + science_cost); queue "
+    "with set_research; poll get_state.forces[] or get_research for progress. Drills "
+    "dump ore at drop_position — take from a collector or hand-mine, never from drill "
+    "output. Prefer these over raw RCON. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters. "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
@@ -62,7 +67,26 @@ ERR_INVENTORY_INCOMPLETE = "inventory incomplete"
 ARG_MAX_BYTES = 4096
 
 ACTION_TOOLS = frozenset(
-    {"observe", "observe_counts", "place", "insert", "take", "mine", "craft", "move"}
+    {
+        "observe",
+        "observe_counts",
+        "place",
+        "insert",
+        "take",
+        "mine",
+        "craft",
+        "get_research",
+        "set_research",
+        "move",
+    }
+)
+
+_RESEARCH_FILTER_ENUM = (
+    "current",
+    "queued",
+    "locked",
+    "researched",
+    "available",
 )
 
 _ENTITY_INV_WRITE_PROPERTIES: dict[str, Any] = {
@@ -377,6 +401,70 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["recipe"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_research",
+        "description": (
+            "List force-player technologies with filter current/queued/locked/"
+            "researched/available (string or array; OR across values; default "
+            "current+queued+available). Each row includes prerequisites and "
+            "science_cost (count/energy/ingredients). Optional name narrows to one "
+            "tech. Prefer over guessing the tech tree; progress also on get_state."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "filter": {
+                    "description": (
+                        "Technology filter: current, queued, locked, researched, "
+                        "or available (string or short array; OR within filter)."
+                    ),
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "enum": list(_RESEARCH_FILTER_ENUM),
+                        },
+                        {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": list(_RESEARCH_FILTER_ENUM),
+                            },
+                            "minItems": 1,
+                            "maxItems": 5,
+                            "uniqueItems": True,
+                        },
+                    ],
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Optional technology prototype id to inspect.",
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "set_research",
+        "description": (
+            "Queue a technology on force player via LuaForce.add_research "
+            "(no researched=true cheats). Feed labs with insert inventory=input; "
+            "browse with get_research; poll get_state.forces[] or get_research for "
+            "current_research / research_progress. "
+            "Errors: bad arguments, unknown technology, cannot research."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Technology prototype id (e.g. automation).",
+                },
+            },
+            "required": ["name"],
             "additionalProperties": False,
         },
     },

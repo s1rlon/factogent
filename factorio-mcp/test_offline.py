@@ -46,7 +46,7 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly thirteen tools in this order (#135).
+            # Must be exactly fifteen tools in this order (#135 / #229).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
@@ -61,12 +61,14 @@ class TestServer(unittest.TestCase):
                     "take",
                     "mine",
                     "craft",
+                    "get_research",
+                    "set_research",
                     "move",
                     "get_craft_queue",
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
-            # observe_counts/observe/get_craft_queue; writes are NOT.
+            # observe_counts/observe/get_craft_queue/get_research; writes are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -75,6 +77,7 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["observe_counts"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["get_research"]["annotations"]["readOnlyHint"])
             inv_schema = tool_map["get_inventory"]["inputSchema"]
             self.assertEqual(inv_schema.get("properties"), {})
             self.assertFalse(inv_schema.get("additionalProperties", True))
@@ -101,10 +104,33 @@ class TestServer(unittest.TestCase):
             self.assertEqual(obs_schema["properties"]["limit"].get("maximum"), 100)
             for key in ("type", "name", "ghost_name", "ghost", "force", "resource_name", "status"):
                 self.assertIn(key, obs_schema["properties"])
-            for write_name in ("place", "insert", "take", "mine", "craft", "move"):
+            for write_name in (
+                "place",
+                "insert",
+                "take",
+                "mine",
+                "craft",
+                "set_research",
+                "move",
+            ):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
                 )
+            get_research_schema = tool_map["get_research"]["inputSchema"]
+            self.assertFalse(get_research_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(get_research_schema["properties"].keys()),
+                {"filter", "name"},
+            )
+            filter_schema = get_research_schema["properties"]["filter"]
+            self.assertIn("oneOf", filter_schema)
+            set_research_schema = tool_map["set_research"]["inputSchema"]
+            self.assertEqual(set_research_schema["required"], ["name"])
+            self.assertFalse(set_research_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(set_research_schema["properties"].keys()),
+                {"name"},
+            )
             place_dir = tool_map["place"]["inputSchema"]["properties"]["direction"]
             self.assertEqual(place_dir["type"], "string")
             self.assertEqual(place_dir["enum"], list(load_server().PLACE_DIRECTION_NAMES))
@@ -248,7 +274,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/move closed-port: isError, no password leak."""
+        """place/insert/take/mine/craft/get_research/set_research/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -263,6 +289,8 @@ class TestServer(unittest.TestCase):
             ),
             ("mine", {"x": 0, "y": 0}),
             ("craft", {"recipe": "iron-plate"}),
+            ("get_research", {"filter": "available"}),
+            ("set_research", {"name": "automation"}),
             ("move", {"x": 1, "y": 1}),
         )
         for tool_name, arguments in calls:
@@ -837,6 +865,10 @@ class TestServer(unittest.TestCase):
         self.assertIn("CHEST_TYPES", ei_lua)
         self.assertIn('["furnace"] = true', ei_lua)
         self.assertIn('["container"] = true', ei_lua)
+        # Labs are not crafters: lab_input only (#229); never crafter_input fallback.
+        self.assertNotIn('["lab"] = true', ei_lua)
+        self.assertIn("lab_input", ei_lua)
+        self.assertIn('entity.type == "lab"', ei_lua)
         self.assertNotIn("mining-drill", ei_lua)
         self.assertNotIn("pumpjack", ei_lua)
         self.assertIn("crafter_input", ei_lua)
@@ -885,6 +917,38 @@ class TestServer(unittest.TestCase):
         remove_idx = insert_body.find("main.remove")
         self.assertGreater(gate_idx, 0)
         self.assertGreater(remove_idx, gate_idx)
+
+    def test_set_research_lua_contract(self) -> None:
+        """Static guard: research.lua get/set; add_research; no researched=true cheat."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        research_lua = (mod_dir / "research.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn("function research.set", research_lua)
+        self.assertIn("function research.get", research_lua)
+        self.assertIn("add_research", research_lua)
+        self.assertIn("research_unit_ingredients", research_lua)
+        self.assertIn("prerequisites", research_lua)
+        for filt in ("current", "queued", "locked", "researched", "available"):
+            self.assertIn(filt, research_lua)
+        self.assertIn('util.err_result("unknown technology")', research_lua)
+        self.assertIn('util.err_result("cannot research")', research_lua)
+        self.assertIn('util.err_result("bad arguments")', research_lua)
+        # No cheat unlock writes (allow reads / == comparisons; ban assignment).
+        import re
+
+        self.assertIsNone(
+            re.search(r"\.researched\s*=(?!=)", research_lua),
+            "must not assign .researched (cheat unlock)",
+        )
+        self.assertIn('require("research")', control_lua)
+        self.assertIn("get_research", control_lua)
+        self.assertIn("set_research", control_lua)
+        mod = load_server()
+        self.assertIn("get_research", mod.ACTION_TOOLS)
+        self.assertIn("set_research", mod.ACTION_TOOLS)
+        self.assertIn("get_research", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("set_research", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("lab_input", mod.SERVER_INSTRUCTIONS)
 
     def test_place_direction_string_contract(self) -> None:
         """Static guard: place.direction is Factorio 2.1 string names."""
@@ -957,6 +1021,41 @@ class TestServer(unittest.TestCase):
         parsed = json.loads(result["content"][0]["text"])
         self.assertEqual(parsed["entities"], [])
         self.assertEqual(parsed["resources"], [])
+
+    def test_get_research_empty_list_normalization(self) -> None:
+        """decode_action_result: Lua {} research lists → []."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "current_research": None,
+                "research_progress": 0,
+                "research_enabled": True,
+                "queue": {},
+                "filter": {},
+                "matched": 1,
+                "technologies": [
+                    {
+                        "name": "automation",
+                        "prerequisites": {},
+                        "science_cost": {"count": 10, "energy": 1, "ingredients": {}},
+                        "researched": False,
+                        "enabled": True,
+                        "current": False,
+                        "queued": False,
+                        "available": True,
+                        "locked": False,
+                    }
+                ],
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["queue"], [])
+        self.assertEqual(parsed["filter"], [])
+        self.assertEqual(parsed["technologies"][0]["prerequisites"], [])
+        self.assertEqual(parsed["technologies"][0]["science_cost"]["ingredients"], [])
 
 
 if __name__ == "__main__":
