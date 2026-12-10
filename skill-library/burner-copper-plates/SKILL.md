@@ -14,12 +14,12 @@ Need copper for red science. Compose `setup-burner-drill` (on **`copper-ore`**),
 ## Workflow
 
 1. **`get_inventory`** — note drill/furnace/fuel/`copper-ore`/`copper-plate`.
-2. Ore: `setup-burner-drill` on copper **or** hand-`mine` (`observe` + `mine` + poll). **`take`** ore from drill `output` when ready.
+2. Ore: `setup-burner-drill` on copper **or** hand-`mine` (`observe` + `mine` + poll). Prefer a **collector** at the drill `drop_position` and `take` from that entity; **never** `take` from drill `output` (absent). Hand-`mine` when no collector.
 3. Smelt via `smelt-in-stone-furnace`; confirm with **`get_inventory`**.
 
 ## Errors
 
-`out of range` → `move`; `missing items` → gather; no copper on map → stop (never fake ore).
+`out of range` → `move`; `missing items` → gather; `no inventory` on drill `output` → expected; no copper on map → stop (never fake ore).
 
 ## Memory
 

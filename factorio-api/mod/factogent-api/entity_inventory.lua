@@ -8,11 +8,31 @@ local entity_inventory = {}
 
 local INV_KEY_ORDER = { "fuel", "input", "output" }
 
+-- defines.inventory numeric constants collide across entity types (chest == fuel == 1;
+-- crafter_input == mining_drill_modules == 2). Gate by entity.type before using them.
+local CRAFTER_INV_TYPES = {
+  ["assembling-machine"] = true,
+  ["furnace"] = true,
+  ["lab"] = true,
+  ["rocket-silo"] = true,
+}
+
+local CHEST_TYPES = {
+  ["container"] = true,
+  ["logistic-container"] = true,
+  ["infinity-container"] = true,
+  ["temporary-container"] = true,
+  ["linked-container"] = true,
+}
+
 local function resolve_machine_inventory(entity, key)
   if key == "fuel" then
     return entity.get_fuel_inventory()
   end
   if key == "input" then
+    if not CRAFTER_INV_TYPES[entity.type] then
+      return nil
+    end
     return entity.get_inventory(defines.inventory.crafter_input)
   end
   if key == "output" then
@@ -20,11 +40,16 @@ local function resolve_machine_inventory(entity, key)
     if inv then
       return inv
     end
-    inv = entity.get_inventory(defines.inventory.crafter_output)
-    if inv then
-      return inv
+    if CRAFTER_INV_TYPES[entity.type] then
+      inv = entity.get_inventory(defines.inventory.crafter_output)
+      if inv then
+        return inv
+      end
     end
-    return entity.get_inventory(defines.inventory.chest)
+    if CHEST_TYPES[entity.type] then
+      return entity.get_inventory(defines.inventory.chest)
+    end
+    return nil
   end
   return nil
 end

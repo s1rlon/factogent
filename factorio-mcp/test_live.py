@@ -1016,6 +1016,40 @@ class TestLive(unittest.TestCase):
             self.assertTrue(no_input.get("isError", False), no_input)
             self.assertEqual(no_input["content"][0]["text"], "no inventory")
 
+            no_output = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": dx,
+                        "y": dy,
+                        "name": "burner-mining-drill",
+                        "item": "iron-ore",
+                        "inventory": "output",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(no_output.get("isError", False), no_output)
+            self.assertEqual(no_output["content"][0]["text"], "no inventory")
+
+            no_output_ins = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": dx,
+                        "y": dy,
+                        "name": "burner-mining-drill",
+                        "item": "coal",
+                        "inventory": "output",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(no_output_ins.get("isError", False), no_output_ins)
+            self.assertEqual(no_output_ins["content"][0]["text"], "no inventory")
+
             read_d = session.request(
                 "tools/call",
                 {
@@ -1026,9 +1060,11 @@ class TestLive(unittest.TestCase):
             self.assertFalse(read_d.get("isError", False), read_d)
             drill_inv = json.loads(read_d["content"][0]["text"])["inventories"]
             self.assertIn("fuel", drill_inv)
-            self.assertIn("output", drill_inv)
+            self.assertNotIn("output", drill_inv)
             self.assertNotIn("input", drill_inv)
             self.assertNotIn("module", drill_inv)
+            # Electric-drill modules must not appear as input (#195); type-gate is
+            # offline-asserted in entity_inventory.lua (CRAFTER_INV_TYPES).
 
             # Far coordinates → out of range (entity may still be found if we place one).
             far = session.request(

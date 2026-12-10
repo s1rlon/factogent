@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.4"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.5"}
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, get_craft_queue) and write "
@@ -15,8 +15,9 @@ SERVER_INSTRUCTIONS = (
     "optional nested mine.move still walks then mines if in range; never teleport. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
     "character inventory contents matter. "
-    "Use insert/take/get_entity_inventory to fuel and load/unload reachable machines "
-    "(burner drill / stone furnace fuel+input+output); prefer these over raw RCON. "
+    "Use insert/take/get_entity_inventory for reachable machines (burner drill fuel only; "
+    "stone furnace fuel+input+output; chests as output). Drills dump ore at drop_position — "
+    "take from a collector or hand-mine, never from drill output. Prefer these over raw RCON. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters. "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
@@ -154,9 +155,9 @@ TOOLS: list[dict[str, Any]] = [
         "name": "get_entity_inventory",
         "description": (
             "Read fuel/input/output inventories on a reachable player-force machine "
-            "nearest (x, y). Omits nil inventories (e.g. burner drill has no input). "
-            "Does not spawn the character; compose move first when out of range. "
-            "Module slots are out of scope."
+            "nearest (x, y). Omits nil inventories (burner drill: fuel only — no input/"
+            "output; ore dumps at drop_position). Does not spawn the character; compose "
+            "move first when out of range. Module slots are out of scope."
         ),
         "inputSchema": {
             "type": "object",

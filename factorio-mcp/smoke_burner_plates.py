@@ -97,17 +97,10 @@ def do_insert(session: Any, x: float, y: float, name: str, item: str, inv: str, 
 
 
 def ensure_ore(session: Any, items: list[dict[str, Any]], drill: tuple[float, float], patch: Any, *, sleep_fn) -> list[dict[str, Any]]:
+    """Ensure character has iron-ore. Drills dump at drop_position — no drill output take."""
+    del drill  # reserved for future collector-at-drop path (#197 facing)
     if item_count(items, IRON) > 0:
         return items
-    take = tool_call(
-        session,
-        "take",
-        {"x": drill[0], "y": drill[1], "name": DRILL, "item": IRON, "inventory": "output", "count": 5},
-    )
-    if not take.get("isError"):
-        items = inventory(session)
-        if item_count(items, IRON) > 0:
-            return items
     pos = ((ok_json(session, "get_state").get("agent") or {}).get("position") or {})
     origin = (float(pos.get("x") or 0.0), float(pos.get("y") or 0.0))
     before = item_count(items, IRON)
