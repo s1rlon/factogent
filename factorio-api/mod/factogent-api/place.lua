@@ -30,9 +30,9 @@ function place.run(args)
     return util.err_result("bad arguments")
   end
 
-  local direction = args.direction or 0
-  if type(direction) ~= "number" then
-    return util.err_result("bad arguments")
+  local direction, direction_name, derr = util.resolve_direction(args.direction)
+  if derr then
+    return util.err_result(derr)
   end
 
   local surface, serr = util.resolve_surface(args.surface)
@@ -103,6 +103,7 @@ function place.run(args)
   return util.ok_result({
     name = entity.name,
     position = { x = entity.position.x, y = entity.position.y },
+    direction = direction_name,
     inventory = agent.inventory_summary(character),
   })
 end

@@ -89,6 +89,12 @@ class TestServer(unittest.TestCase):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
                 )
+            place_dir = tool_map["place"]["inputSchema"]["properties"]["direction"]
+            self.assertEqual(place_dir["type"], "string")
+            self.assertEqual(place_dir["enum"], list(load_server().PLACE_DIRECTION_NAMES))
+            self.assertNotEqual(place_dir["enum"], [0, 2, 4, 6])
+            for legacy in (0, 2, 4, 6, 8, 12):
+                self.assertNotIn(legacy, place_dir["enum"])
             for write_name in ("insert", "take"):
                 write_schema = tool_map[write_name]["inputSchema"]
                 self.assertEqual(
@@ -356,7 +362,7 @@ class TestServer(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(info["version"], "0.3.8")
+        self.assertEqual(info["version"], "0.3.9")
         self.assertIn("FALLBACK_CREATED_ITEMS", agent_lua)
         self.assertIn('["burner-mining-drill"] = 1', agent_lua)
         self.assertIn('["stone-furnace"] = 1', agent_lua)
@@ -691,14 +697,14 @@ class TestServer(unittest.TestCase):
         self.assertEqual(result_no["content"][0]["text"], "no agent character")
 
     def test_entity_inventory_lua_contract(self) -> None:
-        """Static guard: entity_inventory.lua type-gated inventories; no module; 0.3.8."""
+        """Static guard: entity_inventory.lua type-gated inventories; no module; 0.3.9."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         ei_lua = (mod_dir / "entity_inventory.lua").read_text(encoding="utf-8")
         inv_lua = (mod_dir / "inventory.lua").read_text(encoding="utf-8")
         util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
         control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
         info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["version"], "0.3.8")
+        self.assertEqual(info["version"], "0.3.9")
         self.assertIn("can_reach_entity", ei_lua)
         self.assertIn("get_fuel_inventory", ei_lua)
         self.assertIn("CRAFTER_INV_TYPES", ei_lua)
@@ -729,17 +735,41 @@ class TestServer(unittest.TestCase):
         self.assertIn('require("entity_inventory")', control_lua)
         self.assertIn("entity inventory error", control_lua)
         mod = load_server()
-        self.assertEqual(mod.SERVER_INFO["version"], "0.3.5")
+        self.assertEqual(mod.SERVER_INFO["version"], "0.3.6")
+
+    def test_place_direction_string_contract(self) -> None:
+        """Static guard: place.direction is Factorio 2.1 string names; 0.3.9 / 0.3.6."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
+        util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
+        info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
+        mod = load_server()
+        self.assertEqual(info["version"], "0.3.9")
+        self.assertEqual(mod.SERVER_INFO["version"], "0.3.6")
+        self.assertIn("function util.resolve_direction", util_lua)
+        self.assertIn("defines.direction[name]", util_lua)
+        self.assertIn("util.resolve_direction(args.direction)", place_lua)
+        self.assertIn("direction = direction_name", place_lua)
+        # Must not accept bare numeric direction anymore.
+        self.assertNotIn('type(direction) ~= "number"', place_lua)
+        self.assertNotIn("args.direction or 0", place_lua)
+        names = list(mod.PLACE_DIRECTION_NAMES)
+        self.assertEqual(len(names), 16)
+        for cardinal in ("north", "east", "south", "west"):
+            self.assertIn(cardinal, names)
+        for octant in ("northeast", "southeast", "southwest", "northwest"):
+            self.assertIn(octant, names)
+        self.assertNotEqual(names, [0, 2, 4, 6])
 
     def test_observe_lua_contract(self) -> None:
-        """Static guard: no top-25 / frequency sort; observe_counts registered; 0.3.8."""
+        """Static guard: no top-25 / frequency sort; observe_counts registered; 0.3.9."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         observe_lua = (mod_dir / "observe.lua").read_text(encoding="utf-8")
         counts_lua = (mod_dir / "observe_counts.lua").read_text(encoding="utf-8")
         common_lua = (mod_dir / "observe_common.lua").read_text(encoding="utf-8")
         control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
         info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["version"], "0.3.8")
+        self.assertEqual(info["version"], "0.3.9")
         self.assertIn("observe_counts", control_lua)
         self.assertIn('require("observe_counts")', control_lua)
         self.assertIn('require("observe_common")', observe_lua)

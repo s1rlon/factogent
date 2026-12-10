@@ -6,7 +6,27 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.5"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.6"}
+
+# Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
+PLACE_DIRECTION_NAMES = (
+    "north",
+    "northnortheast",
+    "northeast",
+    "eastnortheast",
+    "east",
+    "eastsoutheast",
+    "southeast",
+    "southsoutheast",
+    "south",
+    "southsouthwest",
+    "southwest",
+    "westsouthwest",
+    "west",
+    "westnorthwest",
+    "northwest",
+    "northnorthwest",
+)
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, get_craft_queue) and write "
@@ -237,9 +257,12 @@ TOOLS: list[dict[str, Any]] = [
                 "x": {"type": "number", "description": "Position x."},
                 "y": {"type": "number", "description": "Position y."},
                 "direction": {
-                    "type": "number",
-                    "description": "Direction: 0, 2, 4, or 6 (default 0).",
-                    "enum": [0, 2, 4, 6],
+                    "type": "string",
+                    "description": (
+                        "Factorio 2.1 defines.direction name "
+                        "(default north). Numbers are rejected."
+                    ),
+                    "enum": list(PLACE_DIRECTION_NAMES),
                 },
                 "surface": {
                     "type": "string",
