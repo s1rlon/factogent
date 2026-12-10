@@ -75,7 +75,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 | `set_research` | `name` (required technology id) | `{ok, name, queued, current_research, research_progress}` or `isError` — force `player` via `add_research`; no `researched=true` cheats |
 | `move` | `x`, `y` (required), optional `surface` | `{ok, status="moving", move, …}` or `isError` — path/walk explore; **no teleport** |
 | `get_craft_queue` | — | `{ok, entries, size, progress, total_count, items}` **full** queue (every entry) or `isError` — not the capped `get_state` snippet |
-| `chat` | `message` (required string) | `{ok:true}` or `isError` — prints `[Clanker] <message>` via `factogent.announce` / `game.print` for all players; ≤120 chars; **does not** require `FACTOGENT_ANNOUNCE` |
+| `chat` | `message` (required string) | `{ok:true}` or `isError` — prints `[Clanker] <message>` via `factogent.announce` / `game.print` for all players; ≤120 **UTF-8 bytes**; **does not** require `FACTOGENT_ANNOUNCE`; apostrophes (`'`) fail closed as `invalid arguments` (#200) |
 
 `observe_counts` / `observe` / `ping` / `get_state` / `get_inventory` / `get_entity_inventory` / `get_craft_queue` / `get_research` / `get_item` have `readOnlyHint: true`. `place`, `insert`, `take`, `mine`, `craft`, `set_research`, `move`, and `chat` do not.
 

@@ -592,9 +592,11 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Post an intentional message into the Factorio chat console for all "
             "connected players (game.print via factogent.announce). Prints as "
-            "[Clanker] <message>, length-capped; independent of FACTOGENT_ANNOUNCE. "
-            "Use for short status or answers to humans — never secrets, PII, RCON, "
-            "or host paths. Distinct from automatic [factogent] tool telemetry (#262)."
+            "[Clanker] <message>, length-capped (UTF-8 bytes); independent of "
+            "FACTOGENT_ANNOUNCE. Use for short status or answers to humans — never "
+            "secrets, PII, RCON, or host paths. Avoid apostrophes (') — RCON arg "
+            "encoding rejects them as invalid arguments (#200). Distinct from "
+            "automatic [factogent] tool telemetry (#262)."
         ),
         "inputSchema": {
             "type": "object",

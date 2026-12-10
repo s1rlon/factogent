@@ -115,6 +115,7 @@ class TestServer(unittest.TestCase):
                 "craft",
                 "set_research",
                 "move",
+                "chat",
             ):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
@@ -1499,9 +1500,11 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("[Clanker] [Clanker]", already)
 
         long_msg = mcp_chat.format_chat_message("x" * 200)
-        self.assertEqual(len(long_msg), mcp_chat.MESSAGE_MAX)
+        self.assertLessEqual(len(long_msg.encode("utf-8")), mcp_chat.MESSAGE_MAX)
         self.assertTrue(long_msg.startswith("[Clanker] "))
         self.assertTrue(long_msg.endswith("…"))
+        # Ellipsis is 3 UTF-8 bytes — must not be sliced mid-glyph by a char-based cap.
+        self.assertTrue(long_msg.encode("utf-8").endswith("…".encode("utf-8")))
 
         with mock.patch.dict(
             os.environ, {"FACTOGENT_RCON_PASSWORD": "super-secret"}, clear=False
@@ -1562,6 +1565,13 @@ class TestServer(unittest.TestCase):
 
         unknown = mcp_actions.call_chat_tool({"message": "x", "extra": 1})
         self.assertTrue(unknown.get("isError", False))
+
+        # Apostrophes fail closed via validate_args_json (#200) — no RCON attempt.
+        with mock.patch.object(mcp_actions, "remote_call_with_args") as rcon:
+            apostrophe = mcp_actions.call_chat_tool({"message": "don't"})
+        rcon.assert_not_called()
+        self.assertTrue(apostrophe.get("isError", False))
+        self.assertEqual(apostrophe["content"][0]["text"], "invalid arguments")
 
         with mock.patch.object(
             mcp_actions, "remote_call_with_args", side_effect=OSError("down")
