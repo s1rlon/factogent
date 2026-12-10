@@ -40,22 +40,23 @@ Vanilla player name+circle remains **impossible** without a connected `LuaPlayer
 ## In scope
 
 1. **Mod actor SoT — orphan character again**
-   - Restore find/ensure/bootstrap around storage `agent_character_unit_number` + `surface.create_entity{name="character"}` (pre-#324 spirit).
+   - Restore find/ensure/bootstrap around storage `agent_character_unit_number` + `surface.create_entity{name="character"}` (pre-#324 orphan path + current starters/bootstrap honesty).
    - Keep create-only freeplay starters (#102) and world-ready bootstrap honesty (#225): spawn orphan on world-ready / ensure; never hijack a connected human observer’s character.
-   - Remove hard dependency on connected `Clanker` / `Clanker not connected` as the product write gate.
-   - Prefer targeting the mod-owned orphan even if a human (or optional future named client) is also connected.
+   - **Anti-#324 bind (explicit):** actor lookup / ensure / bootstrap **never** call or bind to `game.get_player("Clanker")`. Product write gate is orphan ensure success, **not** `Clanker not connected`.
+   - **Drop** `destroy_legacy_orphan` and wait-for-Clanker bootstrap / join-hook paths from #324. Do **not** destroy the mod orphan when someone named Clanker joins; do **not** drive or steal any connected `LuaPlayer.character` (observer or optional curiosity client).
+   - If ops still runs `start-clanker-client.sh` / a player named Clanker is connected: orphan remains SoT; that client’s body is ignored by tools.
 2. **Optional chart-tag blip (same PR if ≪ size budget)**
    - On ensure/bootstrap (and periodically or on move settle): maintain one force chart tag with **`text = "Clanker"`** (optional icon e.g. signal/`virtual-signal` / item icon if clean) at the character position.
    - Update `tag.position` when the character moves (tick throttle or walk-complete — keep cheap).
-   - Destroy/replace stale tags on character recreate; chart chunk if `add_chart_tag` requires charted chunk (API note: chunk must be charted for add; 2.0+ tags can exist independently once placed).
+   - Destroy/replace stale tags on character recreate. **First place:** `LuaForce.add_chart_tag` returns `nil` unless the chunk is **charted** — either `force.chart` the chunk then retry, or soft-fail blip-less (log). Once placed, 2.0+ tags persist independently of chunk chart data; do not conflate those two facts.
    - If audit rejects tags as UX noise → ship **blip-less** orphan restore only; do not block QA unblock on perfect map chrome.
 3. **Ops / scripts**
    - Soft-deprecate `start-clanker-client.sh` as **optional curiosity**, not required for play/QA; update compose/docs so `max_players` need not reserve a Clanker slot.
-4. **Docs / staging**
+4. **Docs / staging** (clear #324 SoT islands)
    - Amend [`docs/architecture.md`](../architecture.md) Connected actor section → orphan character + optional chart-tag; name stays Clanker.
-   - New staging decision [`docs/staging-clanker-orphan-chart-tag.md`](../staging-clanker-orphan-chart-tag.md); mark [`staging-clanker-connected-player.md`](../staging-clanker-connected-player.md) **superseded**; restore headless-actor map note.
-   - Index in [`docs/memory.md`](../memory.md); touch player/qa ops lines that require Clanker connected.
-5. **Tests:** offline Lua/string guards (orphan ensure present; no product-path `Clanker not connected` gate); Offline CI green. Live/QA: headless write (`move`/`get_state`) without a second client.
+   - Staging: [`docs/staging-clanker-orphan-chart-tag.md`](../staging-clanker-orphan-chart-tag.md); mark [`staging-clanker-connected-player.md`](../staging-clanker-connected-player.md) **superseded**; restore headless-actor map note; index in [`docs/memory.md`](../memory.md).
+   - Also update as needed: [`docs/factorio-api.md`](../factorio-api.md), [`docs/operations.md`](../operations.md), [`factorio-mcp/README.md`](../../factorio-mcp/README.md), `qa/instructions.md` (and compose README) wherever they require connected Clanker or forbid orphan `create_entity`.
+5. **Tests:** offline Lua/string guards (orphan ensure present; **no** product-path requirement of `Clanker not connected` / connected-player SoT); Offline CI green. Live/QA: headless write (`move`/`get_state`) without a second client.
 6. **Size:** one reviewable `feat:` PR ≪ 500 lines net (prefer ≪ 400). Split rendering-chart fallback to a follow-up if tags land cleanly.
 
 ## Out of scope
@@ -69,20 +70,27 @@ Vanilla player name+circle remains **impossible** without a connected `LuaPlayer
 ## Steps
 
 1. Branch from `main` only after auditor **`Plan signoff: SIGNOFF`** on this plan.
-2. Restore orphan find/ensure/bootstrap in `agent.lua` (+ control join/bootstrap hooks); drop product connected-Clanker gate; bump `factogent-api` patch.
-3. Add chart-tag create/update/destroy helper; wire to ensure + cheap position sync; fail soft (log) if tag cannot be placed — writes must still work.
-4. Docs/ops/staging/memory index; soft-deprecate Clanker client script.
-5. Offline guards + Offline CI; note live headless smoke.
+2. Restore orphan find/ensure/bootstrap in `agent.lua` (+ control hooks): **remove** `get_player("Clanker")` SoT, `destroy_legacy_orphan`, wait-for-Clanker bootstrap, and join-hook orphan destroy; bump `factogent-api` patch.
+3. Add chart-tag create/update/destroy helper; on first add chart-chunk-then-retry **or** soft-fail blip-less; wire cheap position sync — writes must still work if tag is nil.
+4. Docs/ops/staging/memory index + named SoT islands (`factorio-api.md`, `operations.md`, MCP README, qa instructions, compose README); soft-deprecate Clanker client script.
+5. Offline guards + Offline CI; note live headless smoke (including a post-#324 empty-actor save recreate path if easy).
 6. Open small PR referencing #341; different-agent review; consultant merges.
 
 ## Done when
 
 - [ ] Headless (no Clanker client): write tools succeed against orphan character (no `Clanker not connected` product error).
+- [ ] Actor SoT is orphan only: no `game.get_player("Clanker")` bind; no `destroy_legacy_orphan` / wait-for-Clanker paths; connected Clanker client (if present) is ignored, not driven or used to delete the orphan.
 - [ ] Tools never drive a connected human observer’s character.
-- [ ] Optional: map/minimap shows a **Clanker** chart tag near the AI body for join-and-watch; **or** docs explicitly accept blip-less if tags deferred/rejected.
-- [ ] Architecture + staging amended; connected-Clanker staging marked superseded; memory index updated.
+- [ ] Optional: map/minimap shows a **Clanker** chart tag near the AI body for join-and-watch; **or** docs explicitly accept blip-less if tags deferred/rejected / first-add chart fails soft.
+- [ ] Architecture + staging + listed ops/MCP/qa docs amended; connected-Clanker staging marked superseded; memory index updated.
 - [ ] Clanker client helper not required for QA/play; #322/#339 remain canceled.
 - [ ] Offline CI green; PR reviewably small; auditor **`SIGNOFF`** consumed before coding.
+
+## Risks / open questions
+
+1. **Chart-tag first place needs a charted chunk.** `LuaForce.add_chart_tag` returns `nil` if the chunk is not charted. Implement either `force.chart` around the character then retry, or soft-fail to blip-less (log). Do not treat “2.0+ tags can exist on uncharted chunks once placed” as permission to skip charting on **add**. Writes must not fail if the tag is nil.
+2. **Clanker-client coexistence.** Ops may still run `start-clanker-client.sh` or join a player named `Clanker`. Orphan remains SoT: never bind tools to that `LuaPlayer.character`; never reintroduce #324 join-hook orphan destroy; never prefer connected Clanker over the mod-owned body.
+3. **Post-#324 save migration.** Worlds that shipped under connected-Clanker may have **no** orphan body and no usable `agent_character_unit_number`. Bootstrap/ensure must recreate the orphan; honor create-only starters flag honesty (`agent_starters_granted` / equivalent — grant on first create only, not every ensure). Open: whether any leftover Clanker-player character from an old join should be left alone (yes — ignore; do not adopt or destroy as product path).
 
 ## Related
 
