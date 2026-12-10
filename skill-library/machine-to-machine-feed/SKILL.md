@@ -1,0 +1,65 @@
+---
+name: machine-to-machine-feed
+description: How to set continuous machine↔machine item handoff without character hand-carry — compose inserter-mechanics, belt-lanes-and-splitters, and chests via Factorio MCP; parameterized entity names; surface-agnostic.
+---
+
+# Machine-to-machine feed
+
+Keep items moving **between machines** (and optional **chests** / **belts**) without the character **`take`/`insert`**-carrying every item. One parameterized how-skill for the shared solid-item feed graph on any surface (#182 / #375 / #406). Act only through Factorio MCP (`factorio_*`).
+
+**Compose** (do not duplicate their full tutorials):
+
+| Skill | Role here |
+|---|---|
+| `inserter-mechanics` | Place/fuel/verify inserters; pickup→drop facing; insertion limits |
+| `belt-lanes-and-splitters` | Place belts/splitters; two lanes; observe-only belt flow |
+| (chests in this skill) | Buffer / inventory endpoints — MCP `output` key |
+
+**Parameters** (caller supplies; this skill does not pick goals):
+
+| Arg | Meaning |
+|---|---|
+| `source` / `destination` | Live machine (or chest) positions from **`observe`** — furnaces, assemblers, drills (drop cover), labs, … |
+| `inserter_name` | Inserter id — confirm via **`get_item`** (`burner-inserter`, `inserter`, `long-handed-inserter`, `fast-inserter`, …). |
+| `belt_name` | Optional belt / underground / splitter id — confirm via **`get_item`** (`transport-belt`, `fast-transport-belt`, `underground-belt`, `splitter`, …). |
+| `chest_name` | Optional chest id — confirm via **`get_item`** (`wooden-chest`, `iron-chest`, `steel-chest`, …). |
+
+## When
+
+Need **continuous** solid-item handoff from a producer (or buffer) into a consumer without walking items through character main each tick.
+
+## Workflow
+
+1. **Live endpoints** — **`observe`** source and destination. Read footprints (`tile_width`/`tile_height`), machine **`status`**, and for inserters later **`pickup_position`/`drop_position`**. Never invent coords or inventory contents.
+2. **`get_item` / `get_inventory`** — unlock and stock chosen `inserter_name` (and optional `belt_name` / `chest_name`). Craft/gather first; never invent. Re-`get_research` if locked.
+3. **Pick a handoff shape** (mechanics only — caller chooses which; this skill does not rank layouts):
+   - **Direct inserter** — place one inserter so observe `pickup_position` hits the source inventory face and `drop_position` hits the destination. Follow **`inserter-mechanics`** for place/`direction`/burner fuel/verify.
+   - **Belt path** — source → inserter onto belt → belt run (optional splitter) → inserter into destination. Follow **`belt-lanes-and-splitters`** for place + lane/splitter rules. Belts have **no** MCP `fuel`/`input`/`output` — do **not** `take` / `get_entity_inventory` belts; read flow with **`observe`** / **`observe_counts`**.
+   - **Chest buffer** — source → inserter → chest → inserter → destination (or drill/`drop_position` into a chest cover, then inserter out). Chests are inventory machines: **`insert`/`take`/`get_entity_inventory`** use inventory key **`output`** (chests accept `insert` into `output`; crafter `output` stays take-only).
+4. **Place order** — clear tiles with **`observe`**; **`move`** within build distance; place chest/belt tiles first when they define the path, then inserters whose pickup/drop must land on those tiles. Confirm every entity with **`observe`**. Wrong inserter facing → re-observe, pick another tile / re-place (no rotate write yet — [#254](https://github.com/s1rlon/factogent/issues/254)); do **not** invent rotate.
+5. **Power / fuel** — electric inserters and electric machines need a live electric network (compose power skills when placing generators/poles). Burner inserters: fuel via **`inserter-mechanics`**. Do **not** invent free power.
+6. **Verify continuous flow** — poll **`get_entity_inventory`** on chests (`output`) and machines (`input`/`output`/`fuel` as appropriate) plus **`observe`** items on belts. Flow is continuous when items leave the source and arrive at the destination **without** character `take`/`insert` shuttling. Character inventory tools remain fine for **bootstrap** (first fuel, first seed items) and for reading — not for the steady handoff path.
+7. **Stalls** — if items stop: destination at **insertion limit** / full (see `inserter-mechanics`), wrong pickup/drop tiles, belt lane empty on the inserter’s side, destination unpowered / no recipe / wrong item, or chest full. Re-`observe` and adjust place; do not invent filter/priority GUI tools (splitter filters stay GUI-only today).
+
+Do **not** mint per-machine or per-planet feed skill IDs (`assembler-feed-*`, `nauvis-belt-feed`, …). Surface-agnostic: same procedure on any planet/platform; unique surface properties live in `*-unique-properties` skills.
+
+## Errors
+
+| MCP / mod text | What to do |
+|---|---|
+| `out of range` | **`move`** closer; retry place/insert |
+| `missing items` | Craft/gather named inserter/belt/chest; never invent |
+| `cannot place` | Clear footprint / pick another tile; re-`observe` |
+| `no inventory` on a **belt** | Expected — use observe for items-on-belt; use chest `output` for inventory reads |
+| `no inventory` / `cannot insert` | Wrong entity/key, full slot, or crafter `output` insert (take-only) — chests use `output`; machines use real `input`/`output`/`fuel` |
+| placed but no continuous flow | Missed pickup/drop, lane side, insertion limit, no power/fuel, or still hand-carrying — re-`observe` and fix the machine path |
+
+No Lua, shell, or raw RCON. Fluids → `fluid-pipe-networks` (#405). Logistic chest roles / bots → optional `logistic-chest-roles` (#415). No strategy text.
+
+## Memory
+
+Optional: note a failed handoff tile or facing in player ai-memory (`player` / `session1`). Always re-`observe` live before place/insert — never trust stored coords or counts. Never write into delivery `factogent`.
+
+## Out of scope
+
+Choosing *what* to produce or *which* factory layout to build (Goal/SI). Duplicating full inserter or belt tutorials (compose those skills). Fluid networks. Lab pack research loop details (`lab-research-automation`). Recipe selection (`set_recipe`). Module slots (#163).
