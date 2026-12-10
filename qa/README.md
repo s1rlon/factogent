@@ -1,8 +1,8 @@
 # qa
 
-**PM-spawned e2e playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
+**PM-spawned adversarial e2e playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
 
-Not a peer of completion `player/` and not a second human play agent. The **PM** launches this worker to **playtest end-to-end** (tools, skills, instructions). Own directory so cwd alone selects instructions, OpenCode allowlist, and ai-memory pin.
+Not a peer of completion `player/` and not a second human play agent. The **PM** launches this worker to **verify and try to break** the completion surface (tools, skills, instructions) — not happy-path only. Own directory so cwd alone selects instructions, OpenCode allowlist, and ai-memory pin.
 
 **Launch ownership:** **`player/`** = top-level **human-launched** completion agent. **`qa/`** = **PM subagent** (PM spawns it — often Cloud/Grok; local OpenCode/Qwen4 when the PM wants a Qwen4 check).
 
@@ -10,7 +10,7 @@ Not a peer of completion `player/` and not a second human play agent. The **PM**
 |---|---|---|
 | Role | Top-level play agent | **PM-spawned e2e playtest worker** |
 | Launched by | **Human** (consultant) | **PM** |
-| Goal | Complete Factorio | E2e playtest / verify harness |
+| Goal | Complete Factorio | Adversarial e2e: verify + try to break |
 | Instructions | `player/instructions.md` | `qa/instructions.md` |
 | OpenCode | `default_agent: player` (tight allowlist) | Session entrypoint `qa` when PM `cd`s here (superset) |
 | Memory pin | `player` / `session1` | `qa` / `session1` |
