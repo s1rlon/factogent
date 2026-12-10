@@ -1,8 +1,10 @@
 # player
 
-Workspace for the AI that plays Factorio. **Instructions + local MCP-client config only — no code.**
+Workspace for the AI that **plays** Factorio (completion harness). **Instructions + local MCP-client config only — no code.**
 
 **Local only.** Play sessions run against private RCON on localhost/LAN. Cloud delivery agents never play and never get the Factorio MCP.
+
+**Launch ownership:** this is a **top-level human-launched** completion agent (consultant starts the local OpenCode play session). Per-feature adversarial playtest is a **PM-spawned worker** in a **separate directory** — [`../qa/`](../qa/) — not a peer play agent and not full-game e2e. Do not run QA from here.
 
 ## Contents
 
@@ -34,6 +36,8 @@ Feedback/bugs from a play session land on GitHub Issues via skill **`file-player
 2. In `cd player && opencode`, load skill `file-player-feedback` and create one throwaway labeled Issue (`player-feedback` + `bug` or `enhancement`); consultant may close it after verify.
 3. Confirm deny still blocks unrelated shell (e.g. `gh pr list`, bare `echo`). Cloud delivery agents do not play and do not use this path.
 
+(`qa/` reuses the same create skill; see [`../qa/README.md`](../qa/README.md).)
+
 ### ai-memory (local SI / learning)
 
 The consultant’s OpenCode already installs the ai-memory **global plugin** against the **existing** local instance. This workspace does not add an MCP server entry for memory — attach is via that plugin.
@@ -63,4 +67,4 @@ python3 <repo>/factorio-mcp/server.py
 
 **Join-and-watch (not this harness):** consultant observes scripted move+mine demos without OpenCode — `factorio-mcp/demo_join_watch_move_mine.py` (#93). Join recipe: [`docs/operations.md`](../docs/operations.md#join-and-watch-demos-capability-gates). LLM play while a human watches remains [#50](https://github.com/s1rlon/factogent/issues/50).
 
-Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness).
+Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness). QA: [`../qa/README.md`](../qa/README.md).

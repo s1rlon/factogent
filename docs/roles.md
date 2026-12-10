@@ -8,7 +8,7 @@ Every agent session for a named role **must load that role’s `AGENTS.md` first
 
 | Role | Contract | Does | Does not |
 |---|---|---|---|
-| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keep docs current; sequence small PRs; spawn roles; triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice |
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keep docs current; sequence small PRs; spawn roles (incl. **`qa`** per-feature playtest worker); triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
 | **Consultant** | (human; this doc + root `AGENTS.md`) | Merge PRs; veto; environment/secrets; judgment | Default implementer |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | Write `docs/plans/<n>-<slug>.md` after merge (stronger model) | Implement the slice; self-signoff |
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + plan; GitHub Issues + `Plan signoff` | PR review; merge; implement |

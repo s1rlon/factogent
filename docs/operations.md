@@ -71,8 +71,9 @@ For each gate:
 | **GitHub Actions offline CI** | PR / `main` workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): `unittest discover` for `factorio-mcp` + `world-state` + `goal-stack` + `critic` only; no Factorio, RCON, Compose, or `FACTOGENT_LIVE` |
 | **Join-and-watch demos** | Dedicated LAN Linux host via **Docker Compose only**; consultant joins; scripted Factorio MCP demos; human watches |
 | **Dev env (LXC/container)** | Agent coding host; `start-server.sh` smoke/RCON only — game port **not** joinable from outside |
-| **Cloud headless e2e** | In-VM Factorio + `FACTOGENT_LIVE=1` unittest smoke ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)); no joinable consultant session; Factorio MCP is never a Cloud agent tool |
-| **`player/` / OpenCode** | Local LLM play harness ([#50](https://github.com/s1rlon/factogent/issues/50)); different from no-LLM verification demos |
+| **Cloud headless e2e** | In-VM Factorio + `FACTOGENT_LIVE=1` unittest smoke ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)); no joinable consultant session; Factorio MCP is not a generic Cloud delivery tool |
+| **`player/` completion** | Top-level **human-launched** play agent ([#50](https://github.com/s1rlon/factogent/issues/50)); different from no-LLM verification demos |
+| **`qa/`** | **PM-spawned per-feature adversarial playtest** dir (#185; not full-game e2e); Cloud/Grok on [`.cursor/environment.json`](../.cursor/environment.json) + **in-VM localhost RCON** ([`cursor-cloud.md`](cursor-cloud.md#qa-cloud)); never private LAN RCON |
 
 ### Offline CI vs live
 
@@ -80,7 +81,7 @@ For each gate:
 - **Reviewers / implementors:** treat green Offline CI as the offline `unittest discover` proof for `factorio-mcp` / `world-state` / `goal-stack` / `critic` — do not re-run those suites by hand when the check passed (`review/AGENTS.md`, `implement/AGENTS.md`). CI does not replace a different-agent Verdict or consultant merge.
 - **Live MCP e2e** stays Cloud/LXC with `FACTOGENT_LIVE=1` ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)).
 - **Join-and-watch** stays LAN Compose ([Join-and-watch demos](#join-and-watch-demos-capability-gates)).
-- **`player/`** stays the local LLM harness — separate from both CI and no-LLM demos.
+- Completion **`player/`** is the top-level **human-launched** play agent — separate from CI and no-LLM demos. **`qa/`** is a **PM-spawned per-feature adversarial playtest** worker (separate dir; not full-game e2e) and may use Cloud on `.cursor/environment.json` with in-VM RCON only ([`qa/README.md`](../qa/README.md)).
 
 ### Join recipe (LAN Compose host)
 
@@ -131,11 +132,12 @@ Mod-side lines contain `[factogent-api]` in `.cache/factorio-server.log` (and Fa
 
 ## Player harness (local)
 
-Planned in #11 ([`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)). Run `factorio-mcp/` and `player/` sessions only on the machine or LAN that hosts the private RCON server. Never expose RCON to Cursor Cloud or the public internet.
+Planned in #11 ([`plans/11-player-scaffold.md`](plans/11-player-scaffold.md)); per-feature playtest dir in #185 ([`plans/185-qa-opencode-player.md`](plans/185-qa-opencode-player.md)). **Launch ownership:** **`player/`** = top-level **human-launched** completion agent. **`qa/`** = **PM-spawned per-feature adversarial playtest subagent** (verify + break one tool/skill/feature — not full-game e2e; often Cloud/Grok; not a peer of `player`). Separate directories so cwd alone picks instructions, allowlist, and memory pin. Run local sessions against the machine or LAN that hosts private RCON. **Never** expose private LAN RCON to Cursor Cloud or the public internet. Cloud **`qa`** is the documented exception: in-VM localhost RCON only on [`.cursor/environment.json`](../.cursor/environment.json) — see [`cursor-cloud.md`](cursor-cloud.md#qa-cloud) and [`qa/README.md`](../qa/README.md).
 
 - **Factorio MCP server:** `python3 factorio-mcp/server.py` over stdio (Python 3 stdlib only), launched by the MCP client, not by hand. `FACTOGENT_RCON_PASSWORD` env wins over `.cache/rcon.password` (Compose demo path); also honors `FACTOGENT_RCON_HOST` / `FACTOGENT_RCON_PORT`.
-- **Client (OpenCode):** start the dev server above, then **`cd player && opencode`** (required so nearest-marker hits `player/.ai-memory.toml` → `player` / `session1`, not delivery `factogent`). `player/opencode.jsonc` starts the MCP server and selects the `player` agent (deny-`*` then `factorio_*` + `memory_*` + eight skill IDs + narrow `gh issue create --repo s1rlon/factogent *` for #184). Prefer a live `factorio_ping` / `factorio_get_state` to confirm the link; `opencode mcp list` is helpful but on some builds (e.g. 2.4.5) can show empty while MCP still works ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm a `memory_*` tool is callable under lockdown against **`player` / `session1`** (see [`player/README.md`](../player/README.md)).
-- **Model host (preference):** Qwen4-35B-A3B, self-hosted on the **local model host**. Expect about **128k context** and about **90 tok/s**; these are planning numbers, not gates. Keep the provider endpoint and any keys in your global OpenCode config or local env, never in git. ai-memory [LLM Providers](https://github.com/akitaonrails/ai-memory/blob/main/docs/llm-providers.md) for consolidation/explore stay in the operator’s local instance config — also out of git.
+- **Completion client (OpenCode, human-launched):** start the dev server above, then **`cd player && opencode`** (nearest-marker → `player/.ai-memory.toml` → `player` / `session1`). `player/opencode.jsonc`: `default_agent` `player` (deny-`*` then `factorio_*` + `memory_*` + eight skill IDs + narrow `gh issue create --repo s1rlon/factogent *` for #184). Prefer a live `factorio_ping` / `factorio_get_state`; `opencode mcp list` can show empty on some builds while MCP still works ([#56](https://github.com/s1rlon/factogent/issues/56)). See [`player/README.md`](../player/README.md).
+- **Per-feature playtest (`qa/`, PM-spawned):** PM runs **`cd qa`** (never `cd player` for QA). OpenCode SoT: `qa/opencode.jsonc` (session entrypoint `qa`; superset `skill` `*` + create/list/view `gh` for label `qa`; pin `qa` / `session1`). Local Grok ~80% of QA runtime — `grok --system-prompt-override "$(cat instructions.md)"`. Cloud: [`cursor-cloud.md`](cursor-cloud.md#qa-cloud). Full recipes: [`qa/README.md`](../qa/README.md).
+- **Model host (preference):** completion OpenCode play prefers Qwen4-35B-A3B on the **local model host**. QA prefers Grok (local CLI or Cloud); OpenCode/Qwen4 when the PM wants a Qwen4 check. Expect about **128k context** and about **90 tok/s** for the local OpenCode path; planning numbers, not gates. Keep provider endpoints and keys out of git. ai-memory [LLM Providers](https://github.com/akitaonrails/ai-memory/blob/main/docs/llm-providers.md) for consolidation/explore stay in the operator’s local instance config — also out of git.
 - #11 (shipped) ran no model turns: verified with `factorio-mcp` unit tests and live `ping`/`get_state` against the dev server.
 
 ## Cursor Cloud

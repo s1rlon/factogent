@@ -5,7 +5,8 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | Layer | Role |
 |---|---|
 | `skill-library/<id>/SKILL.md` | Procedure (YAML `name` + `description`) |
-| `player/opencode.jsonc` | Discover `../skill-library` + allowlisted `skill` IDs |
+| `player/opencode.jsonc` | Completion play: discover `../skill-library` + eight skill IDs |
+| `qa/opencode.jsonc` | Separate QA dir (#185): discover `../skill-library` + `skill` `*` |
 | `factorio-mcp` | Game API only (`factorio_*`) |
 
 ## Skills
@@ -21,4 +22,4 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `critic-check` | Verify active milestone from live MCP state (#12/#13) |
 | `file-player-feedback` | Allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |
 
-Deny-`*` except `factorio_*`, minimal `memory_*` (existing ai-memory global plugin → **`player` / `session1`** via `player/.ai-memory.toml`), these eight skill IDs, and one narrow shell allow (`gh issue create --repo s1rlon/factogent *`) — not `skill` / `shell` / `*` broadly. Memory may inform SI / learning continuity and `goal-stack` resume notes in that player scope only; **critic** and game facts stay **live** Factorio MCP only. Packages: [`goal-stack/`](../goal-stack/), [`critic/`](../critic/). Smokes: `smoke_burner_plates.py`, `smoke_goal_critic.py`, `smoke_red_science.py`.
+Completion **`player/`** (top-level human-launched): deny-`*` except `factorio_*`, minimal `memory_*` (ai-memory global plugin → **`player` / `session1`** via `player/.ai-memory.toml`), these eight skill IDs, and one narrow shell allow (`gh issue create --repo s1rlon/factogent *`) — not `skill` / `shell` / `*` broadly. **`qa/`** (#185, **PM-spawned per-feature playtest worker**) is a **superset** (`skill` `*` + create/list/view `gh` for label `qa`; pin `qa` / `session1`); `qa/opencode.jsonc` is that allowlist SoT. Memory may inform SI / learning continuity and `goal-stack` resume notes in the harness’s own scope only; **critic** and game facts stay **live** Factorio MCP only. Packages: [`goal-stack/`](../goal-stack/), [`critic/`](../critic/). Smokes: `smoke_burner_plates.py`, `smoke_goal_critic.py`, `smoke_red_science.py`.
