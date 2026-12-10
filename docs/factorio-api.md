@@ -12,7 +12,7 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 | `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost; creates saves with peaceful biters; `FACTOGENT_FRESH_SAVE=1` deletes disposable saves before create (refuses while RCON live) |
 | `factorio-api/scripts/reset-qa-world.sh` | Operator wipe of `.cache/saves/agent.zip` + `_autosave*.zip` for QA fresh baseline ([#284](https://github.com/s1rlon/factogent/issues/284)); refuses while RCON live; does not start Factorio |
 | `factorio-api/scripts/fresh-save-lib.sh` | Shared live-RCON refuse + disposable-save delete helpers |
-| `factorio-api/map-gen-settings.dev.json` | Map-gen for `--create`: `peaceful_mode: true` until combat [#97](https://github.com/s1rlon/factogent/issues/97) |
+| `factorio-api/map-gen-settings.dev.json` | Map-gen for `--create`: `peaceful_mode: true` until combat [#97](https://github.com/s1rlon/factogent/issues/97); fixed **`seed`: `284042001`** so wipe+recreate maps are identical for QA **and** scripted/`FACTOGENT_LIVE` tests with stable coords ([#284](https://github.com/s1rlon/factogent/issues/284); scripts also pass `--map-gen-seed`) |
 
 ## Remote API (v0.3.21)
 

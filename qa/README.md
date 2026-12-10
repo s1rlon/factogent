@@ -53,7 +53,7 @@ Workflow: **START → PICK SLICE → FIXTURE SETUP (optional) → VERIFY + TRY T
 
 ### 1. Local Grok CLI (~80% of QA runtime)
 
-Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds; do not widen the QA shell for `rm` / `start-server`.
+Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds; do not widen the QA shell for `rm` / `start-server`. Recreate uses fixed map-gen seed **`284042001`** (`factorio-api/map-gen-settings.dev.json` + `--map-gen-seed`) so coords stay stable across wipes for bug reports and for programmatic/scripted live tests (not only agent-driven QA).
 
 ```bash
 # After TERM (or when no Factorio is up):

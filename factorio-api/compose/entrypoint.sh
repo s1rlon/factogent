@@ -8,6 +8,8 @@ FACTORIO_BIN="${FACTORIO_BIN:-/opt/factorio/bin/x64/factorio}"
 DATA_DIR="${DATA_DIR:-/factorio/data}"
 MOD_DIR="${MOD_DIR:-/factorio/mods}"
 MAP_GEN_SETTINGS="${MAP_GEN_SETTINGS:-/factorio/map-gen-settings.dev.json}"
+# Must match map-gen-settings.dev.json "seed" (CLI overrides JSON). Not 1 — see that file.
+MAP_GEN_SEED="${FACTOGENT_MAP_GEN_SEED:-284042001}"
 SETTINGS_TEMPLATE="${SETTINGS_TEMPLATE:-/opt/factorio/server-settings.template.json}"
 SAVE="${DATA_DIR}/saves/agent.zip"
 SETTINGS="${DATA_DIR}/server-settings.json"
@@ -65,12 +67,13 @@ if [[ ! -f "$SAVE" ]]; then
     log "missing mod directory at $MOD_DIR"
     exit 1
   fi
-  # Peaceful biters until combat (#97). Applies only at --create.
+  # Peaceful biters + fixed seed until combat (#97). Applies only at --create.
   # Read-only mod mount may log a non-fatal writeModlist Permission denied — expected.
-  log "creating save $SAVE (peaceful_mode from map-gen-settings.dev.json)"
+  log "creating save $SAVE (peaceful_mode + seed=${MAP_GEN_SEED} from map-gen-settings.dev.json)"
   "$FACTORIO_BIN" \
     --mod-directory "$MOD_DIR" \
     --map-gen-settings "$MAP_GEN_SETTINGS" \
+    --map-gen-seed "$MAP_GEN_SEED" \
     --create "$SAVE"
 else
   log "using existing save $SAVE (map-gen changes need wipe of the data volume to apply)"

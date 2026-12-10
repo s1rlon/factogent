@@ -1,4 +1,5 @@
 {
-  "_comment": "Dev/demo/test maps: biters present but peaceful until combat (#97). Passed to factorio --create by start-server.sh. Everything except peaceful_mode is Factorio defaults.",
-  "peaceful_mode": true
+  "_comment": "Dev/demo/QA maps: peaceful biters until combat (#97). Passed to factorio --create by start-server.sh / compose entrypoint. Fixed seed so wipe+recreate yields the same map (stable coords for bug reports, agent QA, and programmatic/scripted FACTOGENT_LIVE tests — #284). Do not use seed 1 — Factorio has treated 1 as random on some versions. Other fields are Factorio defaults.",
+  "peaceful_mode": true,
+  "seed": 284042001
 }

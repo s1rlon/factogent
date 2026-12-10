@@ -23,7 +23,7 @@ Run **every** `docker compose` command (`up`, `down`, `logs`, `ps`, …) from th
 |---|---|
 | Named volume `factogent-data` → `/factorio/data` | `saves/agent.zip`, rendered `server-settings.json`, `rcon.password` (mode 600), console log |
 | `../mod` → `/factorio/mods` (read-only) | `mod-list.json` + `factogent-api`; DLC mods come from the headless image |
-| `../map-gen-settings.dev.json` (read-only) | Peaceful map-gen; used only when creating the save |
+| `../map-gen-settings.dev.json` (read-only) | Peaceful map-gen + fixed **`seed` `284042001`**; used only when creating the save |
 
 Image build downloads the **public** headless tarball for `FACTORIO_VERSION` (default `2.1.25`, same URL as `.cursor/install.sh`). The binary is never committed.
 

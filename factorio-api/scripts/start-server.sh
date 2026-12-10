@@ -12,6 +12,8 @@ FACTORIO="$CACHE/factorio"
 SAVE="$CACHE/saves/agent.zip"
 SETTINGS="$CACHE/server-settings.json"
 MAP_GEN_SETTINGS="$ROOT/factorio-api/map-gen-settings.dev.json"
+# Must match map-gen-settings.dev.json "seed" (CLI overrides JSON). Not 1 — see that file.
+MAP_GEN_SEED="${FACTOGENT_MAP_GEN_SEED:-284042001}"
 PASSWORD_FILE="$CACHE/rcon.password"
 MOD_DIR="$ROOT/factorio-api/mod"
 LOG="$CACHE/factorio-server.log"
@@ -116,11 +118,12 @@ if [[ ! -f "$SAVE" ]]; then
     log "missing map-gen settings at $MAP_GEN_SETTINGS"
     exit 1
   fi
-  # Peaceful biters for all demos/tests until combat (#97). Applies only at --create.
-  log "creating save $SAVE (peaceful_mode from map-gen-settings.dev.json)"
+  # Peaceful biters + fixed seed for all demos/tests until combat (#97). Applies only at --create.
+  log "creating save $SAVE (peaceful_mode + seed=${MAP_GEN_SEED} from map-gen-settings.dev.json)"
   "$FACTORIO/bin/x64/factorio" \
     --mod-directory "$MOD_DIR" \
     --map-gen-settings "$MAP_GEN_SETTINGS" \
+    --map-gen-seed "$MAP_GEN_SEED" \
     --create "$SAVE"
 else
   log "using existing save $SAVE (map-gen changes need delete/recreate to apply; QA: reset-qa-world.sh or FACTOGENT_FRESH_SAVE=1)"
