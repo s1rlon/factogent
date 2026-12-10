@@ -53,6 +53,7 @@ Canonical staging bodies:
 - [`staging-goal-stack-critic-opencode-skills.md`](staging-goal-stack-critic-opencode-skills.md) → ingest as `decisions/goal-stack-critic-opencode-skills.md` (goal-stack + critic v0 via OpenCode skills #12; live MCP critic, no new tools).
 - [`staging-phase-0-red-science-local-skills.md`](staging-phase-0-red-science-local-skills.md) → ingest as `decisions/phase-0-red-science-local-skills.md` (phase-0 red science via OpenCode skills #13; packs held, no new MCP tools).
 - [`staging-player-feedback-gh-issue.md`](staging-player-feedback-gh-issue.md) → ingest as `decisions/player-feedback-gh-issue.md` (player feedback via allowlisted `gh issue create` skill #184; no GitHub MCP).
+- [`staging-player-qa-opencode-agent.md`](staging-player-qa-opencode-agent.md) → ingest as `decisions/player-qa-opencode-agent.md` (separate `player-qa` agent, Grok-CLI-primary / Cloud QA via `.cursor/environment.json` #185).
 
 ### PM detect / backport checklist
 

@@ -31,6 +31,19 @@
         { "action": "skill", "resource": "file-player-feedback", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" }
       ]
+    },
+    "player-qa": {
+      "mode": "primary",
+      "system": "{file:./qa-instructions.md}",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "factorio_*", "resource": "*", "effect": "allow" },
+        { "action": "memory_*", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "*", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label player-qa *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue view * --repo s1rlon/factogent *", "effect": "allow" }
+      ]
     }
   }
 }
