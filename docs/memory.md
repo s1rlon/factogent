@@ -31,7 +31,7 @@ The OpenCode **completion player** (`player/`) is **local-only** and **human-lau
 
 ### QA harness (`qa/`)
 
-**PM-spawned e2e playtest** dir ([#185](https://github.com/s1rlon/factogent/issues/185)): **`qa/.ai-memory.toml`** pins workspace **`qa`** / project **`session1`** — not completion `player` / `session1` and not delivery `factogent`. PM launches the worker (`cd qa` before OpenCode/Grok so the nearest marker is correct). Cloud QA stays git-only for delivery memory and must not tunnel LAN ai-memory. How-to: [`qa/README.md`](../qa/README.md). Staging *why:* [`staging-qa-opencode-agent.md`](staging-qa-opencode-agent.md).
+**PM-spawned per-feature playtest** dir ([#185](https://github.com/s1rlon/factogent/issues/185)): **`qa/.ai-memory.toml`** pins workspace **`qa`** / project **`session1`** — not completion `player` / `session1` and not delivery `factogent`. PM launches the worker (`cd qa` before OpenCode/Grok so the nearest marker is correct). Cloud QA stays git-only for delivery memory and must not tunnel LAN ai-memory. How-to: [`qa/README.md`](../qa/README.md). Staging *why:* [`staging-qa-opencode-agent.md`](staging-qa-opencode-agent.md).
 
 ### Cloud agents (git-only)
 

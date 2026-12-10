@@ -4,7 +4,7 @@ Workspace for the AI that **plays** Factorio (completion harness). **Instruction
 
 **Local only.** Play sessions run against private RCON on localhost/LAN. Cloud delivery agents never play and never get the Factorio MCP.
 
-**Launch ownership:** this is a **top-level human-launched** completion agent (consultant starts the local OpenCode play session). E2e playtest is a **PM-spawned worker** in a **separate directory** — [`../qa/`](../qa/) — not a peer play agent. Do not run QA from here.
+**Launch ownership:** this is a **top-level human-launched** completion agent (consultant starts the local OpenCode play session). Per-feature adversarial playtest is a **PM-spawned worker** in a **separate directory** — [`../qa/`](../qa/) — not a peer play agent and not full-game e2e. Do not run QA from here.
 
 ## Contents
 

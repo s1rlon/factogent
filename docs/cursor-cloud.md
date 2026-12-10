@@ -4,7 +4,7 @@ How to develop factogent from **Cursor Cloud** (cursor.com). Local Factorio ops 
 
 Cloud Agents **build** the repo. They may run the headless server and the `factorio-mcp/` tests inside their own VM for smoke tests. They never run the **completion `player` harness** against private LAN RCON, and Factorio MCP is never attached as a **generic delivery** Cloud agent tool. Completion play stays local ([`architecture.md`](architecture.md#player-harness)).
 
-**`qa` exception (#185):** Cloud Grok may run the PM-spawned **e2e playtest** worker on this **ready** env ([`.cursor/environment.json`](../.cursor/environment.json) + Dockerfile/`install.sh`) with **in-VM localhost RCON only** — see [qa (Cloud)](#qa-cloud). Never tunnel private LAN RCON from Cloud.
+**`qa` exception (#185):** Cloud Grok may run the PM-spawned **per-feature adversarial playtest** worker on this **ready** env ([`.cursor/environment.json`](../.cursor/environment.json) + Dockerfile/`install.sh`) with **in-VM localhost RCON only** — see [qa (Cloud)](#qa-cloud). Never tunnel private LAN RCON from Cloud.
 
 ## Environment config
 
@@ -80,7 +80,7 @@ Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still pas
 
 ## qa (Cloud)
 
-**PM-spawned e2e playtest** workspace [`qa/`](../qa/) (#185) — **not** a peer of completion `player/`. **Launch ownership:** PM spawns this worker (Cloud/Grok is a common path); completion **`player/`** stays a top-level **human-launched** agent. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`qa/README.md`](../qa/README.md).
+**PM-spawned per-feature adversarial playtest** workspace [`qa/`](../qa/) (#185) — **not** a peer of completion `player/`, **not** full-game e2e. **Launch ownership:** PM spawns this worker (Cloud/Grok is a common path); completion **`player/`** stays a top-level **human-launched** agent. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`qa/README.md`](../qa/README.md).
 
 ```bash
 # Terminal A — in-VM Factorio (blocks)
