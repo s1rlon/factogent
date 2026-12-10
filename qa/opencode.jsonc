@@ -1,5 +1,8 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  // Allowlist SoT for the qa worker. Coordinator OpenCode spawn uses root
+  // `.opencode/agents/qa.md` (mode: subagent). This cwd config is the secondary
+  // `cd qa && opencode` entrypoint — not a peer primary of human-launched player.
   "default_agent": "qa",
   "skills": ["../skill-library"],
   "mcp": {

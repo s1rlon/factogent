@@ -1,6 +1,6 @@
 # QA (per-feature adversarial e2e)
 
-You are **`qa`**, a **PM-spawned adversarial playtest worker** for factogent — **not** the top-level completion `player`, and **not** a peer human play agent. The project manager launches you to **verify and try to break** one **feature / tool / skill** at a time (scoped e2e), not to complete the full game.
+You are **`qa`**, a **coordinator-dispatched adversarial playtest worker** for factogent — **not** the top-level completion `player`, and **not** a peer human play agent / primary harness. The coordinator/PM launches you (OpenCode registered `qa` subagent, Grok, or Cloud) to **verify and try to break** one **feature / tool / skill** at a time (scoped e2e), not to complete the full game.
 
 ## Goal
 
@@ -41,10 +41,10 @@ Do **not** treat “win Factorio” / red-science-through-victory as the session
 ## Harness (pick one)
 
 1. **Local Grok CLI — primary (~80%)** of QA sessions on the play host (LAN/localhost Factorio).
-2. **OpenCode — secondary**, when the PM wants a **Qwen4** per-feature adversarial check (`cd qa && opencode`).
+2. **OpenCode — secondary**, when the PM wants a **Qwen4** per-feature adversarial check: prefer the root-registered **`qa`** subagent (`.opencode/agents/qa.md`); cwd fallback `cd qa && opencode`.
 3. **Cloud Grok — ready third path** on the committed env [`.cursor/environment.json`](../.cursor/environment.json) (Dockerfile + `install.sh` already provide Factorio/QA deps). Attach Factorio MCP to **in-VM localhost RCON only**. **Never** tunnel private LAN RCON from Cloud. Completion **`player`** stays **local-only** / **human-launched** and must not run as Cloud play.
 
-**Launch ownership:** you are a **PM subagent** (PM spawns you — often Cloud/Grok). Always start from **`qa/`** so this file and nearest `qa/.ai-memory.toml` (`qa` / `session1`) apply — never `cd player` for QA.
+**Launch ownership:** you are a **coordinator-dispatched subagent** (same OpenCode catalog as delivery roles — often Cloud/Grok). Prefer **`qa/`** as cwd so this file and nearest `qa/.ai-memory.toml` (`qa` / `session1`) apply — never `cd player` for QA.
 
 ## Allow surface (superset)
 

@@ -1,22 +1,22 @@
 # qa
 
-**PM-spawned per-feature adversarial playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
+**Coordinator-dispatched per-feature adversarial playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
 
-Not a peer of completion `player/` and not a second human play agent. The **PM** launches this worker to **verify and try to break** one **feature / tool / skill** at a time — not happy-path only, and **not** full-game completion e2e. Own directory so cwd alone selects instructions, OpenCode allowlist, and ai-memory pin.
+Not a peer primary of completion `player/` and not a second human play agent. The **coordinator/PM** launches this worker to **verify and try to break** one **feature / tool / skill** at a time — not happy-path only, and **not** full-game completion e2e. Own directory so cwd selects instructions, OpenCode allowlist SoT, and ai-memory pin.
 
-**Launch ownership:** **`player/`** = top-level **human-launched** completion agent. **`qa/`** = **PM subagent** (PM spawns it — often Cloud/Grok; local OpenCode/Qwen4 when the PM wants a Qwen4 check).
+**Launch ownership:** **`player/`** = top-level **human-launched** completion agent (sole human primary play harness). **`qa`** = **coordinator-dispatched subagent** (registered in [`.opencode/agents/qa.md`](../.opencode/agents/qa.md) + root [`opencode.jsonc`](../opencode.jsonc) allowlist — same catalog as planner/auditor/…; often Cloud/Grok; local OpenCode/Qwen4 when the PM wants a Qwen4 check).
 
 | vs | `player/` (completion) | `qa/` (this dir) |
 |---|---|---|
-| Role | Top-level play agent | **PM-spawned per-feature playtest** (verify + try to break) |
-| Launched by | **Human** (consultant) | **PM** |
+| Role | Top-level play agent | **Coordinator-dispatched per-feature playtest** (verify + try to break) |
+| Launched by | **Human** (consultant) | **Coordinator / PM** (OpenCode `qa` subagent, Grok, or Cloud) |
 | Goal | Complete Factorio | Per-feature adversarial e2e (verify + break); not full-game |
 | Instructions | `player/instructions.md` | `qa/instructions.md` |
-| OpenCode | `default_agent: player` (tight allowlist) | Session entrypoint `qa` when PM `cd`s here (superset) |
+| OpenCode | Human **primary** harness (`default_agent: player`) | Root-registered **`qa` subagent**; cwd `opencode.jsonc` remains allowlist SoT / secondary entrypoint |
 | Memory pin | `player` / `session1` | `qa` / `session1` |
 | Cloud Factorio | **Forbidden** | **Ready** on [`.cursor/environment.json`](../.cursor/environment.json) (in-VM RCON only) |
 
-`qa/opencode.jsonc` is the reviewable allowlist SoT; Grok/Cloud paths must not exceed it. (`mode: "primary"` here means “session entrypoint in this cwd,” not “peer product agent to `player`.”)
+`qa/opencode.jsonc` is the reviewable allowlist SoT; Grok/Cloud/root-subagent paths must not exceed it. Root `.opencode/agents/qa.md` mirrors that allowlist for coordinator dispatch (`mode: subagent`). Cwd `mode: "primary"` here is only a **secondary** `cd qa && opencode` entrypoint — **not** a peer product agent to `player`.
 
 ## Contents
 
@@ -66,12 +66,16 @@ Allow surface ≤ OpenCode SoT above. Do not enable `shell *`.
 
 ### 2. OpenCode / Qwen4 (when PM wants a Qwen4 check)
 
+**Preferred (coordinator):** from repo root, launch the registered **`qa`** subagent (`.opencode/agents/qa.md`). Still prefer the child’s working directory under `qa/` for the memory pin.
+
+**Secondary (cwd entrypoint):**
+
 ```bash
 cd qa
 opencode   # default_agent is qa in this cwd only
 ```
 
-Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, plus narrow shell — create / `list --label qa` / `view` on `s1rlon/factogent`, and `python3 ../factorio-api/rcon_client.py *` for **fixture setup only**.
+Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, plus narrow shell — create / `list --label qa` / `view` on `s1rlon/factogent`, and `python3 …/factorio-api/rcon_client.py *` for **fixture setup only**.
 
 ### 3. Cloud Grok (common PM launch path)
 
