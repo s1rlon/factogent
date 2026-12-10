@@ -22,4 +22,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-factogent-api-
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" echo Installer failed (exit code %RC%). 1>&2
 pause
-exit /b %RC%
+exit /b %RC%
