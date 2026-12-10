@@ -976,6 +976,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("items_to_place_this", item_lua)
         self.assertIn("unlock-recipe", item_lua)
         self.assertIn("hand-craftable", item_lua)
+        self.assertIn("place_result and place_result.name", item_lua)
         for filt in ("unlocked", "locked", "placeable", "hand-craftable"):
             self.assertIn(filt, item_lua)
         self.assertIn('util.err_result("unknown item")', item_lua)
@@ -984,6 +985,15 @@ class TestServer(unittest.TestCase):
         self.assertIsNone(
             re.search(r"require\([\"']agent[\"']\)", item_lua),
             "get_item must not pull agent (no spawn path)",
+        )
+        # Factorio 2.1 place_result is userdata — forbid string/table type branches.
+        self.assertIsNone(
+            re.search(r'type\(.*place_result.*\)\s*==\s*"table"', item_lua),
+            "place_result must not be treated as a Lua table",
+        )
+        self.assertIsNone(
+            re.search(r'type\(.*place_result.*\)\s*==\s*"string"', item_lua),
+            "place_result must not be treated as a string",
         )
         self.assertIn('require("item")', control_lua)
         self.assertIn("get_item", control_lua)

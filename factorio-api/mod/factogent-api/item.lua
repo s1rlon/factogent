@@ -293,15 +293,10 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   end
 
   local flags = item_flags(producing, force, char_cats)
+  -- Factorio 2.1: LuaItemPrototype.place_result is LuaEntityPrototype userdata
+  -- (not string/table). Peer: force.current_research and force.current_research.name.
   local place_result = iproto.place_result
-  local place_result_name = nil
-  if place_result ~= nil then
-    if type(place_result) == "string" then
-      place_result_name = place_result
-    elseif type(place_result) == "table" and type(place_result.name) == "string" then
-      place_result_name = place_result.name
-    end
-  end
+  local place_result_name = place_result and place_result.name or nil
 
   local place_cost = nil
   if place_result_name then
