@@ -13,6 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / "factorio-mcp" / "server.py"
 MCP_DIR = ROOT / "factorio-mcp"
+FACTOGENT_API_MOD_DIR = ROOT / "factorio-api" / "mod" / "factogent-api"
+FACTOGENT_API_INFO_JSON = FACTOGENT_API_MOD_DIR / "info.json"
 
 
 def free_port() -> int:
@@ -29,6 +31,27 @@ def load_server():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def load_mod_info() -> dict:
+    """Parse factogent-api info.json (mod version source of truth)."""
+    return json.loads(FACTOGENT_API_INFO_JSON.read_text(encoding="utf-8"))
+
+
+def version_pins() -> dict[str, str]:
+    """Shared offline pins: mod from info.json, MCP from mcp_constants.SERVER_INFO.
+
+    Contract tests should assert structure/behavior only. Version equality against
+    these product sources lives in one offline guard (#240), not scattered literals.
+    """
+    if str(MCP_DIR) not in sys.path:
+        sys.path.insert(0, str(MCP_DIR))
+    import mcp_constants
+
+    return {
+        "mod": str(load_mod_info()["version"]),
+        "mcp": str(mcp_constants.SERVER_INFO["version"]),
+    }
 
 
 class McpSession:
