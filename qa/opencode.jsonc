@@ -3,6 +3,9 @@
   // Allowlist SoT for the qa worker. Coordinator OpenCode spawn uses root
   // `.opencode/agents/qa.md` (mode: subagent). This cwd config is the secondary
   // `cd qa && opencode` entrypoint — not a peer primary of human-launched player.
+  // Deny-* first; re-allow only the surfaces below. OpenCode `read` is a separate
+  // action from `shell` — contract + version-pin loads need explicit read allows
+  // (#228 / #270). Do not add shell * / cat / PR-merge / wipe-server.
   "default_agent": "qa",
   "skills": ["../skill-library"],
   "mcp": {
@@ -25,9 +28,26 @@
         { "action": "factorio_*", "resource": "*", "effect": "allow" },
         { "action": "memory_*", "resource": "*", "effect": "allow" },
         { "action": "skill", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "qa/*", "effect": "allow" },
+        { "action": "read", "resource": "instructions.md", "effect": "allow" },
+        { "action": "read", "resource": "README.md", "effect": "allow" },
+        { "action": "read", "resource": "opencode.jsonc", "effect": "allow" },
+        { "action": "read", "resource": ".ai-memory.toml", "effect": "allow" },
+        { "action": "read", "resource": "factorio-mcp/mcp_constants.py", "effect": "allow" },
+        { "action": "read", "resource": "factorio-mcp/mcp_test_support.py", "effect": "allow" },
+        { "action": "read", "resource": "factorio-api/mod/factogent-api/info.json", "effect": "allow" },
+        { "action": "read", "resource": "../factorio-mcp/mcp_constants.py", "effect": "allow" },
+        { "action": "read", "resource": "../factorio-mcp/mcp_test_support.py", "effect": "allow" },
+        { "action": "read", "resource": "../factorio-api/mod/factogent-api/info.json", "effect": "allow" },
+        { "action": "shell", "resource": "gh auth status *", "effect": "allow" },
+        { "action": "shell", "resource": "gh --version *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create * --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label qa *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --label qa --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent * --label qa *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view * --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue view --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "python3 ../factorio-api/rcon_client.py *", "effect": "allow" }
       ]
     }
