@@ -44,6 +44,7 @@
         { "action": "skill", "resource": "turrets-and-walls", "effect": "allow" },
         { "action": "skill", "resource": "fulgora-unique-properties", "effect": "allow" },
         { "action": "skill", "resource": "aquilo-unique-properties", "effect": "allow" },
+        { "action": "skill", "resource": "gleba-unique-properties", "effect": "allow" },
         { "action": "skill", "resource": "goal-stack", "effect": "allow" },
         { "action": "skill", "resource": "critic-check", "effect": "allow" },
         { "action": "skill", "resource": "file-player-feedback", "effect": "allow" },
