@@ -26,7 +26,7 @@ When a local/PM session can reach ai-memory MCP, create or **patch** `decisions/
 
 **Why:** Same limitations and affordances as a human player (reach, walk time, mining duration, yields, craft time, gear later). Exploration and many hand actions need walk without mining; one path/walk should be reused. Observer coexistence requires a **visible** separate body so the consultant can watch the AI act. Rejected: teleport-for-reach, one-shot loot knobs / instant deplete-as-done as the primary mine UX, invisible force-bank actors.
 
-**Superseded (actor identity / map visibility, [#133](https://github.com/s1rlon/factogent/issues/133)):** the earlier claim that a connected agent `LuaPlayer` is **not** required is **superseded** for identity and map/minimap. The AI actor is now connected player **`Clanker`** — see [`staging-clanker-connected-player.md`](staging-clanker-connected-player.md). Player-like hand APIs (`move` / time-gated `mine` / `craft` / inventory) remain; ownership of the character is Clanker.
+**Map identity (restored, [#340](https://github.com/s1rlon/factogent/issues/340) / [#341](https://github.com/s1rlon/factogent/issues/341)):** a connected agent `LuaPlayer` is **not** required. Actor SoT returns to the **orphan mod-owned `character`**; optional map marker is a chart tag named **Clanker** — see [`staging-clanker-orphan-chart-tag.md`](staging-clanker-orphan-chart-tag.md). The short-lived connected-Clanker SoT ([#133](https://github.com/s1rlon/factogent/issues/133)/[`staging-clanker-connected-player.md`](staging-clanker-connected-player.md)) is **superseded**. Player-like hand APIs (`move` / time-gated `mine` / `craft` / inventory) remain.
 
 **Consequences:**
 
