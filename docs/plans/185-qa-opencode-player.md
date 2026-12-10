@@ -5,13 +5,13 @@
 
 (No `**Status:**` line — lifecycle is Issue Status + `active-plan` + auditor signoff.)
 
-Consultant binding (preferences + [#185](https://github.com/s1rlon/factogent/issues/185) + amends on [#189](https://github.com/s1rlon/factogent/pull/189)): delivery order **#184 → #185 → seed `player-qa` Issues**. **`player-qa` is a separate agent**, not a subset of the completion `player`. It needs a **broader** tool surface to **verify** bugs (Factorio **mod API** / deeper inspection / debug). Player play-skills are only a **small subset** of what QA does. Dual harness: **OpenCode (default)** + **local Grok CLI** (smarter model). **Not** an OpenCode subagent of `player`. **Not** Cloud Grok Build. Do **not** frame QA as “same as player with an adversarial prompt.” Do **not** seed the QA Issue backlog in this PR.
+Consultant binding (preferences + [#185](https://github.com/s1rlon/factogent/issues/185) + amends on [#189](https://github.com/s1rlon/factogent/pull/189)): delivery order **#184 → #185 → seed `player-qa` Issues**. **`player-qa` is a separate agent**, not a subset of the completion `player`. It needs a **broader** tool surface to **verify** bugs (Factorio **mod API** / deeper inspection / debug). Player play-skills are only a **small subset** of what QA does. Dual harness priority: **local Grok CLI is the primary target (~80% of QA sessions)**; **OpenCode is secondary**, used when testing whether **Qwen4** can handle QA tasks. **Not** an OpenCode subagent of `player`. **Not** Cloud Grok Build. Do **not** frame QA as “same as player with an adversarial prompt.” Do **not** seed the QA Issue backlog in this PR.
 
 ## Goal
 
-Ship a **separate-agent** local QA harness **`player-qa`** whose job is to **verify** tools, skills, instructions, and lockdown — filing findings via `file-player-feedback` — with a **superset** allowlist (player skills + feedback + inspection/debug/mod-API surfaces), dual-harness launch, and a documented whole-session workflow (start → pick work → probe/verify → file → stop → PM handoff).
+Ship a **separate-agent** local QA harness **`player-qa`** whose job is to **verify** tools, skills, instructions, and lockdown — filing findings via `file-player-feedback` — with a **superset** allowlist (player skills + feedback + inspection/debug/mod-API surfaces), dual-harness launch (**Grok CLI primary**, OpenCode/Qwen4 secondary), and a documented whole-session workflow (start → pick work → probe/verify → file → stop → PM handoff).
 
-Done means: sibling **`mode: "primary"`** OpenCode agent (`default_agent` stays `player`); client-neutral **`qa-instructions.md`** that describes a **QA verifier**, not a completion-player clone; permissions are an explicit **superset** (not “eight skills only”); concrete **gaps vs today’s player lockdown / MCP** are named with **follow-up Issues** where tools are missing; dual harness + workflow + peaceful/local/non-Cloud rules; seed queue deferred.
+Done means: client-neutral **`qa-instructions.md`** describing a **QA verifier** (not a completion-player clone); **local Grok CLI** documented as the **default (~80%)** launch path; sibling **`mode: "primary"`** OpenCode agent `player-qa` kept for **Qwen4 capability checks** (`default_agent` stays `player`); permissions are an explicit **superset** (not “eight skills only”); concrete **gaps vs today’s player lockdown / MCP** named with **follow-up Issues**; workflow + peaceful/local/non-Cloud rules; seed queue deferred.
 
 ## In scope
 
@@ -22,10 +22,10 @@ Done means: sibling **`mode: "primary"`** OpenCode agent (`default_agent` stays 
 | Product role | **Separate QA agent** — verifies / adversarially probes. **Not** “completion `player` + mean prompt.” Player skills are a **subset** of QA work, used when exercising play procedures under test |
 | Layout | Config lives under **`player/`** workspace (shared cwd / MCP attach). **No** new top-level tool dir required for the harness; QA-only MCP tools may later land in `factorio-mcp/` / `factogent-api` via **follow-up Issues** |
 | Agent relationship | Sibling OpenCode **`mode: "primary"`** agent **`player-qa`**. **Not** a subagent / child / tool of `player` |
-| Default | **`default_agent: "player"`** unchanged — QA always selected explicitly |
-| Launch cwd | **Always `cd player`** for OpenCode **and** local Grok CLI |
+| OpenCode default_agent | **`default_agent: "player"`** unchanged — when using OpenCode for QA, select **`player-qa`** explicitly |
+| Launch cwd | **Always `cd player`** for **Grok CLI** and OpenCode |
 | Instructions SoT | **`player/qa-instructions.md`** (QA verifier prompt — client-neutral). Keep `instructions.md` for completion only |
-| Harnesses | **(1) OpenCode** default **(2) local Grok CLI** for smarter-model verification. **Not** Cloud Grok Build / Cursor Cloud / `@grok/agent-sdk` delivery play |
+| Harnesses (priority) | **(1) Local Grok CLI — primary / ~80%** of `player-qa` sessions. **(2) OpenCode — secondary**, when testing whether **Qwen4** can handle QA tasks. **Not** Cloud Grok Build / Cursor Cloud / `@grok/agent-sdk` delivery play |
 | Allowlist | **Superset** of completion `player` (see below) — **must not** be “same eight skills as player only” |
 | Feedback | Mandatory **`file-player-feedback`** + QA board list/view for `player-qa` Issues |
 | Auth | Local play-host **`gh`** only — never Cloud `GH_TOKEN` / App token |
@@ -50,7 +50,7 @@ Completion **`player` today** (baseline to exceed):
 |---|---|
 | A. Exercise under test | Same Factorio MCP server + **all** current `factorio_*` + the eight play skills (subset used when replaying play procedures) + `memory_*` |
 | B. Feedback / board | Skill `file-player-feedback` + shell create **and** QA-only `gh issue list --repo s1rlon/factogent --label player-qa *` + `gh issue view … --repo s1rlon/factogent …` |
-| C. Broader skills | OpenCode: allow **`skill` `*`** for `player-qa` **or** explicitly allow every skill ID under `skill-library/` **plus** future `qa-*` skills — **do not** freeze QA to the player’s eight IDs. Prefer `skill` `*` on QA only so new QA skills attach without another lockdown PR |
+| C. Broader skills | OpenCode: allow **`skill` `*`** for `player-qa` **or** explicitly allow every skill ID under `skill-library/` **plus** future `qa-*` skills — **do not** freeze QA to the player’s eight IDs. Prefer `skill` `*` on QA only so new QA skills attach without another lockdown PR. Grok CLI path mirrors that intent |
 | D. Inspection / debug / mod-API | Surfaces needed to **verify** bugs beyond play actions (see gaps). Wire permissions for tools as they exist; **file follow-ups** for missing ones — do not pretend player tools are enough |
 
 **Still keep `player` lockdown unchanged** (narrow skill IDs, create-only shell). Widening is **QA-only**.
@@ -65,21 +65,47 @@ What QA needs for verification that **today’s player surface does not provide*
 | **Deep machine / entity runtime inspect** | “Is this drill mining? furnace working? fuel/progress?” for bug confirmation | Partially helped by `observe` status filters + `get_entity_inventory`; dedicated inspect still [#136](https://github.com/s1rlon/factogent/issues/136). Keep #136 linked; do not re-scope it into #185’s feature PR |
 | **Craftable / recipe introspection** | Verify craft refusals vs recipe truth | Missing play tool — [#134](https://github.com/s1rlon/factogent/issues/134) |
 | **Module slot read/write** | Verify module-related bugs | Deferred play surface — [#163](https://github.com/s1rlon/factogent/issues/163) |
-| **QA procedure skills (`qa-*`)** | Repeatable verification checklists (not burner playbooks) | **Missing.** Follow-up after harness: add `skill-library/qa-*` skills; QA’s `skill` `*` picks them up |
-| **Board read for probe queue** | Pick `player-qa` Issues | **In this #185 feature** (list/view shell) — player lacks this |
+| **QA procedure skills (`qa-*`)** | Repeatable verification checklists (not burner playbooks) | **Missing.** Follow-up after harness: add `skill-library/qa-*` skills; QA’s broader skill allow picks them up |
+| **Board read for probe queue** | Pick `player-qa` Issues | **In this #185 feature** (list/view shell on OpenCode; Grok CLI documents same `gh` argv) — player lacks this |
 | **Raw `/silent-command` / password** | — | **Forbidden** for player **and** QA. Prefer structured mod remotes |
 
-**This #185 feature PR** ships the **separate agent + dual harness + workflow + superset permission skeleton** (including broader skills + board list/view). It does **not** implement new Factorio MCP/mod remotes in the same PR (keeps size reviewable). **Done-when for the plan** requires naming these gaps; **after plan merge / with feature PR**, PM+implementor ensure follow-ups exist (reuse #136/#134/#163; **open** the mod-API inspect Issue if still absent).
+**This #185 feature PR** ships the **separate agent + dual harness (Grok primary) + workflow + superset permission skeleton**. It does **not** implement new Factorio MCP/mod remotes in the same PR. **Done-when for the plan** requires naming these gaps; **after plan merge / with feature PR**, PM+implementor ensure follow-ups exist (reuse #136/#134/#163; **open** the mod-API inspect Issue if still absent).
 
 ### Dual harness: shared vs dual-maintained
 
 **Shared SoT in git:** `qa-instructions.md`, `skill-library/**`, `factorio-mcp` server, `player/.ai-memory.toml`, README/architecture/operations.
 
-**OpenCode-owned:** `opencode.jsonc` → `agents.player-qa` with **superset** permissions (sibling primary).
+**Local Grok CLI (primary runtime):** README-documented invoke against the shared artifacts; local-only model routing (~80% of QA). Effective allow surface must match the **QA superset intent** (document parity gaps vs OpenCode-enforced allows — do not “fix” with `shell *`). Prefer not forking instruction/skill bodies.
 
-**Grok CLI:** README-documented invoke against the **same** instructions/MCP/skills; local-only model routing; effective allow surface **≤ OpenCode QA superset** (document parity gaps — do not “fix” with `shell *`). Prefer not forking instruction/skill bodies.
+**OpenCode (secondary runtime + allowlist SoT in git):** `opencode.jsonc` → `agents.player-qa` with **superset** permissions (sibling primary). Used when testing **Qwen4** on QA tasks; also the reviewable lockdown definition Grok CLI should not exceed.
 
-### OpenCode path (default)
+### Local Grok CLI path (primary / ~80%)
+
+Default way to run `player-qa`:
+
+```bash
+# Factorio up (peaceful); gh auth status OK
+cd player
+# Document exact local Grok CLI argv on the feature PR, e.g. conceptually:
+#   grok … --cwd . --system-file ./qa-instructions.md \
+#     --mcp factorio: python3 ../factorio-mcp/server.py \
+#     --skills ../skill-library …
+# Model/provider from local env/config — never from git / never Cloud Grok Build
+```
+
+Requirements:
+
+- Same **cwd** `player/`
+- Same **`qa-instructions.md`**
+- Same Factorio MCP command
+- Same skill-library (superset intent) including **`file-player-feedback`**
+- Same feedback / list/view `gh` argv patterns
+- Lockdown intent = QA OpenCode superset (document gaps)
+- Explicit README: **Cloud Grok Build / delivery agents do not play**
+
+### OpenCode path (secondary — Qwen4 checks)
+
+Use when the consultant wants to see whether **Qwen4** (local OpenCode model path) can handle QA tasks — not the day-to-day default.
 
 ```bash
 cd player
@@ -100,10 +126,6 @@ opencode   # explicitly select agent player-qa (default_agent remains player)
 
 Leave **`player`** block unchanged.
 
-### Local Grok CLI path (smarter model)
-
-Same cwd `player/`; same `qa-instructions.md`; same Factorio MCP command; same skill-library (superset intent); same feedback `gh` channel; lockdown intent matching QA OpenCode allows. Model/provider **local-only**, never committed. **Not** Cloud Grok Build. Delivery agents still do not play.
-
 ### Whole-agent working workflow (both harnesses)
 
 ```text
@@ -114,7 +136,9 @@ Same cwd `player/`; same `qa-instructions.md`; same Factorio MCP command; same s
 
 1. Peaceful Factorio up (local/LAN).
 2. `cd player`.
-3. Harness: OpenCode → select **`player-qa`**, or local Grok CLI (documented argv).
+3. Harness:
+   - **Default (~80%):** local **Grok CLI** (documented argv).
+   - **Secondary:** OpenCode → select **`player-qa`** (Qwen4 capability check — not day-to-day default).
 4. Smoke MCP + `gh auth status`.
 5. Role check: **QA verifier** — not “complete Factorio,” not “play with a harsher tone.”
 
@@ -154,18 +178,18 @@ Findings on the board (`player-feedback`) are the handoff. PM triages; QA does n
 
 ### Instructions checklist (`player/qa-instructions.md`)
 
-Must state: **separate QA agent** (not player subset / not adversarial-player clone); **superset** tools intent; player skills = small subset; use inspection/mod-API when present; file when tools missing; dual-harness-neutral workflow; peaceful/local; mandatory feedback; pick/stop/PM handoff; Cloud/Grok Build non-play.
+Must state: **separate QA agent** (not player subset / not adversarial-player clone); **superset** tools intent; player skills = small subset; use inspection/mod-API when present; file when tools missing; dual-harness-neutral behavior with **Grok CLI as the usual runtime**; peaceful/local; mandatory feedback; pick/stop/PM handoff; Cloud/Grok Build non-play.
 
 ### Docs at implement time
 
-- `player/README.md` — separate QA agent; superset vs player table; dual launch; workflow; gaps/follow-ups pointers; Cloud non-play
-- `docs/architecture.md` — `player-qa` separate product role; broader verify surface; dual harness
-- `docs/operations.md` — launch + peaceful/LAN
-- Staging Decision/Why updated for “separate agent / superset,” not “player clone”
+- `player/README.md` — separate QA agent; **Grok CLI primary (~80%)** vs OpenCode/Qwen4 secondary; superset vs player table; workflow; gaps/follow-ups; Cloud non-play
+- `docs/architecture.md` — `player-qa` separate product role; broader verify surface; dual harness with Grok-first priority
+- `docs/operations.md` — Grok-first launch + OpenCode secondary; peaceful/LAN
+- Staging Decision/Why: separate agent / superset / **Grok CLI primary**
 
 ### Why one reviewable feature PR (after signoff)
 
-Harness + instructions + docs + QA permission superset skeleton. Target **≪ 400 lines net**. **No** new Factorio MCP/mod remotes in that PR (those are linked follow-ups). No seed backlog megapr. No Cloud play path.
+Harness docs + instructions + OpenCode QA agent block (allowlist SoT) + Grok CLI launch recipe. Target **≪ 400 lines net**. **No** new Factorio MCP/mod remotes in that PR. No seed backlog megapr. No Cloud play path.
 
 ## Out of scope
 
@@ -173,6 +197,7 @@ Harness + instructions + docs + QA permission superset skeleton. Target **≪ 40
 - Seeding the `player-qa` Issue queue (follow-up after feature merge).
 - Wiring QA as OpenCode **subagent** of `player`.
 - Framing or implementing QA as “same eight skills / same allows as `player` + adversarial prompt.”
+- Making OpenCode the day-to-day default for `player-qa` (that is **secondary** / Qwen4 checks only).
 - Widening **completion `player`** lockdown.
 - Cloud Grok Build / Cursor Cloud play; committing model ids/keys.
 - GitHub MCP; Issue comment/close/edit; PR/merge from QA; `shell *` / repo `edit` / `webfetch`.
@@ -182,43 +207,43 @@ Harness + instructions + docs + QA permission superset skeleton. Target **≪ 40
 
 1. Land **this plan** on [#189](https://github.com/s1rlon/factogent/pull/189); keep **`active-plan`** on [#185](https://github.com/s1rlon/factogent/issues/185); **re-request review**. Agents do not merge.
 2. After plan merge: PM ensures follow-ups exist — **open** `feat: QA allowlisted mod-API / inspect MCP` if absent; keep #136/#134/#163 linked. Auditor signs the plan (`SIGNOFF`) before feature coding.
-3. After **`SIGNOFF`**: add `qa-instructions.md` (separate QA agent; superset; workflow).
-4. `opencode.jsonc`: sibling primary `player-qa` with **superset** allows (`skill` `*` preferred; create + list/view); leave `player` unchanged; `default_agent` stays `player`.
-5. Docs: README/architecture/operations — separate agent, dual harness, shared vs dual-maintained, gap table pointers. Bootstrap `player-qa` label. Optional staging why.
-6. Local verify OpenCode + optional Grok CLI (redacted). Confirm QA can load skills beyond the player eight (e.g. any library skill) and that `player` still cannot.
+3. After **`SIGNOFF`**: add `qa-instructions.md` (separate QA agent; superset; Grok-primary workflow).
+4. Document **Grok CLI primary** launch in `player/README.md` / operations; add OpenCode sibling primary `player-qa` with **superset** allows (`skill` `*` preferred; create + list/view) as secondary/Qwen4 path + allowlist SoT; leave `player` unchanged; `default_agent` stays `player`.
+5. Docs: architecture + staging why — Grok-first dual harness, gap table. Bootstrap `player-qa` label.
+6. Local verify: **Grok CLI primary** smoke (redacted); **OpenCode secondary** smoke for Qwen4 path. Confirm QA skills beyond player eight; `player` still narrow.
 7. Small `feat:` PR for #185 harness only. Different-agent review; consultant merges.
 8. After feature merge: seed-queue follow-up; prioritize mod-API/inspect MCP follow-up so QA can fully verify.
 
 ## Done when
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** before feature coding.
-- [ ] Plan (this file) frames QA as **separate agent / superset**, names gaps, and does **not** say “same as player + adversarial prompt.”
+- [ ] Plan frames QA as **separate agent / superset**, **Grok CLI primary (~80%)**, OpenCode secondary for **Qwen4** checks — not “same as player + adversarial prompt,” not OpenCode-default QA.
 - [ ] Follow-ups tracked: mod-API/inspect MCP (new if needed) + links to #136/#134/#163; seed queue still post-feature.
-- [ ] Feature: `qa-instructions.md` + sibling primary `player-qa` with **broader** skill allow than player’s eight + feedback list/view; `default_agent` = `player`; `player` unchanged.
-- [ ] Docs: dual harness, workflow, separate-agent framing, Cloud/Grok Build non-play, peaceful until #97.
+- [ ] Feature: `qa-instructions.md` + Grok CLI launch docs + sibling primary `player-qa` (superset allows) for Qwen4 path; `default_agent` = `player`; `player` unchanged.
+- [ ] Docs: dual harness with Grok-first priority, workflow, separate-agent framing, Cloud/Grok Build non-play, peaceful until #97.
 - [ ] Feature PR ≪ 500 lines (target ≪ 400); no new MCP remotes in that PR; conventional commits; agents do not merge.
 
 ## Board hygiene
 
 - Keep **`active-plan`** on #185; Status **`Todo`** when Projects allows.
-- Comment on #185: separate-agent / **superset** correction; re-review #189; follow-ups for mod-API inspect.
+- Comment on #185: **Grok CLI primary** flip; re-review #189.
 - Do not seed `player-qa` Issues until feature merges (or PM says otherwise).
 
 ## Durable why (staged for PM backport)
 
 **Target page:** `decisions/player-qa-opencode-agent.md`
 
-- **Decision:** `player-qa` is a **separate** local QA agent (sibling OpenCode primary + optional local Grok CLI) with a **superset** allowlist over completion `player` — play skills are only a subset; verification needs inspection/debug/mod-API surfaces (follow-up MCP when missing). Not a subagent; not “adversarial player clone.” Feedback via `file-player-feedback`; Cloud/Grok Build delivery does not play.
-- **Why:** Bug verification needs deeper game/mod visibility than the locked-down completion agent should have. Keeping player narrow preserves the play lockdown; giving QA a broader surface (and tracked tool gaps) makes findings trustworthy without Cloud RCON or merge powers.
-- **Consequences:** Implementors must not ship QA with player-identical skill allows; auditors fail “same eight skills” framing; mod-API/inspect gaps stay on the board as follow-ups rather than silent holes.
+- **Decision:** `player-qa` is a **separate** local QA agent with a **superset** allowlist over completion `player`. **Primary runtime is local Grok CLI (~80%)**; **OpenCode is secondary** for testing whether **Qwen4** can handle QA. OpenCode still holds the reviewable allowlist SoT (`agents.player-qa`). Not a subagent; not “adversarial player clone.” Feedback via `file-player-feedback`; Cloud/Grok Build delivery does not play.
+- **Why:** Day-to-day verification wants the stronger local Grok path; OpenCode/Qwen4 remains useful as a capability probe and as the enforceable permission config. Keeping player narrow preserves play lockdown; QA’s broader surface (and tracked tool gaps) makes findings trustworthy without Cloud RCON or merge powers.
+- **Consequences:** Docs must not call OpenCode the QA default; implementors lead with Grok CLI recipes; auditors fail “OpenCode-default QA” or “same eight skills” framing; mod-API/inspect gaps stay on the board as follow-ups.
 
 ## Risks / open questions
 
-- **Permission parity (OpenCode vs Grok CLI)** — QA OpenCode can enforce `skill` `*` + deny-`*`; Grok CLI may not. Document effective surface; never exceed OpenCode QA allows via `shell *`.
-- **Auth (`gh`)** — local Issues write required; no Cloud/App token fallback.
-- **Model routing** — OpenCode vs local Grok CLI are distinct local routes; do not confuse with Cloud Grok Build.
-- **Missing mod-API MCP** — until the follow-up ships, QA cannot fully verify some classes of bugs; instructions must say file `enhancement` / point at #136 etc., not invent raw RCON.
-- **`skill` `*` on QA** — broader than player by design; still no edit/web/PR. If consultant prefers explicit IDs instead of `*`, list all current skills + reserved `qa-*` prefix in config.
-- **OpenCode two primaries** — record select argv; never spawn QA from `player`.
+- **Permission parity (Grok CLI primary vs OpenCode SoT)** — OpenCode can enforce `skill` `*` + deny-`*`; Grok CLI may not. Document effective surface; never exceed OpenCode QA allows via `shell *`.
+- **Auth (`gh`)** — local Issues write required on both paths; no Cloud/App token fallback.
+- **Model routing** — **Grok CLI = primary QA model path**; OpenCode/Qwen4 = secondary capability check. Do not confuse local Grok CLI with **Cloud Grok Build** (delivery agents still do not play).
+- **Missing mod-API MCP** — until the follow-up ships, QA cannot fully verify some classes of bugs; file `enhancement` / point at #136 etc., not invent raw RCON.
+- **`skill` `*` on QA (OpenCode)** — broader than player by design; still no edit/web/PR.
+- **OpenCode two primaries** — only needed for Qwen4 checks; record select argv; never spawn QA from `player`.
 - **Empty seed queue** — freestyle until seed follow-up; clear-finding-only filing.
 - **Shared `player` / `session1` memory** — v0 OK; separate QA project optional later.
