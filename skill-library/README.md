@@ -42,6 +42,7 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `space-platform-basics` | Space-surface-unique platform how: starter pack → hub/foundation, asteroids, collectors/crushers, thrusters, space-science craft; MCP-honest remote-view/ghost/tile gaps deferred ([#422](https://github.com/s1rlon/factogent/issues/422) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `machine-to-machine-feed` | Continuous machine↔machine solid-item handoff without hand-carry; compose inserters + belts + chests (#406 / #375; [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `power-poles-and-steam` | Coast `offshore-pump` + land boiler/engine + poles (`inspect_terrain` → `can_place` → `place`); lab coast fix (#403 / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
+| `science-pack-crafting` | Assembler science packs via pack `name` + `set_recipe` / insert/take (red-in-assembler, green, blue, …; surface-agnostic; [#408](https://github.com/s1rlon/factogent/issues/408) / [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `goal-stack` | v0 curriculum through assembler craft+place / `assembling-machine-placed` (#12/#13/#252/#290) |
 | `critic-check` | Verify active milestone from live MCP state (#12/#13/#252/#290) |
 | `file-player-feedback` | Allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |
