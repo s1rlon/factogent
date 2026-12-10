@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Optional live RCON tests (FACTOGENT_LIVE=1) against a running Factorio.
 
-Requires connected multiplayer player **Clanker** (#133). Headless-only Cloud/QA
-without a Clanker client will fail writes with ``Clanker not connected`` — see
-ops docs / Cloud Clanker follow-up Issue. Do not reintroduce orphan auto-spawn.
+Headless-safe: actor SoT is the mod-owned orphan character (#341). Optional map
+blip is a force chart tag text ``Clanker``. A connected Clanker client is not
+required for writes.
 """
 
 from __future__ import annotations

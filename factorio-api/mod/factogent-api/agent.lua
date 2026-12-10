@@ -1,14 +1,20 @@
--- Connected player Clanker: find/ensure + status snippets for tool payloads.
--- Actor SoT is game.get_player("Clanker") (connected + character), not orphan create_entity.
+-- Mod-owned orphan agent character: find/ensure + optional Clanker chart-tag blip.
+-- Actor SoT is surface.create_entity{name="character"} + storage unit_number.
+-- Never bind to game.get_player("Clanker") / connected LuaPlayer.character (#341).
 
 local util = require("util")
 
 local agent = {}
 
--- Exact multiplayer username for the AI actor (ops client service-username).
+-- Product name for chat / optional map chart-tag text (not a LuaPlayer bind).
 agent.CLANKER_NAME = "Clanker"
--- Documented ensure error when the Clanker client is missing/disconnected.
-agent.CLANKER_NOT_CONNECTED = "Clanker not connected"
+
+-- Preferred spawn search: widen once if the first radius is fully blocked.
+local SPAWN_RADIUS = 64
+local SPAWN_RADIUS_WIDE = 256
+local SPAWN_PRECISION = 1
+-- Cheap chart-tag position sync while moving / standing (ticks).
+local CHART_TAG_SYNC_TICKS = 30
 
 -- Vanilla freeplay created_items fallback when freeplay remote is absent.
 local FALLBACK_CREATED_ITEMS = {
@@ -67,60 +73,107 @@ local function sync_character_storage(character)
   storage.agent_character_position = { x = character.position.x, y = character.position.y }
 end
 
---- Connected LuaPlayer named Clanker, or nil.
-function agent.get_clanker_player()
-  local player = game.get_player(agent.CLANKER_NAME)
-  if player and player.valid and player.connected then
-    return player
+-- True when this character belongs to a connected LuaPlayer (observer / curiosity client).
+local function is_player_owned(character)
+  if not character or not character.valid then
+    return false
+  end
+  local owner = character.player
+  return owner ~= nil and owner.valid
+end
+
+local function find_chart_tag(force, surface)
+  local tag_number = storage.agent_chart_tag_number
+  if not tag_number or not force or not surface then
+    return nil
+  end
+  local tags = force.find_chart_tags(surface)
+  if not tags then
+    return nil
+  end
+  for _, tag in pairs(tags) do
+    if tag.valid and tag.tag_number == tag_number then
+      return tag
+    end
   end
   return nil
 end
 
-local function configure_clanker_player(player)
-  if not player or not player.valid then
+function agent.destroy_chart_tag(force, surface)
+  if not force then
+    storage.agent_chart_tag_number = nil
     return
   end
-  player.show_on_map = true
-end
-
--- Destroy a legacy mod-owned orphan character (pre-Clanker actor) once.
-function agent.destroy_legacy_orphan(keep_character)
-  local unit = storage.agent_character_unit_number
-  if not unit then
-    return
-  end
-  local keep_unit = keep_character and keep_character.valid and keep_character.unit_number or nil
-  if keep_unit and keep_unit == unit then
-    return
-  end
-  local surf_name = storage.agent_character_surface
-  local surf = surf_name and game.surfaces[surf_name]
+  local surf = surface
   if not surf then
-    surf = game.surfaces["nauvis"] or game.surfaces[1]
+    local name = storage.agent_character_surface
+    surf = (name and game.surfaces[name]) or game.surfaces["nauvis"] or game.surfaces[1]
   end
-  if not surf then
-    return
-  end
-  local force = game.forces["player"]
-  local found = surf.find_entities_filtered({ name = "character", force = force })
-  for _, ent in pairs(found) do
-    if ent.valid and ent.unit_number == unit then
-      -- Never destroy Clanker's (or any connected player's) attached character.
-      local associated = ent.player
-      if associated and associated.valid then
-        util.flog(
-          "skip orphan destroy; character owned by player="
-            .. tostring(associated.name)
-            .. " unit="
-            .. tostring(unit)
-        )
-        return
-      end
-      util.flog("destroying legacy orphan character unit=" .. tostring(unit))
-      ent.destroy()
-      return
+  if surf then
+    local tag = find_chart_tag(force, surf)
+    if tag and tag.valid then
+      tag.destroy()
     end
   end
+  storage.agent_chart_tag_number = nil
+end
+
+-- Optional map/minimap blip: force chart tag text "Clanker". Soft-fails if uncharted.
+-- Writes must not depend on tag success (#341).
+function agent.sync_chart_tag(character, force)
+  if not character or not character.valid or not force then
+    return
+  end
+  local surface = character.surface
+  if not surface then
+    return
+  end
+  local pos = character.position
+  local existing = find_chart_tag(force, surface)
+  if existing and existing.valid then
+    existing.position = { x = pos.x, y = pos.y }
+    if existing.text ~= agent.CLANKER_NAME then
+      existing.text = agent.CLANKER_NAME
+    end
+    storage.agent_chart_tag_last_sync_tick = game.tick
+    return
+  end
+
+  -- First place requires a charted chunk; chart a small area then retry once.
+  local pad = 16
+  force.chart(surface, {
+    { x = pos.x - pad, y = pos.y - pad },
+    { x = pos.x + pad, y = pos.y + pad },
+  })
+  local tag = force.add_chart_tag(surface, {
+    position = { x = pos.x, y = pos.y },
+    text = agent.CLANKER_NAME,
+  })
+  if not tag or not tag.valid then
+    util.flog(
+      "chart tag add soft-fail (uncharted?) tick="
+        .. tostring(game.tick)
+        .. " unit="
+        .. tostring(character.unit_number)
+    )
+    storage.agent_chart_tag_number = nil
+    storage.agent_chart_tag_last_sync_tick = game.tick
+    return
+  end
+  storage.agent_chart_tag_number = tag.tag_number
+  storage.agent_chart_tag_last_sync_tick = game.tick
+end
+
+-- Throttled chart-tag sync from on_tick (cheap; never fails tools).
+function agent.maybe_sync_chart_tag(character, force)
+  if not character or not character.valid or not force then
+    return
+  end
+  local last = storage.agent_chart_tag_last_sync_tick or 0
+  if game.tick - last < CHART_TAG_SYNC_TICKS then
+    return
+  end
+  agent.sync_chart_tag(character, force)
 end
 
 -- Capped main-inventory summary for tool payloads.
@@ -210,46 +263,90 @@ function agent.moving_snippet()
   return out
 end
 
--- Resolve Clanker's character (no spawn). Never drives any other connected player.
+-- Recover existing mod-owned orphan character (no spawn). Never adopts a connected player's body.
 function agent.find_agent_character(surface, force)
-  local player = agent.get_clanker_player()
-  if not player then
+  local unit = storage.agent_character_unit_number
+  if not unit then
     return nil
   end
-  configure_clanker_player(player)
-  local character = player.character
-  if character and character.valid then
-    sync_character_storage(character)
-    return character
+  local surf_name = storage.agent_character_surface
+  local surf = (surf_name and game.surfaces[surf_name]) or surface
+  if not surf then
+    return nil
   end
+  local found = surf.find_entities_filtered({ name = "character", force = force })
+  for _, ent in pairs(found) do
+    if ent.valid and ent.unit_number == unit then
+      if is_player_owned(ent) then
+        -- Post-#324 / curiosity-client: stored unit may point at a LuaPlayer body — ignore.
+        util.flog(
+          "skip player-owned character unit="
+            .. tostring(unit)
+            .. " player="
+            .. tostring(ent.player.name)
+            .. " tick="
+            .. tostring(game.tick)
+        )
+        storage.agent_character_unit_number = nil
+        return nil
+      end
+      sync_character_storage(ent)
+      return ent
+    end
+  end
+  util.flog("agent character missing unit=" .. tostring(unit) .. " tick=" .. tostring(game.tick))
   return nil
 end
 
--- Ensure Clanker is connected with a character. No orphan create_entity path.
-function agent.ensure_agent_character(surface, force)
-  local player = agent.get_clanker_player()
-  if not player then
-    return nil, agent.CLANKER_NOT_CONNECTED
+local function resolve_spawn_position(spawn_surface, preferred)
+  local pos = spawn_surface.find_non_colliding_position(
+    "character",
+    preferred,
+    SPAWN_RADIUS,
+    SPAWN_PRECISION
+  )
+  if pos then
+    return pos
   end
-  configure_clanker_player(player)
+  -- Widen once; if still nil, create fails with cannot spawn character (#198.4 / #225).
+  return spawn_surface.find_non_colliding_position(
+    "character",
+    preferred,
+    SPAWN_RADIUS_WIDE,
+    SPAWN_PRECISION
+  )
+end
 
-  local existing = player.character
-  if existing and existing.valid then
-    sync_character_storage(existing)
-    agent.destroy_legacy_orphan(existing)
+-- Create-if-missing mod-owned orphan character. Never touches connected players.
+function agent.ensure_agent_character(surface, force)
+  local existing = agent.find_agent_character(surface, force)
+  if existing then
+    agent.sync_chart_tag(existing, force)
     return existing
   end
 
-  local ok = player.create_character()
-  local character = player.character
-  if not ok or not character or not character.valid then
-    util.flog("Clanker create_character failed tick=" .. tostring(game.tick))
+  local preferred = storage.agent_character_position or { x = 0, y = 0 }
+  local spawn_surface = surface
+  if storage.agent_character_surface and game.surfaces[storage.agent_character_surface] then
+    spawn_surface = game.surfaces[storage.agent_character_surface]
+  end
+  local pos = resolve_spawn_position(spawn_surface, preferred)
+  if not pos then
     return nil, "cannot spawn character"
   end
 
-  sync_character_storage(character)
-  agent.destroy_legacy_orphan(character)
+  -- Drop stale chart tag before recreating the body.
+  agent.destroy_chart_tag(force, spawn_surface)
 
+  local character = spawn_surface.create_entity({
+    name = "character",
+    position = pos,
+    force = force,
+  })
+  if not character or not character.valid then
+    return nil, "cannot spawn character"
+  end
+  sync_character_storage(character)
   local starters_note = "starters skipped (already granted)"
   if not storage.agent_starters_granted then
     grant_starter_inventory(character)
@@ -257,74 +354,44 @@ function agent.ensure_agent_character(surface, force)
     starters_note = "starters granted"
   end
   util.flog(
-    "Clanker character created tick="
+    "agent character created tick="
       .. tostring(game.tick)
       .. " unit="
       .. tostring(character.unit_number)
       .. " "
       .. starters_note
   )
+  agent.sync_chart_tag(character, force)
   return character
 end
 
--- Sync when Clanker is already present; otherwise wait (no orphan spawn). Never call from on_load.
+-- World-ready ensure once per save (#225). Never call from on_load.
+-- Sets agent_world_bootstrapped after the attempt so a failed spawn does not spin.
 function agent.bootstrap_if_needed(surface, force)
   if storage.agent_world_bootstrapped then
     return
   end
-  local player = agent.get_clanker_player()
-  if not player then
-    -- Wait for Clanker client join; do not mark bootstrapped or spawn an orphan.
+  if not surface or not force then
     return
   end
-  configure_clanker_player(player)
-  local character = player.character
-  if character and character.valid then
-    sync_character_storage(character)
-    agent.destroy_legacy_orphan(character)
+  local existing = agent.find_agent_character(surface, force)
+  if existing then
+    agent.sync_chart_tag(existing, force)
     storage.agent_world_bootstrapped = true
+    return
+  end
+  local character, err = agent.ensure_agent_character(surface, force)
+  storage.agent_world_bootstrapped = true
+  if not character then
+    util.flog("bootstrap ensure failed: " .. tostring(err))
+  else
     util.flog(
-      "bootstrap Clanker present unit="
+      "bootstrap ensure ok unit="
         .. tostring(character.unit_number)
         .. " tick="
         .. tostring(game.tick)
     )
-    return
   end
-  local created, err = agent.ensure_agent_character(surface, force)
-  if created then
-    storage.agent_world_bootstrapped = true
-    util.flog(
-      "bootstrap Clanker ensure ok unit="
-        .. tostring(created.unit_number)
-        .. " tick="
-        .. tostring(game.tick)
-    )
-  else
-    util.flog("bootstrap Clanker ensure failed: " .. tostring(err))
-  end
-end
-
--- on_player_joined_game: map blip + orphan cleanup when Clanker connects.
-function agent.on_player_joined(player)
-  if not player or not player.valid then
-    return
-  end
-  if player.name ~= agent.CLANKER_NAME then
-    return
-  end
-  configure_clanker_player(player)
-  local character = player.character
-  if character and character.valid then
-    sync_character_storage(character)
-    agent.destroy_legacy_orphan(character)
-  end
-  -- Allow bootstrap to complete on next tick / immediate ensure path.
-  if not storage.agent_world_bootstrapped then
-    local surface = game.surfaces["nauvis"] or game.surfaces[1]
-    agent.bootstrap_if_needed(surface, game.forces["player"])
-  end
-  util.flog("Clanker joined show_on_map tick=" .. tostring(game.tick))
 end
 
 return agent

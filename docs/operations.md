@@ -26,7 +26,7 @@ factorio-api/scripts/start-server.sh
 Creates (as needed):
 
 - `.cache/rcon.password` — random secret, mode `600`
-- `.cache/server-settings.json` — private, no public listing, no user verification; template `max_players: 4` so a human can join
+- `.cache/server-settings.json` — private, no public listing, no user verification; local start-server template `max_players: 4` so a human can join (Compose demo template is `2` — observer only; no Clanker client slot)
 - `.cache/saves/agent.zip` — disposable dev save with `factogent-api` loaded (filename is historical); created with [`factorio-api/map-gen-settings.dev.json`](../factorio-api/map-gen-settings.dev.json) (`peaceful_mode: true`, **`seed`: `284042001`**)
 
 **Peaceful biters (consultant binding until combat [#97](https://github.com/s1rlon/factogent/issues/97)):** all demos and live tests run in a world with **biters on peaceful** (present, but they do not attack until provoked). `start-server.sh` passes the committed map-gen settings only when **creating** the save. An older non-peaceful `.cache/saves/agent.zip` will not pick this up — **delete the save** (and let the script recreate it) before join-and-watch demos or `FACTOGENT_LIVE=1` smokes. Combat tools / non-peaceful demo worlds are deferred to #97 and a later shoot join-and-watch gate.
@@ -64,7 +64,7 @@ For each gate:
 1. Capability ships on `main` (MCP/mod/tools as needed).
 2. A join-and-watch demo slice proves it with a human observer on the **LAN Compose host**.
 3. Reuse this **join recipe** (Compose on that host; **RCON private to the LAN**).
-4. A no-LLM MCP demo script drives **Clanker**’s character (Clanker client must stay joined); the human joins on their **own** character and watches (tools never hijack the observer; map shows **Clanker**).
+4. A no-LLM MCP demo script drives the **orphan AI character** (product name **Clanker**); the human joins on their **own** character and watches (tools never hijack the observer; map may show a **Clanker** chart tag).
 
 ### Distinct from
 
@@ -87,19 +87,15 @@ For each gate:
 
 ### Join recipe (LAN Compose host)
 
-1. On the LAN demo host, from a repo checkout: `cd factorio-api/compose`, copy `.env.example` → `.env`, set **`RCON_BIND`** to the host’s trusted-LAN IP (**never** `0.0.0.0`), then `docker compose up -d --build`. Stack: headless + mods + peaceful save; `max_players` ≥ **4** (Clanker + observer + spare; template default); `visibility.public: false`; LAN visibility for Direct-connect; `auto_pause: false`. **No host OS installs.** See [`factorio-api/compose/README.md`](../factorio-api/compose/README.md). Existing `.cache` / volume `server-settings.json` is **not** overwritten — bump `max_players` by hand or recreate the settings file after template changes.
+1. On the LAN demo host, from a repo checkout: `cd factorio-api/compose`, copy `.env.example` → `.env`, set **`RCON_BIND`** to the host’s trusted-LAN IP (**never** `0.0.0.0`), then `docker compose up -d --build`. Stack: headless + mods + peaceful save; `max_players` ≥ **2** (observer + spare; template default — no Clanker client slot required); `visibility.public: false`; LAN visibility for Direct-connect; `auto_pause: false`. **No host OS installs.** See [`factorio-api/compose/README.md`](../factorio-api/compose/README.md). Existing `.cache` / volume `server-settings.json` is **not** overwritten — bump `max_players` by hand or recreate the settings file after template changes.
 2. Keep **RCON on the trusted LAN only** — published on `RCON_BIND` (not public; not Cloud; Docker publish bypasses `ufw`). Read the generated password out-of-band (`docker compose exec factorio cat /factorio/data/rcon.password`). Password stays out of docs, prompts, and demo stdout.
-3. **Clanker client (required for map blip + MCP writes, [#133](https://github.com/s1rlon/factogent/issues/133)):** the AI actor is a **connected multiplayer player named `Clanker`**. The headless server binary **cannot** be that client. On a LAN machine with a **full/standalone Factorio client** (prefer non-Steam so `service-username` sticks):
-   - Run [`factorio-api/scripts/start-clanker-client.sh`](../factorio-api/scripts/start-clanker-client.sh) to prepare isolated write-data (`player-data.json` with `"service-username": "Clanker"`) and print the launch command, or `FACTORIO_CLIENT_BIN=… ./factorio-api/scripts/start-clanker-client.sh --run --host <demo-host>`.
-   - Enable the **same** `factogent-api` mod version as the server in that client’s mod directory.
-   - Keep Clanker joined for the whole demo/session. Without Clanker, write tools return **`Clanker not connected`**; there is **no** orphan character fallback.
-   - Compose-in-Docker + Xvfb auto-client is a **follow-up** — this slice documents/script-helps a manual/LAN client only.
-4. **Observer client prep** (consultant desktop) before Direct-connect (human watcher — **not** Clanker):
+3. **AI actor (orphan character + optional chart-tag, [#341](https://github.com/s1rlon/factogent/issues/341)):** MCP/mod writes drive a **mod-owned orphan `character`**. No second Factorio client is required for play or QA. Map/minimap may show a force chart tag text **`Clanker`** (soft-fail blip-less if the chunk is not charted yet). [`factorio-api/scripts/start-clanker-client.sh`](../factorio-api/scripts/start-clanker-client.sh) remains as **optional curiosity only** — tools ignore a connected player named Clanker and never destroy the orphan when one joins.
+4. **Observer client prep** (consultant desktop) before Direct-connect (human watcher):
    - **Primary:** download `factogent-api_<version>.zip` from [GitHub Releases](https://github.com/s1rlon/factogent/releases) (tag `factogent-api-v*`) and drop the inner `factogent-api_<version>/` folder into desktop Factorio `mods/`. **Windows one-shot:** [`factorio-api/scripts/install-factogent-api-mod.cmd`](../factorio-api/scripts/install-factogent-api-mod.cmd) (double-click or cmd; wraps [`install-factogent-api-mod.ps1`](../factorio-api/scripts/install-factogent-api-mod.ps1) and passes `-ExecutionPolicy Bypass` so the default policy doesn't block it) resolves the latest release by version, verifies sha256, and installs into `%APPDATA%\Factorio\mods`; `-Version` to pin, `-Force` to reinstall, `-ModsDir` to override. The mod is **not** on the Factorio mod portal — “sync mods with server” cannot fetch it. Match the version on the demo host (Compose bind-mount / that tree’s `info.json`), not a hard-coded patch. See root [`README.md`](../README.md#install-factogent-api-desktop). Release CI (`.github/workflows/release-factogent-api.yml`, [#132](https://github.com/s1rlon/factogent/issues/132)) publishes a new zip when `info.json` version bumps on `main`, or when the version is unchanged but tag `factogent-api-v<version>` is still missing (failed-build recovery / workflow fix). Existing tags stay idempotent (skip). Manual fallback: Actions → **Release factogent-api** → **Run workflow** (`workflow_dispatch`) while the tag is absent — same gate, no version bump required.
    - **Fallback** (operators with a full checkout): copy `factorio-api/mod/factogent-api` into `mods/` instead of the Release zip. The **server/Compose** source of truth remains the checkout bind-mount under `factorio-api/mod/`.
    - Desktop Factorio version must **equal** `FACTORIO_VERSION` in the host `.env` (default **2.1.25**). Pin the desktop or bump/rebuild the server image together.
    - Own **Space Age**; enable `elevated-rails`, `quality`, `recycler`, and `space-age` (same set as `factorio-api/mod/mod-list.json`).
-5. On the consultant’s desktop, open Factorio → Multiplayer → Direct connect → `<demo-host>:34197` (or the published game port; hostname from local ops knowledge, not from git). With Clanker joined, the map/minimap shows **Clanker** like any other player; you watch on your **own** character.
+5. On the consultant’s desktop, open Factorio → Multiplayer → Direct connect → `<demo-host>:34197` (or the published game port; hostname from local ops knowledge, not from git). You watch on your **own** character; the AI body is visible in-world and may appear on the map as a **Clanker** chart tag (not a vanilla player circle).
 6. From a machine that can reach `RCON_BIND:RCON_PORT` (operator laptop — not the LXC-only loopback), run:
 
 ```bash
@@ -119,9 +115,9 @@ Include `FACTOGENT_RCON_PORT` whenever the published port is not `27015`. `FACTO
 
 Stdout is redacted JSON (tick / positions / inventory snippet / loop status). First concrete gates (#93): **move** + **mine** (iron/coal). On a barren map, a watchable `move` plus an explicit `no_ore_nearby` mine failure still counts for this gate. Later capabilities (build, shoot, ship, planet, …) are **follow-up Issues** — not implemented here.
 
-**Cloud / in-VM live (`FACTOGENT_LIVE=1`):** today’s headless-only Cloud/QA env has **no** Clanker GUI client. Live suites that assumed orphan auto-spawn need Clanker joined (or stay skipped) until a Cloud Clanker follow-up lands. Do not reintroduce orphan actors as a silent product path.
+**Cloud / in-VM live (`FACTOGENT_LIVE=1`):** headless Cloud/QA works again against the orphan actor — no Clanker GUI client required ([#341](https://github.com/s1rlon/factogent/issues/341)). Live write smokes (`move` / `get_state`) should succeed after world-ready bootstrap.
 
-**Dev-env note:** `factorio-api/scripts/start-server.sh` remains the **LXC/dev smoke** path (localhost bind). It is **not** the join-and-watch demo host. Local live still needs a Clanker client connected the same way.
+**Dev-env note:** `factorio-api/scripts/start-server.sh` remains the **LXC/dev smoke** path (localhost bind). It is **not** the join-and-watch demo host. Headless live does **not** need a Clanker client.
 
 ## Smoke test
 
