@@ -725,7 +725,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("get_craftable_count", craft_lua)
 
     def test_craft_stats_production_credit_contract(self) -> None:
-        """Static guard (#235): craft completion credits on_flow; 0.3.13 / 0.3.10."""
+        """Static guard (#235): craft completion credits on_flow; cancel must not; 0.3.13 / 0.3.10."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         stats_lua = (mod_dir / "craft_stats.lua").read_text(encoding="utf-8")
         craft_lua = (mod_dir / "craft.lua").read_text(encoding="utf-8")
@@ -745,6 +745,17 @@ class TestServer(unittest.TestCase):
         # Credit at completion watch, not only begin_crafting.
         self.assertIn("function craft_stats.tick", stats_lua)
         self.assertIn("function craft_stats.credit_recipe", stats_lua)
+        # Completion signals only: inv_gain / near-done / same-recipe progress reset.
+        # Cancel/unfinished head disappearance must NOT credit (no loose mid-progress branch).
+        self.assertIn("looks_like_completion", stats_lua)
+        self.assertIn("inv_gain", stats_lua)
+        self.assertIn("prev_progress >= 0.98", stats_lua)
+        self.assertIn(
+            "head_still_same_recipe and curr_progress + 0.001 < prev_progress",
+            stats_lua,
+        )
+        self.assertNotIn("prev_progress > 0.05", stats_lua)
+        self.assertIn("skip non-complete", stats_lua)
 
     def test_entity_inventory_lua_contract(self) -> None:
         """Static guard: entity_inventory.lua type-gated inventories; no module; 0.3.13."""

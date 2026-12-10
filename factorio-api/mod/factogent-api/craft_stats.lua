@@ -133,18 +133,16 @@ function craft_stats.credit_recipe(force, surface, recipe_name, units, prev_stat
 end
 
 local function looks_like_completion(prev_progress, curr_progress, inv_gain, head_still_same_recipe)
-  -- Near-done progress, progress reset while same recipe continues, inventory gain,
-  -- or head advanced after progress had started (intermediates may be consumed same-tick).
+  -- Only strong completion signals. Do NOT treat head disappearance with mid
+  -- progress as complete — cancel/unfinished drain must not on_flow (#235 review).
   if inv_gain then
     return true
   end
   if prev_progress >= 0.98 then
     return true
   end
+  -- Same recipe still at head: progress reset means a unit finished.
   if head_still_same_recipe and curr_progress + 0.001 < prev_progress then
-    return true
-  end
-  if (not head_still_same_recipe) and prev_progress > 0.05 then
     return true
   end
   return false
