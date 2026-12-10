@@ -499,7 +499,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(result5["content"][0]["text"], mod.ERR_EMPTY)
 
     def test_create_only_starter_contract_in_agent_lua(self) -> None:
-        """Offline guard for #102/#225: gated create-path grant + non-colliding spawn."""
+        """Offline guard for #102/#133: gated create_character grant; no orphan create_entity."""
         agent_lua = (ROOT / "factorio-api" / "mod" / "factogent-api" / "agent.lua").read_text(
             encoding="utf-8"
         )
@@ -511,11 +511,14 @@ class TestServer(unittest.TestCase):
         self.assertIn("character_guns", agent_lua)
         self.assertIn("character_ammo", agent_lua)
         self.assertIn("starters granted", agent_lua)
-        self.assertIn("find_non_colliding_position", agent_lua)
         self.assertIn("agent_starters_granted", agent_lua)
         self.assertIn("function agent.bootstrap_if_needed", agent_lua)
         self.assertIn("agent_world_bootstrapped", agent_lua)
-        # Grant call sits on the create path after create_entity; find never grants.
+        self.assertIn('agent.CLANKER_NAME = "Clanker"', agent_lua)
+        self.assertIn('agent.CLANKER_NOT_CONNECTED = "Clanker not connected"', agent_lua)
+        self.assertIn("show_on_map", agent_lua)
+        self.assertIn("create_character", agent_lua)
+        # Product path must not orphan-spawn characters.
         ensure_fn = agent_lua.find("function agent.ensure_agent_character")
         find_fn = agent_lua.find("function agent.find_agent_character")
         bootstrap_fn = agent_lua.find("function agent.bootstrap_if_needed")
@@ -523,15 +526,35 @@ class TestServer(unittest.TestCase):
         self.assertGreater(find_fn, 0)
         self.assertGreater(bootstrap_fn, 0)
         ensure_body = agent_lua[ensure_fn:bootstrap_fn]
-        create_idx = ensure_body.find("create_entity")
+        self.assertNotIn("create_entity", ensure_body)
+        create_idx = ensure_body.find("create_character")
         grant_call_idx = ensure_body.find("grant_starter_inventory(character)")
         self.assertGreater(create_idx, 0)
         self.assertGreater(grant_call_idx, create_idx)
         self.assertIn("not storage.agent_starters_granted", ensure_body)
         self.assertNotIn("grant_starter_inventory", agent_lua[find_fn:ensure_fn])
 
+    def test_clanker_connected_player_lua_contract(self) -> None:
+        """Offline guard #133: Clanker SoT, join hook, no bootstrap orphan spawn."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        agent_lua = (mod_dir / "agent.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn("get_player", agent_lua)
+        self.assertIn("destroy_legacy_orphan", agent_lua)
+        self.assertIn("on_player_joined", agent_lua)
+        self.assertIn("on_player_joined_game", control_lua)
+        self.assertIn("agent.on_player_joined", control_lua)
+        # Bootstrap waits when Clanker absent (no unconditional create_entity).
+        bootstrap_fn = agent_lua.find("function agent.bootstrap_if_needed")
+        on_joined_fn = agent_lua.find("function agent.on_player_joined")
+        self.assertGreater(bootstrap_fn, 0)
+        self.assertGreater(on_joined_fn, bootstrap_fn)
+        bootstrap_body = agent_lua[bootstrap_fn:on_joined_fn]
+        self.assertNotIn("create_entity", bootstrap_body)
+        self.assertIn("get_clanker_player", bootstrap_body)
+
     def test_world_ready_bootstrap_lua_contract(self) -> None:
-        """Offline guard #225: bootstrap in on_init/tick; reads stay find-only."""
+        """Offline guard #225/#133: bootstrap in on_init/tick; reads stay find-only."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         agent_lua = (mod_dir / "agent.lua").read_text(encoding="utf-8")
         control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
@@ -568,7 +591,9 @@ class TestServer(unittest.TestCase):
         self.assertIn("find_agent_character", cq_lua)
         self.assertNotIn("ensure_agent_character", cq_lua)
         self.assertNotIn("bootstrap_if_needed", cq_lua)
-        self.assertIn("find_non_colliding_position", agent_lua)
+        # Orphan create_entity is not the product actor path (#133).
+        self.assertNotIn('create_entity({\n    name = "character"', agent_lua)
+        self.assertIn('agent.CLANKER_NOT_CONNECTED = "Clanker not connected"', agent_lua)
 
     def test_craft_queue_decoder_unit(self) -> None:
         """decode_craft_queue_result: full payload, truncate reject, empty {}, missing char."""

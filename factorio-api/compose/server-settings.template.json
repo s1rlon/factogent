@@ -2,7 +2,7 @@
   "name": "factogent-demo",
   "description": "LAN join-and-watch demo server (not public).",
   "tags": ["factogent", "demo"],
-  "max_players": 2,
+  "max_players": 4,
   "visibility": { "public": false, "lan": true },
   "username": "",
   "password": "",

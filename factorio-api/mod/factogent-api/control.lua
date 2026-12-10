@@ -228,7 +228,7 @@ end
 script.on_init(function()
   util.flog("on_init")
   storage.agent_character_unit_number = storage.agent_character_unit_number or nil
-  -- World-ready bootstrap (#225): ensure character exists before first MCP write.
+  -- World-ready bootstrap (#225 / #133): sync when Clanker is already connected; else wait.
   local surface = game.surfaces["nauvis"] or game.surfaces[1]
   local force = game.forces["player"]
   agent.bootstrap_if_needed(surface, force)
@@ -252,6 +252,11 @@ script.on_configuration_changed(function(event)
         .. tostring(change.new_version)
     )
   end
+end)
+
+script.on_event(defines.events.on_player_joined_game, function(event)
+  local player = game.get_player(event.player_index)
+  agent.on_player_joined(player)
 end)
 
 tick.register()
