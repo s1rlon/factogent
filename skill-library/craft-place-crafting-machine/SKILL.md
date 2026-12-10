@@ -1,15 +1,19 @@
 ---
 name: craft-place-crafting-machine
-description: Parameterized craft+place for a crafting-machine item (e.g. assembling-machine-1) — get_item unlock/cost → craft → clear footprint → place → observe; no set_recipe.
+description: Parameterized craft+place for crafting-machine entities (name=assembling-machine-1|2|…); get_item → craft → clear footprint → place → observe; no set_recipe; no per-tier one-off skills.
 ---
 
 # Craft + place crafting machine
 
-Hand-craft and place a **crafting-machine** item by **name**. How-only: the caller (or SI) supplies which machine; this skill does not pick milestones or strategy.
+One how-only skill for **crafting-machine** placeables — same consolidation shape as parameterized miner/drill (#182): **parameters select the entity**, not a new skill per machine tier.
 
-**Parameter:** `name` — vanilla item / placeable entity id (e.g. `assembling-machine-1`). Confirm live via **`get_item`**; never invent unlocks, costs, or footprints.
+**Parameters** (caller / SI supplies; this skill does not pick goals):
 
-Curriculum gate (#290) uses **`name=assembling-machine-1`** after Automation. The same procedure covers later assemblers when unlocked. Placed machines may have **no recipe** — configuring recipes is a separate tool (`set_recipe`), not this skill.
+| Arg | Meaning |
+|---|---|
+| `name` | Vanilla item / placeable entity id (`assembling-machine-1`, later `-2` / `-3`, …). Confirm live via **`get_item`**. |
+
+Never invent unlocks, costs, or footprints. Curriculum gate (#290) uses **`name=assembling-machine-1`** after Automation. Placed machines may have **no recipe** — `set_recipe` is a separate tool, not this skill.
 
 ## When
 
@@ -17,8 +21,8 @@ You already need a crafting-machine item or entity on the map (caller chose `nam
 
 ## Workflow
 
-1. **`get_item`** `name=<name>` — confirm unlocked / ingredients / `place_result`. Re-`get_research` if locked. Never invent costs; read live ingredients and collision size.
-2. **`get_inventory`** — ensure ingredients (compose plate / circuit / gear skills as needed for that recipe). Never invent.
+1. **`get_item`** `name=<name>` — confirm unlocked / ingredients / `place_result` / collision size. Re-`get_research` if locked.
+2. **`get_inventory`** — ensure those ingredients (compose plate / circuit / gear skills as needed). Never invent.
 3. **`craft`** `recipe=<name>` → poll **`get_craft_queue`** / **`get_inventory`** until ≥1 held.
 4. **Clear footprint** — **`observe`** / **`move`** within build distance; leave space for the entity’s collision box (assemblers are typically **3×3**). Avoid trees, rocks, water, and existing machines.
 5. **`place`** `name=<name>` at the chosen tile. Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count).
@@ -35,7 +39,7 @@ Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.
 | `out of range` | **`move`** closer; retry place |
 | `missing items` | Craft the machine first; never invent the item |
 
-No same-tick assumptions. Do **not** call or invent `set_recipe`.
+No same-tick assumptions. Do **not** call or invent `set_recipe`. Do **not** add sibling skills per assembler tier.
 
 ## Memory
 
@@ -43,4 +47,4 @@ Optional: note failed place tiles in player ai-memory (`player` / `session1`). A
 
 ## Out of scope
 
-`set_recipe` / recipe clear, rotate, ground pickup, belt/inserter factory lines, module slots. Full burner-skill consolidation remains [#182](https://github.com/s1rlon/factogent/issues/182) — this skill is the craft+place machine surface, not a rename of every burner-* skill.
+`set_recipe` / recipe clear, rotate, ground pickup, belt/inserter factory lines, module slots. Miner/drill consolidation (`setup-burner-drill` → parameterized setup-drill) stays on [#182](https://github.com/s1rlon/factogent/issues/182) — parallel pattern, separate PR.
