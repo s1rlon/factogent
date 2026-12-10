@@ -46,7 +46,7 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly thirteen tools in this order (#135).
+            # Must be exactly fourteen tools in this order (#135 / #229).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
@@ -61,6 +61,7 @@ class TestServer(unittest.TestCase):
                     "take",
                     "mine",
                     "craft",
+                    "set_research",
                     "move",
                     "get_craft_queue",
                 ],
@@ -101,10 +102,25 @@ class TestServer(unittest.TestCase):
             self.assertEqual(obs_schema["properties"]["limit"].get("maximum"), 100)
             for key in ("type", "name", "ghost_name", "ghost", "force", "resource_name", "status"):
                 self.assertIn(key, obs_schema["properties"])
-            for write_name in ("place", "insert", "take", "mine", "craft", "move"):
+            for write_name in (
+                "place",
+                "insert",
+                "take",
+                "mine",
+                "craft",
+                "set_research",
+                "move",
+            ):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
                 )
+            research_schema = tool_map["set_research"]["inputSchema"]
+            self.assertEqual(research_schema["required"], ["name"])
+            self.assertFalse(research_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(research_schema["properties"].keys()),
+                {"name"},
+            )
             place_dir = tool_map["place"]["inputSchema"]["properties"]["direction"]
             self.assertEqual(place_dir["type"], "string")
             self.assertEqual(place_dir["enum"], list(load_server().PLACE_DIRECTION_NAMES))
@@ -248,7 +264,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/move closed-port: isError, no password leak."""
+        """place/insert/take/mine/craft/set_research/move closed-port: isError, no leak."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -263,6 +279,7 @@ class TestServer(unittest.TestCase):
             ),
             ("mine", {"x": 0, "y": 0}),
             ("craft", {"recipe": "iron-plate"}),
+            ("set_research", {"name": "automation"}),
             ("move", {"x": 1, "y": 1}),
         )
         for tool_name, arguments in calls:
@@ -837,6 +854,10 @@ class TestServer(unittest.TestCase):
         self.assertIn("CHEST_TYPES", ei_lua)
         self.assertIn('["furnace"] = true', ei_lua)
         self.assertIn('["container"] = true', ei_lua)
+        # Labs are not crafters: lab_input only (#229); never crafter_input fallback.
+        self.assertNotIn('["lab"] = true', ei_lua)
+        self.assertIn("lab_input", ei_lua)
+        self.assertIn('entity.type == "lab"', ei_lua)
         self.assertNotIn("mining-drill", ei_lua)
         self.assertNotIn("pumpjack", ei_lua)
         self.assertIn("crafter_input", ei_lua)
@@ -885,6 +906,25 @@ class TestServer(unittest.TestCase):
         remove_idx = insert_body.find("main.remove")
         self.assertGreater(gate_idx, 0)
         self.assertGreater(remove_idx, gate_idx)
+
+    def test_set_research_lua_contract(self) -> None:
+        """Static guard: research.lua uses add_research; wired as set_research remote."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        research_lua = (mod_dir / "research.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn("function research.set", research_lua)
+        self.assertIn("add_research", research_lua)
+        self.assertIn('util.err_result("unknown technology")', research_lua)
+        self.assertIn('util.err_result("cannot research")', research_lua)
+        self.assertIn('util.err_result("bad arguments")', research_lua)
+        self.assertNotIn("researched = true", research_lua)
+        self.assertNotIn(".researched=true", research_lua)
+        self.assertIn('require("research")', control_lua)
+        self.assertIn("set_research", control_lua)
+        mod = load_server()
+        self.assertIn("set_research", mod.ACTION_TOOLS)
+        self.assertIn("set_research", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("lab_input", mod.SERVER_INSTRUCTIONS)
 
     def test_place_direction_string_contract(self) -> None:
         """Static guard: place.direction is Factorio 2.1 string names."""
