@@ -186,6 +186,7 @@ class TestServer(unittest.TestCase):
             session.close()
 
     def test_ping_closed_port_hides_sentinel(self) -> None:
+        """RCON down: ping still succeeds with mcp_version + rcon not connected (#335)."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         session = McpSession(
@@ -198,8 +199,19 @@ class TestServer(unittest.TestCase):
         try:
             session.initialize()
             result = session.request("tools/call", {"name": "ping", "arguments": {}})["result"]
-            self.assertTrue(result["isError"])
-            self.assertEqual(result["content"][0]["text"], "rcon unreachable")
+            self.assertFalse(result.get("isError", False))
+            body = json.loads(result["content"][0]["text"])
+            pins = version_pins()
+            self.assertEqual(
+                body,
+                {
+                    "ok": "pong",
+                    "mcp_version": pins["mcp"],
+                    "mod_version": None,
+                    "rcon": "not connected",
+                },
+            )
+            self.assertTrue(load_server()._ping_ok(result))
         finally:
             session.close()
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)

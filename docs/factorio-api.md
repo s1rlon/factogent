@@ -20,7 +20,7 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 
 | Function | Returns |
 |---|---|
-| `factogent.ping` | JSON `{"ok":"pong","mod_version":"<script.active_mods factogent-api>"}` (`mod_version` may be JSON `null` / omitted if the mod entry is missing). The Factorio MCP `ping` tool merges that with process `mcp_version` → compact `{"ok":"pong","mcp_version":"<SERVER_INFO.version>","mod_version":"…"}`. `mcp_version` = **Python MCP process**; `mod_version` = **loaded Lua mod** (Factorio does not hot-reload — restart after mod updates). Plain text `pong` from older mods is still accepted with `mod_version: null`. |
+| `factogent.ping` | JSON `{"ok":"pong","mod_version":"<script.active_mods factogent-api>"}` (`mod_version` may be JSON `null` / omitted if the mod entry is missing). The Factorio MCP `ping` tool merges that with process `mcp_version` → compact `{"ok":"pong","mcp_version":"<SERVER_INFO.version>","mod_version":"…"}`. `mcp_version` = **Python MCP process**; `mod_version` = **loaded Lua mod** (Factorio does not hot-reload — restart after mod updates). Plain text `pong` from older mods is still accepted with `mod_version: null`. If RCON is down, MCP still returns success with `mcp_version`, `mod_version: null`, and `rcon: "not connected"` ([#335](https://github.com/s1rlon/factogent/issues/335)). |
 | `factogent.get_state` | JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 | `factogent.get_inventory` | JSON `{ok, unit_number, tick, inventories}` (full five inventories) or `{ok=false, error}` |
 | `factogent.get_craft_queue` | JSON `{ok, entries, size, progress, total_count, items}` (full queue) or `{ok=false, error}` |

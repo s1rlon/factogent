@@ -61,6 +61,8 @@ SERVER_INSTRUCTIONS = (
 ERR_UNREACHABLE = "rcon unreachable"
 ERR_AUTH = "rcon auth failed"
 ERR_PASSWORD = "rcon password file missing"
+# Ping success field when Factorio/RCON is unreachable (#335) — not an isError.
+RCON_NOT_CONNECTED = "not connected"
 ERR_EMPTY = "empty reply (is factogent-api loaded?)"
 ERR_NOT_JSON = "get_state reply was not JSON"
 ERR_RCON = "rcon error"
@@ -194,8 +196,10 @@ TOOLS: list[dict[str, Any]] = [
             "Call factogent.ping over RCON; on success returns compact JSON "
             "with ok=pong, mcp_version (running SERVER_INFO.version / MCP process), "
             "and mod_version (loaded factogent-api from script.active_mods). "
-            "QA compares both to checkout pins; mismatch means restart Factorio "
-            "and/or relaunch MCP — ping itself does not hard-fail on drift."
+            "When RCON is down, still succeeds with mcp_version, mod_version null, "
+            "and rcon=\"not connected\" (does not hang or isError). "
+            "QA compares both versions to checkout pins; mismatch means restart "
+            "Factorio and/or relaunch MCP — ping itself does not hard-fail on drift."
         ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
