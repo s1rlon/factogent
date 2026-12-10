@@ -9,8 +9,8 @@
 
 # Nauvis-exit how-skill catalog (expand #375)
 
-**Decision:** Expand [#375](https://github.com/s1rlon/factogent/issues/375) from a steam/fluids tip batch into a **how-only skill catalog through leaving Nauvis** (rocket silo → platform starter / orbit path), shipping in one larger feature PR after auditor SIGNOFF. Keep skills how-only; Goal/SI automation note stays in `player/instructions.md`, not skill bodies. Enforce surface-agnostic shared mechanics.
+**Decision:** Expand [#375](https://github.com/s1rlon/factogent/issues/375) from a steam/fluids tip batch into a **how-only skill catalog through leaving Nauvis** (rocket silo → platform starter / orbit path). The plan lists the series; **each skill is its own stacked PR** (not one megapr); **steam first**, then the rest. Keep skills how-only; Goal/SI automation note is a separate docs PR in the series. Enforce surface-agnostic shared mechanics.
 
-**Why:** Consultant chose catalog scope (b) so mid-game mechanical knowledge is coherent before multi-planet play; the original coast-pump vs land-boiler defect remains mandatory inside the catalog.
+**Why:** Consultant chose catalog scope (b) with per-skill PRs so mid-game how-knowledge stays reviewable and ordered; the original coast-pump vs land-boiler defect remains mandatory as PR-1.
 
-**Consequences:** Implementors follow [`plans/375-nauvis-exit-how-catalog.md`](plans/375-nauvis-exit-how-catalog.md); other-planet unique skills and [#193](https://github.com/s1rlon/factogent/issues/193) topology stay later; #299 tip program continues as theme rows inside the catalog rather than steam-only.
+**Consequences:** Implementors follow [`plans/375-nauvis-exit-how-catalog.md`](plans/375-nauvis-exit-how-catalog.md) stack order; other-planet unique skills and [#193](https://github.com/s1rlon/factogent/issues/193) topology stay later; #299 tip themes continue as series rows.

@@ -1,9 +1,9 @@
-# Plan: Nauvis-exit how-skill catalog
+# Plan: Nauvis-exit how-skill catalog (stacked PRs)
 
 **GitHub issue:** [#375](https://github.com/s1rlon/factogent/issues/375) (expanded — supersedes narrow steam-only sketch)  
 **After merge tip at plan write:** `53bb579` on `main`  
-**Supersedes:** plan PR [#400](https://github.com/s1rlon/factogent/pull/400) (steam-only) and Goal/SI PR [#401](https://github.com/s1rlon/factogent/pull/401) (fold SI note here). Narrow [`375-steam-power-how-skills.md`](375-steam-power-how-skills.md) never landed on `main` — this file is the SoT plan.  
-**Consultant choice:** **(b)** Nauvis-exit how-catalog; **larger feature PR OK**.  
+**Supersedes:** plan PR [#400](https://github.com/s1rlon/factogent/pull/400) (steam-only plan) and Goal/SI PR [#401](https://github.com/s1rlon/factogent/pull/401) (fold SI note into series as its own docs PR). Narrow steam plan never landed on `main` — this file is the SoT.  
+**Consultant choice:** **(b)** Nauvis-exit how-catalog; **each skill = its own PR** (not one megapr); catalog lists the series; **implement steam first, then stack**.  
 **Parallel** skills program — does **not** steal `active-plan` ([`docs/workflow.md`](../workflow.md)). Keep **`parallel`**. Critical-path `active-plan` remains whatever `gh issue list --state open --label active-plan` returns (today [#387](https://github.com/s1rlon/factogent/issues/387)).
 
 (No `**Status:**` line — lifecycle is Issue Status + `parallel` + auditor signoff.)
@@ -18,134 +18,132 @@
 
 ## Goal
 
-Publish a **how-only OpenCode skill catalog** sufficient for mechanical play **from early Nauvis through leaving Nauvis** in Factorio **Space Age** (rocket → space-platform starter → orbit / first departure path), then implement that catalog in **one larger reviewable feature PR** after auditor **`SIGNOFF`**.
+Land a **how-only skill catalog** covering mechanical play **from early Nauvis through leaving Nauvis** (Space Age: silo → platform starter / orbit path), then implement it as a **stacked series of small PRs** — **one skill (or one tightly coupled fix) per PR** — starting with **steam/power**.
 
-“Leaving Nauvis” (binding scope for *skills*, not SI strategy): player can mechanically **build/power/feed a `rocket-silo`**, produce **rocket parts** (processing unit / low-density structure / rocket fuel), place a **cargo landing pad**, launch a **space platform starter pack**, and operate **shared** mid-game factory mechanics that unlock those recipes (red/green/blue science loops, oil/chem fluids, steel/concrete/engines, assemblers+`set_recipe`, logistics belts/inserters/chests as MCP allows). Platform-orbit thruster travel to another planet may be **thin how-notes** only where MCP verbs exist; full multi-planet play stays [#193](https://github.com/s1rlon/factogent/issues/193) / later Issues.
+“Leaving Nauvis” (binding *skills* scope, not SI strategy): enough how-knowledge to **build/power/feed a `rocket-silo`**, produce **rocket parts**, place a **cargo landing pad**, launch a **space platform starter pack**, and run **shared** mid-game factory mechanics (science loops, oil/chem, steel/concrete/engines, assemblers+`set_recipe`, belts/inserters/chests as MCP allows). Full multi-planet play stays [#193](https://github.com/s1rlon/factogent/issues/193) / later Issues.
 
-Done means: catalog table accepted; new/fixed skills ship how-only + allowlisted; wrong lab “pump on water” fixed; surface-agnostic rule enforced; offline no-control-token checks green; **no** feature coding before SIGNOFF.
+Done means: catalog + stack order accepted; surface-agnostic rule binding; steam defect cleared in **PR-1** of the series; remaining ship rows land in later stacked PRs; **no** feature coding before auditor **`SIGNOFF`** on this plan.
 
-## Binding rules (every skill in this program)
+## Binding rules (every skill / every PR in the series)
 
 | Rule | Requirement |
 |---|---|
 | How-only | Procedures, constraints, MCP sequences, errors — **never** goals / next steps / strategy ([`docs/staging-player-skills-how-only.md`](../staging-player-skills-how-only.md)). |
-| **Surface-agnostic shared mechanics** | **Do not** mint Nauvis-/Vulcanus-/Fulgora-specific skills for mechanics that are the same across surfaces (belts, inserters, assemblers, mining drills, pipes, poles, chests, lab feed patterns, …). One parameterized skill; surface is a live MCP fact (`get_state` / observe), not a skill ID. |
-| **Surface-unique only when properties differ** | Separate skills **only** for unique planetary/platform properties (examples: Nauvis water-edge `offshore-pump` coast rules; Vulcanus lava/foundry/calcite; Gleba spoilables; Fulgora scrap/lightning; **space platform** foundation/hub/asteroids). Name by **mechanic**, not by “nauvis-*” prefix unless the mechanic is truly surface-bound. |
-| Parameterize (#182) | Prefer **one skill per mechanic theme** with entity/item `name` via `get_item` / live observe. **Forbid** tip-per-tier / per-entity sprawl (`setup-boiler`, `burner-inserter-*`, `nauvis-belt`, …). |
-| Tips paraphrase | Offline locale authoring aid only; **no** verbatim Wube bodies; scrub `__CONTROL__` / `__ALT_CONTROL__`; **no** tips MCP / committed game data. Pin **`FACTORIO_VERSION` 2.1.25**. |
-| MCP honesty | Compose existing `factorio_*` only. If a mid-game action is GUI-only today, **skip or defer** with an explicit catalog row — do **not** invent rotate/robot/train/circuit tools in markdown. |
+| **One skill → one PR** | **No megapr.** Each new skill ID (or one existing-skill fix pair that must land together) is its own reviewable PR. Catalog may list many; implementors stack them. |
+| **Surface-agnostic shared mechanics** | **Do not** mint Nauvis-/Vulcanus-/Fulgora-specific skills for mechanics that are the same across surfaces (belts, inserters, assemblers, mining, pipes, poles, chests, lab feed, …). One parameterized skill; surface is a live MCP fact, not a skill ID. |
+| **Surface-unique only when properties differ** | Separate skills **only** for unique planetary/platform properties (Nauvis water-edge pump rules **inside** steam skill; Vulcanus lava/foundry; Gleba spoilables; Fulgora scrap/lightning; **space platform** hub/foundation/asteroids). Name by **mechanic**, not `nauvis-*` prefix unless truly surface-bound. |
+| Parameterize (#182) | One skill per mechanic theme; entity/item `name` via `get_item` / observe. **Forbid** tip-per-tier / per-entity sprawl. |
+| Tips paraphrase | Offline locale aid only; no verbatim Wube; scrub `__CONTROL__` / `__ALT_CONTROL__`; no tips MCP / committed game data. Pin **`FACTORIO_VERSION` 2.1.25**. |
+| MCP honesty | Compose existing `factorio_*` only; GUI-only → defer/skip with catalog row. |
 
-## Catalog (SoT for implement)
+## Stacked PR series (implement order)
 
-Legend: **ship** = this feature PR after SIGNOFF · **have** = already on tip `main` (touch only if wrong/conflict) · **fix** = edit existing · **defer** = later Issue · **skip** = GUI/MCP-gap / out of Nauvis-exit how-scope.
+After plan **`SIGNOFF`**, ship in this order (stack on tip `main`; each PR ≪ 500 lines net preferred). Rename skill IDs OK if #182-clearer; do **not** merge themes into one PR.
 
-### A. Already shipped (keep; how-only hygiene only)
+| Order | PR focus | Skill / docs | Notes |
+|---|---|---|---|
+| **1 (first)** | Steam / power + lab coast fix | **New** `power-poles-and-steam`; **fix** `lab-research-automation` (delegate steam; no “on water”); allowlist + README + player how one-liner | Clears original #375 defect. Coast pump vs land boiler. Compose `inspect_terrain` → `can_place` → `place`. |
+| **2** | Goal / SI note | `player/instructions.md` only | Automated science → lab / factory feed, no sustained hand-carry; Nauvis-exit via silo/platform as SI horizon — **not** a skill body. |
+| **3** | Pipe fluids | `fluid-pipe-networks` | Surface-agnostic pipe graph. |
+| **4** | Machine feed | `machine-to-machine-feed` | Compose existing belt/inserter skills; no hand-carry loops. |
+| **5** | Oil processing | `oil-processing-basics` | Parameterized; not `nauvis-oil` ID. |
+| **6** | Science packs | `science-pack-crafting` | Green/blue (+ red-in-assembler); parameterized pack `name`. |
+| **7** | Steel / furnaces | `steel-and-furnaces` | Electric furnace parameterized. |
+| **8** | Concrete / engines | `concrete-and-engines` | Silo gate intermediates. |
+| **9** | Chem / rocket intermediates | `advanced-crafting-intermediates` (or split to **9a** `chem-intermediates` + **9b** `rocket-intermediates` if one PR would bloat) | Still one theme per PR if split. |
+| **10** | Landing pad | `cargo-landing-pad` | |
+| **11** | Rocket silo / launch | `rocket-silo-and-launch` | Honest MCP/GUI gaps. |
+| **12** | Space platform | `space-platform-basics` | **Surface-unique (platform)** — allowed. |
+| **13+** | Optional / soft | `fast-replace`, `logistic-chest-roles`, `turrets-and-walls` | Ship only if MCP-honest; else defer Issues. |
+
+Each feature PR: `SKILL.md` + allowlist line + README row + player how one-liner as needed; offline no-control-token check; different-agent review; consultant merges. Agents do not merge.
+
+## Catalog detail
+
+Legend: **series** = stacked PR above · **have** = tip `main` · **fix** = with PR-1 · **defer** / **skip** = not in series must-ship.
+
+### A. Already shipped
 
 | Skill ID | Theme | Notes |
 |---|---|---|
-| `setup-mining-drill` | Mining place+fuel | Parameterized (#182). Surface-agnostic. |
-| `smelt-in-stone-furnace` | Burner smelt | Keep; electric furnace → see new theme. |
-| `burner-iron-plates` / `burner-copper-plates` | Early plate loops | Defer full #182 consolidation unless it blocks catalog size. |
-| `make-red-science` | Pack unlock + craft | Keep how-only; do **not** add “automate next” text. |
-| `lab-research-automation` | Lab place/feed/`set_research` | **fix** steam nest (below). |
-| `craft-place-crafting-machine` | Assembler craft+place | Keep; recipe = MCP `set_recipe`. |
-| `inserter-mechanics` | Inserters (#299) | Have. |
-| `belt-lanes-and-splitters` | Belts/splitters (#299) | Have. |
-| `goal-stack` / `critic-check` | Curriculum / verify | **Out of how-catalog ship set** — SI/curriculum; optional Goal one-liner in `player/instructions.md` only (below). |
-| `file-player-feedback` | Feedback | Untouched. |
+| `setup-mining-drill` | Mining | #182; surface-agnostic |
+| `smelt-in-stone-furnace` | Burner smelt | Electric → series #7 |
+| `burner-iron-plates` / `burner-copper-plates` | Early plates | #182 consolidation defer |
+| `make-red-science` | Pack unlock/craft | Keep how-only |
+| `lab-research-automation` | Lab loop | **fix** in PR-1 |
+| `craft-place-crafting-machine` | Assembler craft+place | Have |
+| `inserter-mechanics` / `belt-lanes-and-splitters` | #299 | Have |
+| `goal-stack` / `critic-check` | Curriculum | Not how-catalog ship; SI via PR-2 |
+| `file-player-feedback` | Feedback | Untouched |
 
-### B. Ship in this feature PR (mechanic themes)
+### B. Series skills (MCP compose sketches)
 
-Larger PR OK per consultant — still target **reviewable** markdown (prefer ≪ ~1500 lines net skills+docs; split only if auditor `REQUEST CHANGES` on size). Suggested skill IDs (rename OK if #182-clearer):
+| Skill ID | Surface rule | MCP compose (sketch) |
+|---|---|---|
+| `power-poles-and-steam` | Water-edge pump rules **inside** this skill; no `nauvis-steam` twin | `inspect_terrain` → `can_place` (`directions=cardinals`) → coast `offshore-pump` (intake to water) → land `boiler` + pipes → `steam-engine` → poles → `insert` fuel |
+| `fluid-pipe-networks` | Agnostic | `place` pipe / `pipe-to-ground` / `pump`; observe fluidboxes |
+| `machine-to-machine-feed` | Agnostic | Cross-link inserter + belt skills; chest `output`; observe |
+| `oil-processing-basics` | Resource fact ≠ skill ID | pumpjack → refinery → chem; `set_recipe` / observe fluids |
+| `science-pack-crafting` | Agnostic | pack `name` + assembler + `set_recipe` + feed skills |
+| `steel-and-furnaces` | Agnostic | furnace `name`; power via steam/poles |
+| `concrete-and-engines` | Agnostic | assembler recipes |
+| `advanced-crafting-intermediates` | Agnostic | plastic→LDS/PU/rocket fuel chain parameterized |
+| `cargo-landing-pad` | Agnostic building | place + observe |
+| `rocket-silo-and-launch` | Not per-planet ID | place/feed silo; document launch GUI gaps |
+| `space-platform-basics` | **Platform-unique** | starter pack / hub / foundation; MCP-only honesty |
+| `fast-replace` / `logistic-chest-roles` / `turrets-and-walls` | Agnostic | optional 13+ |
 
-| Skill ID (proposed) | Mechanic | Tip / source hints | Surface rule | MCP compose (sketch) |
-|---|---|---|---|---|
-| `power-poles-and-steam` | Minimal steam island + poles | `steam-power`, `electric-pole-connections`, `low-power` | **Nauvis-unique water-edge** pump rules live **inside** this skill (coast + facing); do **not** create `nauvis-steam` vs `vulcanus-steam`. Other planets without water use later surface-unique power skills when needed. | `inspect_terrain` → `can_place` (`directions=cardinals`) → `place` `offshore-pump` on **coast** (not water tiles; intake toward water) → land `boiler` + pipes → `steam-engine` → poles → `insert` fuel. Never invent fluid/power. |
-| *(fix)* `lab-research-automation` | Lab loop | — | Agnostic | Replace “pump **on water**”; **delegate** steam to `power-poles-and-steam`. |
-| `fluid-pipe-networks` | Pipes / underground / pumps (item fluid logistics) | pipe tips if any; oil plumbing | Agnostic pipe graph; **oil ocean / pumpjack** Nauvis resource notes parameterized | `place` pipes/`pipe-to-ground`/`pump`; observe fluidboxes; never invent fluid. |
-| `oil-processing-basics` | Pumpjack → refinery → chem plant (petroleum/light/heavy/gas paths needed for plastic/sulfur/acid → blue science / rocket fuel chain) | — | **Nauvis oil** is a resource fact; skill stays parameterized by recipe/entity `name` — not `nauvis-oil` ID. Vulcanus alternatives defer. | `get_item` / `get_research` → place → `set_recipe` where assembling/chem → `insert`/`observe` fluids. |
-| `science-pack-crafting` | How to craft **green / blue** (and red-in-assembler) packs in machines | — | Agnostic | Parameterize pack `name`; compose assembler + `set_recipe` + inserter/belt skills; **no** “research X next”. |
-| `machine-to-machine-feed` | Continuous item handoff without hand-carry | compose belts+inserters+chests | Agnostic | Cross-link `inserter-mechanics` + `belt-lanes-and-splitters`; chest `output`; verify with observe / `get_entity_inventory`. |
-| `steel-and-furnaces` | Steel plate + electric furnace place/use | — | Agnostic | Parameterize furnace `name`; power dependency via poles/steam skill. |
-| `concrete-and-engines` | Concrete, engine-unit / electric-engine as needed for silo gates | — | Agnostic | Assembler recipes via `set_recipe`; live unlock checks. |
-| `advanced-crafting-intermediates` | Plastic, sulfur, sulfuric acid, batteries, lubricant, low-density structure, processing unit, rocket fuel — **one** parameterized intermediates skill (or split **at most two** if size forces: `chem-intermediates` + `rocket-intermediates`) | — | Agnostic recipes; Nauvis oil inputs called out as parameters | `get_item` unlock path → machines → verify inventories; never invent. |
-| `rocket-silo-and-launch` | Place/power/feed silo; rocket parts; starter-pack / cargo launch mechanics **as MCP allows** | wiki Space Age silo (50 parts; red/green/blue unlock) | Silo is planetary; skill **not** named per-planet. Platform creation is the leave-Nauvis gate. | `craft-place`/`place` silo; `insert` ingredients; observe progress; document MCP/GUI gaps for launch buttons honestly. |
-| `cargo-landing-pad` | Landing pad place + receive | — | Agnostic building; needed on Nauvis for rocket logistics | Place + observe; logistic requests **defer** if GUI-only. |
-| `space-platform-basics` | Starter pack → hub/foundation expand; space science craft; collectors/crushers **thin** | space-age tips | **Surface-unique (platform)** — allowed separate skill | Only MCP-reachable actions; remote-view/ghost-heavy flows **defer** with explicit gap. |
-| `fast-replace` | Parameterized fast-replace | four tip ids → one skill | Agnostic | Only if MCP/place path supports; else **defer**. |
-| `logistic-chest-roles` | Provider/storage/requester/… | tip chest family | Agnostic roles | **Ship thin** if place+observe enough; robot network / personal logistics **defer** ([#304](https://github.com/s1rlon/factogent/issues/304) spirit) until MCP verbs. |
-| `turrets-and-walls` | Early defense place/ammo feed | — | Agnostic | Optional if size allows; peaceful demos mean low urgency — **ship or defer** auditor call. |
+### C. Defer / skip
 
-### C. Explicit defer / skip (not this PR’s must-ship)
+Trains, circuits, full robots, blueprints (#96), quality deep-dives, other-planet unique mechanics (later Issues; no shared-mechanic clones), [#193](https://github.com/s1rlon/factogent/issues/193) topology, full `goal-stack` rewrite through silo.
 
-| Theme | Why |
+### D. Original #375 steam defect (PR-1 must clear)
+
+| Defect | Fix in PR-1 |
 |---|---|
-| Trains / elevated rails / rail planner tips | GUI/planner-heavy; skip unless MCP gains verbs |
-| Circuit network / combinators | Skip (GUI) |
-| Construction / logistic robots full loop | Defer MCP gaps |
-| Copy-paste / ghosts / blueprint (#96) | Consultant: no blueprints until needed |
-| Quality / module deep-dives | Defer unless silo productivity note needs one line |
-| Vulcanus / Gleba / Fulgora / Aquilo surface-unique mechanics | **After** leave-Nauvis; separate Issues; do not pre-mint `vulcanus-*` clones of shared skills |
-| Multi-surface agent topology | [#193](https://github.com/s1rlon/factogent/issues/193) design — out of skills PR |
-| Curriculum/`goal-stack` milestone rewrite through silo | Separate SI Issue if wanted; this PR may add **one Goal/SI sentence** only |
-
-### D. Player Goal / SI (fold from #401)
-
-In the **same feature PR** (docs, not a skill body): one short `player/instructions.md` Goal/SI note that after early bootstrap, SI should prefer **automated** science → lab / factory feed (**no** sustained hand-carry), and eventually Nauvis-exit via silo/platform — without turning Goal into a strategy laundry list. Skills stay how-only.
-
-## Original #375 steam defect (must clear)
-
-| Defect | Fix |
-|---|---|
-| Missing dedicated steam/power skill | Ship `power-poles-and-steam` |
-| `lab-research-automation` says `offshore-pump` **on water** | Coast/edge + facing; compose steam skill |
-| Boiler on shoreline confusion | Explicit land boiler vs coast pump contrast |
+| Missing steam/power skill | Add `power-poles-and-steam` |
+| Lab says pump **on water** | Coast/edge + facing; compose steam skill |
+| Boiler on shoreline | Explicit land boiler vs coast pump |
 
 ## Out of scope
 
-- Implementing MCP gaps (rotate #254, robots, train tools, silo GUI launch if missing) — file/link Issues; skills document honesty.
-- Stealing `active-plan`; merging; feature coding before **`Plan signoff: SIGNOFF`**.
-- Per-surface skill IDs for shared mechanics; tip-per-entity sprawl (#182).
-- Full other-planet catalogs; multi-agent topology (#193).
-- Verbatim Wube tip locale; tips MCP.
+- One megapr dumping the whole catalog.
+- Feature coding before **`Plan signoff: SIGNOFF`**.
+- Stealing `active-plan`; merging.
+- Per-surface IDs for shared mechanics; #182 sprawl.
+- Implementing MCP gaps inside skill PRs (file Issues; document honesty).
+- Other-planet catalogs; #193.
 
 ## Steps
 
-1. Land **this plan** (`docs:` PR). Close [#400](https://github.com/s1rlon/factogent/pull/400)/[#401](https://github.com/s1rlon/factogent/pull/401) as superseded. Retitle/comment #375. Keep **`parallel`**. Hand to auditor. **No feature coding.**
-2. After **`SIGNOFF`**: branch from tip `main`; implement catalog **ship** rows (and agreed optional rows) as how-only `SKILL.md` files; fix lab skill; allowlist all new IDs in `player/opencode.jsonc`; update `skill-library/README.md` + player how-lines + Goal/SI sentence; optional architecture one-liner.
-3. Offline checks: no `__CONTROL__` / locale keys; lab skill no “on water”; surface-agnostic naming audit (no `nauvis-belt` etc.); Offline CI green if tests added.
-4. Open **one** larger `feat:` / `docs:` skills PR referencing **#375** (note #299 continuation, #182, #369 compose). Different-agent review; consultant merges. Agents do not merge.
-5. File follow-up Issues for deferred themes / MCP gaps / other-planet unique skills.
+1. Land **this plan** (`docs:` PR). #400/#401 already closed as superseded. Retitle/comment #375. Keep **`parallel`**. Hand to auditor. **No feature coding.**
+2. After **`SIGNOFF`**: implement **PR-1 steam** on tip `main` (skill + lab fix + allowlist/README/player how-line). Review → consultant merge.
+3. Continue **stack** PR-2, PR-3, … per table (one skill per PR). Rebase each on tip `main`.
+4. After each merge: offline how-only / no-control-token / surface-agnostic naming checks as needed.
+5. When series complete (or auditor-agreed deferrals filed): close #375 Done-when; file leftover theme/MCP Issues.
 
 ## Done when
 
-- [ ] Auditor **`Plan signoff: SIGNOFF`** before feature coding.
-- [ ] Catalog sections A–D accepted (or revised in-plan on REQUEST CHANGES).
-- [ ] Binding surface-agnostic + surface-unique rules reflected in shipped skill IDs/bodies.
-- [ ] `power-poles-and-steam` + lab coast fix shipped; #375 steam defect cleared.
-- [ ] Nauvis-exit mechanic themes in **B ship** set present (or auditor-agreed deferrals documented in README/Issue).
-- [ ] Goal/SI one-liner landed in `player/instructions.md`; **no** strategy text inside how-skills.
+- [ ] Auditor **`Plan signoff: SIGNOFF`** before any series feature PR.
+- [ ] Catalog + **stacked PR order** accepted (or revised in-plan on REQUEST CHANGES).
+- [ ] Surface-agnostic vs surface-unique rules binding for every series PR.
+- [ ] **PR-1** ships `power-poles-and-steam` + lab coast fix; steam defect cleared.
+- [ ] Remaining **series** rows ship as **separate PRs** (or explicit defer Issues).
+- [ ] Goal/SI lands as **PR-2** (docs only); no strategy text in how-skills.
 - [ ] #182: no per-entity / per-surface-shared-mechanic sprawl.
 - [ ] #400/#401 superseded/closed; agents do not merge.
 
 ## Risks / open questions
 
-- **MCP coverage vs catalog ambition:** rocket launch / platform remote build may be GUI-heavy — auditor may force more **defer** rows; prefer honest gaps over fake procedures.
-- **PR size:** consultant allows larger PR; if ≫~1500 lines net, auditor may request split by theme while keeping one plan SoT.
-- **Oil/chem complexity:** keep intermediates parameterized; do not fork per-recipe skills.
-- **Parallel vs critical path:** rebase on `main` if #387 merges mid-flight; allowlist lines are additive.
-- **Issue Status `Todo`:** PM/consultant Projects write if Cloud cannot.
+- **MCP vs later series rows:** silo launch / platform remote may force defer — prefer honest gaps.
+- **Stack discipline:** do not batch “just one more skill” into an open PR; open the next.
+- **Intermediates split:** PR-9 may become 9a/9b if size smells.
+- **Parallel vs #387:** rebase series PRs on `main`; allowlist lines additive.
+- **Issue Status `Todo`:** PM/consultant if Cloud cannot write Projects.
 
 ## Durable why (stage for PM backport)
 
 **Target pages:**
 
-1. `decisions/skills-surface-agnostic-shared-mechanics.md`  
-   **Decision:** Shared Factorio mechanics use **one** parameterized how-skill across surfaces; mint surface-specific skills **only** for unique planetary/platform properties.  
-   **Why:** Prevents `nauvis-*` / `vulcanus-*` duplication of belts/power/assemblers and fights #182 sprawl as Space Age multi-surface arrives.  
-   **Consequences:** Catalog and future planet Issues must justify uniqueness before a new surface-bound skill ID.
-
-2. `decisions/nauvis-exit-how-catalog.md`  
-   **Decision:** Expand #375 from steam-only into a Nauvis-exit how-skill catalog (through silo/platform leave path); larger skills PR OK; Goal/SI automation note stays out of skill bodies.  
-   **Why:** Consultant play needs coherent mid-game how-knowledge, not drip tip batches alone; steam defect remains mandatory.  
-   **Consequences:** Implementors ship theme skills under `skill-library/`; other planets get unique-property skills later; #193 topology stays separate.
+1. `decisions/skills-surface-agnostic-shared-mechanics.md` — shared mechanics = one parameterized skill; surface-unique only when properties differ.  
+2. `decisions/nauvis-exit-how-catalog.md` — #375 expands to Nauvis-exit catalog; **each skill its own stacked PR**; steam first; Goal/SI separate docs PR; how-only.
