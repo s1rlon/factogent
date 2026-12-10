@@ -44,6 +44,7 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `power-poles-and-steam` | Coast `offshore-pump` + land boiler/engine + poles (`inspect_terrain` → `can_place` → `place`); lab coast fix (#403 / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `science-pack-crafting` | Assembler science packs via pack `name` + `set_recipe` / insert/take (red-in-assembler, green, blue, …; surface-agnostic; [#408](https://github.com/s1rlon/factogent/issues/408) / [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `advanced-crafting-intermediates` | Parameterized mid/late intermediates (`plastic-bar`, `sulfur`, `sulfuric-acid`, `battery`, `lubricant`, `low-density-structure`, `processing-unit`, `rocket-fuel`); chem-plant / assembler + `set_recipe`; surface-agnostic (#411 / [#182](https://github.com/s1rlon/factogent/issues/182)) |
+| `concrete-and-engines` | Assembler `set_recipe` for `concrete` / `engine-unit` / `electric-engine-unit` (fluids via pipes; [#410](https://github.com/s1rlon/factogent/issues/410) / [#182](https://github.com/s1rlon/factogent/issues/182); surface-agnostic) |
 | `goal-stack` | v0 curriculum through assembler craft+place / `assembling-machine-placed` (#12/#13/#252/#290) |
 | `critic-check` | Verify active milestone from live MCP state (#12/#13/#252/#290) |
 | `file-player-feedback` | Allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |
