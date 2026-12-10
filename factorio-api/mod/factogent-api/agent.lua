@@ -17,8 +17,11 @@ local SPAWN_PRECISION = 1
 local CHART_TAG_SYNC_TICKS = 30
 -- Orphan vision → force.chart cadence (same spirit as chart-tag throttle) (#366).
 local VISION_CHART_TICKS = 30
--- Chart radius around orphan center (tiles): 2 chunks; larger than tag pad ±16.
-local VISION_CHART_RADIUS = 64
+-- Pin (vanilla character continuous reveal — wiki Player / Radar): 5×5 chunks
+-- (160×160 tiles) centered on the chunk the character occupies. Not camera zoom,
+-- not radar local 7×7, not radar sector scan. Chunk-aligned; not a tile ±N box.
+local VISION_CHART_CHUNK_RADIUS = 2 -- ±2 around current chunk → 5×5
+local CHUNK_SIZE = 32
 
 -- Project baseline create-time starters (#338) — not vanilla freeplay created_items.
 -- Always this constant; never prefer the freeplay remote (would reintroduce iron plates / mag×10).
@@ -167,7 +170,7 @@ function agent.maybe_sync_chart_tag(character, force)
   agent.sync_chart_tag(character, force)
 end
 
--- Ongoing orphan vision → force.chart (±VISION_CHART_RADIUS). Soft-fail; never
+-- Ongoing orphan vision → force.chart vanilla 5×5 chunk reveal. Soft-fail; never
 -- blocks writes. Separate from chart-tag first-place pad (#366).
 function agent.chart_vision(character, force)
   if not character or not character.valid or not force then
@@ -178,11 +181,18 @@ function agent.chart_vision(character, force)
     return
   end
   local pos = character.position
-  local r = VISION_CHART_RADIUS
+  local cx = math.floor(pos.x / CHUNK_SIZE)
+  local cy = math.floor(pos.y / CHUNK_SIZE)
+  local r = VISION_CHART_CHUNK_RADIUS
+  -- Inclusive chunk range [cx-r, cx+r] → tile AABB [left, right) style corners.
+  local left = (cx - r) * CHUNK_SIZE
+  local top = (cy - r) * CHUNK_SIZE
+  local right = (cx + r + 1) * CHUNK_SIZE
+  local bottom = (cy + r + 1) * CHUNK_SIZE
   local ok, err = pcall(function()
     force.chart(surface, {
-      { x = pos.x - r, y = pos.y - r },
-      { x = pos.x + r, y = pos.y + r },
+      { x = left, y = top },
+      { x = right, y = bottom },
     })
   end)
   if not ok then

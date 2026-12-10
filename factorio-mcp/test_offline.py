@@ -605,7 +605,9 @@ class TestServer(unittest.TestCase):
         self.assertIn("maybe_sync_chart_tag", tick_lua)
         self.assertIn("function agent.chart_vision", agent_lua)
         self.assertIn("function agent.maybe_chart_vision", agent_lua)
-        self.assertIn("VISION_CHART_RADIUS = 64", agent_lua)
+        self.assertIn("VISION_CHART_CHUNK_RADIUS = 2", agent_lua)
+        self.assertIn("5×5 chunks", agent_lua)
+        self.assertNotIn("VISION_CHART_RADIUS = 64", agent_lua)
         self.assertIn("maybe_chart_vision", tick_lua)
         self.assertIn("agent.chart_vision", tick_lua)
         bootstrap_body = agent_lua[bootstrap_fn:]
