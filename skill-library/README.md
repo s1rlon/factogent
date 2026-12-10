@@ -22,7 +22,7 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `burner-iron-plates` | Early iron-plate loop (#10) |
 | `burner-copper-plates` | Early copper-plate loop (#13) |
 | `make-red-science` | 2.1 electronics→lab unlock → `automation-science-pack` (#13/#227) |
-| `lab-research-automation` | Place/power/feed lab → `set_research` `automation` → verify (#252) |
+| `lab-research-automation` | Place/power/feed lab → `set_research` `automation` → verify (#252/#261; needs pack **tech** via lab craft) |
 | `craft-place-crafting-machine` | Parameterized craft+place for a crafting-machine `name` (e.g. `assembling-machine-1`; #290 / [#182](https://github.com/s1rlon/factogent/issues/182); no `set_recipe`) |
 | `inserter-mechanics` | Place/fuel/verify inserters (all tiers via `name`); insertion limits + burner self-fuel (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `belt-lanes-and-splitters` | Place belts/splitters; two lanes + splitter lane preservation via observe (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |

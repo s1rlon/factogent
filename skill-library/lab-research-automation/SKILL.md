@@ -9,7 +9,7 @@ Research **`automation`** by consuming red packs in a powered **`lab`**. How-onl
 
 ## When
 
-You hold ≥1 `automation-science-pack` (or can craft more) and can craft/place a `lab`. Prefer after `make-red-science`.
+You hold ≥1 `automation-science-pack` (or can craft more) and can craft/place a `lab`. Prefer after `make-red-science`. On Factorio **2.1**, technology **`automation` stays locked** until technology **`automation-science-pack`** is researched — that unlock fires from **crafting a `lab` item** (`craft-item: lab` trigger), not from holding/giving packs; use `make-red-science` if the pack recipe is still locked.
 
 ## Workflow
 
@@ -33,7 +33,7 @@ Vanilla ids: `lab`, `automation-science-pack`, `offshore-pump`, `boiler`, `steam
 | `out of range` | **`move`** closer; retry place/insert |
 | `missing items` | Craft/gather the named item; never invent |
 | `no inventory` | Wrong entity or inventory key — labs use `input` only |
-| `cannot research` | Tech unavailable / already researched / research disabled — re-`get_research` |
+| `cannot research` | Tech unavailable / already researched / research disabled — re-`get_research` (`filter=locked`); if prereq is `automation-science-pack`, craft a **`lab` item** first (not RCON-give packs) |
 | `unknown technology` | Wrong tech id |
 | Progress stuck at 0 / unpowered | Lab has no electricity — fix steam island + poles; `observe` lab `status` when present. Do **not** set `researched=true` |
 

@@ -2118,7 +2118,9 @@ class TestLive(unittest.TestCase):
                 if not (agent.get("moving") or {}).get("pathing"):
                     break
 
-            # Fixture: lab item + red packs in character main (test-only RCON give).
+            # Fixture (#261): unlock automation-science-pack tech (2.1 prereq for
+            # automation) + lab item + red packs. Pack give alone leaves automation locked.
+            _set_technologies_researched(["automation-science-pack"], researched=True)
             self.assertGreater(_insert_main_items("lab", 1), 0)
             self.assertGreater(_insert_main_items("automation-science-pack", 10), 0)
 

@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""No-LLM lab research vertical (#252): place → power → feed → set_research → verify."""
+"""No-LLM lab research vertical (#252 / #261): place → power → feed → set_research → verify.
+
+Bootstrap path (sole documented live path): **test-only RCON unlock** of the
+``automation-science-pack`` technology plus RCON-give of ``lab`` + packs, then
+optional power fixture. RCON-give of packs alone does **not** unlock the 2.1
+prereq (#261). Honest play/skill path: craft a ``lab`` item (after ``electronics``)
+so the ``craft-item: lab`` trigger researches ``automation-science-pack``, then
+craft packs and build steam honestly. Never ``automation.researched=true`` on
+the assertion path.
+"""
 
 from __future__ import annotations
 
@@ -18,7 +27,7 @@ from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
 from predicates import evaluate_milestone  # noqa: E402
 
-LAB, PACK, TECH = "lab", "automation-science-pack", "automation"
+LAB, PACK, TECH, PACK_TECH = "lab", "automation-science-pack", "automation", "automation-science-pack"
 POLL_S, RESEARCH_POLLS = 0.5, 600
 EXIT_OK, EXIT_MCP, EXIT_PLACE, EXIT_FEED, EXIT_SET, EXIT_WAIT = 0, 2, 3, 4, 5, 6
 REASON = {
@@ -125,18 +134,28 @@ def run_vertical(
     session: Any,
     *,
     sleep_fn: Callable[[float], None] = time.sleep,
+    ensure_fixture: Callable[[Any], None] | None = None,
     ensure_power: Callable[[Any], None] | None = None,
     pack_count: int = 10,
 ) -> tuple[int, dict[str, Any]]:
-    """Place → optional power hook → feed → set_research → automation researched.
+    """Place → optional power → feed → set_research → automation researched.
 
-    Live may RCON-fixture power/packs; play/skill path builds steam honestly.
-    Never assert via ``researched=true`` cheats.
+    Live may pass ``ensure_fixture`` (test-only unlock ``automation-science-pack``
+    tech + give lab/packs) and ``ensure_power`` (EEI/steam). Play/skill path uses
+    honest lab craft + steam — never invent packs or ``researched=true`` cheats on
+    the assertion path.
     """
-    summary: dict[str, Any] = {"status": "started"}
+    summary: dict[str, Any] = {
+        "status": "started",
+        "bootstrap": "test-only-pack-tech-unlock",
+        "map_gen_seed": 284042001,
+    }
     try:
         if not ping_ok(tool_call(session, "ping", {})):
             return EXIT_MCP, {**summary, "status": "mcp failed", "step": "ping"}
+        if ensure_fixture is not None:
+            ensure_fixture(session)
+            summary["fixture"] = "ensured"
         lx, ly = place_lab(session, sleep_fn=sleep_fn)
         summary["lab"] = {"x": lx, "y": ly}
         placed = evaluate_milestone(
@@ -174,13 +193,61 @@ def run_vertical(
         return EXIT_MCP, {**summary, "status": "mcp failed", "reason": str(exc)}
 
 
+def live_bootstrap_lab_research(session: Any) -> None:
+    """Sole live inventory/tech bootstrap (#261): unlock pack tech + give lab/packs.
+
+    Factorio 2.1: technology ``automation`` requires researched
+    ``automation-science-pack``. That tech's trigger is ``craft-item: lab`` — RCON
+    give of packs (or of a lab **item**) does **not** fire it. Test-only
+    ``.researched=true`` on the pack tech is OK here; never on ``automation``
+    (assertion path). Play/skill: honest lab craft after ``electronics``.
+    """
+    del session
+    from test_live import _insert_items, _set_technologies_researched
+
+    _set_technologies_researched([PACK_TECH], True)
+    _insert_items({LAB: 1, PACK: 10})
+
+
+def live_ensure_power(session: Any) -> None:
+    """Test-only: EEI + pole beside the nearest player lab so packs can consume.
+
+    Play/skill path builds offshore-pump → boiler → steam-engine + poles honestly.
+    """
+    del session
+    from test_live import _rcon_exec
+
+    lua = (
+        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "if not surf or not force then rcon.print('no-surf'); return end;"
+        "local labs=surf.find_entities_filtered{name='lab',force=force};"
+        "if #labs==0 then rcon.print('no-lab'); return end;"
+        "local p=labs[1].position;"
+        "local eei=surf.create_entity{name='electric-energy-interface',"
+        "position={p.x+3,p.y},force=force,raise_built=false};"
+        "if eei and eei.valid then "
+        "eei.power_production=10000000; eei.electric_buffer_size=10000000 end;"
+        "local pole=surf.create_entity{name='small-electric-pole',"
+        "position={p.x+1.5,p.y},force=force,raise_built=false};"
+        "rcon.print((eei and eei.valid and pole and pole.valid) and 'ok' or 'fail')"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    if "ok" not in out:
+        raise RuntimeError(f"power fixture failed: {out!r}")
+
+
 def main(argv: list[str] | None = None) -> int:
     del argv
     session = McpSession()
     try:
         session.initialize()
         session.notify("notifications/initialized")
-        code, summary = run_vertical(session)
+        code, summary = run_vertical(
+            session,
+            ensure_fixture=live_bootstrap_lab_research,
+            ensure_power=live_ensure_power,
+        )
         print(json.dumps(summary, sort_keys=True), flush=True)
         if code != EXIT_OK:
             print(REASON.get(code, "failed"), file=sys.stderr, flush=True)
