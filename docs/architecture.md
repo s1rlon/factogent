@@ -54,7 +54,7 @@ The agent’s body is a real Factorio **`character` entity**, **spawned and owne
 1. Hierarchical milestones (`goal-stack/` — **v0** curriculum through assembler craft+place / `assembling-machine-placed`, #12/#13/#252/#290).
 2. The player calls Factorio MCP tools and skills, not an in-process `exec` REPL.
 3. A critic checks live game state (`critic/` — **v0** predicates over MCP snapshots, #12/#13/#252/#290; never achievements).
-4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12/#13/#252/#290).
+4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12/#13/#252/#290/#299).
 
 Classical production/tech planners come later, after the bridge and early skills work.
 
@@ -76,7 +76,7 @@ Classical production/tech planners come later, after the bridge and early skills
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
 | `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |
 | `goal-stack/` | Milestones / curriculum (v0 through assembler craft+place / `assembling-machine-placed`, #12/#13/#252/#290) |
-| `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + lab research #252 + parameterized craft+place crafting-machine #290/#182 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
+| `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + lab research #252 + parameterized craft+place crafting-machine #290/#182 + tips→skills inserters/belts #299 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
 | `critic/` | Success checks from live MCP state (v0 through `assembling-machine-placed`, #12/#13/#252/#290; never achievements) |
 | `context/` | History clip + summarization (sized for a ~128k window) |
 

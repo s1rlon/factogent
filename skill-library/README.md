@@ -4,6 +4,8 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 
 **How only:** skills teach Factorio mechanics (like a human tutorial); never goals, next steps, or strategy. Goal selection / “what to do” belongs to learning/SI (ai-memory providers), not skills — see [`docs/staging-player-skills-how-only.md`](../docs/staging-player-skills-how-only.md) (ingest → `decisions/player-skills-how-only.md`). Related: [#182](https://github.com/s1rlon/factogent/issues/182).
 
+**Tips → skills (#299):** some skills are curated paraphrases of Factorio Tips and Tricks mechanics (offline locale as authoring aid only). **No** verbatim Wube tip bodies, **no** `__CONTROL__` / `__ALT_CONTROL__` tokens, **no** live `get_tips` MCP — scrub controls to MCP verbs (`observe`, `place`, `insert`, …) and parameterize by entity/item name (align [#182](https://github.com/s1rlon/factogent/issues/182); no tip-per-tier skill IDs).
+
 | Layer | Role |
 |---|---|
 | `skill-library/<id>/SKILL.md` | Procedure (YAML `name` + `description`) |
@@ -22,6 +24,8 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `make-red-science` | 2.1 electronics→lab unlock → `automation-science-pack` (#13/#227) |
 | `lab-research-automation` | Place/power/feed lab → `set_research` `automation` → verify (#252) |
 | `craft-place-crafting-machine` | Parameterized craft+place for a crafting-machine `name` (e.g. `assembling-machine-1`; #290 / [#182](https://github.com/s1rlon/factogent/issues/182); no `set_recipe`) |
+| `inserter-mechanics` | Place/fuel/verify inserters (all tiers via `name`); insertion limits + burner self-fuel (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |
+| `belt-lanes-and-splitters` | Place belts/splitters; two lanes + splitter lane preservation via observe (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `goal-stack` | v0 curriculum through assembler craft+place / `assembling-machine-placed` (#12/#13/#252/#290) |
 | `critic-check` | Verify active milestone from live MCP state (#12/#13/#252/#290) |
 | `file-player-feedback` | Allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |
