@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.18"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.19"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -31,8 +31,10 @@ SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, get_craft_queue, get_research, "
     "get_item) and "
-    "write (place, insert, take, mine, craft, set_research, move) on the visible "
+    "write (place, insert, take, mine, craft, set_research, move, chat) on the visible "
     "mod-managed agent character. "
+    "Use chat to post a short intentional [Clanker] line into the in-game chat console "
+    "(status/answers for co-present humans; never secrets/PII/RCON). "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
     "optional nested mine.move still walks then mines if in range; never teleport. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
@@ -584,5 +586,26 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "chat",
+        "description": (
+            "Post an intentional message into the Factorio chat console for all "
+            "connected players (game.print via factogent.announce). Prints as "
+            "[Clanker] <message>, length-capped; independent of FACTOGENT_ANNOUNCE. "
+            "Use for short status or answers to humans — never secrets, PII, RCON, "
+            "or host paths. Distinct from automatic [factogent] tool telemetry (#262)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "description": "Short chat text (prefixed with [Clanker] if missing).",
+                },
+            },
+            "required": ["message"],
+            "additionalProperties": False,
+        },
     },
 ]

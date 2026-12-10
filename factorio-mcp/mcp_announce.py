@@ -66,7 +66,7 @@ def _redact_args(arguments: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _scrub_message_secrets(message: str) -> str:
+def scrub_message_secrets(message: str) -> str:
     """Strip known env secret values and absolute-path-looking substrings."""
     for env_key in (
         "FACTOGENT_RCON_PASSWORD",
@@ -90,7 +90,7 @@ def format_announce_message(tool: str, arguments: dict[str, Any] | None = None) 
         body = f"{_PREFIX} {tool} {args_text}"
     else:
         body = f"{_PREFIX} {tool}"
-    body = _scrub_message_secrets(body)
+    body = scrub_message_secrets(body)
     if len(body) <= MESSAGE_MAX:
         return body
     # Ellipsis is one character; keep total length ≤ MESSAGE_MAX.
@@ -117,6 +117,7 @@ __all__ = [
     "MESSAGE_MAX",
     "announce_enabled",
     "should_announce",
+    "scrub_message_secrets",
     "format_announce_message",
     "maybe_announce",
 ]

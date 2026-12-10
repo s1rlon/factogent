@@ -46,7 +46,7 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly sixteen tools in this order (#135 / #229 / #258).
+            # Must be exactly seventeen tools in this order (#135 / #229 / #258 / #293).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
@@ -66,6 +66,7 @@ class TestServer(unittest.TestCase):
                     "set_research",
                     "move",
                     "get_craft_queue",
+                    "chat",
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
@@ -1470,6 +1471,104 @@ class TestServer(unittest.TestCase):
                 ):
                     mcp_actions.call_action_tool("observe", {"x": 0, "y": 0})
             announce_rcon.assert_not_called()
+
+    def test_chat_tool_schema_and_format(self) -> None:
+        """chat is listed; announce is not; prefix/truncate/redact contract (#293)."""
+        import os
+        import unittest.mock as mock
+
+        import mcp_announce
+        import mcp_chat
+
+        mod = load_server()
+        tool_names = [t["name"] for t in mod.TOOLS]
+        self.assertIn("chat", tool_names)
+        self.assertNotIn("announce", tool_names)
+        self.assertNotIn("chat", mod.ACTION_TOOLS)
+        self.assertNotIn("chat", mcp_announce.ANNOUNCE_TOOLS)
+
+        chat_tool = next(t for t in mod.TOOLS if t["name"] == "chat")
+        self.assertEqual(chat_tool["inputSchema"]["required"], ["message"])
+
+        msg = mcp_chat.format_chat_message("smelting iron next")
+        self.assertEqual(msg, "[Clanker] smelting iron next")
+        self.assertLessEqual(len(msg), mcp_chat.MESSAGE_MAX)
+
+        already = mcp_chat.format_chat_message("[Clanker] already prefixed")
+        self.assertEqual(already, "[Clanker] already prefixed")
+        self.assertNotIn("[Clanker] [Clanker]", already)
+
+        long_msg = mcp_chat.format_chat_message("x" * 200)
+        self.assertEqual(len(long_msg), mcp_chat.MESSAGE_MAX)
+        self.assertTrue(long_msg.startswith("[Clanker] "))
+        self.assertTrue(long_msg.endswith("…"))
+
+        with mock.patch.dict(
+            os.environ, {"FACTOGENT_RCON_PASSWORD": "super-secret"}, clear=False
+        ):
+            redacted = mcp_chat.format_chat_message("pw=super-secret ok")
+        self.assertNotIn("super-secret", redacted)
+        self.assertIn("<redacted>", redacted)
+
+        path_msg = mcp_chat.format_chat_message("see /home/operator/secret")
+        self.assertNotIn("/home/operator/secret", path_msg)
+        self.assertIn("<redacted>", path_msg)
+
+    def test_chat_tool_calls_announce_independent_of_env(self) -> None:
+        """chat always hits announce remote; never maybe_announce double line."""
+        import json
+        import os
+        import unittest.mock as mock
+
+        import mcp_actions
+        import mcp_announce
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FACTOGENT_ANNOUNCE", None)
+            with mock.patch.object(
+                mcp_actions,
+                "remote_call_with_args",
+                return_value='{"ok":true}',
+            ) as rcon:
+                with mock.patch.object(
+                    mcp_announce, "remote_call_with_args"
+                ) as announce_side:
+                    result = mcp_actions.call_chat_tool({"message": "hello humans"})
+            announce_side.assert_not_called()
+            rcon.assert_called_once()
+            self.assertEqual(rcon.call_args.args[0], "announce")
+            payload = json.loads(rcon.call_args.args[1])
+            self.assertEqual(payload["message"], "[Clanker] hello humans")
+            self.assertFalse(result.get("isError", False))
+            body = json.loads(result["content"][0]["text"])
+            self.assertTrue(body.get("ok"))
+
+        with mock.patch.dict(os.environ, {"FACTOGENT_ANNOUNCE": "1"}, clear=False):
+            with mock.patch.object(
+                mcp_actions,
+                "remote_call_with_args",
+                return_value='{"ok":true}',
+            ) as rcon:
+                with mock.patch.object(
+                    mcp_announce, "maybe_announce"
+                ) as maybe:
+                    mcp_actions.call_chat_tool({"message": "still one line"})
+            maybe.assert_not_called()
+            self.assertEqual(rcon.call_args.args[0], "announce")
+
+        empty = mcp_actions.call_chat_tool({"message": ""})
+        self.assertTrue(empty.get("isError", False))
+        self.assertEqual(empty["content"][0]["text"], "invalid arguments")
+
+        unknown = mcp_actions.call_chat_tool({"message": "x", "extra": 1})
+        self.assertTrue(unknown.get("isError", False))
+
+        with mock.patch.object(
+            mcp_actions, "remote_call_with_args", side_effect=OSError("down")
+        ):
+            failed = mcp_actions.call_chat_tool({"message": "hi"})
+        self.assertTrue(failed.get("isError", False))
+        self.assertEqual(failed["content"][0]["text"], "rcon unreachable")
 
 
 if __name__ == "__main__":

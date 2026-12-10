@@ -3,7 +3,7 @@
 
 Tools: ping, get_state, get_inventory, get_entity_inventory, observe_counts, observe,
 place, insert, take, mine, craft, get_research, get_item, set_research, move,
-get_craft_queue.
+get_craft_queue, chat.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ if str(_PKG) not in sys.path:
 from mcp_actions import (  # noqa: E402
     ACTION_TOOLS,
     call_action_tool,
+    call_chat_tool,
     call_craft_queue_tool,
     call_entity_inventory_tool,
     call_inventory_tool,
@@ -150,6 +151,8 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
             return _rpc_result(req_id, call_entity_inventory_tool(arguments))
         if name == "get_craft_queue":
             return _rpc_result(req_id, call_craft_queue_tool())
+        if name == "chat":
+            return _rpc_result(req_id, call_chat_tool(arguments))
         if name in ACTION_TOOLS:
             return _rpc_result(req_id, call_action_tool(name, arguments))
         return _rpc_result(req_id, tool_result(f"unknown tool: {name}", is_error=True))
