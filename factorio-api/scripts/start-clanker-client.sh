@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Prepare an isolated Factorio *client* write-data dir for connected player Clanker,
-# then print (or run) the --mp-connect launch command.
+# OPTIONAL CURIOSITY ONLY (#341) — not required for play, QA, or MCP writes.
+# Actor SoT is the mod-owned orphan character; tools ignore a connected "Clanker"
+# LuaPlayer if one is present.
 #
-# The headless server binary cannot act as Clanker. Use a full/standalone Factorio
-# client (FACTORIO_CLIENT_BIN). Prefer non-Steam / standalone so service-username
-# "Clanker" is not overridden by a Steam account name.
+# Prepare an isolated Factorio *client* write-data dir for username Clanker,
+# then print (or run) the --mp-connect launch command. Prefer non-Steam /
+# standalone so service-username "Clanker" is not overridden by Steam.
 #
 # Placeholders only — no hostnames or PII in defaults.
 set -euo pipefail
@@ -26,8 +27,9 @@ usage() {
   cat <<'EOF'
 Usage: start-clanker-client.sh [--run] [--host HOST] [--port PORT]
 
-Prepares isolated write-data for multiplayer username Clanker and prints the
-Factorio client launch command. With --run (and FACTORIO_CLIENT_BIN set), execs it.
+OPTIONAL: prepares isolated write-data for username Clanker and prints the
+Factorio client launch command. Not required for MCP/QA (#341). With --run
+(and FACTORIO_CLIENT_BIN set), execs it.
 
 Env:
   FACTORIO_CLIENT_BIN     Full Factorio client binary (required for --run)

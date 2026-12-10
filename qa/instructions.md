@@ -34,7 +34,7 @@ Do **not** treat “win Factorio” / red-science-through-victory as the session
 
 **Happy path under test** still goes through real Factorio MCP: `place`, `insert`, `take`, `mine`, `craft`, `move`, reads, etc. Fixture RCON is **preconditions only**.
 
-**How (harness with shell):** prefer `python3 ../factorio-api/rcon_client.py '/silent-command …'` from `qa/` (or `python3 factorio-api/rcon_client.py …` from repo root). The client reads `.cache/rcon.password` / `FACTOGENT_RCON_PASSWORD` — never paste the password. Keep Lua minimal (insert known item names into **Clanker**’s character — Clanker client must be connected; [#133](https://github.com/s1rlon/factogent/issues/133)). Teardown optional when the next step needs a clean inventory.
+**How (harness with shell):** prefer `python3 ../factorio-api/rcon_client.py '/silent-command …'` from `qa/` (or `python3 factorio-api/rcon_client.py …` from repo root). The client reads `.cache/rcon.password` / `FACTOGENT_RCON_PASSWORD` — never paste the password. Keep Lua minimal (insert known item names into the **orphan AI character** via `storage.agent_character_unit_number` / ensure path — headless-safe; [#341](https://github.com/s1rlon/factogent/issues/341)). Teardown optional when the next step needs a clean inventory.
 
 **Lab / `set_research` fixtures ([#261](https://github.com/s1rlon/factogent/issues/261)):** on Factorio 2.1, technology `automation` requires researched technology `automation-science-pack` (trigger = **`craft-item: lab`**, not pack craft). **RCON-give of `automation-science-pack` items alone leaves `automation` locked** → `set_research` → `cannot research`. Before queuing `automation`, either:
 

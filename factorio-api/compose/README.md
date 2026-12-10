@@ -69,20 +69,11 @@ The read-only mod mount may log a non-fatal:
 
 at save create and shutdown. That is expected; it is not a failure.
 
-## Clanker client (AI actor — required)
+## AI actor (orphan character — headless-safe)
 
-The mod drives connected player **`Clanker`**, not an orphan character. Keep a **full Factorio client** joined as Clanker beside any human observer ([#133](https://github.com/s1rlon/factogent/issues/133)):
+MCP/mod writes drive a **mod-owned orphan `character`** (product name **Clanker**). No second Factorio client is required ([#341](https://github.com/s1rlon/factogent/issues/341)). Optional map marker is a force chart tag text **`Clanker`**. Server template `max_players` is **2** (observer + spare); existing volume settings are not auto-rewritten.
 
-```bash
-# On a LAN machine with a standalone/non-Steam Factorio *client* binary:
-FACTOGENT_MP_HOST=<demo-host> \
-FACTORIO_CLIENT_BIN=/path/to/factorio \
-../scripts/start-clanker-client.sh --run
-```
-
-Helper prepares isolated write-data with `"service-username": "Clanker"` and points `--mod-directory` at `factorio-api/mod` (same version as the server). Headless server binary **cannot** act as Clanker. Steam may override the display name — prefer standalone. Server template `max_players` is **4** (Clanker + observer + spare); existing volume settings are not auto-rewritten.
-
-Compose + Xvfb auto-Clanker inside Docker is **out of scope** for this stack (follow-up Issue).
+[`../scripts/start-clanker-client.sh`](../scripts/start-clanker-client.sh) is **optional curiosity only** — tools ignore a connected player named Clanker and never delete the orphan when one joins.
 
 ## Observer client prep (consultant desktop)
 
@@ -92,7 +83,7 @@ Before Direct-connect as the **human watcher** (see [operations.md](../../docs/o
 2. **Fallback:** copy `factorio-api/mod/factogent-api` from a checkout into `mods/` (server still uses this tree via the Compose bind-mount).
 3. Desktop Factorio version must equal `FACTORIO_VERSION` in `.env` (default **2.1.25**).
 4. Own **Space Age**; enable `elevated-rails`, `quality`, `recycler`, `space-age` (same set as `mod-list.json`).
-5. Join with your own username — tools never hijack the observer; map shows **Clanker** when that client is connected.
+5. Join with your own username — tools never hijack the observer; the AI body is visible in-world and may show a **Clanker** chart tag on the map.
 
 ## Demo run (operator LAN machine)
 

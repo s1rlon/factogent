@@ -4,7 +4,7 @@
 
 **Target ai-memory path:** `decisions/clanker-connected-player.md` (and patch `decisions/headless-character-actor.md` to point here / mark superseded on the LuaPlayer deferral).  
 **Source:** Issue [#133](https://github.com/s1rlon/factogent/issues/133); consultant pick 2026-12-10 (real connected player **Clanker**, not chart_tag/rendering); plan [`plans/133-clanker-connected-player.md`](plans/133-clanker-connected-player.md).  
-**Status:** **superseded** for product SoT by [#340](https://github.com/s1rlon/factogent/issues/340) / [`staging-clanker-orphan-chart-tag.md`](staging-clanker-orphan-chart-tag.md). Historical ship [#324](https://github.com/s1rlon/factogent/pull/324) remains until #341 lands.  
+**Status:** **superseded** for product SoT by [#340](https://github.com/s1rlon/factogent/issues/340) / [`staging-clanker-orphan-chart-tag.md`](staging-clanker-orphan-chart-tag.md) / implement [#341](https://github.com/s1rlon/factogent/issues/341). Historical ship [#324](https://github.com/s1rlon/factogent/pull/324) actor SoT is reverted.  
 **Procedures:** [`memory.md`](memory.md) § Harnesses / PM detect–backport.
 
 When a local/PM session can reach ai-memory MCP, create or **patch** the decision page(s) with the body below (H1 title included). Prefer patching the old headless-actor page’s “LuaPlayer not required” claim over leaving two contradictory pages.

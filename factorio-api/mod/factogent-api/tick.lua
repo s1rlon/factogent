@@ -98,12 +98,25 @@ function tick.register()
       or storage.agent_pending_move
       or storage.agent_pending_mine
     )
-    -- Early out when no agent jobs (avoid work every tick before character exists).
-    if not has_jobs and not craft_watch then
-      return
-    end
     local surface = util.agent_surface()
     local force = game.forces["player"]
+    -- Early out when no agent jobs (avoid work every tick before character exists).
+    -- Still allow throttled chart-tag sync while idle (#341).
+    local tag_due = (
+      surface
+      and force
+      and storage.agent_character_unit_number
+      and (game.tick - (storage.agent_chart_tag_last_sync_tick or 0) >= 30)
+    )
+    if not has_jobs and not craft_watch then
+      if tag_due then
+        local idle_character = agent.find_agent_character(surface, force)
+        if idle_character and idle_character.valid then
+          agent.maybe_sync_chart_tag(idle_character, force)
+        end
+      end
+      return
+    end
     if not surface or not force then
       if craft_watch then
         craft_stats.clear()
@@ -128,6 +141,10 @@ function tick.register()
       craft_stats.tick(character, force, surface)
     end
 
+    if tag_due then
+      agent.maybe_sync_chart_tag(character, force)
+    end
+
     -- Walk along path (unattached character keeps walking_state until cleared).
     local walk = storage.agent_walk
     if walk and walk.path then
@@ -136,6 +153,7 @@ function tick.register()
         move.stop_walking(character)
         storage.agent_walk = nil
         storage.agent_character_position = { x = character.position.x, y = character.position.y }
+        agent.sync_chart_tag(character, force)
         mine.try_start_pending_mine(character, surface)
       else
         local progressed = false
