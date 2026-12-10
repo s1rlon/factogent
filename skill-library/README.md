@@ -17,7 +17,7 @@ Reusable **OpenCode client skills** for the local Factorio player — markdown p
 | `smelt-in-stone-furnace` | Place/fuel furnace, load ore, take plates (#10) |
 | `burner-iron-plates` | Early iron-plate loop (#10) |
 | `burner-copper-plates` | Early copper-plate loop (#13) |
-| `make-red-science` | Plates → gear → `automation-science-pack` (#13) |
+| `make-red-science` | 2.1 electronics→lab unlock → `automation-science-pack` (#13/#227) |
 | `goal-stack` | v0 curriculum through red science packs held (#12/#13) |
 | `critic-check` | Verify active milestone from live MCP state (#12/#13) |
 | `file-player-feedback` | Allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |

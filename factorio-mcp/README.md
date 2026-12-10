@@ -16,7 +16,7 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `smoke_mine_iron.py` | No-LLM mine-iron vertical (#8): MCP stdio smoke |
 | `smoke_burner_plates.py` | No-LLM burner plates vertical (#10): place/fuel/load/take via MCP |
 | `smoke_goal_critic.py` | No-LLM goal-stack + critic (#12/#13): ordered milestone checks over MCP reads |
-| `smoke_red_science.py` | No-LLM red science (#13): plates → gear → `automation-science-pack` via MCP |
+| `smoke_red_science.py` | No-LLM red science (#13/#227): 2.1 lab unlock → `automation-science-pack` via MCP |
 | `smoke_move.py` | No-LLM standalone walk (#89): `move` → poll `get_state.agent.position` |
 | `demo_join_watch_move_mine.py` | Join-and-watch demo (#93): move + mine loop for a human observer |
 | `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
@@ -80,7 +80,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 **`resources`:** read-only richness from the mod. Paginated with the same `offset`/`limit` as entities (independent windows); never silently truncated. Use filters / `collect_observe` so coal cannot hide iron.
 
-**Agent character (`factogent-api` v0.3.11):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_inventory`** returns all five character inventories without spawning ([#105](https://github.com/s1rlon/factogent/issues/105)); **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); **`insert`/`take`/`get_entity_inventory`** move or read machine fuel/input/output when in reach ([#135](https://github.com/s1rlon/factogent/issues/135)); `place` deducts inventory (compose with `move`). Observe split [#100](https://github.com/s1rlon/factogent/issues/100). Burner **OpenCode client skills** live under `skill-library/` ([#10](https://github.com/s1rlon/factogent/issues/10)) — not new MCP tools; no-LLM proof: `smoke_burner_plates.py`. Chart/fog filter is **#66** (out of scope here).
+**Agent character (`factogent-api` v0.3.12):** mod-spawned create-if-missing **visible** `character`; never hijacks a connected observer. On **create only**, grants freeplay-equivalent starters (burner drill, stone furnace, iron plate, …) with **pistol in the gun slot** and magazines in ammo ([#102](https://github.com/s1rlon/factogent/issues/102)); save/load re-finds the same character and does **not** re-grant. Standalone **`move`** uses in-mod `request_path` + `walking_state` (AAI-style, no AAI mod, **no teleport**; path uses an origin-centered box + `entity_to_ignore`). `mine` is **time-gated `mining_state`** (duration seconds; poll `get_state.agent.mining`); optional nested **`mine.move`** delegates to the same walk. `craft` uses `begin_crafting`; **`get_inventory`** returns all five character inventories without spawning ([#105](https://github.com/s1rlon/factogent/issues/105)); **`get_craft_queue`** returns the full queue without spawning ([#106](https://github.com/s1rlon/factogent/issues/106)); **`insert`/`take`/`get_entity_inventory`** move or read machine fuel/input/output when in reach ([#135](https://github.com/s1rlon/factogent/issues/135)); `place` deducts inventory (compose with `move`). Observe split [#100](https://github.com/s1rlon/factogent/issues/100). Burner **OpenCode client skills** live under `skill-library/` ([#10](https://github.com/s1rlon/factogent/issues/10)) — not new MCP tools; no-LLM proof: `smoke_burner_plates.py`. Chart/fog filter is **#66** (out of scope here).
 
 Output bounds: `observe` page size max 100; radius max 64. Completeness is pagination (`has_more`), not a hard row cap.
 
@@ -100,7 +100,7 @@ Failures return `isError: true` with a fixed short text (never a JSON-RPC error,
 | `craft queue incomplete` | `get_craft_queue` payload missing `items`/`entries` or `len(items) != entries` |
 | `inventory incomplete` | `get_inventory` / `get_entity_inventory` payload missing required keys, unknown machine key, or `len(items) != distinct` / `sum(count) != count` |
 | `no agent character` | `get_craft_queue` / `get_inventory` / `get_entity_inventory` when no mod-managed character exists (does not spawn) |
-| `<short mod error>` | mod returned `{ok=false, error="<text>"}` (clamped to 120 chars) — e.g. `missing items`, `no resource`, `missing ingredients`, `no entity`, `out of range`, `no inventory`, `cannot insert`, `wrong force`, `entity inventory error` |
+| `<short mod error>` | mod returned `{ok=false, error="<text>"}` (clamped to 120 chars) — e.g. `missing items`, `no resource`, `recipe locked`, `not hand-craftable`, `missing ingredients`, `no entity`, `out of range`, `no inventory`, `cannot insert`, `wrong force`, `entity inventory error` |
 
 ## Mine-iron vertical (#8)
 
@@ -158,13 +158,15 @@ FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.TestSmokeGoalCriticLive -v
 
 Exit `0` only when `automation-science-held` passes; else clear `milestone failed` / `mcp failed` — never invent plates or packs. Prefer after `smoke_red_science.py` for a live pass through the curriculum end.
 
-## Red science smoke (#13)
+## Red science smoke (#13 / #227)
 
 No-LLM proof of the local phase-0 gate (compose existing MCP tools; OpenCode skills `burner-copper-plates` / `make-red-science` are not MCP tools):
 
 ```text
-ensure iron + copper plates → craft iron-gear-wheel → poll get_craft_queue / get_inventory
-  → craft automation-science-pack → confirm pack + optional critic automation-science-held
+ensure iron + copper plates (2.1 trigger counts)
+  → craft automation-science-pack (plates-only OK when unlocked; engine intermediates)
+  → if recipe locked: copper-cable → circuit → gear/belt → craft lab → retry pack
+  → confirm pack + optional critic automation-science-held
 ```
 
 ```bash
