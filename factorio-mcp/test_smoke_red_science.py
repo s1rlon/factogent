@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline (+ optional live) tests for the #13 red-science smoke."""
+"""Offline (+ optional live) tests for the #13/#227 red-science smoke."""
 
 from __future__ import annotations
 
@@ -19,6 +19,10 @@ def _pong() -> dict[str, Any]:
 
 def _ok(obj: Any) -> dict[str, Any]:
     return {"result": {"content": [{"type": "text", "text": obj if isinstance(obj, str) else json.dumps(obj)}], "isError": False}}
+
+
+def _err(msg: str) -> dict[str, Any]:
+    return {"result": {"content": [{"type": "text", "text": msg}], "isError": True}}
 
 
 def _main(**counts: int) -> dict[str, Any]:
@@ -52,21 +56,83 @@ class FakeSession:
         return self.script.pop(0)
 
 
+def _plates(**extra: int) -> dict[str, Any]:
+    base = {"iron-plate": smoke.MIN_IRON, "copper-plate": smoke.MIN_COPPER}
+    base.update(extra)
+    return _main(**base)
+
+
+def _ensure_craft(before: dict[str, Any], recipe: str, after: dict[str, Any], count: int) -> list[dict[str, Any]]:
+    """inventory (ensure) + inventory (craft_and_wait before) + craft + queue + after."""
+    return [
+        _ok(before),
+        _ok(before),
+        _ok({"ok": True, "recipe": recipe, "queued": count}),
+        _ok(_queue(1)),
+        _ok(after),
+    ]
+
+
 class TestSmokeRedScienceOffline(unittest.TestCase):
-    def test_plates_to_pack_craft_sequence(self) -> None:
-        before = _main(**{"iron-plate": 2, "copper-plate": 1})
-        after_gear = _main(**{"copper-plate": 1, "iron-gear-wheel": 1})
+    def test_unlock_lab_then_pack(self) -> None:
+        """2.1 path: pack locked → craft lab unlock chain → pack succeeds."""
+        plates = _plates()
+        after_cable = _plates(**{"copper-cable": 30})
+        after_circuit = _plates(**{"electronic-circuit": 10})
+        after_gear = _plates(**{"electronic-circuit": 10, "iron-gear-wheel": 14})
+        after_belt = _plates(
+            **{"electronic-circuit": 10, "iron-gear-wheel": 14, "transport-belt": 4}
+        )
+        after_lab = _plates(**{"lab": 1})
+        after_pack = _main(**{"automation-science-pack": 1, "lab": 1})
+        script: list[dict[str, Any]] = [
+            _pong(),
+            _ok(plates),
+            _ok(plates),
+            # craft_pack: before inventory + locked
+            _ok(plates),
+            _err("recipe locked"),
+        ]
+        script.extend(_ensure_craft(plates, "copper-cable", after_cable, 30))
+        script.extend(_ensure_craft(after_cable, "electronic-circuit", after_circuit, 10))
+        script.extend(_ensure_craft(after_circuit, "iron-gear-wheel", after_gear, 14))
+        script.extend(_ensure_craft(after_gear, "transport-belt", after_belt, 4))
+        # lab: craft_and_wait only (ensure_at_least skipped; items already from belt)
+        script.extend(
+            [
+                _ok(after_belt),
+                _ok({"ok": True, "recipe": "lab", "queued": 1}),
+                _ok(_queue(1)),
+                _ok(after_lab),
+                # pack retry via craft_and_wait
+                _ok(after_lab),
+                _ok({"ok": True, "recipe": "automation-science-pack", "queued": 1}),
+                _ok(_queue(1)),
+                _ok(after_pack),
+                _ok(after_pack),
+            ]
+        )
+        session = FakeSession(script)
+        code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
+        self.assertEqual(code, smoke.EXIT_OK, summary)
+        self.assertGreaterEqual(summary.get("packs", 0), 1)
+        self.assertEqual(summary.get("pack_path"), "unlock-lab")
+        self.assertTrue(summary.get("critic", {}).get("ok"))
+        crafts = [c[1]["recipe"] for c in session.calls if c[0] == "craft"]
+        self.assertEqual(crafts[0], "automation-science-pack")
+        self.assertIn("lab", crafts)
+        self.assertEqual(crafts[-1], "automation-science-pack")
+        self.assertEqual(session.script, [])
+
+    def test_direct_pack_when_unlocked(self) -> None:
+        plates = _plates()
         after_pack = _main(**{"automation-science-pack": 1})
         session = FakeSession(
             [
                 _pong(),
-                _ok(before),
-                _ok(before),
-                _ok(before),
-                _ok({"ok": True, "recipe": "iron-gear-wheel", "queued": 1}),
-                _ok(_queue(1)),
-                _ok(after_gear),
-                _ok(after_gear),
+                _ok(plates),
+                _ok(plates),
+                _ok(plates),
                 _ok({"ok": True, "recipe": "automation-science-pack", "queued": 1}),
                 _ok(_queue(1)),
                 _ok(after_pack),
@@ -74,17 +140,34 @@ class TestSmokeRedScienceOffline(unittest.TestCase):
             ]
         )
         code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
-        self.assertEqual(code, smoke.EXIT_OK)
-        self.assertGreaterEqual(summary.get("packs", 0), 1)
-        self.assertTrue(summary.get("critic", {}).get("ok"))
+        self.assertEqual(code, smoke.EXIT_OK, summary)
+        self.assertEqual(summary.get("pack_path"), "direct")
         self.assertEqual(
             [c[1]["recipe"] for c in session.calls if c[0] == "craft"],
-            ["iron-gear-wheel", "automation-science-pack"],
+            ["automation-science-pack"],
         )
-        self.assertTrue(any(c[0] == "get_craft_queue" for c in session.calls))
+        self.assertEqual(session.script, [])
+
+    def test_recipe_locked_without_unlock_materials_fails(self) -> None:
+        plates = _plates()
+        session = FakeSession(
+            [
+                _pong(),
+                _ok(plates),
+                _ok(plates),
+                _ok(plates),
+                _err("recipe locked"),
+                _ok(plates),
+                _ok(plates),
+                _err("recipe locked"),
+            ]
+        )
+        code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
+        self.assertEqual(code, smoke.EXIT_CRAFT)
+        self.assertEqual(summary.get("reason"), "recipe locked")
 
     def test_no_copper_nearby(self) -> None:
-        starters = _main(**{"iron-plate": 2, "wood": 1})
+        starters = _main(**{"iron-plate": smoke.MIN_IRON, "wood": 1})
         script: list[dict[str, Any]] = [_pong(), _ok(starters), _ok(starters)]
         empty_obs = {
             "ok": True,
@@ -108,7 +191,13 @@ class TestSmokeRedScienceOffline(unittest.TestCase):
         self.assertFalse(any(c[0] == "craft" for c in session.calls))
 
     def test_already_has_pack(self) -> None:
-        held = _main(**{"iron-plate": 2, "copper-plate": 1, "automation-science-pack": 1})
+        held = _main(
+            **{
+                "iron-plate": smoke.MIN_IRON,
+                "copper-plate": smoke.MIN_COPPER,
+                "automation-science-pack": 1,
+            }
+        )
         session = FakeSession([_pong(), _ok(held), _ok(held), _ok(held)])
         code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
         self.assertEqual(code, smoke.EXIT_OK)
@@ -127,7 +216,11 @@ class TestSmokeRedScienceLive(unittest.TestCase):
             print(f"\n[live-red-science] exit={code} summary={json.dumps(summary, sort_keys=True)}")
         finally:
             session.close()
-        self.assertIn(code, (smoke.EXIT_OK, smoke.EXIT_NO_COPPER_NEARBY, smoke.EXIT_MISSING_ITEMS), msg=summary)
+        self.assertIn(
+            code,
+            (smoke.EXIT_OK, smoke.EXIT_NO_COPPER_NEARBY, smoke.EXIT_MISSING_ITEMS),
+            msg=summary,
+        )
 
 
 if __name__ == "__main__":

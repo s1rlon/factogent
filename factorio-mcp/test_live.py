@@ -75,6 +75,20 @@ def _gun_ammo_counts() -> dict[str, int]:
 
 def _insert_iron_plates(count: int = 200) -> None:
     """Test-only RCON fixture: insert iron plates into the agent character main inventory."""
+    _insert_items({"iron-plate": count})
+
+
+def _insert_items(counts: dict[str, int]) -> None:
+    """Test-only RCON fixture: insert named items into the agent character main inventory."""
+    parts: list[str] = []
+    for name, count in counts.items():
+        n = int(count)
+        if n <= 0:
+            continue
+        safe = name.replace("'", "")
+        parts.append(f"n=n+e.insert({{name='{safe}',count={n}}});")
+    assert parts, "insert_items requires at least one positive count"
+    body = "".join(parts)
     lua = (
         "local unit=storage.agent_character_unit_number;"
         "local surf_name=storage.agent_character_surface;"
@@ -85,12 +99,65 @@ def _insert_iron_plates(count: int = 200) -> None:
         "if unit and surf and force then "
         "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
         "if e.valid and e.unit_number==unit then "
-        f"n=e.insert({{name='iron-plate',count={int(count)}}});"
+        f"{body}"
         "break end end end;"
         "rcon.print(tostring(n))"
     )
     out = _rcon_exec(f"/silent-command {lua}")
-    assert out.strip().isdigit() and int(out.strip()) > 0, f"insert plates failed: {out!r}"
+    assert out.strip().isdigit() and int(out.strip()) > 0, f"insert items failed: {out!r}"
+
+
+def _clear_character_main() -> None:
+    """Test-only: clear agent character main inventory."""
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        "local inv=e.get_main_inventory(); if inv then inv.clear() end;"
+        "break end end end;"
+        "rcon.print('ok')"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"clear main failed: {out!r}"
+
+
+def _set_recipe_enabled(recipe: str, enabled: bool) -> None:
+    """Test-only: force-enable or disable a recipe (not a player-path cheat)."""
+    safe = recipe.replace("'", "")
+    flag = "true" if enabled else "false"
+    lua = (
+        f"local r=game.forces['player'].recipes['{safe}'];"
+        f"if r then r.enabled={flag}; rcon.print('ok') else rcon.print('missing') end"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"set_recipe_enabled {recipe}={enabled} failed: {out!r}"
+
+
+def _main_item_count(name: str) -> int:
+    """Test-only: count one item in agent character main via RCON."""
+    safe = name.replace("'", "")
+    lua = (
+        "local unit=storage.agent_character_unit_number;"
+        "local surf_name=storage.agent_character_surface;"
+        "local surf=(surf_name and game.surfaces[surf_name])"
+        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local n=0;"
+        "if unit and surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and e.unit_number==unit then "
+        f"local inv=e.get_main_inventory(); if inv then n=inv.get_item_count('{safe}') end;"
+        "break end end end;"
+        "rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().lstrip("-").isdigit(), f"main count failed: {out!r}"
+    return int(out.strip())
 
 
 def _cancel_all_crafting() -> None:
@@ -794,7 +861,12 @@ class TestLive(unittest.TestCase):
             self.assertTrue(craft_miss.get("isError", False))
             self.assertIn(
                 craft_miss["content"][0]["text"],
-                {"missing ingredients", "unknown recipe"},
+                {
+                    "missing ingredients",
+                    "unknown recipe",
+                    "recipe locked",
+                    "not hand-craftable",
+                },
             )
 
             if mined_ok:
@@ -868,8 +940,9 @@ class TestLive(unittest.TestCase):
             self.assertEqual(empty_obj["items"], [])
 
             # Beyond QUEUE_CAP: insert plates (test fixture only), queue ≥14 alternating crafts.
+            # Use default-enabled recipes (pipe is steam-power-locked on 2.1 — #227).
             _insert_iron_plates(200)
-            recipes = ("iron-gear-wheel", "pipe")
+            recipes = ("iron-gear-wheel", "iron-chest")
             queued_set: set[str] = set()
             for i in range(14):
                 recipe = recipes[i % 2]
@@ -916,6 +989,146 @@ class TestLive(unittest.TestCase):
                 _cancel_all_crafting()
             except Exception as exc:  # noqa: BLE001 — teardown best-effort
                 print(f"[live] craft-queue teardown warn: {exc}")
+            session.close()
+
+    def test_craft_error_taxonomy_and_plates_only_pack(self) -> None:
+        """#227: recipe locked / not hand-craftable / missing ingredients; plates-only pack."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+
+            # Locked pack with direct ingredients present → recipe locked (not ingredients).
+            _clear_character_main()
+            _set_recipe_enabled("automation-science-pack", False)
+            _insert_items({"iron-gear-wheel": 2, "copper-plate": 2, "iron-plate": 4})
+            locked = session.request(
+                "tools/call",
+                {
+                    "name": "craft",
+                    "arguments": {"recipe": "automation-science-pack", "count": 1},
+                },
+            )["result"]
+            self.assertTrue(locked.get("isError", False), locked)
+            self.assertEqual(locked["content"][0]["text"], "recipe locked")
+
+            # Optional early locked probe (iron-stick) — still recipe locked, not ingredients.
+            _set_recipe_enabled("iron-stick", False)
+            stick = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "iron-stick", "count": 1}},
+            )["result"]
+            self.assertTrue(stick.get("isError", False), stick)
+            self.assertEqual(stick["content"][0]["text"], "recipe locked")
+
+            # Smelting recipe name → not hand-craftable (category), never false ingredients.
+            smelt = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "copper-plate", "count": 1}},
+            )["result"]
+            self.assertTrue(smelt.get("isError", False), smelt)
+            self.assertEqual(smelt["content"][0]["text"], "not hand-craftable")
+
+            # Enabled gear with empty ingredients → missing ingredients.
+            _clear_character_main()
+            _set_recipe_enabled("iron-gear-wheel", True)
+            miss = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "iron-gear-wheel", "count": 1}},
+            )["result"]
+            self.assertTrue(miss.get("isError", False), miss)
+            self.assertEqual(miss["content"][0]["text"], "missing ingredients")
+
+            # Q3a: plates-only while pack locked → recipe locked; inventory stays plates-only.
+            _clear_character_main()
+            _set_recipe_enabled("automation-science-pack", False)
+            _insert_items({"iron-plate": 10, "copper-plate": 5})
+            q3a = session.request(
+                "tools/call",
+                {
+                    "name": "craft",
+                    "arguments": {"recipe": "automation-science-pack", "count": 1},
+                },
+            )["result"]
+            self.assertTrue(q3a.get("isError", False), q3a)
+            self.assertEqual(q3a["content"][0]["text"], "recipe locked")
+            self.assertEqual(_main_item_count("iron-gear-wheel"), 0)
+            self.assertEqual(_main_item_count("automation-science-pack"), 0)
+            self.assertGreaterEqual(_main_item_count("iron-plate"), 10)
+            self.assertGreaterEqual(_main_item_count("copper-plate"), 5)
+
+            # Unlock pack (test-only) and craft from plates-only — engine intermediates (Q3b).
+            _set_recipe_enabled("automation-science-pack", True)
+            _set_recipe_enabled("iron-gear-wheel", True)
+            before_iron = _main_item_count("iron-plate")
+            before_copper = _main_item_count("copper-plate")
+            pack_craft = session.request(
+                "tools/call",
+                {
+                    "name": "craft",
+                    "arguments": {"recipe": "automation-science-pack", "count": 1},
+                },
+            )["result"]
+            self.assertFalse(
+                pack_craft.get("isError", False),
+                f"unlocked plates-only pack failed: {pack_craft}",
+            )
+            queued = json.loads(pack_craft["content"][0]["text"])
+            self.assertTrue(queued["ok"])
+            self.assertGreaterEqual(queued["queued"], 1)
+            queue = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertFalse(queue.get("isError", False), queue)
+            queue_obj = json.loads(queue["content"][0]["text"])
+            recipes_seen = {row.get("recipe") for row in queue_obj.get("items") or []}
+            print(
+                f"[live] #227 plates-only queue entries={queue_obj.get('entries')} "
+                f"recipes={sorted(recipes_seen)}"
+            )
+            # Wait for pack; accept gear prerequisite rows or final pack in inventory.
+            got_pack = False
+            for _ in range(120):
+                time.sleep(0.5)
+                if _main_item_count("automation-science-pack") >= 1:
+                    got_pack = True
+                    break
+                q = session.request(
+                    "tools/call", {"name": "get_craft_queue", "arguments": {}}
+                )["result"]
+                if not q.get("isError", False):
+                    qo = json.loads(q["content"][0]["text"])
+                    if int(qo.get("entries") or 0) == 0:
+                        got_pack = _main_item_count("automation-science-pack") >= 1
+                        break
+            self.assertTrue(got_pack, "unlocked plates-only pack never appeared")
+            self.assertLess(
+                _main_item_count("iron-plate"),
+                before_iron,
+                "plates should decrease when intermediates/pack craft",
+            )
+            self.assertLessEqual(_main_item_count("copper-plate"), before_copper)
+            print(
+                f"[live] #227 pack ok iron={_main_item_count('iron-plate')} "
+                f"copper={_main_item_count('copper-plate')} "
+                f"pack={_main_item_count('automation-science-pack')}"
+            )
+        finally:
+            try:
+                _cancel_all_crafting()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] #227 craft teardown warn: {exc}")
+            try:
+                # Restore default-ish lock for pack so later tests match fresh-save expectations.
+                _set_recipe_enabled("automation-science-pack", False)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] #227 recipe restore warn: {exc}")
             session.close()
 
     def test_get_inventory_starters_beyond_cap_and_no_spawn(self) -> None:

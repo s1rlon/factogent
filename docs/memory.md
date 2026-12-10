@@ -56,6 +56,7 @@ Canonical staging bodies:
 - [`staging-burner-skills-opencode-client.md`](staging-burner-skills-opencode-client.md) → ingest as `decisions/burner-skills-opencode-client.md` (OpenCode client skills for burner path #10; no composite MCP tools).
 - [`staging-goal-stack-critic-opencode-skills.md`](staging-goal-stack-critic-opencode-skills.md) → ingest as `decisions/goal-stack-critic-opencode-skills.md` (goal-stack + critic v0 via OpenCode skills #12; live MCP critic, no new tools).
 - [`staging-phase-0-red-science-local-skills.md`](staging-phase-0-red-science-local-skills.md) → ingest as `decisions/phase-0-red-science-local-skills.md` (phase-0 red science via OpenCode skills #13; packs held, no new MCP tools).
+- [`staging-craft-recipe-locked-vs-missing-ingredients.md`](staging-craft-recipe-locked-vs-missing-ingredients.md) → ingest as `decisions/craft-recipe-locked-vs-missing-ingredients.md` (craft error taxonomy + 2.1 lab→pack unlock #227).
 - [`staging-player-feedback-gh-issue.md`](staging-player-feedback-gh-issue.md) → ingest as `decisions/player-feedback-gh-issue.md` (player feedback via allowlisted `gh issue create` skill #184; no GitHub MCP).
 - [`staging-qa-opencode-agent.md`](staging-qa-opencode-agent.md) → ingest as `decisions/qa-opencode-agent.md` (PM-spawned `qa/` worker dir; Grok / Cloud via `.cursor/environment.json` #185).
 
