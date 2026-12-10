@@ -51,8 +51,9 @@ When cloud (or any session without memory MCP) records durable *why* in git:
 Canonical staging bodies:
 
 - [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md) → ingest as `decisions/cloud-harness-git-only.md`. Seed also lives on Issue [#22](https://github.com/s1rlon/factogent/issues/22).
-- [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → patch `decisions/headless-character-actor.md` (mine time-gate / no teleport / optional AAI move / visibility — [#77](https://github.com/s1rlon/factogent/issues/77) / shipped [#76](https://github.com/s1rlon/factogent/pull/76)). Still awaiting local/PM ai-memory ingest. **Actor identity / map:** superseded by Clanker connected player — see next bullet.
-- [`staging-clanker-connected-player.md`](staging-clanker-connected-player.md) → ingest `decisions/clanker-connected-player.md` and patch headless-actor page’s LuaPlayer deferral ([#133](https://github.com/s1rlon/factogent/issues/133) / SIGNOFF [#297](https://github.com/s1rlon/factogent/issues/297)).
+- [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → patch `decisions/headless-character-actor.md` (mine time-gate / no teleport / optional AAI move / visibility — [#77](https://github.com/s1rlon/factogent/issues/77) / shipped [#76](https://github.com/s1rlon/factogent/pull/76)). Still awaiting local/PM ai-memory ingest. **Actor identity / map:** orphan character restored — see orphan-chart-tag bullet.
+- [`staging-clanker-connected-player.md`](staging-clanker-connected-player.md) → historical ingest `decisions/clanker-connected-player.md` (**superseded** product SoT; [#133](https://github.com/s1rlon/factogent/issues/133) / [#324](https://github.com/s1rlon/factogent/pull/324); dropped by [#340](https://github.com/s1rlon/factogent/issues/340)).
+- [`staging-clanker-orphan-chart-tag.md`](staging-clanker-orphan-chart-tag.md) → ingest `decisions/clanker-orphan-chart-tag.md` and mark connected-Clanker decision superseded ([#340](https://github.com/s1rlon/factogent/issues/340) / plan [#341](https://github.com/s1rlon/factogent/issues/341)).
 - [`staging-module-shape.md`](staging-module-shape.md) → ingest as `decisions/module-shape.md` (domain modules over megafiles; complements PR-size ≪ 500).
 - [`staging-burner-skills-opencode-client.md`](staging-burner-skills-opencode-client.md) → ingest as `decisions/burner-skills-opencode-client.md` (OpenCode client skills for burner path #10; no composite MCP tools).
 - [`staging-goal-stack-critic-opencode-skills.md`](staging-goal-stack-critic-opencode-skills.md) → ingest as `decisions/goal-stack-critic-opencode-skills.md` (goal-stack + critic v0 via OpenCode skills #12; live MCP critic, no new tools).
@@ -216,6 +217,7 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Role index: [`roles.md`](roles.md)
 - Conventional commits + Issues board: [`process.md`](process.md)
 - Staging for cloud-git-only decision: [`staging-cloud-harness-git-only.md`](staging-cloud-harness-git-only.md)
-- Staging for headless character actor (#62): [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → `decisions/headless-character-actor.md` (LuaPlayer deferral superseded by Clanker)
-- Staging for connected player Clanker (#133): [`staging-clanker-connected-player.md`](staging-clanker-connected-player.md) → `decisions/clanker-connected-player.md`
+- Staging for headless character actor (#62): [`staging-headless-character-actor.md`](staging-headless-character-actor.md) → `decisions/headless-character-actor.md` (orphan actor; map blip optional chart-tag)
+- Staging for connected player Clanker (#133, **superseded**): [`staging-clanker-connected-player.md`](staging-clanker-connected-player.md) → `decisions/clanker-connected-player.md`
+- Staging for orphan Clanker + chart-tag blip (#340/#341): [`staging-clanker-orphan-chart-tag.md`](staging-clanker-orphan-chart-tag.md) → `decisions/clanker-orphan-chart-tag.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`
