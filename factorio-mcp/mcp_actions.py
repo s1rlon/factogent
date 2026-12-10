@@ -16,6 +16,7 @@ from mcp_constants import (
     ERR_NOT_JSON,
     ERR_QUEUE_INCOMPLETE,
     SERVER_INFO,
+    err_mod_too_old,
 )
 from mcp_announce import maybe_announce
 from mcp_rcon import (
@@ -32,6 +33,7 @@ __all__ = [
     "ping_success_payload",
     "ping_ok",
     "decode_ping_result",
+    "map_missing_remote_body",
     "decode_action_result",
     "decode_craft_queue_result",
     "decode_inventory_result",
@@ -51,17 +53,37 @@ def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
-def ping_success_payload() -> dict[str, str]:
-    """Successful MCP ping body: mod liveness + process-imported SERVER_INFO.version."""
-    return {"ok": "pong", "mcp_version": str(SERVER_INFO["version"])}
+def ping_success_payload(mod_version: str | None = None) -> dict[str, Any]:
+    """Successful MCP ping body: mod liveness + process mcp_version (+ optional mod_version).
+
+    Plain-`pong` compat (#224/#266): omit mod_version or pass None → JSON null so QA
+    treats missing loaded-mod identity as a blocking drift finding.
+    """
+    return {
+        "ok": "pong",
+        "mcp_version": str(SERVER_INFO["version"]),
+        "mod_version": mod_version,
+    }
 
 
 def decode_ping_result(raw: str) -> dict[str, Any]:
-    """Enrich a successful mod `pong` with the running MCP version (#224)."""
+    """Merge mod ping reply with process SERVER_INFO.version (#224 / #266)."""
     text = raw.strip()
-    if text != "pong":
+    # Pre-#266 mod: plain pong → success with null mod_version (QA drift finding).
+    if text == "pong":
+        return tool_result(json.dumps(ping_success_payload(None), separators=(",", ":")))
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError:
         return tool_result(text)
-    return tool_result(json.dumps(ping_success_payload(), separators=(",", ":")))
+    if not isinstance(obj, dict) or obj.get("ok") != "pong":
+        return tool_result(text)
+    mod_version = obj.get("mod_version")
+    if mod_version is not None and not isinstance(mod_version, str):
+        mod_version = None
+    return tool_result(
+        json.dumps(ping_success_payload(mod_version), separators=(",", ":"))
+    )
 
 
 def ping_ok(result: dict[str, Any]) -> bool:
@@ -81,12 +103,38 @@ def ping_ok(result: dict[str, Any]) -> bool:
     return isinstance(obj, dict) and obj.get("ok") == "pong"
 
 
-def _parse_ok_envelope(raw: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+_REMOTE_MISSING_HINTS = (
+    "no such function",
+    "unknown interface",
+    "does not contain key",
+    "attempt to call",
+)
+
+
+def map_missing_remote_body(raw: str, fn: str | None = None) -> str | None:
+    """If raw looks like a Factorio missing-remote throw, return fixed isError text."""
+    lower = raw.lower()
+    if not any(hint in lower for hint in _REMOTE_MISSING_HINTS):
+        return None
+    # Prefer explicit fn from the caller; else try to scrape a factogent.<name> hint.
+    name = fn
+    if not name:
+        for token in ("factogent",):
+            idx = lower.find(token)
+            if idx >= 0:
+                break
+        # Keep mapping even without a scraped name when hints match.
+    return err_mod_too_old(name or "remote")
+
+
+def _parse_ok_envelope(
+    raw: str, *, fn: str | None = None
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Parse a `{ok,...}` JSON envelope once.
 
     Returns `(obj, None)` on success, or `(None, error_tool_result)` on failure.
     Shared by action and craft-queue decoders so the latter does not re-parse
-    a re-encoded body.
+    a re-encoded body. Maps missing-remote Factorio text to a stable short error (#266).
     """
     raw = raw.strip()
     if not raw:
@@ -94,8 +142,14 @@ def _parse_ok_envelope(raw: str) -> tuple[dict[str, Any] | None, dict[str, Any] 
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError:
+        mapped = map_missing_remote_body(raw, fn)
+        if mapped is not None:
+            return None, tool_result(mapped, is_error=True)
         return None, tool_result(ERR_ACTION_NOT_JSON, is_error=True)
     if not isinstance(obj, dict) or "ok" not in obj:
+        mapped = map_missing_remote_body(raw, fn)
+        if mapped is not None:
+            return None, tool_result(mapped, is_error=True)
         return None, tool_result(ERR_ACTION_NOT_JSON, is_error=True)
     if not obj["ok"]:
         error_text = str(obj.get("error", ERR_ACTION))[:120]
@@ -149,9 +203,9 @@ def _normalize_item_lists(obj: dict[str, Any]) -> None:
             _normalize_empty_list_field(recipe, "unlock_path")
 
 
-def decode_action_result(raw: str) -> dict[str, Any]:
+def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     """Decode a {ok,...} JSON result from the mod into a tool result dict."""
-    obj, err = _parse_ok_envelope(raw)
+    obj, err = _parse_ok_envelope(raw, fn=fn)
     if err is not None:
         return err
     assert obj is not None
@@ -166,7 +220,7 @@ def decode_action_result(raw: str) -> dict[str, Any]:
 
 def decode_craft_queue_result(raw: str) -> dict[str, Any]:
     """Decode get_craft_queue: normalize empty items and enforce completeness."""
-    obj, err = _parse_ok_envelope(raw)
+    obj, err = _parse_ok_envelope(raw, fn="get_craft_queue")
     if err is not None:
         return err
     assert obj is not None
@@ -199,9 +253,16 @@ def call_tool(fn: str) -> dict[str, Any]:
         return decode_ping_result(out)
     if fn == "get_state":
         try:
-            return tool_result(json.dumps(json.loads(out), separators=(",", ":")))
+            obj = json.loads(out)
         except json.JSONDecodeError:
+            mapped = map_missing_remote_body(out, fn)
+            if mapped is not None:
+                return tool_result(mapped, is_error=True)
             return tool_result(ERR_NOT_JSON, is_error=True)
+        # Missing-remote wrap returns {ok:false,error:...} — do not treat as state.
+        if isinstance(obj, dict) and obj.get("ok") is False:
+            return tool_result(str(obj.get("error", ERR_ACTION))[:120], is_error=True)
+        return tool_result(json.dumps(obj, separators=(",", ":")))
     return tool_result(out.strip())
 
 
@@ -219,7 +280,7 @@ def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
         out = remote_call_with_args(fn, args_json)
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
         return tool_result(map_exception(exc), is_error=True)
-    return decode_action_result(out)
+    return decode_action_result(out, fn=fn)
 
 
 def call_craft_queue_tool() -> dict[str, Any]:
@@ -263,7 +324,7 @@ def _check_inventory_completeness(inv: dict[str, Any]) -> bool:
 
 def decode_inventory_result(raw: str) -> dict[str, Any]:
     """Decode get_inventory: normalize empty items and enforce completeness."""
-    obj, err = _parse_ok_envelope(raw)
+    obj, err = _parse_ok_envelope(raw, fn="get_inventory")
     if err is not None:
         return err
     assert obj is not None
@@ -292,7 +353,7 @@ def call_inventory_tool() -> dict[str, Any]:
 
 def decode_entity_inventory_result(raw: str) -> dict[str, Any]:
     """Decode get_entity_inventory: dynamic fuel/input/output keys + completeness."""
-    obj, err = _parse_ok_envelope(raw)
+    obj, err = _parse_ok_envelope(raw, fn="get_entity_inventory")
     if err is not None:
         return err
     assert obj is not None

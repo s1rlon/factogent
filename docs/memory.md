@@ -63,6 +63,7 @@ Canonical staging bodies:
 - [`staging-lab-feed-set-research.md`](staging-lab-feed-set-research.md) → ingest as `decisions/lab-feed-set-research.md` (lab `lab_input` + get/set research MCP #229 / #251).
 - [`staging-lab-research-loop.md`](staging-lab-research-loop.md) → ingest as `decisions/lab-research-loop-curriculum.md` (goal-stack/critic/skills first lab research #252).
 - [`staging-get-item-catalog.md`](staging-get-item-catalog.md) → ingest as `decisions/get-item-catalog.md` (item browser unlock/craft/place cost #258 vs live craftable #134).
+- [`staging-ping-exposes-loaded-mod-version.md`](staging-ping-exposes-loaded-mod-version.md) → ingest as `decisions/ping-exposes-loaded-mod-version.md` (`ping.mod_version` + missing-remote map #266; complements #224 `mcp_version`).
 
 ### PM detect / backport checklist
 

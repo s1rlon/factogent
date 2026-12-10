@@ -22,7 +22,11 @@ local function register_interface()
   remote.add_interface("factogent", {
     ping = function()
       util.flog("ping tick=" .. tostring(game.tick))
-      return "pong"
+      -- Loaded mod identity for QA drift checks (#266); MCP attaches mcp_version.
+      return util.json_encode({
+        ok = "pong",
+        mod_version = script.active_mods["factogent-api"] or nil,
+      })
     end,
 
     announce = function(args)

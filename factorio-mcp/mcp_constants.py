@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.16"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.17"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -66,6 +66,11 @@ ERR_ACTION = "action error"
 ERR_ACTION_NOT_JSON = "action reply was not JSON"
 ERR_QUEUE_INCOMPLETE = "craft queue incomplete"
 ERR_INVENTORY_INCOMPLETE = "inventory incomplete"
+
+
+def err_mod_too_old(fn: str) -> str:
+    """Fixed isError when factogent.<fn> is absent on a stale loaded mod (#266)."""
+    return f"loaded mod too old — missing {fn}"[:120]
 
 # Max byte size for a JSON argument; keeps the console command manageable.
 ARG_MAX_BYTES = 4096
@@ -184,8 +189,10 @@ TOOLS: list[dict[str, Any]] = [
         "name": "ping",
         "description": (
             "Call factogent.ping over RCON; on success returns compact JSON "
-            "with ok=pong and mcp_version equal to the running SERVER_INFO.version "
-            "(mod liveness plus MCP process identity for drift checks)."
+            "with ok=pong, mcp_version (running SERVER_INFO.version / MCP process), "
+            "and mod_version (loaded factogent-api from script.active_mods). "
+            "QA compares both to checkout pins; mismatch means restart Factorio "
+            "and/or relaunch MCP — ping itself does not hard-fail on drift."
         ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},

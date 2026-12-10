@@ -203,14 +203,35 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_decode_ping_enriches_mcp_version(self) -> None:
-        """Successful mod pong → JSON with process SERVER_INFO.version (#224)."""
+        """Ping enrich: plain pong compat + JSON mod_version merge (#224 / #266)."""
         mod = load_server()
         pins = version_pins()
+        # Pre-#266 mod: plain pong → null mod_version (QA treats as blocking drift).
         result = mod._decode_ping_result("pong")
         self.assertFalse(result.get("isError", False))
         body = json.loads(result["content"][0]["text"])
-        self.assertEqual(body, {"ok": "pong", "mcp_version": pins["mcp"]})
+        self.assertEqual(
+            body,
+            {"ok": "pong", "mcp_version": pins["mcp"], "mod_version": None},
+        )
         self.assertTrue(mod._ping_ok(result))
+
+        # Current mod: JSON from Lua with loaded mod_version.
+        mod_json = json.dumps(
+            {"ok": "pong", "mod_version": pins["mod"]}, separators=(",", ":")
+        )
+        enriched = mod._decode_ping_result(mod_json)
+        self.assertFalse(enriched.get("isError", False))
+        enriched_body = json.loads(enriched["content"][0]["text"])
+        self.assertEqual(
+            enriched_body,
+            {
+                "ok": "pong",
+                "mcp_version": pins["mcp"],
+                "mod_version": pins["mod"],
+            },
+        )
+        self.assertTrue(mod._ping_ok(enriched))
 
         unexpected = mod._decode_ping_result("not-pong")
         self.assertFalse(unexpected.get("isError", False))
@@ -219,6 +240,38 @@ class TestServer(unittest.TestCase):
 
         error_result = {"content": [{"type": "text", "text": "rcon unreachable"}], "isError": True}
         self.assertFalse(mod._ping_ok(error_result))
+
+    def test_missing_remote_maps_to_mod_too_old(self) -> None:
+        """Unknown factogent.<fn> → loaded mod too old — missing <fn> (#266)."""
+        mod = load_server()
+        from mcp_constants import err_mod_too_old
+
+        # Non-JSON Factorio-style throw (fallback mapper).
+        raw = 'Cannot execute command. Error: No such function get_research in interface factogent'
+        result = mod._decode_action_result(raw, fn="get_research")
+        self.assertTrue(result.get("isError", False))
+        self.assertEqual(result["content"][0]["text"], err_mod_too_old("get_research"))
+
+        # JSON envelope already produced by the RCON wrap.
+        wrapped = json.dumps(
+            {"ok": False, "error": err_mod_too_old("set_research")},
+            separators=(",", ":"),
+        )
+        result2 = mod._decode_action_result(wrapped, fn="set_research")
+        self.assertTrue(result2.get("isError", False))
+        self.assertEqual(result2["content"][0]["text"], err_mod_too_old("set_research"))
+
+        # True garbage stays ERR_ACTION_NOT_JSON.
+        garbage = mod._decode_action_result("not json at all", fn="craft")
+        self.assertTrue(garbage.get("isError", False))
+        self.assertEqual(garbage["content"][0]["text"], mod.ERR_ACTION_NOT_JSON)
+
+        # Console command builder names the missing remote.
+        from mcp_rcon import _remote_call_cmd
+
+        cmd = _remote_call_cmd("get_research")
+        self.assertIn('i["get_research"]', cmd)
+        self.assertIn("loaded mod too old — missing get_research", cmd)
 
     def test_get_craft_queue_closed_port_hides_sentinel(self) -> None:
         closed = free_port()
