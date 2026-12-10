@@ -8,6 +8,20 @@ local craft_stats = require("craft_stats")
 
 local tick = {}
 
+local function walk_mark_progress(walk, character)
+  walk.last_progress_tick = game.tick
+  walk.last_progress_pos = { x = character.position.x, y = character.position.y }
+end
+
+local function walk_has_progress(walk, character)
+  local last = walk.last_progress_pos
+  if not last then
+    return true
+  end
+  local eps = util.WALK_PROGRESS_EPS
+  return util.dist2(character.position, last) > (eps * eps)
+end
+
 function tick.register()
   -- AAI-style walk: request_path + walking_state (no teleport; no AAI mod dependency).
   script.on_event(defines.events.on_script_path_request_finished, function(event)
@@ -57,6 +71,11 @@ function tick.register()
       index = 1,
       goal = goal,
     }
+    if character and character.valid then
+      walk_mark_progress(storage.agent_walk, character)
+    else
+      storage.agent_walk.last_progress_tick = game.tick
+    end
     util.flog("path ok waypoints=" .. tostring(#event.path))
     if character and character.valid and #event.path == 0 then
       storage.agent_walk = nil
@@ -72,13 +91,15 @@ function tick.register()
     end
 
     local craft_watch = craft_stats.is_armed()
+    local has_jobs = (
+      storage.agent_walk
+      or storage.agent_mine
+      or storage.agent_path_request_id
+      or storage.agent_pending_move
+      or storage.agent_pending_mine
+    )
     -- Early out when no agent jobs (avoid work every tick before character exists).
-    if (
-      not storage.agent_walk
-      and not storage.agent_mine
-      and not storage.agent_path_request_id
-      and not craft_watch
-    ) then
+    if not has_jobs and not craft_watch then
       return
     end
     local surface = util.agent_surface()
@@ -91,7 +112,11 @@ function tick.register()
     end
     local character = agent.find_agent_character(surface, force)
     if not character or not character.valid then
-      -- Missing/invalid character: drop craft watch so we do not spin (#198 caution).
+      -- Missing/invalid character with in-flight jobs: clear once, stop flog spam (#198).
+      if has_jobs then
+        move.cancel_jobs(nil)
+        storage.agent_last_error = "no agent character"
+      end
       if craft_watch then
         craft_stats.clear()
       end
@@ -113,19 +138,36 @@ function tick.register()
         storage.agent_character_position = { x = character.position.x, y = character.position.y }
         mine.try_start_pending_mine(character, surface)
       else
+        local progressed = false
         local wp = walk.path[idx].position
         if util.dist2(character.position, wp) <= (util.WALK_WAYPOINT_EPS * util.WALK_WAYPOINT_EPS) then
           walk.index = idx + 1
+          progressed = true
         else
           character.walking_state = {
             walking = true,
             direction = util.direction_toward(character.position, wp),
           }
+          if walk_has_progress(walk, character) then
+            progressed = true
+          end
+        end
+        if progressed then
+          walk_mark_progress(walk, character)
+        else
+          local last_tick = walk.last_progress_tick or game.tick
+          if game.tick - last_tick >= util.WALK_STUCK_TICKS then
+            move.stop_walking(character)
+            storage.agent_walk = nil
+            storage.agent_pending_mine = nil
+            storage.agent_last_error = "stuck"
+            util.flog("walk stuck tick=" .. tostring(game.tick))
+          end
         end
       end
     end
 
-    -- Drive progressive mining_state until duration elapses.
+    -- Drive progressive mining_state until duration elapses; verify target each tick (#198).
     local job = storage.agent_mine
     if job then
       if game.tick >= job.end_tick then
@@ -133,8 +175,21 @@ function tick.register()
         storage.agent_character_position = { x = character.position.x, y = character.position.y }
         util.flog("mine duration complete tick=" .. tostring(game.tick))
       else
-        character.update_selected_entity(job.position)
-        character.mining_state = { mining = true, position = job.position }
+        local target = mine.find_job_target(surface, job)
+        if not target or not target.valid then
+          mine.stop_mining(character)
+          storage.agent_last_error = "no resource"
+          util.flog("mine target gone tick=" .. tostring(game.tick))
+        elseif not character.can_reach_entity(target) then
+          mine.stop_mining(character)
+          storage.agent_last_error = "out of range"
+          util.flog("mine target out of range tick=" .. tostring(game.tick))
+        else
+          local pos = { x = target.position.x, y = target.position.y }
+          job.position = pos
+          character.update_selected_entity(pos)
+          character.mining_state = { mining = true, position = pos }
+        end
       end
     end
   end)

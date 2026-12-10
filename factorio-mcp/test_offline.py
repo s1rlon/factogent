@@ -1100,6 +1100,39 @@ class TestServer(unittest.TestCase):
             self.assertIn(octant, names)
         self.assertNotEqual(names, [0, 2, 4, 6])
 
+    def test_character_lifecycle_tick_contract(self) -> None:
+        """Static guard (#198): stuck walk, clear jobs, mine unit, place reach."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+        util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
+        mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("WALK_STUCK_TICKS", util_lua)
+        self.assertIn("WALK_PROGRESS_EPS", util_lua)
+        self.assertIn("util.WALK_STUCK_TICKS = 300", util_lua)
+        self.assertIn('storage.agent_last_error = "stuck"', tick_lua)
+        self.assertIn("move.cancel_jobs(nil)", tick_lua)
+        self.assertIn('storage.agent_last_error = "no agent character"', tick_lua)
+        self.assertIn("mine.find_job_target", tick_lua)
+        self.assertIn("function mine.find_job_target", mine_lua)
+        self.assertIn("job.unit_number", mine_lua)
+        self.assertIn('storage.agent_last_error = "no resource"', tick_lua)
+        self.assertIn('storage.agent_last_error = "out of range"', tick_lua)
+        # Place reach before spend; empty-tile uses build_distance.
+        self.assertIn("build_distance", place_lua)
+        self.assertIn('util.err_result("out of range")', place_lua)
+        remove_idx = place_lua.find("inv.remove")
+        reach_idx = place_lua.find('util.err_result("out of range")')
+        self.assertGreater(remove_idx, 0)
+        self.assertGreater(reach_idx, 0)
+        self.assertLess(reach_idx, remove_idx)
+        # MCP place prose mentions out of range / compose move.
+        place_tool = next(t for t in mod.TOOLS if t["name"] == "place")
+        self.assertIn("out of range", place_tool["description"])
+        self.assertIn("compose move", place_tool["description"])
+
     def test_observe_lua_contract(self) -> None:
         """Static guard: no top-25 / frequency sort; observe_counts registered."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"

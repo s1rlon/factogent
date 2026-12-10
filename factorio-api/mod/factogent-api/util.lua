@@ -11,6 +11,10 @@ util.ENTITY_INV_COUNT_MAX = 1000
 util.MINE_DURATION_DEFAULT = 1
 util.MINE_DURATION_MAX = 30
 util.WALK_WAYPOINT_EPS = 0.55
+-- No walk progress for this many ticks → last_error=stuck (#198).
+util.WALK_STUCK_TICKS = 300
+-- Character must move at least this far (or advance a waypoint) to count as progress.
+util.WALK_PROGRESS_EPS = 0.05
 util.PATH_TRY_AGAIN_MAX = 3
 
 -- Direction octants: Factorio north = -y.

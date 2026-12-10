@@ -515,6 +515,7 @@ class TestLive(unittest.TestCase):
         try:
             session.initialize()
             # transport-belt is not in freeplay starters — proves item-cost place.
+            # Checked before build_distance, so far coords still yield missing items.
             place_result = session.request(
                 "tools/call",
                 {
@@ -525,6 +526,31 @@ class TestLive(unittest.TestCase):
             pr = place_result["result"]
             self.assertTrue(pr.get("isError", False), f"expected missing items: {pr}")
             self.assertEqual(pr["content"][0]["text"], "missing items")
+        finally:
+            session.close()
+
+    def test_place_far_tile_out_of_range(self) -> None:
+        """place beyond build_distance → out of range with no item spend (#198)."""
+        _force_recreate_agent_character()
+        session = McpSession()
+        try:
+            session.initialize()
+            before = _rcon_main_item_counts(["stone-furnace"])
+            furnace_before = int(before.get("stone-furnace") or 0)
+            if furnace_before < 1:
+                self.skipTest("no stone-furnace in starters (map-tolerant)")
+            place_result = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": 10000, "y": 10000},
+                },
+            )["result"]
+            self.assertTrue(place_result.get("isError", False), place_result)
+            self.assertEqual(place_result["content"][0]["text"], "out of range")
+            after = _rcon_main_item_counts(["stone-furnace"])
+            self.assertEqual(int(after.get("stone-furnace") or 0), furnace_before)
+            print("[live] place far tile out of range (no spend)")
         finally:
             session.close()
 
@@ -1050,8 +1076,12 @@ class TestLive(unittest.TestCase):
                 },
             )["result"]
             if place_result.get("isError", False):
-                self.assertEqual(place_result["content"][0]["text"], "missing items")
-                print("[live] place correctly refused without items")
+                # Far tile → out of range (#198); empty inventory → missing items.
+                self.assertIn(
+                    place_result["content"][0]["text"],
+                    {"missing items", "out of range"},
+                )
+                print(f"[live] place correctly refused: {place_result['content'][0]['text']}")
             else:
                 placed = json.loads(place_result["content"][0]["text"])
                 self.assertTrue(placed["ok"])
