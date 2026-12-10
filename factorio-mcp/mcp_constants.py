@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.22"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.23"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -31,8 +31,8 @@ SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, get_craft_queue, get_research, "
     "get_item) and "
-    "write (place, insert, take, mine, craft, set_research, move, chat) on the visible "
-    "mod-managed agent character. "
+    "write (place, insert, take, mine, craft, set_research, set_recipe, move, chat) on "
+    "the visible mod-managed agent character. "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
     "(status/answers for co-present humans; never secrets/PII/RCON). "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
@@ -41,6 +41,8 @@ SERVER_INSTRUCTIONS = (
     "character inventory contents matter. "
     "Use insert/take/get_entity_inventory for reachable machines (burner drill fuel only; "
     "stone furnace fuel+input+output; lab input via lab_input; chests as output). "
+    "Configure assembling-machine recipes with set_recipe (omit/empty recipe clears); "
+    "smelt furnaces with insert (auto-recipe); compose move when out of range. "
     "Crafter output is take-only — insert into furnace/assembler/silo output returns "
     "cannot insert; chests still use output as their inventory key. Feed labs with "
     "insert inventory=input; browse techs with get_research (filter current/queued/"
@@ -92,6 +94,7 @@ ACTION_TOOLS = frozenset(
         "get_research",
         "get_item",
         "set_research",
+        "set_recipe",
         "move",
     }
 )
@@ -560,6 +563,42 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["name"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "set_recipe",
+        "description": (
+            "Set or clear the recipe on a reachable player-force assembling-machine "
+            "(AssemblingMachine set_recipe only). Omit recipe or pass \"\" to clear. "
+            "Furnaces stay auto-recipe via insert — aiming a furnace returns "
+            "not assembling-machine. Compose move when out of range. No quality arg; "
+            "no cheat unlocks. Errors: bad arguments, no entity, wrong force, "
+            "out of range, not assembling-machine, unknown recipe, recipe locked, "
+            "cannot set recipe."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Target entity x coordinate."},
+                "y": {"type": "number", "description": "Target entity y coordinate."},
+                "recipe": {
+                    "type": "string",
+                    "description": (
+                        "Recipe prototype id to set (e.g. iron-gear-wheel). "
+                        "Omit or empty string clears the recipe."
+                    ),
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Optional entity name filter (e.g. assembling-machine-1).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
             "additionalProperties": False,
         },
     },

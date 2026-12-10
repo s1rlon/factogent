@@ -2346,6 +2346,260 @@ class TestLive(unittest.TestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_set_recipe_assembler_and_furnace_reject(self) -> None:
+        """Assembling-machine set/clear; furnace → not assembling-machine (#253).
+
+        Live gate seed: ``284042001`` (disposable world contract #284/#288).
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Test-only give: assembler item (play path crafts after Automation).
+            self.assertGreater(_insert_main_items("assembling-machine-1", 1), 0)
+            self.assertGreater(_insert_main_items("stone-furnace", 1), 0)
+            _set_recipe_enabled("iron-gear-wheel", True)
+
+            assembler_pos = None
+            furnace_pos = None
+            for ox, oy in ((4, 0), (5, 0), (4, 1), (-4, 0), (0, 4), (6, 0)):
+                if assembler_pos is None:
+                    # Stand west of 3×3 footprint so place is not blocked by character.
+                    session.request(
+                        "tools/call",
+                        {
+                            "name": "move",
+                            "arguments": {"x": ox - 3.0, "y": oy},
+                        },
+                    )
+                    for _ in range(16):
+                        time.sleep(0.3)
+                        state = session.request(
+                            "tools/call", {"name": "get_state", "arguments": {}}
+                        )
+                        agent = (
+                            json.loads(state["result"]["content"][0]["text"]).get("agent")
+                            or {}
+                        )
+                        if not agent.get("moving"):
+                            break
+                    place_a = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {
+                                "name": "assembling-machine-1",
+                                "x": ox,
+                                "y": oy,
+                            },
+                        },
+                    )["result"]
+                    if not place_a.get("isError", False):
+                        obj = json.loads(place_a["content"][0]["text"])
+                        assembler_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(
+                            ("assembling-machine-1", assembler_pos[0], assembler_pos[1])
+                        )
+                if furnace_pos is None:
+                    place_f = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {
+                                "name": "stone-furnace",
+                                "x": ox + 6,
+                                "y": oy,
+                            },
+                        },
+                    )["result"]
+                    if not place_f.get("isError", False):
+                        obj = json.loads(place_f["content"][0]["text"])
+                        furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                if assembler_pos and furnace_pos:
+                    break
+
+            if assembler_pos is None:
+                self.skipTest("could not place assembling-machine-1 (map-tolerant)")
+            if furnace_pos is None:
+                self.skipTest("could not place stone-furnace (map-tolerant)")
+
+            ax, ay = assembler_pos
+            fx, fy = furnace_pos
+
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": ax - 3.0, "y": ay}},
+            )
+            for _ in range(16):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            set_ok = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "iron-gear-wheel",
+                    },
+                },
+            )["result"]
+            self.assertFalse(set_ok.get("isError", False), set_ok)
+            set_obj = json.loads(set_ok["content"][0]["text"])
+            self.assertEqual(set_obj.get("recipe"), "iron-gear-wheel")
+            self.assertEqual(set_obj.get("name"), "assembling-machine-1")
+
+            clear_ok = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "",
+                    },
+                },
+            )["result"]
+            self.assertFalse(clear_ok.get("isError", False), clear_ok)
+            clear_obj = json.loads(clear_ok["content"][0]["text"])
+            self.assertIsNone(clear_obj.get("recipe"))
+
+            # After clear, observe status can show no_recipe (map-tolerant if omitted).
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "radius": 4,
+                        "name": "assembling-machine-1",
+                        "limit": 10,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError", False), obs)
+            entities = json.loads(obs["content"][0]["text"]).get("entities") or []
+            if entities:
+                status = entities[0].get("status")
+                if status is not None:
+                    self.assertEqual(status, "no_recipe")
+
+            unknown = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "not-a-real-recipe-xyz",
+                    },
+                },
+            )["result"]
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"], "unknown recipe")
+
+            # Locked recipe: disable then attempt set (no cheat-enable on play path).
+            _set_recipe_enabled("iron-stick", False)
+            locked = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "iron-stick",
+                    },
+                },
+            )["result"]
+            self.assertTrue(locked.get("isError", False), locked)
+            self.assertEqual(locked["content"][0]["text"], "recipe locked")
+
+            # Category mismatch (smelting) → cannot set recipe.
+            _set_recipe_enabled("iron-plate", True)
+            cannot = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "iron-plate",
+                    },
+                },
+            )["result"]
+            self.assertTrue(cannot.get("isError", False), cannot)
+            self.assertEqual(cannot["content"][0]["text"], "cannot set recipe")
+
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(16):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            furnace_reject = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "recipe": "iron-plate",
+                    },
+                },
+            )["result"]
+            self.assertTrue(furnace_reject.get("isError", False), furnace_reject)
+            self.assertEqual(
+                furnace_reject["content"][0]["text"], "not assembling-machine"
+            )
+
+            print(
+                f"[live] set_recipe assembler={assembler_pos} furnace={furnace_pos} ok"
+            )
+        finally:
+            try:
+                _set_recipe_enabled("iron-gear-wheel", True)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] recipe enable teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
     def test_get_item_catalog(self) -> None:
         """Live get_item: craft cost, place_cost, locked unlock_path, unknown item (#258/#271)."""
         session = McpSession()
