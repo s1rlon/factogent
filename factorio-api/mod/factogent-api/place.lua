@@ -70,6 +70,12 @@ function place.run(args)
   end
 
   local pos = { x = x, y = y }
+  -- Empty-tile place has no entity for can_reach_entity — use build_distance (#198).
+  local build_distance = character.prototype.build_distance or 0
+  if util.dist2(character.position, pos) > (build_distance * build_distance) then
+    return util.err_result("out of range")
+  end
+
   if not surface.can_place_entity({
     name = ename,
     position = pos,

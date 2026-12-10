@@ -14,6 +14,36 @@ function mine.stop_mining(character)
   storage.agent_mine = nil
 end
 
+-- Resolve an in-flight mine job by stored unit_number (never blind job.position).
+function mine.find_job_target(surface, job)
+  if not surface or not job or job.unit_number == nil then
+    return nil
+  end
+  local filter = {}
+  if job.name and job.name ~= "" then
+    filter.name = job.name
+  end
+  if job.position then
+    local px = job.position.x
+    local py = job.position.y
+    -- Search a small box around the last known tile; unit_number is the SoT.
+    filter.area = {
+      { px - util.MINE_RADIUS * 4, py - util.MINE_RADIUS * 4 },
+      { px + util.MINE_RADIUS * 4, py + util.MINE_RADIUS * 4 },
+    }
+  end
+  local ents = surface.find_entities_filtered(filter)
+  for _, ent in pairs(ents) do
+    if ent.valid and ent.unit_number == job.unit_number then
+      if job.name and job.name ~= "" and ent.name ~= job.name then
+        return nil
+      end
+      return ent
+    end
+  end
+  return nil
+end
+
 function mine.find_mine_target(surface, x, y, name_filter)
   local area = {
     { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
