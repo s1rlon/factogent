@@ -2,20 +2,24 @@
 
 Who does what, what file they load, and what “done” means. The delivery loop is in [`workflow.md`](workflow.md). Binding rules: [`../AGENTS.md`](../AGENTS.md).
 
-Every agent session for a named role **must load that role’s `AGENTS.md` first**, then follow the required reading below. Do not improvise a different RACI.
+Every agent session for a named role **must load that role’s contract first** (`*/AGENTS.md`, or `qa/instructions.md` for QA), then follow the required reading below. Do not improvise a different RACI.
+
+**OpenCode:** for the root coordinator, **spawn role = launch the registered subagent** (`.opencode/agents/<id>.md` + root [`../opencode.jsonc`](../opencode.jsonc) allowlist). Agent files are thin wrappers (description + permissions + “load contract first”) — **contracts are not duplicated** there. See [`workflow.md`](workflow.md#opencode-spawn-role--launch-registered-subagent).
 
 ## Quick map
 
-| Role | Contract | Does | Does not |
-|---|---|---|---|
-| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keep docs current; sequence small PRs; spawn roles (incl. **`qa`** per-feature playtest worker); triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
-| **Consultant** | (human; this doc + root `AGENTS.md`) | Merge PRs; veto; environment/secrets; judgment | Default implementer |
-| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | Write `docs/plans/<n>-<slug>.md` after merge (stronger model) | Implement the slice; self-signoff |
-| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + plan; GitHub Issues + `Plan signoff` | PR review; merge; implement |
-| **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Code a **SIGNOFF**’d plan; keep PR small; update docs with behavior | Write the plan; review own PR; merge |
-| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR diff + Verdict (App `--approve` / `--request-changes` when credentials exist) | Merge; implement fixes in-session |
+| Role | Contract | OpenCode subagent | Does | Does not |
+|---|---|---|---|---|
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | (coordinator / primary session) | Keep docs current; sequence small PRs; **launch registered role subagents** (incl. **`qa`**); triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
+| **Consultant** | (human; this doc + root `AGENTS.md`) | — | Merge PRs; veto; environment/secrets; judgment | Default implementer |
+| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | `planner` | Write `docs/plans/<n>-<slug>.md` after merge (stronger model) | Implement the slice; self-signoff |
+| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan; GitHub Issues + `Plan signoff` | PR review; merge; implement |
+| **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | `implementor` | Code a **SIGNOFF**’d plan; keep PR small; update docs with behavior | Write the plan; review own PR; merge |
+| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | `reviewer` | Pre-merge PR diff + Verdict (App `--approve` / `--request-changes` when credentials exist) | Merge; implement fixes in-session |
+| **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Per-feature adversarial playtest (verify + break); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
+| **Player** | [`../player/instructions.md`](../player/instructions.md) | — (human **primary** harness) | Local completion play via `player/opencode.jsonc` | Delivery-loop role; Cloud play |
 
-Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. PM is not the default stand-in for those roles.
+Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. PM is not the default stand-in for those roles. **`qa`** is coordinator-dispatched like other subagents; only **`player`** is the human primary play harness.
 
 ## Required reading by role
 
@@ -80,16 +84,35 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 - **ai-memory:** follow [`memory.md`](memory.md) (local MCP vs cloud git-only; never LAN tunnels). **Commits:** conventional commits ([`process.md`](process.md#conventional-commits)). Durable **why** → `decisions/` (or cloud staging for PM backport); **how it works** → `docs/`; **board** → GitHub Issues.
 - **Per-machine paths:** each role dir may have gitignored `repo-location` (see that dir’s `repo-location.example`).
 
+### QA
+
+1. [`../qa/instructions.md`](../qa/instructions.md)
+2. Allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc); how-to [`../qa/README.md`](../qa/README.md)
+3. Open Issues labeled `qa` / the PM’s named slice under test
+
+**Done when:** slice verified + stressed; findings filed (or clean handoff); stop. **No merge.** Prefer `cd qa` for memory pin `qa` / `session1`.
+
+### Player (human primary)
+
+1. [`../player/instructions.md`](../player/instructions.md)
+2. [`../player/opencode.jsonc`](../player/opencode.jsonc) — local OpenCode only
+
+**Done when:** the human’s completion-play session goal is met. Not part of the delivery-role spawn table.
+
 ## Where contracts live
 
 ```
-pm/AGENTS.md          # project manager
-plan/AGENTS.md        # planner
-implement/AGENTS.md   # implementor
-review/AGENTS.md      # reviewer
-audit/AGENTS.md       # auditor
-docs/workflow.md      # loop + invariants (auditable)
-docs/roles.md         # this index
+pm/AGENTS.md                 # project manager (coordinator)
+plan/AGENTS.md               # planner
+implement/AGENTS.md          # implementor
+review/AGENTS.md             # reviewer
+audit/AGENTS.md              # auditor
+qa/instructions.md           # qa playtest (allowlist: qa/opencode.jsonc)
+player/instructions.md       # human primary play harness
+.opencode/agents/*.md        # OpenCode subagent wrappers (not contract SoT)
+opencode.jsonc               # root coordinator subagent allowlist
+docs/workflow.md             # loop + invariants (auditable)
+docs/roles.md                # this index
 ```
 
 If a role file and `workflow.md` disagree, **fix `workflow.md` and fix the role file** in a docs PR (PM owns that consistency).

@@ -24,6 +24,24 @@ Binding rules still live in root [`../AGENTS.md`](../AGENTS.md).
 
 Separation: **PM ≠ default implementor** for a slice; **planner ≠ implementor**; **writer ≠ reviewer**; **planner ≠ auditor** (no self-signoff).
 
+### OpenCode: spawn role = launch registered subagent
+
+On the repo-root OpenCode coordinator session, **spawning a delivery/playtest role means launching the matching registered subagent** — not a generic `general`/`explore` child with a prompt convention.
+
+| Subagent ID | Definition | Contract SoT (load first) |
+|---|---|---|
+| `planner` | [`.opencode/agents/planner.md`](../.opencode/agents/planner.md) | [`../plan/AGENTS.md`](../plan/AGENTS.md) |
+| `auditor` | [`.opencode/agents/auditor.md`](../.opencode/agents/auditor.md) | [`../audit/AGENTS.md`](../audit/AGENTS.md) |
+| `implementor` | [`.opencode/agents/implementor.md`](../.opencode/agents/implementor.md) | [`../implement/AGENTS.md`](../implement/AGENTS.md) |
+| `reviewer` | [`.opencode/agents/reviewer.md`](../.opencode/agents/reviewer.md) | [`../review/AGENTS.md`](../review/AGENTS.md) |
+| `qa` | [`.opencode/agents/qa.md`](../.opencode/agents/qa.md) | [`../qa/instructions.md`](../qa/instructions.md) (allowlist SoT: [`../qa/opencode.jsonc`](../qa/opencode.jsonc)) |
+
+Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`, then allows only those IDs. Each agent file sets mechanical permissions (no `gh pr merge` / push to `main` — including bare forms like `git push origin main`, not only `… main *`; reviewer/auditor edit-denied; `qa` deny-`*` + Factorio allowlist). **Do not duplicate** role contracts into the agent Markdown bodies — `*/AGENTS.md` (and `qa/instructions.md`) stay SoT.
+
+**Root MCP tradeoff:** root `opencode.jsonc` also attaches Factorio MCP + `skill-library` so a **root-launched `qa`** can play without `cd qa`. The coordinator session **denies `factorio_*`**; only the `qa` subagent re-allows it (last match wins). Completion play stays under human-launched `player/opencode.jsonc`.
+
+**`player`** remains the **human-launched primary** play harness (`player/opencode.jsonc`); it is **not** a root delivery subagent. **`qa`** is a **coordinator-dispatched subagent** (like planner/auditor/…), not a peer primary of `player`. Planner/auditor “smarter tier” stays coordinator discipline until a second OpenCode model is configured. For `qa` memory pin `qa` / `session1`, prefer the `cd qa` entrypoint — a root-launched session may stay on delivery `default` / `factogent`.
+
 ## End-to-end loop
 
 ```text
@@ -49,8 +67,8 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
    - **Same-account fallback:** if App credentials are missing, author and reviewer share one GitHub account — use `gh pr review --comment`; the Verdict line is authoritative for the consultant.
    - **Harness write-deny:** if the session forbids `gh` writes, draft the body and hand it to the PM/local session — do **not** bypass with the raw GitHub API.
 4. **Consultant merges.** Agents never merge (`gh pr merge`, push to `main`, etc.).
-5. **Next plan.** After merge, the **planner** adds/updates `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). Spawn the planner on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split). Plans should also respect **module shape** (no megafiles; domain modules — [`architecture.md`](architecture.md#code-structure-module-shape)), not only the line budget.
-6. **Audit (post-merge).** A different harness/agent loads `audit/AGENTS.md` and checks:
+5. **Next plan.** After merge, the **planner** adds/updates `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). **Launch the registered `planner` subagent** on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split). Plans should also respect **module shape** (no megafiles; domain modules — [`architecture.md`](architecture.md#code-structure-module-shape)), not only the line budget.
+6. **Audit (post-merge).** A different harness/agent **launches the registered `auditor` subagent** (loads `audit/AGENTS.md`) and checks:
    - **Current step:** whole tree on `main`.
    - **Next plan:** the active `docs/plans/<n>-<slug>.md` (concrete, one slice, feasible; tied to its GitHub Issue).
 7. **Findings + signoff on GitHub Issues.** Auditor creates finding issues (`audit: …`) and a **plan signoff** issue (reference the slice issue number) with:
@@ -85,6 +103,7 @@ Separation: **PM ≠ default implementor** for a slice; **planner ≠ implemento
 - [ ] Every feature PR has a **different-agent** review with an explicit Verdict before consultant merge.
 - [ ] Agents did not merge to `main`.
 - [ ] Role contracts still match this document.
+- [ ] OpenCode root spawns use registered subagents (`planner` / `auditor` / `implementor` / `reviewer` / `qa`); `player` stays human primary; contracts stay in `*/AGENTS.md` / `qa/instructions.md` (no duplication in `.opencode/agents/*.md`).
 - [ ] No PII/secrets in plans, issues, PR text, or the tree.
 
 ## Bootstrap / first slice

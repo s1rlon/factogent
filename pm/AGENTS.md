@@ -81,8 +81,8 @@ Out-of-band after cloud docs land: ingest staging such as [`docs/staging-cloud-h
 
 1. **Drive the workflow loop** in `docs/workflow.md`: after merge → spawn planner → await audit Issues → gate on `SIGNOFF` → spawn implementor → spawn reviewer → hand merge to consultant → repeat.
 2. **GitHub identity duty:** ensure reviewer/auditor sessions prefer the `donotmakemistake` App (`scripts/gh-app-token`) when secrets exist; keep author/PR-open identity off the App. When a Cloud harness write-denies `gh`, accept drafted review/Issue bodies from agents and post (or spawn a local session) — do not ask them to raw-API around the deny.
-3. **Spawn the right role** with the right contract file loaded. Prefer many focused subagents over one overloaded session. For Factorio **per-feature adversarial playtest** (verify + try to break one tool/skill/feature — not full-game e2e), spawn the **`qa`** worker from [`qa/`](../qa/) (separate dir; PM-owned launch — often Cloud/Grok; not a peer of human-launched `player/`).
-4. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier.
+3. **Spawn the right role** = **launch the registered OpenCode subagent** (`planner` / `auditor` / `implementor` / `reviewer` / `qa` under [`.opencode/agents/`](../.opencode/agents/); allowlist in root [`../opencode.jsonc`](../opencode.jsonc)). Each child loads its contract SoT first (`*/AGENTS.md` or `qa/instructions.md`) — do not paste contracts into the spawn prompt. Prefer many focused subagents over one overloaded session. For Factorio **per-feature adversarial playtest** (verify + try to break one tool/skill/feature — not full-game e2e), launch the **`qa`** subagent (coordinator-dispatched — often Cloud/Grok; prefer `cd qa` for memory pin; **not** a peer of human-launched `player/`). See [`docs/workflow.md`](../docs/workflow.md#opencode-spawn-role--launch-registered-subagent).
+4. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier. Until a second OpenCode model is configured, pick the tier at launch time.
 5. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
 6. **Own the GitHub Issues board** (slices + standing work + audit triage), including **duplicate / board hygiene** (next subsection). In-repo `ISSUES.md` is deprecated.
 7. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`. Prefer primary duty **§5** for the cloud-backport path.
@@ -158,7 +158,7 @@ Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathe
 - [ ] Status-report requests follow the **Status report** section (live gather + fixed template).
 - [ ] Open `audit:` Issues triaged; no silent ignore of `REQUEST CHANGES`.
 - [ ] Clear Issue duplicates detected and closed (or left open when unsure) per **Duplicate / board hygiene Issues**.
-- [ ] Next spawn uses the correct role file + model tier.
+- [ ] Next spawn launches the correct registered subagent + model tier (contract SoT loaded by the child).
 - [ ] Writer ≠ reviewer ≠ auditor for the active slice.
 - [ ] Decisions that change architecture or process are in ai-memory; binding rules that changed are in root `AGENTS.md` / `docs/workflow.md`.
 - [ ] Local session start: short `decisions/` retrieval (`memory_briefing` / `memory_recent`) before spawning when MCP reachable.
