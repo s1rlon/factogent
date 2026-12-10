@@ -12,7 +12,7 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `mcp_constants.py` | Protocol versions, `TOOLS` schemas, fixed `ERR_*` texts |
 | `mcp_rcon.py` | Host/port, remote.call wrappers, arg validation, exception map |
 | `mcp_actions.py` | Tool result decode + `call_tool` / `call_action_tool` |
-| `mcp_test_support.py` | Shared offline/live test session helpers |
+| `mcp_test_support.py` | Shared offline/live test session helpers (`version_pins` reads mod `info.json` + `SERVER_INFO`) |
 | `smoke_mine_iron.py` | No-LLM mine-iron vertical (#8): MCP stdio smoke |
 | `smoke_burner_plates.py` | No-LLM burner plates vertical (#10): place/fuel/load/take via MCP |
 | `smoke_goal_critic.py` | No-LLM goal-stack + critic (#12/#13): ordered milestone checks over MCP reads |
