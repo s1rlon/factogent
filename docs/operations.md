@@ -109,7 +109,7 @@ python3 factorio-mcp/demo_join_watch_move_mine.py
 
 Include `FACTOGENT_RCON_PORT` whenever the published port is not `27015`. `FACTOGENT_RCON_PASSWORD` env wins over `.cache/rcon.password`.
 
-**Chat visibility (#262):** set `FACTOGENT_ANNOUNCE=1` on the MCP process so write tools (`move` / `mine` / …) print `[factogent] …` into the Factorio chat console for co-present observers. Default is **off** (unset/`0`) so Offline CI and headless smokes stay quiet. High-frequency reads (`ping` / `get_state` / `observe*`) and heavy inventory/research/item reads stay silent. Announce is best-effort and never fails the primary tool.
+**Chat visibility (#262 / [#356](https://github.com/s1rlon/factogent/issues/356)):** write tools print `[factogent] …` into Factorio chat only when the **MCP process** has `FACTOGENT_ANNOUNCE=1`. Python / Offline CI default remains **off**. Local OpenCode configs (`opencode.jsonc`, `player/opencode.jsonc`, `qa/opencode.jsonc`) set `environment.FACTOGENT_ANNOUNCE=1` so player/QA/coordinator MCP children announce without a manual export — **restart OpenCode / reload MCP** after pulling that change. Bare scripts (e.g. join-and-watch demo above) still need the env on the command. High-frequency reads (`ping` / `get_state` / `observe*`) and heavy inventory/research/item reads stay silent. Primary remotes use `/silent-command` + `rcon.print` (not in-game); only `factogent.announce` → `game.print` is human-visible. Announce is best-effort and never fails the primary tool.
 
 **Intentional dialogue (#293):** MCP tool `chat` posts `[Clanker] …` via the same `factogent.announce` remote and works with `FACTOGENT_ANNOUNCE` unset. Use it for player-authored status/answers — not a substitute for the automatic tool stream.
 

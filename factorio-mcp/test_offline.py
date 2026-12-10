@@ -1506,6 +1506,20 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("announce", tool_names)
         self.assertNotIn("announce", mod.ACTION_TOOLS)
 
+    def test_opencode_mcp_enables_announce(self) -> None:
+        """OpenCode Factorio MCP children set FACTOGENT_ANNOUNCE=1 (#356)."""
+        configs = (
+            ROOT / "opencode.jsonc",
+            ROOT / "player" / "opencode.jsonc",
+            ROOT / "qa" / "opencode.jsonc",
+        )
+        for path in configs:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('"FACTOGENT_ANNOUNCE"', text, msg=str(path))
+            self.assertIn('"1"', text, msg=str(path))
+            # Keep Python default-off semantics; only OpenCode wires the env.
+            self.assertIn("environment", text, msg=str(path))
+
     def test_announce_format_filter_toggle(self) -> None:
         """Unit: message format/truncation/redaction; filter; env default off."""
         import os

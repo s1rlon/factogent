@@ -14,7 +14,12 @@
         "command": ["python3", "factorio-mcp/server.py"],
         "cwd": ".",
         "protocol": "legacy",
-        "codemode": false
+        "codemode": false,
+        // #262 / #356: spectator chat for write tools via factogent.announce.
+        // Python default stays off for Offline CI; OpenCode play/QA enables it.
+        "environment": {
+          "FACTOGENT_ANNOUNCE": "1"
+        }
       }
     }
   },
