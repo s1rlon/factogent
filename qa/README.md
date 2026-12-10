@@ -8,7 +8,7 @@ Not a peer of completion `player/` and not a second human play agent. The **PM**
 
 | vs | `player/` (completion) | `qa/` (this dir) |
 |---|---|---|
-| Role | Top-level play agent | **PM-spawned e2e playtest worker** |
+| Role | Top-level play agent | **PM-spawned per-feature playtest** (verify + try to break) |
 | Launched by | **Human** (consultant) | **PM** |
 | Goal | Complete Factorio | Per-feature adversarial e2e (verify + break); not full-game |
 | Instructions | `player/instructions.md` | `qa/instructions.md` |
@@ -22,7 +22,7 @@ Not a peer of completion `player/` and not a second human play agent. The **PM**
 
 | File | Role |
 |---|---|
-| `instructions.md` | Client-neutral e2e playtest prompt (all harnesses) |
+| `instructions.md` | Client-neutral per-feature adversarial playtest prompt |
 | `opencode.jsonc` | OpenCode: Factorio MCP + `skill-library`; sole agent `qa` |
 | `.ai-memory.toml` | Nearest-marker pin: workspace `qa` / project `session1` |
 
