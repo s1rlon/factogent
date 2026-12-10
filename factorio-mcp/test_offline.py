@@ -362,7 +362,7 @@ class TestServer(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(info["version"], "0.3.10")
+        self.assertEqual(info["version"], "0.3.11")
         self.assertIn("FALLBACK_CREATED_ITEMS", agent_lua)
         self.assertIn('["burner-mining-drill"] = 1', agent_lua)
         self.assertIn('["stone-furnace"] = 1', agent_lua)
@@ -697,14 +697,14 @@ class TestServer(unittest.TestCase):
         self.assertEqual(result_no["content"][0]["text"], "no agent character")
 
     def test_entity_inventory_lua_contract(self) -> None:
-        """Static guard: entity_inventory.lua type-gated inventories; no module; 0.3.10."""
+        """Static guard: entity_inventory.lua type-gated inventories; no module; 0.3.11."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         ei_lua = (mod_dir / "entity_inventory.lua").read_text(encoding="utf-8")
         inv_lua = (mod_dir / "inventory.lua").read_text(encoding="utf-8")
         util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
         control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
         info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["version"], "0.3.10")
+        self.assertEqual(info["version"], "0.3.11")
         self.assertIn("can_reach_entity", ei_lua)
         self.assertIn("get_fuel_inventory", ei_lua)
         self.assertIn("CRAFTER_INV_TYPES", ei_lua)
@@ -750,18 +750,27 @@ class TestServer(unittest.TestCase):
         self.assertIn("inv.insert({ name = item, count = count })", take_body)
         self.assertIn('util.err_result("cannot insert")', take_body)
         self.assertNotIn("remainder", take_body)
+        # #208: crafter output insert rejected before character main.remove.
+        self.assertIn('inv_key == "output" and CRAFTER_INV_TYPES[ctx.entity.type]', insert_body)
+        self.assertIn("Crafter output is take-only (#208)", insert_body)
+        gate_idx = insert_body.find(
+            'inv_key == "output" and CRAFTER_INV_TYPES[ctx.entity.type]'
+        )
+        remove_idx = insert_body.find("main.remove")
+        self.assertGreater(gate_idx, 0)
+        self.assertGreater(remove_idx, gate_idx)
         mod = load_server()
-        self.assertEqual(mod.SERVER_INFO["version"], "0.3.7")
+        self.assertEqual(mod.SERVER_INFO["version"], "0.3.8")
 
     def test_place_direction_string_contract(self) -> None:
-        """Static guard: place.direction is Factorio 2.1 string names; 0.3.10 / 0.3.7."""
+        """Static guard: place.direction is Factorio 2.1 string names; 0.3.11 / 0.3.8."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
         util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
         info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
         mod = load_server()
-        self.assertEqual(info["version"], "0.3.10")
-        self.assertEqual(mod.SERVER_INFO["version"], "0.3.7")
+        self.assertEqual(info["version"], "0.3.11")
+        self.assertEqual(mod.SERVER_INFO["version"], "0.3.8")
         self.assertIn("function util.resolve_direction", util_lua)
         self.assertIn("defines.direction[name]", util_lua)
         self.assertIn("util.resolve_direction(args.direction)", place_lua)
@@ -778,14 +787,14 @@ class TestServer(unittest.TestCase):
         self.assertNotEqual(names, [0, 2, 4, 6])
 
     def test_observe_lua_contract(self) -> None:
-        """Static guard: no top-25 / frequency sort; observe_counts registered; 0.3.10."""
+        """Static guard: no top-25 / frequency sort; observe_counts registered; 0.3.11."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         observe_lua = (mod_dir / "observe.lua").read_text(encoding="utf-8")
         counts_lua = (mod_dir / "observe_counts.lua").read_text(encoding="utf-8")
         common_lua = (mod_dir / "observe_common.lua").read_text(encoding="utf-8")
         control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
         info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["version"], "0.3.10")
+        self.assertEqual(info["version"], "0.3.11")
         self.assertIn("observe_counts", control_lua)
         self.assertIn('require("observe_counts")', control_lua)
         self.assertIn('require("observe_common")', observe_lua)

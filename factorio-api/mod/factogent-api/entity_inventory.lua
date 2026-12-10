@@ -212,6 +212,12 @@ function entity_inventory.insert(args)
     return util.err_result("no inventory")
   end
 
+  -- Crafter output is take-only (#208): direct LuaInventory.insert bypasses
+  -- crafting-machine product routing and can jam furnaces with fuel/ore.
+  if inv_key == "output" and CRAFTER_INV_TYPES[ctx.entity.type] then
+    return util.err_result("cannot insert")
+  end
+
   local main = ctx.character.get_main_inventory()
   if not main or main.get_item_count(item) < count then
     return util.err_result("missing items")
