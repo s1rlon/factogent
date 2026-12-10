@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.13"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.14"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -29,7 +29,8 @@ PLACE_DIRECTION_NAMES = (
 )
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
-    "get_entity_inventory, observe_counts, observe, get_craft_queue, get_research) and "
+    "get_entity_inventory, observe_counts, observe, get_craft_queue, get_research, "
+    "get_item) and "
     "write (place, insert, take, mine, craft, set_research, move) on the visible "
     "mod-managed agent character. "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
@@ -42,9 +43,12 @@ SERVER_INSTRUCTIONS = (
     "cannot insert; chests still use output as their inventory key. Feed labs with "
     "insert inventory=input; browse techs with get_research (filter current/queued/"
     "locked/researched/available — each row has prerequisites + science_cost); queue "
-    "with set_research; poll get_state.forces[] or get_research for progress. Drills "
-    "dump ore at drop_position — take from a collector or hand-mine, never from drill "
-    "output. Prefer these over raw RCON. "
+    "with set_research; poll get_state.forces[] or get_research for progress. "
+    "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable, "
+    "prefix, or exact name); each row has unlock_path + craft recipes + place_cost — "
+    "compose get_research for tech prereqs/science_cost (not live craftable counts). "
+    "Drills dump ore at drop_position — take from a collector or hand-mine, never from "
+    "drill output. Prefer these over raw RCON. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters. "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
@@ -76,6 +80,7 @@ ACTION_TOOLS = frozenset(
         "mine",
         "craft",
         "get_research",
+        "get_item",
         "set_research",
         "move",
     }
@@ -87,6 +92,13 @@ _RESEARCH_FILTER_ENUM = (
     "locked",
     "researched",
     "available",
+)
+
+_ITEM_FILTER_ENUM = (
+    "unlocked",
+    "locked",
+    "placeable",
+    "hand-craftable",
 )
 
 _ENTITY_INV_WRITE_PROPERTIES: dict[str, Any] = {
@@ -441,6 +453,67 @@ TOOLS: list[dict[str, Any]] = [
                 "name": {
                     "type": "string",
                     "description": "Optional technology prototype id to inspect.",
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "get_item",
+        "description": (
+            "Browse item prototypes with unlock path + craft/build cost. "
+            "Exact name returns one row (unknown item if missing). List mode "
+            "requires filter and/or prefix (no full-catalog dump); page with "
+            "offset/limit (default 50, max 100). Filters: unlocked, locked, "
+            "placeable, hand-craftable (OR). Rows include recipes (cap 8), "
+            "place_result/place_cost, unlock_path. Compose get_research for "
+            "tech prereqs; not live craftable counts."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Exact item prototype id (single-item mode).",
+                },
+                "filter": {
+                    "description": (
+                        "Item filter: unlocked, locked, placeable, or "
+                        "hand-craftable (string or short array; OR within filter)."
+                    ),
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "enum": list(_ITEM_FILTER_ENUM),
+                        },
+                        {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": list(_ITEM_FILTER_ENUM),
+                            },
+                            "minItems": 1,
+                            "maxItems": 4,
+                            "uniqueItems": True,
+                        },
+                    ],
+                },
+                "prefix": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Item name must start with this (case-sensitive).",
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "List-mode page offset (default 0).",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "List-mode page size (default 50, max 100).",
                 },
             },
             "additionalProperties": False,

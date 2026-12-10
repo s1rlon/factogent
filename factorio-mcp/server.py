@@ -2,7 +2,8 @@
 """Local-only Factorio MCP server (stdio, stdlib).
 
 Tools: ping, get_state, get_inventory, get_entity_inventory, observe_counts, observe,
-place, insert, take, mine, craft, get_research, set_research, move, get_craft_queue.
+place, insert, take, mine, craft, get_research, get_item, set_research, move,
+get_craft_queue.
 """
 
 from __future__ import annotations

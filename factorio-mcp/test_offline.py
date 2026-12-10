@@ -46,7 +46,7 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly fifteen tools in this order (#135 / #229).
+            # Must be exactly sixteen tools in this order (#135 / #229 / #258).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
@@ -62,13 +62,14 @@ class TestServer(unittest.TestCase):
                     "mine",
                     "craft",
                     "get_research",
+                    "get_item",
                     "set_research",
                     "move",
                     "get_craft_queue",
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
-            # observe_counts/observe/get_craft_queue/get_research; writes are NOT.
+            # observe_counts/observe/get_craft_queue/get_research/get_item; writes are NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -78,6 +79,7 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_research"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["get_item"]["annotations"]["readOnlyHint"])
             inv_schema = tool_map["get_inventory"]["inputSchema"]
             self.assertEqual(inv_schema.get("properties"), {})
             self.assertFalse(inv_schema.get("additionalProperties", True))
@@ -124,6 +126,15 @@ class TestServer(unittest.TestCase):
             )
             filter_schema = get_research_schema["properties"]["filter"]
             self.assertIn("oneOf", filter_schema)
+            get_item_schema = tool_map["get_item"]["inputSchema"]
+            self.assertFalse(get_item_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(get_item_schema["properties"].keys()),
+                {"name", "filter", "prefix", "offset", "limit"},
+            )
+            item_filter = get_item_schema["properties"]["filter"]
+            self.assertIn("oneOf", item_filter)
+            self.assertEqual(get_item_schema["properties"]["limit"].get("maximum"), 100)
             set_research_schema = tool_map["set_research"]["inputSchema"]
             self.assertEqual(set_research_schema["required"], ["name"])
             self.assertFalse(set_research_schema.get("additionalProperties", True))
@@ -274,7 +285,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/get_research/set_research/move closed-port."""
+        """place/insert/take/mine/craft/get_research/get_item/set_research/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -290,6 +301,7 @@ class TestServer(unittest.TestCase):
             ("mine", {"x": 0, "y": 0}),
             ("craft", {"recipe": "iron-plate"}),
             ("get_research", {"filter": "available"}),
+            ("get_item", {"name": "iron-gear-wheel"}),
             ("set_research", {"name": "automation"}),
             ("move", {"x": 1, "y": 1}),
         )
@@ -950,6 +962,45 @@ class TestServer(unittest.TestCase):
         self.assertIn("set_research", mod.SERVER_INSTRUCTIONS)
         self.assertIn("lab_input", mod.SERVER_INSTRUCTIONS)
 
+    def test_get_item_lua_contract(self) -> None:
+        """Static guard: item.lua get_item; no character spawn; filter + recipe cap."""
+        import re
+
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        item_lua = (mod_dir / "item.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn("function item.get", item_lua)
+        self.assertIn("RECIPES_CAP", item_lua)
+        self.assertIn("prototypes.entity[\"character\"]", item_lua)
+        self.assertIn("crafting_categories", item_lua)
+        self.assertIn("items_to_place_this", item_lua)
+        self.assertIn("unlock-recipe", item_lua)
+        self.assertIn("hand-craftable", item_lua)
+        self.assertIn("place_result and place_result.name", item_lua)
+        for filt in ("unlocked", "locked", "placeable", "hand-craftable"):
+            self.assertIn(filt, item_lua)
+        self.assertIn('util.err_result("unknown item")', item_lua)
+        self.assertIn('util.err_result("bad arguments")', item_lua)
+        self.assertNotIn("ensure_agent_character", item_lua)
+        self.assertIsNone(
+            re.search(r"require\([\"']agent[\"']\)", item_lua),
+            "get_item must not pull agent (no spawn path)",
+        )
+        # Factorio 2.1 place_result is userdata — forbid string/table type branches.
+        self.assertIsNone(
+            re.search(r'type\(.*place_result.*\)\s*==\s*"table"', item_lua),
+            "place_result must not be treated as a Lua table",
+        )
+        self.assertIsNone(
+            re.search(r'type\(.*place_result.*\)\s*==\s*"string"', item_lua),
+            "place_result must not be treated as a string",
+        )
+        self.assertIn('require("item")', control_lua)
+        self.assertIn("get_item", control_lua)
+        mod = load_server()
+        self.assertIn("get_item", mod.ACTION_TOOLS)
+        self.assertIn("get_item", mod.SERVER_INSTRUCTIONS)
+
     def test_place_direction_string_contract(self) -> None:
         """Static guard: place.direction is Factorio 2.1 string names."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
@@ -1056,6 +1107,132 @@ class TestServer(unittest.TestCase):
         self.assertEqual(parsed["filter"], [])
         self.assertEqual(parsed["technologies"][0]["prerequisites"], [])
         self.assertEqual(parsed["technologies"][0]["science_cost"]["ingredients"], [])
+
+    def test_get_item_empty_list_normalization(self) -> None:
+        """decode_action_result: Lua {} get_item lists → []."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "filter": {},
+                "prefix": None,
+                "matched": 1,
+                "offset": 0,
+                "returned": 1,
+                "has_more": False,
+                "next_offset": None,
+                "items": [
+                    {
+                        "name": "iron-gear-wheel",
+                        "stack_size": 100,
+                        "place_result": None,
+                        "place_cost": None,
+                        "unlocked": True,
+                        "locked": False,
+                        "hand_craftable": True,
+                        "recipes": [
+                            {
+                                "name": "iron-gear-wheel",
+                                "enabled": True,
+                                "category": "crafting",
+                                "ingredients": {},
+                                "products": {},
+                                "unlock_path": {},
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["filter"], [])
+        recipe = parsed["items"][0]["recipes"][0]
+        self.assertEqual(recipe["ingredients"], [])
+        self.assertEqual(recipe["products"], [])
+        self.assertEqual(recipe["unlock_path"], [])
+
+    def test_get_item_fixture_shapes(self) -> None:
+        """Offline fixture shapes for placeable + hand-craft item rows (#258)."""
+        mod = load_server()
+        gear = {
+            "ok": True,
+            "filter": ["hand-craftable"],
+            "prefix": None,
+            "matched": 1,
+            "returned": 1,
+            "has_more": False,
+            "next_offset": None,
+            "items": [
+                {
+                    "name": "iron-gear-wheel",
+                    "stack_size": 100,
+                    "place_result": None,
+                    "place_cost": None,
+                    "unlocked": True,
+                    "locked": False,
+                    "hand_craftable": True,
+                    "recipes": [
+                        {
+                            "name": "iron-gear-wheel",
+                            "enabled": True,
+                            "category": "crafting",
+                            "ingredients": [{"name": "iron-plate", "amount": 2}],
+                            "products": [{"name": "iron-gear-wheel", "amount": 1}],
+                            "unlock_path": [],
+                        }
+                    ],
+                }
+            ],
+        }
+        furnace = {
+            "ok": True,
+            "filter": ["placeable"],
+            "matched": 1,
+            "returned": 1,
+            "has_more": False,
+            "items": [
+                {
+                    "name": "stone-furnace",
+                    "stack_size": 50,
+                    "place_result": "stone-furnace",
+                    "place_cost": {"name": "stone-furnace", "amount": 1},
+                    "unlocked": True,
+                    "locked": False,
+                    "hand_craftable": True,
+                    "recipes": [
+                        {
+                            "name": "stone-furnace",
+                            "enabled": True,
+                            "category": "crafting",
+                            "ingredients": [{"name": "stone", "amount": 5}],
+                            "products": [{"name": "stone-furnace", "amount": 1}],
+                            "unlock_path": [],
+                        }
+                    ],
+                }
+            ],
+        }
+        for payload in (gear, furnace):
+            result = mod._decode_action_result(json.dumps(payload))
+            self.assertFalse(result.get("isError", False))
+            parsed = json.loads(result["content"][0]["text"])
+            self.assertEqual(parsed["matched"], 1)
+            row = parsed["items"][0]
+            self.assertIn("recipes", row)
+            self.assertIsInstance(row["recipes"][0]["ingredients"], list)
+            self.assertIn("unlock_path", row["recipes"][0])
+        unknown = mod._decode_action_result(
+            json.dumps({"ok": False, "error": "unknown item"})
+        )
+        self.assertTrue(unknown.get("isError", False))
+        self.assertEqual(unknown["content"][0]["text"], "unknown item")
+        bad = mod._decode_action_result(
+            json.dumps({"ok": False, "error": "bad arguments"})
+        )
+        self.assertTrue(bad.get("isError", False))
+        self.assertEqual(bad["content"][0]["text"], "bad arguments")
 
 
 if __name__ == "__main__":
