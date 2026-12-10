@@ -38,7 +38,10 @@
     Reinstall even when the resolved version is already present.
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File .\install-factogent-api-mod.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\install-factogent-api-mod.ps1
+
+.EXAMPLE
+    .\install-factogent-api-mod.cmd -Version 0.3.9 -Force
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install-factogent-api-mod.ps1 -Version 0.3.9 -Force
