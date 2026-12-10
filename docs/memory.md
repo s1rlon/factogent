@@ -59,6 +59,7 @@ Canonical staging bodies:
 - [`staging-craft-recipe-locked-vs-missing-ingredients.md`](staging-craft-recipe-locked-vs-missing-ingredients.md) → ingest as `decisions/craft-recipe-locked-vs-missing-ingredients.md` (craft error taxonomy + 2.1 lab→pack unlock #227).
 - [`staging-player-feedback-gh-issue.md`](staging-player-feedback-gh-issue.md) → ingest as `decisions/player-feedback-gh-issue.md` (player feedback via allowlisted `gh issue create` skill #184; no GitHub MCP).
 - [`staging-qa-opencode-agent.md`](staging-qa-opencode-agent.md) → ingest as `decisions/qa-opencode-agent.md` (PM-spawned `qa/` worker dir; Grok / Cloud via `.cursor/environment.json` #185).
+- [`staging-player-skills-how-only.md`](staging-player-skills-how-only.md) → ingest as `decisions/player-skills-how-only.md` (skills = how/mechanics only; what/goals → learning/SI; related #182).
 
 ### PM detect / backport checklist
 
