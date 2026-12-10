@@ -10,6 +10,7 @@ Standing process notes. The **canonical delivery loop** is **[`workflow.md`](wor
 - [`roadmap.md`](roadmap.md) is a stable phase map — **not** the live backlog (milestones / Status / labels on Issues are).
 - In-repo `ISSUES.md` is **deprecated** (historical); do not add new entries for delivery work — open a GitHub Issue instead.
 - **Docs / process / role-contract PRs do not need a GitHub Issue** (or plan signoff). They still need a focused PR, different-agent review, and consultant merge. Feature slices keep Issue → plan → `SIGNOFF`.
+- **Duplicate / close rules:** see [`../pm/AGENTS.md`](../pm/AGENTS.md) (**Duplicate / board hygiene Issues**).
 
 ## Git and review
 

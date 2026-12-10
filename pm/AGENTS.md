@@ -84,10 +84,21 @@ Out-of-band after cloud docs land: ingest staging such as [`docs/staging-cloud-h
 3. **Spawn the right role** with the right contract file loaded. Prefer many focused subagents over one overloaded session. For Factorio **per-feature adversarial playtest** (verify + try to break one tool/skill/feature — not full-game e2e), spawn the **`qa`** worker from [`qa/`](../qa/) (separate dir; PM-owned launch — often Cloud/Grok; not a peer of human-launched `player/`).
 4. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier.
 5. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
-6. **Own the GitHub Issues board** (slices + standing work + audit triage). In-repo `ISSUES.md` is deprecated.
+6. **Own the GitHub Issues board** (slices + standing work + audit triage), including **duplicate / board hygiene** (next subsection). In-repo `ISSUES.md` is deprecated.
 7. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`. Prefer primary duty **§5** for the cloud-backport path.
 8. **Talk to the consultant** one question at a time; do not block on them for work agents can do. They merge and veto; you do not merge.
 9. **Unblock** routine execution without waiting for permission — within ground rules.
+
+### Duplicate / board hygiene Issues
+
+When filing or triaging GitHub Issues:
+
+1. **Search open Issues** (title + labels `audit` / `qa` / `player-feedback` / `bug`) before creating a near-same finding.
+2. **Prefer the older, more specific Issue as canonical** unless a newer one is clearly the better source of truth (then comment on the older and close *it* as duplicate).
+3. **Clear duplicates:** comment with a link to the canonical Issue, then close with **`gh issue close <n> --reason duplicate --duplicate-of <canonical>`** (marks the GitHub duplicate relationship). Prefer App identity (`GH_TOKEN="$(scripts/gh-app-token)"`). Reserve **`not planned`** for abandoned / out-of-scope work — not for duplicates.
+4. **QA confirmation of an open audit bug:** either comment evidence on the canonical Issue *or* file a short `qa` Issue that links the canonical and is closed with **`--reason duplicate --duplicate-of <canonical>`** once linked — do not run two fix tracks.
+5. **When unsure** (related but different machine/API/contract): leave both open; cross-link; assign the same priority cluster. Do **not** close.
+6. **Shipped slices / consumed plan-signoff Issues:** close as **`completed`** with the merge PR / slice reference (not “duplicate”).
 
 ## Explicit non-responsibilities
 
@@ -146,6 +157,7 @@ Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathe
 - [ ] Know which workflow step the repo is in (need plan? need signoff? need implement? need review? need consultant merge?).
 - [ ] Status-report requests follow the **Status report** section (live gather + fixed template).
 - [ ] Open `audit:` Issues triaged; no silent ignore of `REQUEST CHANGES`.
+- [ ] Clear Issue duplicates detected and closed (or left open when unsure) per **Duplicate / board hygiene Issues**.
 - [ ] Next spawn uses the correct role file + model tier.
 - [ ] Writer ≠ reviewer ≠ auditor for the active slice.
 - [ ] Decisions that change architecture or process are in ai-memory; binding rules that changed are in root `AGENTS.md` / `docs/workflow.md`.
