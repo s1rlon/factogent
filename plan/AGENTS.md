@@ -49,6 +49,7 @@ If the auditor returns **`REQUEST CHANGES`**, you revise the plan file, then re-
 - **No PII** in plans or outbound requests. **Secrets** stay out of git and prompts.
 - Prefer **one** Issue / one plan / one reviewable PR. Do not smuggle the next three slices into one plan.
 - **PR must be reviewable.** Aim ≪ 500 lines net; **~1000+ is a smell; 5000+ is forbidden**.
+- **Player skills with play changes.** When the slice touches Factorio **gameplay behavior**, **MCP tools**, **mod APIs**, the **player harness**, or **mechanics the player uses**, the plan **must** include a **Player skills** section that either lists concrete `skill-library/` updates (paths/IDs, allowlist/README) **or** explicitly justifies **N/A**. Pure docs/process/role-contract slices that do not change play may omit it. Skills stay **how-only** (never goals/strategy — [`docs/staging-player-skills-how-only.md`](../docs/staging-player-skills-how-only.md)). Prefer **surface-agnostic** shared mechanics; surface-unique skills only for planet/platform-specific properties ([`docs/staging-skills-surface-agnostic.md`](../docs/staging-skills-surface-agnostic.md)). Process *why:* [`docs/staging-planner-implementer-skill-updates.md`](../docs/staging-planner-implementer-skill-updates.md).
 
 ## What a plan must contain
 
@@ -71,6 +72,12 @@ One paragraph: what “done” means for this slice.
 
 ## Out of scope
 - Explicit non-goals (including work deferred to other Issues).
+
+## Player skills
+Required when the slice touches gameplay / MCP / mod APIs / player harness / player-facing mechanics; else omit.
+- List `skill-library/` add/update (+ `player/opencode.jsonc` allowlist + README) **or** `N/A — <reason>`.
+- How-only; surface-agnostic shared mechanics (surface-unique only when properties differ).
+- Default: ship in the **same** implement PR. A separate follow-up Issue is OK only if named here.
 
 ## Steps
 1. Ordered implementation steps (small enough to review).

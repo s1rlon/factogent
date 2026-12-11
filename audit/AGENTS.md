@@ -91,6 +91,7 @@ Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `do
 5. Feasible on current `main` (no dependencies on unmerged fiction).
 6. Metadata (`After merge`, roadmap slice, status) is accurate.
 7. Plan’s docs touch-list keeps `docs/` / role files honest for the slice (no “implement now, document later” for behavior the PR ships).
+8. If the slice touches gameplay / MCP / mod APIs / player harness / player-facing mechanics: **Player skills** section lists updates **or** justified N/A (how-only; surface-agnostic shared mechanics) — [`../plan/AGENTS.md`](../plan/AGENTS.md).
 
 ## How to post findings
 

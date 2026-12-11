@@ -12,9 +12,9 @@ Every agent session for a named role **must load that role’s contract first** 
 |---|---|---|---|---|
 | **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | (coordinator / primary session) | Keep docs current; sequence small PRs; **launch registered role subagents** (incl. **`qa`**); triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
 | **Consultant** | (human; this doc + root `AGENTS.md`) | — | Merge PRs; veto; environment/secrets; judgment | Default implementer |
-| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | `planner` | Write `docs/plans/<n>-<slug>.md` after merge (stronger model) | Implement the slice; self-signoff |
+| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | `planner` | Write `docs/plans/<n>-<slug>.md` after merge (stronger model); **Player skills** (or N/A) when slice touches play | Implement the slice; self-signoff |
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan; GitHub Issues + `Plan signoff` | PR review; merge; implement |
-| **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | `implementor` | Code a **SIGNOFF**’d plan; keep PR small; update docs with behavior | Write the plan; review own PR; merge |
+| **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | `implementor` | Code a **SIGNOFF**’d plan; keep PR small; update docs + planned skills with behavior | Write the plan; review own PR; merge |
 | **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | `reviewer` | Pre-merge PR diff + Verdict (App `--approve` / `--request-changes` when credentials exist) | Merge; implement fixes in-session |
 | **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Per-feature adversarial playtest (verify + break); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
 | **Player** | [`../player/instructions.md`](../player/instructions.md) | — (human **primary** harness) | Local completion play via `player/opencode.jsonc` | Delivery-loop role; Cloud play |
@@ -47,7 +47,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 3. Just-merged PR context + current `main`; **harness branch:** local → **read** ai-memory `decisions/` for the slice; cloud → git docs / Issues / staging only (never LAN memory tunnels)
 4. Open `audit:` Issues the PM says are gates
 
-**Done when:** `docs/plans/<n>-<slug>.md` is concrete, one reviewable PR, Issue `#n` has `active-plan` + Status `Todo`, handed to PM/auditor; any *new* architectural choice filed under `decisions/` (local) or staged Decision/Why/Consequences for PM backport (cloud). **No feature coding.**
+**Done when:** `docs/plans/<n>-<slug>.md` is concrete, one reviewable PR, Issue `#n` has `active-plan` + Status `Todo`, handed to PM/auditor; play-touching slices include **Player skills** (updates or explicit N/A); any *new* architectural choice filed under `decisions/` (local) or staged Decision/Why/Consequences for PM backport (cloud). **No feature coding.**
 
 ### Auditor
 
@@ -64,7 +64,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 2. Signed `docs/plans/<n>-<slug>.md` + the signoff Issue (`Plan signoff: SIGNOFF`)
 3. Touched tool docs / [`architecture.md`](architecture.md); **harness branch:** local → **read** relevant `decisions/`; cloud → git/Issues only + stage *why* for PM ([`memory.md`](memory.md))
 
-**Done when:** PR opened that matches the plan, docs updated for any behavior change, size still reviewable, handed to reviewer. **No merge.** Do not journal the impl into memory.
+**Done when:** PR opened that matches the plan, docs updated for any behavior change, planned **Player skills** updates shipped in the same PR (or only the plan-named follow-up Issue), size still reviewable, handed to reviewer. **No merge.** Do not journal the impl into memory.
 
 ### Reviewer
 

@@ -103,6 +103,7 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 - [ ] Every feature PR has a **different-agent** review with an explicit Verdict before consultant merge.
 - [ ] Agents did not merge to `main`.
 - [ ] Role contracts still match this document.
+- [ ] Plans/PRs that change gameplay / MCP / mod APIs / player harness / player-facing mechanics include **Player skills** updates (or explicit N/A / a plan-named follow-up Issue); skills stay how-only and surface-agnostic for shared mechanics (`plan/AGENTS.md`, `implement/AGENTS.md`).
 - [ ] OpenCode root spawns use registered subagents (`planner` / `auditor` / `implementor` / `reviewer` / `qa`); `player` stays human primary; contracts stay in `*/AGENTS.md` / `qa/instructions.md` (no duplication in `.opencode/agents/*.md`).
 - [ ] No PII/secrets in plans, issues, PR text, or the tree.
 
