@@ -1,6 +1,6 @@
 ---
 name: ghost-placement
-description: How to reason about Factorio ghosts for place / build / reach / collision via Factorio MCP — construction ghosts vs place_preview greens; get_item/observe boxes; no blueprint stamp.
+description: How to reason about Factorio ghosts for place / build / reach / collision via Factorio MCP — construction ghosts vs place_preview greens; get_item/observe boxes; place-on-pile vacuums loose items into main; no blueprint stamp.
 ---
 
 # Ghost placement
@@ -30,7 +30,8 @@ Need to know whether a construction ghost blocks place, how far you must stand, 
 
 1. **`place`** spends the place-result item from character **main** and **`create_entity`s a real building** — it does **not** stamp construction ghosts.
 2. Success → re-**`observe`** with **`ghost: false`** (or match the real `name`); `ghost: true` / `ghost_name` alone is **not** place verify.
-3. Blueprint / bot ghost-build / import strings are **not** MCP yet ([#96](https://github.com/s1rlon/factogent/issues/96)) — do **not** invent ghost-place verbs. Hand path: craft/hold items → **`place_preview`** → **`move`** → **`place`**.
+3. **Place-on-pile:** if the footprint still has loose **item-on-ground** piles, a successful **`place`** also **vacuums / hoovers** those piles into character **main** (vanilla place-on-pile). Expected — not a bug and not a place failure. Confirm with **`get_inventory`** / re-**`observe`**. Geometry / reach SoT → **`coordinates-and-terrain`**; intentional pile-only collect → **`pickup_items`**.
+4. Blueprint / bot ghost-build / import strings are **not** MCP yet ([#96](https://github.com/s1rlon/factogent/issues/96)) — do **not** invent ghost-place verbs. Hand path: craft/hold items → **`place_preview`** → **`move`** → **`place`**.
 
 ### Read boxes before place (collision)
 
