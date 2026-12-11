@@ -1927,6 +1927,7 @@ class TestServer(unittest.TestCase):
         self.assertIn('["item-entity"] = true', helper_lua)
         self.assertIn('["entity-ghost"] = true', helper_lua)
         self.assertIn("corpse = true", helper_lua)
+        self.assertIn("resource = true", helper_lua)
         self.assertIn("ERR_MAX = 120", helper_lua)
         # Priority order inside reason(): character → occupied → water/cliff/terrain.
         reason_fn = helper_lua.find("function place_cannot_place.reason")
@@ -1965,11 +1966,28 @@ class TestServer(unittest.TestCase):
         self.assertIn("#506", docs_api)
         self.assertIn("character on footprint", docs_api)
         self.assertIn("occupied by", docs_api)
+        self.assertIn("#655", docs_api)
+        self.assertRegex(
+            docs_api,
+            r"Occupied skips[^\n]*resource",
+            "docs must list resource among occupied skips",
+        )
         self.assertIn("#506", readme)
+        self.assertIn("#655", readme)
         self.assertIn("character on footprint", skill_coords)
         self.assertIn("occupied by", skill_coords)
+        self.assertIn("resource", skill_coords.lower())
         self.assertIn("character on footprint", skill_ghost)
         self.assertIn("reason", skill_ghost)
+        self.assertIn("resource", skill_ghost.lower())
+        skill_drill = (
+            ROOT / "skill-library" / "setup-mining-drill" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("occupied by", skill_drill)
+        self.assertTrue(
+            ("*-ore" in skill_drill) or ("resource" in skill_drill.lower()),
+            "setup-mining-drill should note ore is not occupied",
+        )
 
     def test_mine_cover_reject_and_observe_stack_contract(self) -> None:
         """Static guard (#575): cover-reject + observe pile stack + skills."""

@@ -66,7 +66,7 @@ Compose: **`get_item`** (dims + boxes + orientation) → **`inspect_terrain`** /
 |---|---|
 | `out of range` | Beyond **`build_distance` ≈10** for `place` — **`move`** nearer; stay off the footprint; retry `place` |
 | `cannot place: character on footprint` | **`move`** off the pad; retry; optional **`place_preview`** `reason` |
-| `cannot place: occupied by <name>` | Re-`observe` / **`mine`** owned blockers or re-aim; ghosts/stumps/piles are not this class |
+| `cannot place: occupied by <name>` | Re-`observe` / **`mine`** owned blockers or re-aim; ghosts/stumps/piles/`type=resource` ore patches are not this class — do not mine ore to clear a false occupied reason |
 | `cannot place: water` / `cliff` / `terrain` | **`inspect_terrain`** + re-aim land/coast |
 | `cannot place` (bare) | Unclassified engine reject — re-`place_preview` / re-read **`collision_box`** / tile dims; do not invent fog reasons |
 | `missing items` | Craft/gather the place-result; preview ignores inventory |
