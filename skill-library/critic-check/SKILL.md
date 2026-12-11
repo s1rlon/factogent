@@ -35,6 +35,9 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 | `red-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | configured assembling machine + belt + inserter + powered `lab` + live flow (`lab` `working`, `automation-science-pack` in assembler `output`/lab `input`, or `research_progress > 0`) |
 | `logistic-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | configured assembling machine + belt + inserter + powered `lab` + `logistic-science-pack` in assembler `output`/lab `input` or green-pack tech active/researched |
 | `steel-smelting-online` | `observe` / `observe_counts` / `get_entity_inventory` | active `boiler` (not `no_fuel`/`no_fluid`) + inserter + active furnace (not `no_power`/`no_fuel`) + `steel-plate` in furnace `output` |
+| `chemical-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | `pumpjack` + `oil-refinery` + `chemical-plant` (live `working`/fluidbox) + configured assembler + powered `lab` + `chemical-science-pack` in assembler `output`/lab `input` or blue-pack tech active/researched |
+| `defense-automated` | `observe` / `observe_counts` | player-force `stone-wall`/`gate` + automated turret (`gun-turret` + inserter, powered `laser-turret`, or fueled/working `flamethrower-turret`) |
+| `robotics-online` | `observe` / `observe_counts` / `get_entity_inventory` | powered `roboport` + `construction-robot` in world or machine/chest `output` (not character hand) + configured mall assembler with inserter or logistic chest |
 
 ## Errors
 

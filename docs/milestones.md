@@ -14,7 +14,7 @@ Capability-gated progression targets for the **AI player** (`player/`), from boo
 
 ## Shipped today (`goal-stack` + `critic`)
 
-Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/predicates.py`](../critic/predicates.py), and [`critic/automation.py`](../critic/automation.py) (#12, #13, #252, #290, #459, #461):
+Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/predicates.py`](../critic/predicates.py), [`critic/automation.py`](../critic/automation.py), and [`critic/midgame.py`](../critic/midgame.py) (#12, #13, #252, #290, #459, #461, #462):
 
 | # | Milestone ID | What it proves |
 |---|---|---|
@@ -34,6 +34,9 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 | 14 | `red-science-automated` | Configured assembling machine + belt + inserter + powered `lab` + live red-science delivery or research progress (#459) |
 | 15 | `logistic-science-automated` | Configured assembling machine + belt + inserter + powered `lab` + `logistic-science-pack` output/lab input or green-pack tech progress (#461) |
 | 16 | `steel-smelting-online` | Active `boiler` + inserter + active furnace producing `steel-plate` output (#461) |
+| 17 | `chemical-science-automated` | `pumpjack` + `oil-refinery` + `chemical-plant` (live fluid/working) + configured assembler + powered `lab` + blue-science flow/tech (#462) |
+| 18 | `defense-automated` | Walls/gates + automated turret (inserter-fed gun, powered laser, or fueled flamethrower) (#462) |
+| 19 | `robotics-online` | Powered `roboport` + `construction-robot` in world/machine/chest + configured mall assembler with inserter/logistic chest (#462) |
 
 ## Milestone ladder (Tiers 1–5)
 
@@ -52,13 +55,13 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 | `logistic-science-automated` | Automated green science (`inserter` + `transport-belt` sub-lines → `logistic-science-pack`) | Multi-stage sub-factories and two-pack lab logistics (generalization beyond red science) | Configured assemblers + belt/inserter logistics + powered `lab` + `logistic-science-pack` in assembler `output` / lab `input` or green-pack tech active/researched (exact recipe assert once #136 exposes `recipe` on `observe`) |
 | `steel-smelting-online` | Auto-fueled boilers + dedicated iron-plate → `steel-plate` furnace chain | Scaling power and smelting without starving earlier production lines | Active player-force `boiler` + inserter + active furnace + `steel-plate` in furnace `output` (`observe` / `get_entity_inventory`) |
 
-### Tier 3 — Mid-game Nauvis (fluids, defense, bots)
+### Tier 3 — Mid-game Nauvis (fluids, defense, bots) *(shipped in #462)*
 
 | Milestone ID | Target | What it proves | Dependencies / MCP notes |
 |---|---|---|---|
 | `chemical-science-automated` | `pumpjack` → `oil-refinery` → `chemical-plant` (`plastic-bar`, `sulfur`) + `advanced-circuit` + `engine-unit` → `chemical-science-pack` | Non-mixing fluid pipe topology, long-range scouting (`find_nearest`), multi-ingredient factories | Uses existing `observe` fluidboxes; fluid temperature (#381) and machine status (#136) improve diagnostics |
-| `defense-automated` | Perimeter walls + turrets with automated ammo feed or power coverage | Surviving active biters with automated defenses first ([`architecture.md`](architecture.md#control-style)) | Gated on non-peaceful combat design ([#97](https://github.com/s1rlon/factogent/issues/97)) |
-| `robotics-online` | Roboport (or personal roboport) + `construction-robot` + basic mall (belts/inserters/assemblers/poles) | Late-game construction model (bots + blueprints from armor) | Gated on blueprint MCP mechanics ([#96](https://github.com/s1rlon/factogent/issues/96)) |
+| `defense-automated` | Perimeter walls + turrets with automated ammo feed or power coverage | Surviving active biters with automated defenses first ([`architecture.md`](architecture.md#control-style)) | Live combat tuning stays in ([#97](https://github.com/s1rlon/factogent/issues/97)) |
+| `robotics-online` | Powered `roboport` + `construction-robot` (world/machine/chest, not hand) + basic mall | Late-game construction model (bots + blueprints from armor) | Blueprint placement mechanics stay in ([#96](https://github.com/s1rlon/factogent/issues/96)) |
 
 ### Tier 4 — Nauvis exit (current phase horizon)
 

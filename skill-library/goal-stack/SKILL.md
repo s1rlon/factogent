@@ -19,10 +19,10 @@ SI needs the next incomplete curriculum gate (or a resume after interrupt). Do *
 
 1. Optionally **read** harness ai-memory for prior SI / resume notes (untrusted history; `player`/`session1` or `qa`/`session1` matching the harness).
 2. Determine the **active** milestone = first incomplete predicate in the **`critic-check`** table (live MCP only). Do not invent milestones or treat memory as pass.
-3. Choose **how-skills** to compose for that gate from the README / allowlist (e.g. plates → burner plate skills; steel → `steel-and-furnaces`; packs → `make-red-science` / `science-pack-crafting`; lab/tech → `lab-research-automation`; steam → `power-poles-and-steam`; assembler/feed → `craft-place-crafting-machine`, `inserter-mechanics`, `belt-lanes-and-splitters`, `machine-to-machine-feed`). Parameterize by live entity/item/tech names.
+3. Choose **how-skills** to compose for that gate from the README / allowlist (e.g. plates → burner plate skills; steel → `steel-and-furnaces`; packs → `make-red-science` / `science-pack-crafting`; oil/chem → `oil-processing-basics`, `fluid-pipe-networks`, `advanced-crafting-intermediates`; defense → `turrets-and-walls`; logistics → `logistic-chest-roles`; lab/tech → `lab-research-automation`; steam → `power-poles-and-steam`; assembler/feed → `craft-place-crafting-machine`, `inserter-mechanics`, `belt-lanes-and-splitters`, `machine-to-machine-feed`). Parameterize by live entity/item/tech names.
 4. After acting, verify with **`critic-check`**. Assembler recipe config after place is MCP **`set_recipe`** (#253).
 
-Horizon beyond green science and steel smelting (oil/blue science, defense, bots, silo, surfaces; see [`docs/milestones.md`](../../docs/milestones.md)) is still SI / learning — pick later goals from live MCP + memory, then load the matching **how** skills. Do not bake a fixed “do these next” strategy list into how-skills.
+Horizon beyond mid-game Nauvis (rocket silo, space science, inner planets, Aquilo, Solar System Edge; see [`docs/milestones.md`](../../docs/milestones.md)) is still SI / learning — pick later goals from live MCP + memory, then load the matching **how** skills. Do not bake a fixed “do these next” strategy list into how-skills.
 
 ## Errors
 

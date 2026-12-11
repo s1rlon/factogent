@@ -1,4 +1,4 @@
-"""Curriculum milestones through Tier 2b green science and steel smelting (#459/#461)."""
+"""Curriculum milestones through Tier 3 mid-game Nauvis (#459/#461/#462)."""
 
 from __future__ import annotations
 
@@ -138,6 +138,34 @@ MILESTONES: tuple[Milestone, ...] = (
         summary="Player-force auto-fueled boiler + active furnace producing steel-plate output with inserter automation.",
         mcp_reads=("observe", "observe_counts", "get_entity_inventory"),
         burner_skills=("steel-and-furnaces", "power-poles-and-steam", "inserter-mechanics"),
+    ),
+    Milestone(
+        id="chemical-science-automated",
+        title="Automated blue science",
+        summary="Player-force pumpjack, oil-refinery, chemical-plant (live fluid/working) + configured assembler + powered lab with chemical-science-pack flow or blue-tech research.",
+        mcp_reads=("observe", "observe_counts", "get_entity_inventory", "get_research"),
+        burner_skills=(
+            "oil-processing-basics",
+            "fluid-pipe-networks",
+            "concrete-and-engines",
+            "advanced-crafting-intermediates",
+            "science-pack-crafting",
+            "lab-research-automation",
+        ),
+    ),
+    Milestone(
+        id="defense-automated",
+        title="Automated perimeter defense",
+        summary="Player-force walls/gates paired with automated turrets (inserter-fed gun turret, powered laser turret, or fueled flamethrower turret).",
+        mcp_reads=("observe", "observe_counts"),
+        burner_skills=("turrets-and-walls", "inserter-mechanics", "fluid-pipe-networks"),
+    ),
+    Milestone(
+        id="robotics-online",
+        title="Construction robotics and mall online",
+        summary="Player-force powered roboport + construction-robot in world/machine/chest inventory + configured mall assembler with inserter or logistic chest.",
+        mcp_reads=("observe", "observe_counts", "get_entity_inventory"),
+        burner_skills=("logistic-chest-roles", "craft-place-crafting-machine", "inserter-mechanics"),
     ),
 )
 

@@ -545,6 +545,174 @@ class TestCriticPredicates(unittest.TestCase):
                 entity_inventories=furnace_inv,
             ).ok
         )
+        enemy_furnace = [*entities[:2], {"name": "stone-furnace", "force": "enemy", "status": "working"}]
+        self.assertFalse(
+            evaluate_milestone(
+                "steel-smelting-online",
+                observe=_obs(entities=enemy_furnace),
+                entity_inventories=furnace_inv,
+            ).ok
+        )
+
+    def test_chemical_science_automated(self) -> None:
+        oil_factory = [
+            {"name": "pumpjack", "force": "player", "status": "working"},
+            {
+                "name": "oil-refinery",
+                "force": "player",
+                "status": "working",
+                "fluidboxes": [{"name": "petroleum-gas", "amount": 80}],
+            },
+            {"name": "chemical-plant", "force": "player", "status": "working"},
+            {"name": "assembling-machine-2", "force": "player", "status": "working"},
+            {"name": "lab", "force": "player", "status": "working"},
+        ]
+        blue_inv = {
+            "lab": {
+                "inventories": {"input": {"items": [{"name": "chemical-science-pack", "count": 2}]}}
+            }
+        }
+        self.assertTrue(
+            evaluate_milestone(
+                "chemical-science-automated",
+                observe=_obs(entities=oil_factory),
+                entity_inventories=blue_inv,
+            ).ok
+        )
+        # Pass via blue-pack tech progress/completion.
+        blue_tech = {
+            "ok": True,
+            "current_research": "robotics",
+            "research_progress": 0.15,
+            "technologies": [
+                {
+                    "name": "robotics",
+                    "researched": False,
+                    "current": True,
+                    "science_cost": {
+                        "ingredients": [
+                            {"name": "automation-science-pack", "amount": 1},
+                            {"name": "logistic-science-pack", "amount": 1},
+                            {"name": "chemical-science-pack", "amount": 1},
+                        ]
+                    },
+                }
+            ],
+        }
+        self.assertTrue(
+            evaluate_milestone(
+                "chemical-science-automated",
+                observe=_obs(entities=oil_factory),
+                research=blue_tech,
+            ).ok
+        )
+
+        # Reject hand-craft-only blue packs, dry/unconnected oil machines, or missing refinery/chem-plant.
+        self.assertFalse(
+            evaluate_milestone(
+                "chemical-science-automated",
+                observe=_obs(entities=oil_factory),
+                inventory=_inv(**{"chemical-science-pack": 5}),
+            ).ok
+        )
+        dry_oil = [
+            {"name": "pumpjack", "force": "player"},
+            {"name": "oil-refinery", "force": "player", "status": "no_ingredients"},
+            {"name": "chemical-plant", "force": "player", "status": "no_ingredients"},
+            {"name": "assembling-machine-2", "force": "player", "status": "working"},
+            {"name": "lab", "force": "player", "status": "working"},
+        ]
+        self.assertFalse(
+            evaluate_milestone(
+                "chemical-science-automated",
+                observe=_obs(entities=dry_oil),
+                entity_inventories=blue_inv,
+            ).ok
+        )
+        ghost_pumpjack = [{"name": "pumpjack", "force": "player", "ghost": True}, *oil_factory[1:]]
+        self.assertFalse(
+            evaluate_milestone(
+                "chemical-science-automated",
+                observe=_obs(entities=ghost_pumpjack),
+                entity_inventories=blue_inv,
+            ).ok
+        )
+
+    def test_defense_automated(self) -> None:
+        # Gun turret + inserter + wall passes; bare gun turret without inserter fails.
+        gun_def = [
+            {"name": "stone-wall", "force": "player"},
+            {"name": "gun-turret", "force": "player"},
+            {"name": "inserter", "force": "player"},
+        ]
+        self.assertTrue(evaluate_milestone("defense-automated", observe=_obs(entities=gun_def)).ok)
+        self.assertFalse(evaluate_milestone("defense-automated", observe=_obs(entities=gun_def[:2])).ok)
+
+        # Powered laser turret + gate passes; unpowered laser turret fails.
+        laser_ok = [
+            {"name": "gate", "force": "player"},
+            {"name": "laser-turret", "force": "player", "status": "normal"},
+        ]
+        self.assertTrue(evaluate_milestone("defense-automated", observe=_obs(entities=laser_ok)).ok)
+        laser_no_power = [
+            {"name": "stone-wall", "force": "player"},
+            {"name": "laser-turret", "force": "player", "status": "no_power"},
+        ]
+        self.assertFalse(evaluate_milestone("defense-automated", observe=_obs(entities=laser_no_power)).ok)
+
+        # Fueled flamethrower passes; dry flamethrower or missing wall fails.
+        flame_ok = [
+            {"name": "stone-wall", "force": "player"},
+            {
+                "name": "flamethrower-turret",
+                "force": "player",
+                "fluidboxes": [{"name": "light-oil", "amount": 40}],
+            },
+        ]
+        self.assertTrue(evaluate_milestone("defense-automated", observe=_obs(entities=flame_ok)).ok)
+        self.assertFalse(evaluate_milestone("defense-automated", observe=_obs(entities=[flame_ok[1]])).ok)
+
+    def test_robotics_online(self) -> None:
+        base = [
+            {"name": "roboport", "force": "player", "status": "normal"},
+            {"name": "assembling-machine-2", "force": "player", "status": "working"},
+            {"name": "passive-provider-chest", "force": "player"},
+        ]
+        # Pass via flying construction-robot or robot in passive-provider-chest output.
+        self.assertTrue(
+            evaluate_milestone(
+                "robotics-online",
+                observe=_obs(entities=[*base, {"name": "construction-robot", "force": "player"}]),
+            ).ok
+        )
+        self.assertTrue(
+            evaluate_milestone(
+                "robotics-online",
+                observe=_obs(entities=base),
+                entity_inventories={
+                    "passive-provider-chest": {
+                        "inventories": {"output": {"items": [{"name": "construction-robot", "count": 5}]}}
+                    }
+                },
+            ).ok
+        )
+
+        # Reject character-only construction-robot hand-craft cheat, unpowered roboport, or missing mall.
+        self.assertFalse(
+            evaluate_milestone(
+                "robotics-online",
+                observe=_obs(entities=base),
+                inventory=_inv(**{"construction-robot": 10}),
+            ).ok
+        )
+        no_power_port = [
+            {"name": "roboport", "force": "player", "status": "no_power"},
+            *base[1:],
+            {"name": "construction-robot", "force": "player"},
+        ]
+        self.assertFalse(evaluate_milestone("robotics-online", observe=_obs(entities=no_power_port)).ok)
+        no_mall = [base[0], {"name": "construction-robot", "force": "player"}]
+        self.assertFalse(evaluate_milestone("robotics-online", observe=_obs(entities=no_mall)).ok)
 
 
 if __name__ == "__main__":
