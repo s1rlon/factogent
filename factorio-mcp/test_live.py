@@ -1247,12 +1247,11 @@ class TestLive(unittest.TestCase):
                 self.assertGreater(int(hit_obj.get("charted_chunks_searched") or 0), 0)
                 hx = float(hit_obj["hit"]["position"]["x"])
                 hy = float(hit_obj["hit"]["position"]["y"])
-                # Hit position-chunk explore is proven by the hit itself: tools use
-                # agent.is_chunk_explored (engine is_chunk_charted OR vision bookkeeping).
-                # Headless with 0 players never flips is_chunk_charted (#468 / Rseding).
-                self.assertIsInstance(hx, float)
-                self.assertIsInstance(hy, float)
-                # Far uncharted must not win over nearer charted.
+                # Hit proves position-chunk explore (agent.is_chunk_explored); do not
+                # assert raw is_chunk_charted under headless (#468 / Rseding).
+                self.assertLessEqual(abs(hx), 96.0)
+                self.assertLessEqual(abs(hy), 96.0)
+                # Far unexplored must not win over nearer explored.
                 far = ore_info.get("far")
                 if far:
                     far_d2 = float(far["x"]) ** 2 + float(far["y"]) ** 2
