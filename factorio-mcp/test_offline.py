@@ -1754,6 +1754,74 @@ class TestServer(unittest.TestCase):
         self.assertIn("item_pickup_distance", skill_coords)
         self.assertIn("pickup_items", skill_pickup)
         self.assertIn("no separate building-deconstruct", skill_pickup.lower())
+        self.assertIn('require("ground_items")', pickup_lua)
+        self.assertIn("ground_items.collect_pile", pickup_lua)
+
+    def test_place_vacuum_ground_piles_contract(self) -> None:
+        """Static guard (#598): place vacuums footprint piles; preview stays dry-run."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
+        preview_lua = (mod_dir / "place_preview.lua").read_text(encoding="utf-8")
+        ground_lua = (mod_dir / "ground_items.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        skill_coords = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_ghost = (
+            ROOT / "skill-library" / "ghost-placement" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_drill = (
+            ROOT / "skill-library" / "setup-mining-drill" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("function ground_items.collect_pile", ground_lua)
+        self.assertIn("function ground_items.collect_in_area", ground_lua)
+        self.assertIn("never free-delete", ground_lua)
+        self.assertIn('type = "item-entity"', ground_lua)
+
+        self.assertIn('require("ground_items")', place_lua)
+        self.assertIn("ground_items.collect_in_area", place_lua)
+        self.assertIn("entity.bounding_box", place_lua)
+        self.assertIn("#598", place_lua)
+        # Vacuum only after successful create_entity.
+        create_idx = place_lua.find("surface.create_entity")
+        collect_idx = place_lua.find("ground_items.collect_in_area")
+        self.assertGreater(create_idx, 0)
+        self.assertGreater(collect_idx, create_idx)
+
+        # place_preview: placeability-only — no vacuum / ground_items.
+        self.assertNotIn("ground_items", preview_lua)
+        self.assertNotIn("collect_pile", preview_lua)
+        self.assertNotIn("collect_in_area", preview_lua)
+        self.assertNotIn("vacuum", preview_lua.lower())
+
+        place_tool = next(t for t in mod.TOOLS if t["name"] == "place")
+        preview_tool = next(t for t in mod.TOOLS if t["name"] == "place_preview")
+        self.assertIn("vacuums", place_tool["description"].lower())
+        self.assertIn("vacuum", preview_tool["description"].lower())
+        self.assertIn("placeability", preview_tool["description"].lower())
+
+        self.assertIn("#598", docs_api)
+        self.assertIn("vacuum", docs_api.lower())
+        self.assertIn("place_preview", docs_api)
+        # Product name: retired can_place only as migration, not as live call site.
+        self.assertNotRegex(
+            docs_api,
+            r"(?m)^\*\*`can_place`",
+            "docs must not resurrect product tool heading can_place",
+        )
+        self.assertIn("retired", docs_api.lower())
+        self.assertIn("#598", readme)
+        self.assertIn("vacuum", readme.lower())
+
+        self.assertIn("vacuum", skill_coords.lower())
+        self.assertNotIn("does **not** vacuum", skill_coords)
+        self.assertIn("vacuum", skill_ghost.lower())
+        self.assertNotIn("does **not** vacuum", skill_ghost)
+        self.assertIn("place_preview", skill_ghost)
+        self.assertIn("footprint overlap", skill_drill.lower())
 
     def test_mine_cover_reject_and_observe_stack_contract(self) -> None:
         """Static guard (#575): cover-reject + observe pile stack + skills."""

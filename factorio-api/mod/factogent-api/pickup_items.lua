@@ -3,6 +3,7 @@
 
 local util = require("util")
 local agent = require("agent")
+local ground_items = require("ground_items")
 
 local pickup_items = {}
 
@@ -29,34 +30,6 @@ local function count_piles(surface, position, radius)
     end
   end
   return n
-end
-
-local function collect_pile(main, ent, picked_map)
-  if not ent.valid or ent.type ~= "item-entity" then
-    return
-  end
-  local stack = ent.stack
-  if not stack or not stack.valid_for_read then
-    return
-  end
-  local name = stack.name
-  local count = stack.count
-  if type(name) ~= "string" or type(count) ~= "number" or count <= 0 then
-    return
-  end
-  local inserted = main.insert({ name = name, count = count }) or 0
-  if inserted <= 0 then
-    return
-  end
-  picked_map[name] = (picked_map[name] or 0) + inserted
-  if inserted >= count then
-    if ent.valid then
-      ent.destroy()
-    end
-  else
-    -- Leave uninserted remainder on the pile; never free-delete.
-    stack.count = count - inserted
-  end
 end
 
 function pickup_items.run(args)
@@ -95,18 +68,10 @@ function pickup_items.run(args)
 
   local picked_map = {}
   for _, ent in pairs(ents) do
-    collect_pile(main, ent, picked_map)
+    ground_items.collect_pile(main, ent, picked_map)
   end
 
-  local names = {}
-  for name, _ in pairs(picked_map) do
-    names[#names + 1] = name
-  end
-  table.sort(names)
-  local picked = {}
-  for _, name in ipairs(names) do
-    picked[#picked + 1] = { name = name, count = picked_map[name] }
-  end
+  local picked = ground_items.sorted_picked(picked_map)
 
   -- remaining = still-present item-entity pile count in the same radius (not leftover item count).
   local remaining = count_piles(surface, character.position, radius)

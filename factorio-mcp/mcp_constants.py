@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.50"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.51"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -390,6 +390,8 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Place one entity by spending the matching item from the mod-managed "
             "agent character inventory (fails with missing items if empty). "
+            "On success, vacuums item-on-ground piles inside the new footprint "
+            "into character main (inventory-full leaves remainder). "
             f"Requires the tile within character build_distance "
             f"(vanilla {CHARACTER_BUILD_DISTANCE}); otherwise out of "
             "range — compose move first (stand off the footprint). No teleport."
@@ -923,8 +925,10 @@ TOOLS: list[dict[str, Any]] = [
             "peeks the engine. radius 0 = secondary single-point checks[]. "
             "directions=cardinals sweeps N/E/S/W (mutually exclusive with direction). "
             "Does not check inventory or build_distance — green ≠ place will succeed. "
-            "Compose inspect_terrain → place_preview → move/place. Inserters near "
-            "train stops use wagon-position preview (not pump multi-site greens)."
+            "Placeability only: does not vacuum ground piles (vacuum is on place "
+            "success). Compose inspect_terrain → place_preview → move/place. "
+            "Inserters near train stops use wagon-position preview "
+            "(not pump multi-site greens)."
         ),
         "inputSchema": {
             "type": "object",
