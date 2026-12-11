@@ -31,7 +31,7 @@ The OpenCode **completion player** (`player/`) is **local-only** and **human-lau
 
 ### QA harness (`qa/`)
 
-**Coordinator-dispatched playtest** dir ([#185](https://github.com/s1rlon/factogent/issues/185)): **`qa/.ai-memory.toml`** pins workspace **`qa`** / project **`session1`** — not completion `player` / `session1` and not delivery `factogent`. Modes: **`per-feature`** (Issues for findings) or **`milestone-run`** (one page per run under `milestone-runs/`; durable friction notes under `friction/`; Start re-checks prior friction). PM launches the worker (`cd qa` before OpenCode/Grok so the nearest marker is correct). Cloud QA stays git-only for delivery memory and must not tunnel LAN ai-memory (hand off page bodies when memory unreachable). How-to: [`qa/README.md`](../qa/README.md). Staging *why:* [`staging-qa-opencode-agent.md`](staging-qa-opencode-agent.md).
+**Coordinator-dispatched playtest** dir ([#185](https://github.com/s1rlon/factogent/issues/185)): **`qa/.ai-memory.toml`** pins workspace **`qa`** / project **`session1`** — not completion `player` / `session1` and not delivery `factogent`. Modes: **`per-feature`** (Issues for findings; fixture RCON OK) or **`milestone-run`** (one page per run under `milestone-runs/`; durable friction notes under `friction/`; Start re-checks prior friction; RCON verify-only — no world-changing cheat). PM launches the worker (`cd qa` before OpenCode/Grok so the nearest marker is correct). Cloud QA stays git-only for delivery memory and must not tunnel LAN ai-memory (hand off page bodies when memory unreachable). How-to: [`qa/README.md`](../qa/README.md). Staging *why:* [`staging-qa-opencode-agent.md`](staging-qa-opencode-agent.md).
 
 ### Cloud agents (git-only)
 
