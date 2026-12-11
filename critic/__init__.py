@@ -15,8 +15,10 @@ from predicates import (
     check_iron_ore_in_hand_or_sight,
     check_iron_plates_held,
     check_lab_placed,
+    check_logistic_science_automated,
     check_red_science_automated,
     check_steam_power_online,
+    check_steel_smelting_online,
     evaluate_milestone,
 )
 from result import CheckResult
@@ -37,8 +39,10 @@ __all__ = [
     "check_iron_ore_in_hand_or_sight",
     "check_iron_plates_held",
     "check_lab_placed",
+    "check_logistic_science_automated",
     "check_red_science_automated",
     "check_steam_power_online",
+    "check_steel_smelting_online",
     "evaluate_milestone",
     "item_count",
     "main_item_count",

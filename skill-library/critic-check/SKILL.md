@@ -33,6 +33,8 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 | `steam-power-online` | `observe` / `observe_counts` (+ optional `get_entity_inventory`) | player-force `offshore-pump`, `boiler`, `steam-engine`, electric pole + `status == "working"` or `steam` in `fluidboxes` |
 | `assembler-producing` | `observe` / `observe_counts` (+ `get_entity_inventory`) | player-force assembling machine (`status` not `no_recipe`/`no_power`) + inserter + `status` in `working`/`full_output` or non-empty `output` |
 | `red-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | configured assembling machine + belt + inserter + powered `lab` + live flow (`lab` `working`, `automation-science-pack` in assembler `output`/lab `input`, or `research_progress > 0`) |
+| `logistic-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | configured assembling machine + belt + inserter + powered `lab` + `logistic-science-pack` in assembler `output`/lab `input` or green-pack tech active/researched |
+| `steel-smelting-online` | `observe` / `observe_counts` / `get_entity_inventory` | active `boiler` (not `no_fuel`/`no_fluid`) + inserter + active furnace (not `no_power`/`no_fuel`) + `steel-plate` in furnace `output` |
 
 ## Errors
 

@@ -1,4 +1,4 @@
-"""Curriculum milestones through Phase-0 automated red science (#459)."""
+"""Curriculum milestones through Tier 2b green science and steel smelting (#459/#461)."""
 
 from __future__ import annotations
 
@@ -118,6 +118,26 @@ MILESTONES: tuple[Milestone, ...] = (
             "machine-to-machine-feed",
             "lab-research-automation",
         ),
+    ),
+    Milestone(
+        id="logistic-science-automated",
+        title="Automated green science",
+        summary="Player-force configured assembling machine + belt + inserter + powered lab with live logistic-science-pack flow or green-tech research.",
+        mcp_reads=("observe", "observe_counts", "get_entity_inventory", "get_research"),
+        burner_skills=(
+            "science-pack-crafting",
+            "belt-lanes-and-splitters",
+            "inserter-mechanics",
+            "machine-to-machine-feed",
+            "lab-research-automation",
+        ),
+    ),
+    Milestone(
+        id="steel-smelting-online",
+        title="Steel smelting online",
+        summary="Player-force auto-fueled boiler + active furnace producing steel-plate output with inserter automation.",
+        mcp_reads=("observe", "observe_counts", "get_entity_inventory"),
+        burner_skills=("steel-and-furnaces", "power-poles-and-steam", "inserter-mechanics"),
     ),
 )
 

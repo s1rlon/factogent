@@ -9,7 +9,7 @@ from milestones import MILESTONE_IDS, MILESTONES
 
 
 class TestGoalStack(unittest.TestCase):
-    def test_ordered_through_red_science_automated(self) -> None:
+    def test_ordered_through_steel_smelting_online(self) -> None:
         ids = [m.id for m in list_milestones()]
         self.assertEqual(
             ids,
@@ -28,10 +28,12 @@ class TestGoalStack(unittest.TestCase):
                 "steam-power-online",
                 "assembler-producing",
                 "red-science-automated",
+                "logistic-science-automated",
+                "steel-smelting-online",
             ],
         )
         self.assertEqual(ids, list(MILESTONE_IDS))
-        self.assertEqual(len(MILESTONES), 14)
+        self.assertEqual(len(MILESTONES), 16)
 
     def test_current_and_next(self) -> None:
         self.assertEqual(current(None).id, "agent-alive")
@@ -48,7 +50,9 @@ class TestGoalStack(unittest.TestCase):
         self.assertEqual(next_after("assembling-machine-placed").id, "steam-power-online")
         self.assertEqual(next_after("steam-power-online").id, "assembler-producing")
         self.assertEqual(next_after("assembler-producing").id, "red-science-automated")
-        self.assertEqual(next_after("red-science-automated"), None)
+        self.assertEqual(next_after("red-science-automated").id, "logistic-science-automated")
+        self.assertEqual(next_after("logistic-science-automated").id, "steel-smelting-online")
+        self.assertEqual(next_after("steel-smelting-online"), None)
         self.assertEqual(next_after("nope"), None)
 
     def test_get_milestone(self) -> None:
@@ -78,6 +82,13 @@ class TestGoalStack(unittest.TestCase):
         self.assertIsNotNone(red_auto)
         self.assertIn("get_research", red_auto.mcp_reads)
         self.assertIn("science-pack-crafting", red_auto.burner_skills)
+        green_auto = get_milestone("logistic-science-automated")
+        self.assertIsNotNone(green_auto)
+        self.assertIn("get_research", green_auto.mcp_reads)
+        self.assertIn("science-pack-crafting", green_auto.burner_skills)
+        steel = get_milestone("steel-smelting-online")
+        self.assertIsNotNone(steel)
+        self.assertIn("steel-and-furnaces", steel.burner_skills)
         self.assertIsNone(get_milestone("lab-fed"))
 
 

@@ -62,7 +62,14 @@ def fetch_snapshots(session: Any) -> dict[str, Any]:
     }
 
 
-def evaluate_ordered(snapshots: dict[str, Any]) -> list[dict[str, Any]]:
+DEFAULT_VERTICAL_TARGET = "red-science-automated"
+
+
+def evaluate_ordered(
+    snapshots: dict[str, Any],
+    *,
+    stop_at: str | None = None,
+) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     for milestone in list_milestones():
         check = evaluate_milestone(
@@ -75,26 +82,29 @@ def evaluate_ordered(snapshots: dict[str, Any]) -> list[dict[str, Any]]:
             research=snapshots.get("research"),
         )
         results.append(check.as_dict())
-        if not check.ok:
+        if not check.ok or (stop_at is not None and milestone.id == stop_at):
             break
     return results
 
 
-def run_vertical(session: Any) -> tuple[int, dict[str, Any]]:
+def run_vertical(
+    session: Any,
+    *,
+    target: str = DEFAULT_VERTICAL_TARGET,
+) -> tuple[int, dict[str, Any]]:
     summary: dict[str, Any] = {"status": "started"}
     try:
         ping = tool_call(session, "ping", {})
         if not ping_ok(ping):
             return EXIT_MCP_FAILED, {**summary, "status": "mcp failed", "step": "ping"}
         snapshots = fetch_snapshots(session)
-        results = evaluate_ordered(snapshots)
+        results = evaluate_ordered(snapshots, stop_at=target)
         milestones = [m.id for m in list_milestones()]
         summary["checks"] = results
         summary["milestones"] = milestones
         if (
             results
-            and milestones
-            and results[-1].get("check") == milestones[-1]
+            and results[-1].get("check") == target
             and results[-1].get("ok")
         ):
             summary["status"] = "ok"

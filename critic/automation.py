@@ -1,4 +1,4 @@
-"""Live-MCP post-assembler automation predicates (#459; never achievements)."""
+"""Live-MCP post-assembler automation predicates (#459/#461; never achievements)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,11 @@ from typing import Any
 
 from entities import _force_ok, counts_name, entity_present
 from inventory import item_count
-from research import lab_input_pack_count, research_progress_value
+from research import (
+    lab_input_pack_count,
+    pack_research_active_or_done,
+    research_progress_value,
+)
 from result import CheckResult
 
 ELECTRIC_POLES = (
@@ -19,6 +23,11 @@ ASSEMBLERS = (
     "assembling-machine-1",
     "assembling-machine-2",
     "assembling-machine-3",
+)
+FURNACES = (
+    "stone-furnace",
+    "steel-furnace",
+    "electric-furnace",
 )
 INSERTERS = (
     "burner-inserter",
@@ -35,7 +44,11 @@ BELTS = (
     "turbo-transport-belt",
 )
 RED_PACK = "automation-science-pack"
+GREEN_PACK = "logistic-science-pack"
+STEEL_PLATE = "steel-plate"
 UNREADY_ASSEMBLER_STATUSES = ("no_recipe", "no_power")
+UNREADY_FURNACE_STATUSES = ("no_power", "no_fuel")
+UNREADY_BOILER_STATUSES = ("no_fuel", "no_fluid")
 PRODUCING_STATUSES = ("working", "full_output")
 
 
@@ -214,5 +227,91 @@ def check_red_science_automated(
             "lab_packs": lab_packs,
             "assembler_packs": asm_packs,
             "research_progress": progress,
+        },
+    )
+
+
+def check_logistic_science_automated(
+    *,
+    observe: Any = None,
+    observe_counts: Any = None,
+    entity_inventories: dict[str, Any] | None = None,
+    research: Any = None,
+    state: Any = None,
+) -> CheckResult:
+    assemblers = _player_entities(observe, ASSEMBLERS)
+    configured = [
+        row for row in assemblers if row.get("status") not in UNREADY_ASSEMBLER_STATUSES
+    ]
+    belt = _any_present(observe, observe_counts, BELTS)
+    inserter = _any_present(observe, observe_counts, INSERTERS)
+
+    labs = _player_entities(observe, ("lab",))
+    if labs:
+        powered_labs = [row for row in labs if row.get("status") != "no_power"]
+        lab_ok = bool(powered_labs)
+    else:
+        lab_ok = counts_name(observe_counts, "lab")
+
+    lab_packs = lab_input_pack_count(entity_inventories, GREEN_PACK)
+    asm_output_items = _slot_items(
+        entity_inventories, (*ASSEMBLERS, "assembling-machine"), "output"
+    )
+    asm_packs = item_count(asm_output_items, GREEN_PACK)
+    green_research = pack_research_active_or_done(
+        research=research, state=state, pack=GREEN_PACK
+    )
+    live_green = lab_packs >= 1 or asm_packs >= 1 or green_research
+
+    ok = bool(configured and belt and inserter and lab_ok and live_green)
+    return CheckResult(
+        ok=ok,
+        check="logistic-science-automated",
+        detail={
+            "configured_assembler": bool(configured),
+            "belt": belt,
+            "inserter": inserter,
+            "powered_lab": lab_ok,
+            "lab_packs": lab_packs,
+            "assembler_packs": asm_packs,
+            "green_research": green_research,
+        },
+    )
+
+
+def check_steel_smelting_online(
+    *,
+    observe: Any = None,
+    observe_counts: Any = None,
+    entity_inventories: dict[str, Any] | None = None,
+) -> CheckResult:
+    boilers = _player_entities(observe, ("boiler",))
+    if boilers:
+        boiler_ok = any(row.get("status") not in UNREADY_BOILER_STATUSES for row in boilers)
+    else:
+        boiler_ok = counts_name(observe_counts, "boiler")
+
+    inserter = _any_present(observe, observe_counts, INSERTERS)
+
+    furnaces = _player_entities(observe, FURNACES)
+    if furnaces:
+        active_furnace = any(
+            row.get("status") not in UNREADY_FURNACE_STATUSES for row in furnaces
+        )
+    else:
+        active_furnace = any(counts_name(observe_counts, name) for name in FURNACES)
+
+    furnace_output = _slot_items(entity_inventories, (*FURNACES, "furnace"), "output")
+    steel_output = item_count(furnace_output, STEEL_PLATE)
+
+    ok = bool(boiler_ok and inserter and active_furnace and steel_output >= 1)
+    return CheckResult(
+        ok=ok,
+        check="steel-smelting-online",
+        detail={
+            "boiler_ok": boiler_ok,
+            "inserter": inserter,
+            "active_furnace": active_furnace,
+            "steel_output": steel_output,
         },
     )
