@@ -3620,6 +3620,7 @@ class TestLive(unittest.TestCase):
                 ("boiler", "fluid_ports_by_direction"),
                 ("burner-inserter", "inserter"),
                 ("transport-belt", "belt"),
+                ("small-electric-pole", "electric_pole"),
             ):
                 ori_res = session.request(
                     "tools/call",
@@ -3647,6 +3648,20 @@ class TestLive(unittest.TestCase):
                 elif expect_key == "belt":
                     self.assertEqual(
                         orientation["belt"].get("items_move"), "place_direction", orientation
+                    )
+                elif expect_key == "electric_pole":
+                    pole = orientation["electric_pole"]
+                    self.assertIsInstance(pole.get("supply_area_distance"), (int, float), pole)
+                    self.assertIsInstance(pole.get("supply_area_span"), (int, float), pole)
+                    self.assertAlmostEqual(
+                        float(pole["supply_area_span"]),
+                        float(pole["supply_area_distance"]) * 2,
+                        places=5,
+                    )
+                    self.assertIsInstance(pole.get("max_wire_distance"), (int, float), pole)
+                    self.assertGreater(float(pole["max_wire_distance"]), 0, pole)
+                    self.assertEqual(
+                        pole.get("wire_connects_within"), "min_max_wire_distance", pole
                     )
 
             # Non-orientable placeable omits orientation (or lacks fluid/inserter/belt).

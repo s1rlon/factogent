@@ -100,6 +100,30 @@ Meaning: items travel **toward** the facing given to `place.direction` (yellow a
 
 Omit `belt` for non-belts. Splitter lane prose stays in skills; no new splitter orientation dump here.
 
+### 4. Electric poles — supply area + wire reach (consultant add-on on feature PR)
+
+When `place_result.type == "electric-pole"`, emit:
+
+```json
+"electric_pole": {
+  "supply_area_distance": 2.5,
+  "supply_area_span": 5,
+  "max_wire_distance": 7.5,
+  "max_circuit_wire_distance": 7.5,
+  "wire_connects_within": "min_max_wire_distance"
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `supply_area_distance` | Engine radius (`get_supply_area_distance`) |
+| `supply_area_span` | Square coverage side = `2 * supply_area_distance` (tooltip supply area) |
+| `max_wire_distance` | Copper wire reach (`get_max_wire_distance`) when > 0 |
+| `max_circuit_wire_distance` | Circuit wire reach when > 0 |
+| `wire_connects_within` | Constant `"min_max_wire_distance"` — two poles connect when distance ≤ min of their `max_wire_distance` |
+
+Omit for non-poles. No live network topology.
+
 ### Shape example (illustrative, not golden fixture)
 
 ```json
@@ -159,7 +183,7 @@ Expected size: small–medium (≪ 500 lines net) — one new Lua module + thin 
 
 | Skill | Change in **this** feature PR |
 |---|---|
-| `skill-library/power-poles-and-steam/SKILL.md` | How-only: before `place` boiler / steam-engine / offshore-pump, read **`get_item` → `orientation.fluid_ports_by_direction[place.direction]`** (and relative `fluidboxes` if useful). Explicit: **steam-engine cannot post-place rotate/flip** (#545) — pick axis at place; boilers may still `rotate` after. Keep observe abut/`target_position` for piping after place. |
+| `skill-library/power-poles-and-steam/SKILL.md` | How-only: before `place` boiler / steam-engine / offshore-pump, read **`get_item` → `orientation.fluid_ports_by_direction[place.direction]`** (and relative `fluidboxes` if useful). Explicit: **steam-engine cannot post-place rotate/flip** (#545) — pick axis at place; boilers may still `rotate` after. Keep observe abut/`target_position` for piping after place. For poles, read **`orientation.electric_pole`** (`supply_area_*` / `max_wire_distance`) — do not hardcode tier reaches. |
 | `skill-library/fluid-pipe-networks/SKILL.md` | How-only: when placing fluid machines, compose catalog `orientation` for facing; observe remains live pipe abut SoT. |
 | `skill-library/inserter-mechanics/SKILL.md` | How-only: read `orientation.inserter.pickup`/`drop` from `get_item` before place; rotate with `place.direction`; still confirm live observe pickup/drop after place; rotate/flip recovery when engine allows. |
 | `skill-library/belt-lanes-and-splitters/SKILL.md` | How-only: `orientation.belt.items_move = place_direction` means travel toward `place.direction`; still verify with observe. |

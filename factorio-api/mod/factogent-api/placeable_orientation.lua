@@ -280,6 +280,63 @@ local function build_belt(eproto)
   return { items_move = "place_direction" }
 end
 
+--- Electric-pole supply area + wire reach (consultant add-on for #550 / #546).
+--- supply_area_distance is the radius; square coverage side = 2 * radius (e.g. 3.5 → 7×7).
+--- Two poles connect when distance ≤ min(their max_wire_distance) (vanilla copper rule).
+local function build_electric_pole(eproto)
+  local ok_type, etype = pcall(function()
+    return eproto.type
+  end)
+  if not ok_type or etype ~= "electric-pole" then
+    return nil
+  end
+
+  local supply = nil
+  local ok_s, sdist = pcall(function()
+    return eproto.get_supply_area_distance()
+  end)
+  if ok_s and type(sdist) == "number" then
+    supply = sdist
+  end
+
+  local wire = nil
+  local ok_w, wdist = pcall(function()
+    return eproto.get_max_wire_distance()
+  end)
+  if ok_w and type(wdist) == "number" and wdist > 0 then
+    wire = wdist
+  end
+
+  local circuit = nil
+  local ok_c, cdist = pcall(function()
+    return eproto.get_max_circuit_wire_distance()
+  end)
+  if ok_c and type(cdist) == "number" and cdist > 0 then
+    circuit = cdist
+  end
+
+  if supply == nil and wire == nil then
+    return nil
+  end
+
+  local pole = {}
+  if supply ~= nil then
+    pole.supply_area_distance = supply
+    -- Square power-coverage side length in tiles (tooltip "supply area").
+    pole.supply_area_span = supply * 2
+  end
+  if wire ~= nil then
+    pole.max_wire_distance = wire
+  end
+  if circuit ~= nil then
+    pole.max_circuit_wire_distance = circuit
+  end
+  -- Connection rule for agents (vanilla): poles link when Euclidean distance
+  -- between them is ≤ min(max_wire_distance of each pole).
+  pole.wire_connects_within = "min_max_wire_distance"
+  return pole
+end
+
 --- Build sparse orientation object for a place_result entity prototype, or nil.
 function placeable_orientation.build(eproto)
   if not eproto then
@@ -289,8 +346,9 @@ function placeable_orientation.build(eproto)
   local fluidboxes, by_direction = build_fluid_orientation(eproto)
   local inserter = build_inserter(eproto)
   local belt = build_belt(eproto)
+  local electric_pole = build_electric_pole(eproto)
 
-  if not fluidboxes and not by_direction and not inserter and not belt then
+  if not fluidboxes and not by_direction and not inserter and not belt and not electric_pole then
     return nil
   end
 
@@ -317,6 +375,9 @@ function placeable_orientation.build(eproto)
   end
   if belt then
     orientation.belt = belt
+  end
+  if electric_pole then
+    orientation.electric_pole = electric_pole
   end
 
   return orientation
