@@ -1,5 +1,6 @@
--- Charted-only tile / walkability summary for a bounded area (#358 / #366 / #468).
+-- Charted-only tile / walkability summary for a bounded area (#358 / #366 / #468 / #630).
 -- Same player-collision spirit as move.validate_goal; no god-view beyond fog.
+-- Cliffs are entities (type=cliff); flags.cliff + capped cliffs sample are FoW-gated.
 
 local util = require("util")
 local move = require("move")
@@ -11,6 +12,7 @@ local DEFAULT_RADIUS = 8
 local MAX_RADIUS = 16
 local SAMPLE_CAP = 20
 local COUNTS_CAP = 24
+local CLIFF_SAMPLE_CAP = 20
 
 local function clamp_radius(raw)
   if raw == nil then
@@ -71,7 +73,7 @@ function inspect_terrain.run(args)
   local walkable = 0
   local blocked = 0
   local water_any = false
-  local cliff_any = false
+  local cliff_tile_any = false
   local name_counts = {}
   local sample = {}
 
@@ -96,7 +98,7 @@ function inspect_terrain.run(args)
           water_any = true
         end
         if is_cliff then
-          cliff_any = true
+          cliff_tile_any = true
         end
         if #sample < SAMPLE_CAP then
           sample[#sample + 1] = {
@@ -126,6 +128,53 @@ function inspect_terrain.run(args)
     counts[rows[i].name] = rows[i].count
   end
 
+  -- Cliff entities (SoT for flags.cliff / cliffs sample) — FoW-gated like tiles (#630).
+  local cliff_ents = surface.find_entities_filtered({
+    area = area,
+    type = "cliff",
+  }) or {}
+  local cliff_rows = {}
+  for _, ent in pairs(cliff_ents) do
+    if ent and ent.valid then
+      local pos = ent.position
+      local cx = pos.x
+      local cy = pos.y
+      local chunk = { x = math.floor(cx / 32), y = math.floor(cy / 32) }
+      if agent.is_chunk_explored(force, surface, chunk) then
+        local d2 = (cx - x) * (cx - x) + (cy - y) * (cy - y)
+        cliff_rows[#cliff_rows + 1] = {
+          x = cx,
+          y = cy,
+          name = ent.name,
+          _d2 = d2,
+        }
+      end
+    end
+  end
+  table.sort(cliff_rows, function(a, b)
+    if a._d2 ~= b._d2 then
+      return a._d2 < b._d2
+    end
+    if a.name ~= b.name then
+      return a.name < b.name
+    end
+    if a.x ~= b.x then
+      return a.x < b.x
+    end
+    return a.y < b.y
+  end)
+  local cliff_count = #cliff_rows
+  local cliffs = nil
+  if cliff_count > 0 then
+    cliffs = {}
+    for i = 1, math.min(cliff_count, CLIFF_SAMPLE_CAP) do
+      local row = cliff_rows[i]
+      cliffs[#cliffs + 1] = { x = row.x, y = row.y, name = row.name }
+    end
+  end
+  -- Entity scan is SoT; keep tile-name heuristic as a cheap extra OR.
+  local cliff_any = cliff_count > 0 or cliff_tile_any
+
   local payload = {
     center = { x = x, y = y },
     radius = radius,
@@ -139,6 +188,10 @@ function inspect_terrain.run(args)
     },
     sample = sample,
   }
+  if cliff_count > 0 then
+    payload.cliff_count = cliff_count
+    payload.cliffs = cliffs
+  end
 
   util.flog(
     "inspect_terrain x="
@@ -149,6 +202,8 @@ function inspect_terrain.run(args)
       .. tostring(radius)
       .. " charted="
       .. tostring(charted_tiles)
+      .. " cliffs="
+      .. tostring(cliff_count)
   )
   return util.ok_result(payload)
 end

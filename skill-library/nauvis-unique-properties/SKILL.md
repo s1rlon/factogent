@@ -50,8 +50,11 @@ Nauvis forests and cliff bands are ordinary map entities/tiles.
 
 #### Cliffs / walkability
 
-1. **`inspect_terrain`** — read `flags.cliff`, `walkable` / `blocked`, capped `sample` rows. Prefer this over blind **`move`** probes.
-2. **`move`** to water/cliff/void → sync **`invalid destination`** (no path job). Pick another standable tile from terrain/observe; do not invent a cliff-destruct MCP (none yet — document the gap; do not fake explosives/cliff explosives how).
+Nauvis has cliff bands as map entities. Shared cliff-entity mechanics (filters, `inspect_terrain` sample, compose-before-`move`) live in **`coordinates-and-terrain`** — this section only states the planet fact + Nauvis how pointers.
+
+1. **Find / see cliffs** with **`type=cliff`** on **`observe` / `observe_counts` / `find_nearest`**, or **`inspect_terrain`** **`flags.cliff` + capped `cliffs` sample** — not **`name=cliff`**, and do **not** filter **`force=player`** (cliffs are usually **neutral**). Full how: **`coordinates-and-terrain`**.
+2. Prefer **`inspect_terrain`** / observe over blind **`move`** probes before long hops near cliff bands. **`walkable`/`blocked`** stay **tile** collision — grass under a cliff can still look walkable while `flags.cliff` is true.
+3. **`move`** to water/cliff/void → sync **`invalid destination`** (no path job). Pick another standable tile from terrain/observe; do not invent a cliff-destruct MCP (none yet — document the gap; do not fake explosives/cliff explosives how). Empty `cliffs` / `flags.cliff=false` is not a pathfinder-escape signal.
 
 ## Errors
 
@@ -62,6 +65,7 @@ Nauvis forests and cliff bands are ordinary map entities/tiles.
 | `cannot place` on `offshore-pump` | Not a valid water-edge tile/facing — re-preview; never “place on open water” by guess |
 | `find_nearest` / observe no `crude-oil` | Chart farther; never invent patches |
 | `invalid destination` | Water/cliff/void — re-`inspect_terrain`; new goal |
+| empty find/observe with `name=cliff` or `force=player` | Use **`type=cliff`** and omit force — see **`coordinates-and-terrain`** |
 | empty find/observe with `name=tree` | Use **`type=tree`** (or a live prototype `name`) — full chop SoT: **`chop-tree`** |
 | `unknown entity (use prototype…)` on `mine` | Pass live tree prototype from observe/`find_nearest`, not type id `tree` (full chop SoT: **`chop-tree`**) |
 | `no resource` after tree fell / on stump | Expected — check wood inventory; pick another living tree; see **`chop-tree`** |

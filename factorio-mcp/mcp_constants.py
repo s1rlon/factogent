@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.54"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.55"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -80,10 +80,13 @@ SERVER_INSTRUCTIONS = (
     "spacing can be chosen before stamp; tile/equipment items may include sparse "
     "move_speed (walking_speed_modifier / movement_bonus) — compose "
     "get_research for tech prereqs/science_cost (not live craftable counts). "
-    "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog). "
+    "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog; "
+    "cliffs are entities — flags.cliff + capped cliffs sample under FoW, not tile-name "
+    "alone). "
     "Find the nearest explored entity/resource with find_nearest (vision/chart explored; "
     "empty hit when none in explored area — not a god-view / observe substitute; "
-    "trees: filter type=tree — there is no entity named tree). "
+    "trees: filter type=tree — there is no entity named tree; cliffs: type=cliff, not "
+    "name=cliff / force=player). "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
     "multi-site scan; engine can_place_entity, explored-only; single-point may include "
     "optional reason when placeable:false; compose inspect_terrain → "
@@ -233,14 +236,17 @@ _OBSERVE_FILTER_PROPERTIES: dict[str, Any] = {
         **_STRING_OR_STRING_ARRAY,
         "description": (
             "Entity type filter (string or short array; OR within key). "
-            "Use type=tree for any living tree — not name=tree."
+            "Use type=tree for any living tree — not name=tree. "
+            "Use type=cliff for cliffs (many cliff-* prototypes; usually neutral — "
+            "do not force=player)."
         ),
     },
     "name": {
         **_STRING_OR_STRING_ARRAY,
         "description": (
             "Entity prototype name filter (string or short array; OR within key). "
-            "Exact prototypes only (e.g. tree-05, dry-hairy-tree) — no entity named tree."
+            "Exact prototypes only (e.g. tree-05, dry-hairy-tree) — no entity named tree. "
+            "Cliffs: prefer type=cliff over name=cliff."
         ),
     },
     "ghost_name": {
@@ -845,10 +851,13 @@ TOOLS: list[dict[str, Any]] = [
             "Read a compact explored-only tile/walkability summary around (x, y) "
             "(default radius 8, max 16). Skips unexplored chunks (force player "
             "vision/chart explored) — no god-view beyond fog. Returns counts, "
-            "walkable/blocked tallies (same player-collision spirit as move "
-            "validate_goal), optional water/cliff flags, and a capped sample "
-            "(≤20 rows). Prefer this over probing move for water/cliffs. "
-            "Unexplored-only queries return an empty charted payload (ok), not an error."
+            "walkable/blocked tallies (tile collision only — same spirit as move "
+            "validate_goal), flags.water / flags.cliff, capped tile sample (≤20), "
+            "and when charted cliffs exist: cliff_count plus capped cliffs[{x,y,name}] "
+            "(≤20, nearest-first; omit when empty). Cliffs are entities (type=cliff); "
+            "flags.cliff is FoW-gated entity SoT (tile-name heuristic secondary). "
+            "Prefer this over probing move for water/cliffs. Unexplored-only queries "
+            "return an empty charted payload (ok), not an error."
         ),
         "inputSchema": {
             "type": "object",
@@ -877,10 +886,12 @@ TOOLS: list[dict[str, Any]] = [
             "max_radius (default 256, hard max 1024). Requires at least one of "
             "name / type / resource_name. Unified nearest across requested filters. "
             "Trees: use type=tree (many prototypes; no entity named tree — name=tree "
-            "misses). Unexplored chunks never contribute hits. No match in explored "
-            "area → ok with hit omitted (stable empty/none), not an error. Compact "
-            "hit only — not a full observe page. Distinct from observe (≤64 local) "
-            "and world-state.nearest_resource (in-box over one observe payload)."
+            "misses). Cliffs: use type=cliff (many cliff-* prototypes; usually neutral "
+            "— omit force or do not force=player; name=cliff misses). Unexplored "
+            "chunks never contribute hits. No match in explored area → ok with hit "
+            "omitted (stable empty/none), not an error. Compact hit only — not a full "
+            "observe page. Distinct from observe (≤64 local) and "
+            "world-state.nearest_resource (in-box over one observe payload)."
         ),
         "inputSchema": {
             "type": "object",
@@ -891,14 +902,16 @@ TOOLS: list[dict[str, Any]] = [
                     **_STRING_OR_STRING_ARRAY,
                     "description": (
                         "Entity prototype name filter (string or short array). "
-                        "Exact prototypes only (e.g. tree-05) — no entity named tree."
+                        "Exact prototypes only (e.g. tree-05) — no entity named tree. "
+                        "Cliffs: prefer type=cliff over name=cliff."
                     ),
                 },
                 "type": {
                     **_STRING_OR_STRING_ARRAY,
                     "description": (
                         "Entity type filter (string or short array). "
-                        "Use type=tree for any living tree."
+                        "Use type=tree for any living tree; type=cliff for cliffs "
+                        "(usually neutral — do not force=player)."
                     ),
                 },
                 "resource_name": {
