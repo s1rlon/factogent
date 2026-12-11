@@ -45,15 +45,15 @@ Canonical shape for **how-skills** (mechanic tutorials). Keep one predictable sk
 |---|---|
 | `setup-mining-drill` | How to place + power a mining drill on a real ore patch (`entity` / `resource_name`; output port dumps to ground or chest/furnace/belt; #182, was #10 burner-only) |
 | `chop-tree` | How to chop living trees for wood via `mine` (find with `type=tree` not `name=tree`; few-second fell, optional stump corpse that is buildable / does not block place, inventory check; duration is a gate not a 10s ritual; surface-agnostic) |
-| `pickup-placed-entities` | How to pick up / deconstruct placed entities via `mine` (belts, inserters, poles, pipes, machines, …; no separate building-deconstruct tool; ground piles → `pickup_items`; mine then re-place when rearranging) |
+| `pickup-placed-entities` | How to pick up / deconstruct placed entities via `mine` (belts, inserters, poles, pipes, machines, …; place-result item **plus all entity inventory contents** → character main; no separate building-deconstruct tool; ground piles → `pickup_items`; mine then re-place when rearranging) |
 | `coordinates-and-terrain` | How Factorio coordinates, surfaces, terrain, entity→tile `.5` centers, footprints, reach distances (place build≈10 / interact≈10 / resource mine≈2.7 / `pickup_items` ≈1), character move speed (~9 tiles/s base; path tiles / exos), `drop_position` vs entity position, and charting/FoW work for MCP `place` / `move` / `observe` / `mine` / `pickup_items` / interact (how-only; surface-agnostic) |
 | `ghost-placement` | How construction ghosts vs `place_preview` greens relate to `place` / build reach / collision; read `get_item`/`observe` boxes; MCP `place` stamps real entities not ghosts (how-only; surface-agnostic) |
 | `smelt-in-stone-furnace` | How to place/fuel furnace, load ore, take plates (#10) |
 | `burner-iron-plates` | How to run the early iron-plate loop (#10) |
 | `burner-copper-plates` | How to run the early copper-plate loop (#13) |
-| `make-red-science` | How to unlock + hand-craft `automation-science-pack` on 2.1 (electronics→craft lab trigger; #13/#227) |
-| `hand-craft` | How to hand-craft any unlocked recipe via MCP `craft` — prefer leaf ingredients; engine `allow_intermediates` autocrafts; surface-agnostic ([#182](https://github.com/s1rlon/factogent/issues/182)) |
-| `lab-research-automation` | How to place/feed a lab → `set_research` by tech `name` + pack item(s) from live `get_research`; Automation is the worked example; power via `power-poles-and-steam` (#252/#261/#403) |
+| `make-red-science` | How to unlock + hand-craft `automation-science-pack` on 2.1 (electronics→craft lab `research_trigger` completes instantly — no `set_research`; #13/#227) |
+| `hand-craft` | How to hand-craft any unlocked recipe via MCP `craft` — prefer leaf ingredients; engine `allow_intermediates` autocrafts; trigger unlocks are instant (no `set_research`); surface-agnostic ([#182](https://github.com/s1rlon/factogent/issues/182)) |
+| `lab-research-automation` | How to place/feed a lab → `set_research` by tech `name` + pack item(s) from live `get_research`; trigger techs complete instantly when met (no `set_research`); Automation is the pack-lab worked example; power via `power-poles-and-steam` (#252/#261/#403) |
 | `craft-place-crafting-machine` | How to craft+place a crafting-machine `name` (e.g. `assembling-machine-1`); after place configure recipe via MCP **`set_recipe`** (#290 / [#182](https://github.com/s1rlon/factogent/issues/182) / [#373](https://github.com/s1rlon/factogent/issues/373)) |
 | `inserter-mechanics` | How to place/fuel/verify inserters (all tiers via `name`); insertion limits + burner self-fuel (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `belt-lanes-and-splitters` | How to place belts/splitters; two lanes + splitter lane preservation via observe (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |

@@ -1,11 +1,11 @@
 ---
 name: make-red-science
-description: How to unlock and hand-craft automation-science-pack on Factorio 2.1 via Factorio MCP — electronics→craft lab trigger, then craft/get_craft_queue/get_inventory.
+description: How to unlock and hand-craft automation-science-pack on Factorio 2.1 via Factorio MCP — electronics→craft lab research_trigger (instant; no set_research), then craft/get_craft_queue/get_inventory.
 ---
 
 # Make red science
 
-Hold ≥1 **`automation-science-pack`**. Hand-craft is OK once the recipe is **force-enabled** (assemblers need Automation research). On Factorio **2.1**, the pack recipe starts **locked** until the craft-`lab` research trigger fires.
+Hold ≥1 **`automation-science-pack`**. Hand-craft is OK once the recipe is **force-enabled** (assemblers need Automation research). On Factorio **2.1**, the pack recipe starts **locked** until the craft-`lab` **`research_trigger`** fires — that trigger tech researches **instantly** when met; do **not** **`set_research`** it (pack/lab **`set_research`** → **`lab-research-automation`**).
 
 **Parameters** (caller / SI supplies; this skill does not pick goals):
 
@@ -21,9 +21,9 @@ Need red science packs in character inventory and the pack recipe may still be l
 ## Workflow
 
 1. **`get_inventory`** — need enough `iron-plate` + `copper-plate` for unlock crafts and the pack (prefer full inventory). Never invent.
-2. Missing iron → `burner-iron-plates`; missing copper → `burner-copper-plates`. Smelting enough plates also advances early `research_trigger` techs (`steam-power`, `electronics`).
+2. Missing iron → `burner-iron-plates`; missing copper → `burner-copper-plates`. Smelting enough plates also advances early **`research_trigger`** techs (`steam-power`, `electronics`) — those complete **instantly** when their trigger is met; no **`set_research`**.
 3. **`craft`** `automation-science-pack`. Prefer **plates-only** once unlocked — the engine autocrafts `iron-gear-wheel` intermediates (`allow_intermediates`; general hand-craft how → **`hand-craft`**). Do **not** treat `iron-stick` as an early probe (it stays locked mid-game).
-4. If craft returns **`recipe locked`**: after `electronics`, craft `copper-cable` → `electronic-circuit` → gears / `transport-belt` as needed → craft a **`lab` item** (holding the item fires the pack tech trigger). Then retry pack craft. Poll **`get_craft_queue`** / **`get_inventory`**.
+4. If craft returns **`recipe locked`**: after `electronics`, craft `copper-cable` → `electronic-circuit` → gears / `transport-belt` as needed → craft a **`lab` item** (holding/completing the item meets tech `automation-science-pack`’s **`research_trigger`** and researches it instantly — confirm with **`get_research`**; never `set_research` that tech). Then retry pack craft. Poll **`get_craft_queue`** / **`get_inventory`**.
 5. Confirm pack in main via **`get_inventory`**.
 
 Vanilla ids: `copper-cable`, `electronic-circuit`, `iron-gear-wheel`, `transport-belt`, `lab`, `automation-science-pack`.

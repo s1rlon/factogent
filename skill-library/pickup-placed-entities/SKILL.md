@@ -1,11 +1,11 @@
 ---
 name: pickup-placed-entities
-description: How to pick up / deconstruct placed entities via Factorio MCP mine — machines, belts, inserters, poles, pipes, chests, …; no separate building-deconstruct tool; ground piles use pickup_items; mine then re-place when rearranging; surface-agnostic.
+description: How to pick up / deconstruct placed entities via Factorio MCP mine — machines, belts, inserters, poles, pipes, chests, …; mine returns the place-result item plus all entity inventory contents to character main; no separate building-deconstruct tool; ground piles use pickup_items; mine then re-place when rearranging; surface-agnostic.
 ---
 
 # Pickup placed entities
 
-**`mine`** on a **placed, minable building** is the expected **building pickup / deconstruct** path — same as vanilla hand-mining a machine. There is **no** separate building-deconstruct MCP. Returning the place-result item (and often fuel / machine contents) to character main, then **`place`** again, is how you rearrange a factory. That success is **not a bug**. **Loose ground piles** → **`pickup_items`** (not this skill).
+**`mine`** on a **placed, minable building** is the expected **building pickup / deconstruct** path — same as vanilla hand-mining a machine. There is **no** separate building-deconstruct MCP. Mining / picking up a placed entity returns the **place-result item** and **all of that entity’s inventory contents** (fuel, input, output, chest stacks, lab packs, …) into character **main**, then **`place`** again is how you rearrange a factory. That success is **not a bug**. Verify with **`get_inventory`** — do not invent loot tables or assume the machine was empty. **Loose ground piles** → **`pickup_items`** (not this skill).
 
 Shared mechanic — surface-agnostic. Act only through Factorio MCP (`factorio_*`).
 
@@ -25,23 +25,23 @@ Need to clear a tile, move a belt/inserter/pole/pipe run, fix a wrong placement,
 ### What `mine` covers here
 
 1. **Anything you placed that Factorio will hand-mine** — including **belts** (and underground / splitters), **inserters**, **electric poles**, **pipes** / pipe-to-ground / pumps, chests, furnaces, drills, assemblers, boilers, engines, walls/gates/turrets, logistic chests, … — not only “big machines.”
-2. Progressive **`mining_state`** returns the **place-result item** to character **main** (burner fuel and some machine contents often come back too — verify with **`get_inventory`** / live observe; do not invent loot tables).
+2. Progressive **`mining_state`** returns the **place-result item** **and all inventory contents** from that entity into character **main** (fuel + every machine/chest/lab stack the engine hand-mines with the building). Confirm before/after with **`get_inventory`** / live observe — do not invent loot tables.
 3. **Not** this skill: living **trees** → **`chop-tree`**; **item-on-ground** piles → **`pickup_items`** (compose `move` into ≈1 tile); **resources** → miner / plate skills (`setup-mining-drill`, …).
 
 ### MCP sequence (one entity)
 
 1. **`observe`** the entity — confirm `name`, `position`, footprint. Prefer aiming the body center, not an adjacent ore tile under a covering machine.
-2. **`get_inventory`** — note counts for the place-result item (and fuel if relevant) so you can verify the pickup.
+2. **`get_inventory`** — note counts for the place-result item **and** any fuel / input / output / chest stacks you expect to recover so you can verify the full pickup.
 3. **`move`** within **reach ≈10** tiles (same as place / `set_recipe` interact — not ore’s **≈2.7**; see **`coordinates-and-terrain`**); poll **`get_state.agent.position`** / `moving` until settled.
 4. **`mine`** at the entity coords with optional **`name=<prototype>`** so find prefers that building. Omit short tree-style duration rituals — a placed building usually finishes quickly under the default gate; poll **`get_state.agent.mining`** until clear.
-5. **`get_inventory`** — confirm the item (and expected contents) returned. **`observe`** — entity gone from that tile.
+5. **`get_inventory`** — confirm the place-result item **and** the entity’s former inventory contents landed in **main**. **`observe`** — entity gone from that tile.
 6. **Re-`place`** at the new tile when rearranging (compose the matching place skill: belts → `belt-lanes-and-splitters`, inserters → `inserter-mechanics`, poles/steam → `power-poles-and-steam`, pipes → `fluid-pipe-networks`, assemblers → `craft-place-crafting-machine`, …). Clearance / `.5` centers → **`coordinates-and-terrain`**.
 
 ### Intentional vs accidental
 
 | Intent | Expected |
 |---|---|
-| Mine a belt / inserter / pole / pipe / machine you mean to move | Pickup — item in inventory; re-place. Prefer **`name=<machine>`** / body aim |
+| Mine a belt / inserter / pole / pipe / machine you mean to move | Pickup — place-result item **plus all its inventory contents** in character main; re-place. Prefer **`name=<machine>`** / body aim |
 | Mine ore / piles **under** a drill **or assembler / other machine** footprint | Accidental deconstruct risk. Sync **`blocked by entity (<name>)`** when find is the pile/resource under a covering building — do **not** mine. Clear piles with **`pickup_items`** after **`move`** into ≈1 tile; hand-mine **adjacent uncovered** ore only; or intentionally pick up the machine with **`name=<machine>`** |
 
 Do **not** file “mine destroyed my building” as a tool bug when you aimed a placed entity (or its footprint) on purpose. Do **not** invent mining under cover to clear piles — walk in range and **`pickup_items`**.

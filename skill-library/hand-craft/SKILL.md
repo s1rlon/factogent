@@ -49,7 +49,7 @@ When `has_more` is false, `next_offset` is null — stop. Optional `prefix` ANDs
 
 | MCP / mod text | What to do |
 |---|---|
-| `recipe locked` | Force recipe disabled — unlock via tech / research_trigger path (`get_item` / `get_research`); gathering more of the same ingredients will not help |
+| `recipe locked` | Force recipe disabled — unlock via tech / **`research_trigger`** path (`get_item` / `get_research`); trigger techs research **instantly** when met (no **`set_research`**). Gathering more of the same ingredients will not help |
 | `not hand-craftable` | Furnace/smelting, fluid recipes, or disabled hand craft — use machine / smelt skills |
 | `missing ingredients` | Recipe enabled + hand-craftable but inventory short of leaf (or intermediate) inputs — gather/smelt; never invent |
 | `unknown recipe` / `bad arguments` | Wrong id / args — re-`get_item` (empty list call without `filter`/`prefix` is `bad arguments`) |
