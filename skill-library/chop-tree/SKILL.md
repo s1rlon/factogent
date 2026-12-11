@@ -48,8 +48,8 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 
 1. **`get_inventory`** — note current `wood`.
 2. **Find a living tree** — **`observe`** / **`observe_counts`** / **`find_nearest`** with **`type=tree`** (category filter — preferred first search). Factorio has many tree prototypes (`tree-01`…, `dry-hairy-tree`, …) and **no** entity named `tree`; **`name=tree` always misses**. After a hit, use that row’s concrete **`name`** for later filters / **`mine`**. Optional: filter `name` with a known live prototype only. Skip names ending in `-stump`.
-3. **`move`** within **reach ≈10** tiles (tree `mine` uses character reach, not the short **≈2.7** ore resource-reach — see **`coordinates-and-terrain`**); poll **`get_state.agent.position`** / `moving` until settled. (Optional nested `mine.move` when already targeting one tree.)
-4. **`mine`** at the tree coords with the live prototype **`name`** (never type id `tree`) — **omit `duration`**. Sync reply is prompt: `ok` + `status=mining` (and usually `duration_ticks=600` as the gate). Do **not** cancel mid-job with a new `move`/`mine` (cancel can leave a stump).
+3. **`move`** to a **clear stand beside** the tree, within **reach ≈10** (tree `mine` uses character reach, not the short **≈2.7** ore resource-reach — see **`coordinates-and-terrain`**). Do **not** pass the living tree’s entity **`position` (center)** as the `move` goal — trees collide with the player; exact centers sync **`invalid destination`**. Pick an open neighbor tile (≥1 away from the center for a real walk); poll **`get_state.agent.position`** / `moving` until settled. (Optional nested `mine.move` to that stand when already targeting one tree.)
+4. **`mine`** at the **tree** coords (entity center is fine for `mine` aim) with the live prototype **`name`** (never type id `tree`) — **omit `duration`**. Sync reply is prompt: `ok` + `status=mining` (and usually `duration_ticks=600` as the gate). Do **not** cancel mid-job with a new `move`/`mine` (cancel can leave a stump).
 5. **Poll** **`get_state.agent.mining`** until mining clears (typically a few seconds). Then **`get_inventory`** — confirm wood increased.
 6. **Stop on that tile.** If `observe` shows `*-stump` (`type=corpse`) or the living name is gone, pick **another living** tree for more wood. Sync `no resource` on remine is **expected**, not a broken tool. A leftover stump is fine to **`place`** over — compose place skills; do not chop again just to “clear” it.
 
@@ -65,7 +65,7 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 | `no resource` right after wood gained / living tree gone | **Success path done** — do not remine stump or same coords; chop a **new** living tree |
 | `no resource` on `*-stump` | Expected — stumps are not trees; leave them (they are **buildable** corpses, not blockers) |
 | empty wood delta after settle | Wrong target, cancelled mid-mine, or out of range — re-search with **`type=tree`**; omit `duration` (short values floor to 10 on trees) |
-| `invalid destination` / walk errors | Fix stand tile via **`inspect_terrain`** / **`move`**; then mine |
+| `invalid destination` / walk errors | Often aimed at the **tree center** (or another entity blocker) — re-`observe`, pick a **clear stand beside** the tree (do not trust `inspect_terrain.walkable` alone under forests); then mine |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
 
