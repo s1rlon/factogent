@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.55"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.56"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -1004,10 +1004,13 @@ TOOLS: list[dict[str, Any]] = [
             "(AAI-style; no travel teleport). Ensures goal-chunk generation with FoW "
             "frontier expand (#604); rejects invalid destinations sync "
             "(water/cliff/void/occupied exact goals → invalid destination; rare "
-            "post-ensure gen failure) before pathing. Already within ~1 tile → "
-            "sync status=arrived (no path). "
-            "Else status=moving; poll get_state.agent.position / moving / last_error "
+            "post-ensure gen failure) before pathing. Distance <1 tile → sync "
+            "status=arrived with reason=already_there (no path / no micro-walk). "
+            "Distance ≥1 tile must path (1-tile floor #508); settle within "
+            "PATH_GOAL_RADIUS=0.5 of goal (#633). Else status=moving; poll "
+            "get_state.agent.position / moving / last_error "
             "(unreachable/stuck async after accept). "
+            "For displacement (step off footprint), aim ≥1 (often ≥2) away. "
             f"Vanilla running_speed {CHARACTER_RUNNING_SPEED_TILES_PER_TICK} "
             f"tiles/tick ≈ {CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS:g} "
             "tiles/s @ 60 UPS (path tiles / exoskeleton modify; do not treat "

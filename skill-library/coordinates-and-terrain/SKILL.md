@@ -102,7 +102,8 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 1. Prefer **`inspect_terrain`** `x,y` (optional `radius`, `surface`) for tile names, **`walkable`/`blocked`** (**tile** collision SoT), **`flags.water`**, and cliff presence via **`flags.cliff` + capped `cliffs[{x,y,name}]`** (omit when empty). Do **not** probe **`move`** as the primary water/cliff oracle.
 2. **Cliffs are entities** (`type=cliff`, many `cliff-*` prototypes, usually **neutral**) — not tiles named `"cliff"`. Prefer **`inspect_terrain`** entity sample / flag and/or **`observe` / `observe_counts` / `find_nearest` with `type=cliff`** (not `name=cliff`; do **not** `force=player`). Compose terrain/observe before long **`move`** hops near cliff bands. Empty `cliffs` / `flags.cliff=false` means no charted cliffs in the radius — it does **not** mean pathfinder escape from a pocket.
 3. **`move`** validates the **exact goal tile** (ensures the goal chunk is generated with FoW frontier expand, then player-standable in a tight radius). Bad goals → sync **`invalid destination`** (water/cliff/blocked — no path started). Does **not** hard-wall at the initial gen pad (~±224). Prefer terrain inspect, then pick a standable neighbor. Re-issuing **`move`** mid-walk cancels the in-flight path, micro-unsticks the start if needed, then re-paths — do **not** treat cancel as a permanent brick.
-4. Poll **`get_state.agent.position`** / `moving` / `last_error` until settled after a valid **`move`**. Use the **≈9 tiles/s** thumb above only to avoid absurd waits — never skip polling; path tiles / exos change the real rate.
+4. **1-tile floor (#508 / #633):** Euclidean distance **`<1`** → sync **`arrived`** + **`reason=already_there`** (optional `distance`; no path / no micro-walk). Distance **`≥1`** (including exactly 1.0) **must path** — poll until settled; expect settle within a tight stop (`PATH_GOAL_RADIUS=0.5`), not ~1–2 tiles short. For **displacement** (step off footprint, clear pad), aim an integer stand tile **≥1** (often ≥2 / past half-footprint) away — do **not** issue sub-1 nudges hoping for motion. Keep cancel micro-unstick + ≈9 tiles/s + poll discipline.
+5. Poll **`get_state.agent.position`** / `moving` / `last_error` until settled after a valid **`move`**. Use the **≈9 tiles/s** thumb above only to avoid absurd waits — never skip polling; path tiles / exos change the real rate.
 
 ### Charting / fog of war
 
@@ -118,7 +119,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 ### Compose for place / move / observe
 
 1. **Read** — `get_state` (agent position / surface) → `get_item` footprint → `inspect_terrain` / `place_preview` (charted) → `observe` for live entities/ports.
-2. **Move** — standable charted goal → `move` → poll position (≈9 tiles/s base; path/exo modifiers above).
+2. **Move** — standable charted goal **≥1** away when displacement is the intent → `move` → poll position (≈9 tiles/s base; path/exo modifiers above). Sub-1 aims may sync `arrived`/`already_there` with no motion.
 3. **Place** — stand off the footprint, within **build distance ≈10** → `place` with **center** aim (odd prefer `.5`, even prefer integer) → re-`observe` snapped `position`, `direction`/`mirroring`, ports, footprint tiles from that center. Successful **`place`** vacuums loose piles inside the new footprint into **main**; use **`pickup_items`** for piles outside the stamp or leftovers.
 4. **Mine / interact** — resources within **≈2.7**; trees / buildings / `set_recipe` / insert-take within **≈10** (table above).
 5. Cross-link machine procedures (`setup-mining-drill`, `inserter-mechanics`, `power-poles-and-steam`, …) without restating their full loops here.
@@ -128,7 +129,8 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 | MCP / mod text | What to do |
 |---|---|
 | `invalid destination` | Goal tile blocked / water / cliff — **`inspect_terrain`**, pick another standable tile; do not keep probing `move` |
-| `cannot place: character on footprint` | Character collides with the pad — **`move`** off the footprint (still within build ≈10); retry `place` / check single-point **`place_preview`** `reason` |
+| `arrived` + `reason=already_there` | Goal was **`<1`** tile — no walk started; if you needed displacement, re-aim an integer stand **≥1** (often ≥2) away |
+| `cannot place: character on footprint` | Character collides with the pad — **`move`** off the footprint (still within build ≈10; aim ≥1 away); retry `place` / check single-point **`place_preview`** `reason` |
 | `cannot place: occupied by <name>` | Living tree / rock / machine / belt / pole / pipe (etc.) overlaps — re-`observe`; **`mine`** owned blockers or re-aim clear tiles |
 | `cannot place: water` / `cliff` / `terrain` | Bad land / coast — **`inspect_terrain`** + re-aim; do not blind-probe |
 | `cannot place` (bare) | Unclassified engine reject (fluid-mix, offshore wrong-edge, …) — re-`observe` / **`place_preview`**; never invent clearance or NW-corner aims |

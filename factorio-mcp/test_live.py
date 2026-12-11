@@ -1010,7 +1010,7 @@ class TestLive(unittest.TestCase):
             session.close()
 
     def test_move_goal_validation_polish(self) -> None:
-        """#387/#389: water/occupied → sync invalid; short → arrived; land → moving.
+        """#387/#389/#508: water/occupied → sync invalid; under-1 → already_there; land → moving.
 
         Live gate seed: ``284042001``. Deep ``water`` tiles near (-64,-57) on that
         seed (QA's (-27|-28|-29,-46) are grass here — use engine water, not those).
@@ -1050,8 +1050,8 @@ class TestLive(unittest.TestCase):
                 self.assertEqual(water["content"][0]["text"], "invalid destination")
                 print(f"[live] water goal ({wx},{wy}) → invalid destination")
 
-            # Short goal from current position → arrived (no path / no last_error).
-            short_x = float(pos["x"]) + 0.7
+            # Under-1 goal → arrived + reason=already_there (no path / no last_error).
+            short_x = float(pos["x"]) + 0.5
             short_y = float(pos["y"])
             short = session.request(
                 "tools/call",
@@ -1061,6 +1061,9 @@ class TestLive(unittest.TestCase):
             short_payload = json.loads(short["content"][0]["text"])
             self.assertTrue(short_payload.get("ok"))
             self.assertEqual(short_payload.get("status"), "arrived")
+            self.assertEqual(short_payload.get("reason"), "already_there")
+            self.assertIsNotNone(short_payload.get("distance"))
+            self.assertLess(float(short_payload.get("distance")), 1.0)
             self.assertIsNone(short_payload.get("moving"))
             after_short = session.request("tools/call", {"name": "get_state", "arguments": {}})
             after_agent = json.loads(after_short["result"]["content"][0]["text"]).get("agent") or {}
@@ -1068,7 +1071,7 @@ class TestLive(unittest.TestCase):
             self.assertAlmostEqual(float(after_pos.get("x", 0)), float(pos["x"]), delta=0.05)
             self.assertAlmostEqual(float(after_pos.get("y", 0)), float(pos["y"]), delta=0.05)
             self.assertNotEqual(after_agent.get("last_error"), "unreachable")
-            print(f"[live] short goal → arrived; pos unchanged {after_pos}")
+            print(f"[live] short goal → arrived/already_there; pos unchanged {after_pos}")
 
             # Nearby land beyond already-there → moving and makes progress.
             land_x = float(pos["x"]) + 4.0
@@ -1257,10 +1260,159 @@ class TestLive(unittest.TestCase):
                 },
             )["result"]
             self.assertFalse(short.get("isError"), short)
-            self.assertEqual(
-                json.loads(short["content"][0]["text"]).get("status"), "arrived"
-            )
+            short_payload = json.loads(short["content"][0]["text"])
+            self.assertEqual(short_payload.get("status"), "arrived")
+            self.assertEqual(short_payload.get("reason"), "already_there")
             print("[live] controls: water invalid + short arrived OK")
+        finally:
+            session.close()
+
+    def test_move_short_floor_and_stop_distance(self) -> None:
+        """#508/#633: under-1 already_there; ≥1 paths; long walk not ~1–2 short.
+
+        Live gate seed: ``284042001`` on open standable ground near spawn.
+        """
+        import math
+        import time
+
+        session = McpSession()
+        try:
+            session.initialize()
+
+            def _agent() -> dict:
+                st = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                self.assertFalse(st["result"].get("isError"), st)
+                return json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
+
+            def _wait_settled(max_loops: int = 50) -> dict:
+                cur = _agent()
+                for _ in range(max_loops):
+                    if not cur.get("moving"):
+                        return cur
+                    time.sleep(0.4)
+                    cur = _agent()
+                return cur
+
+            def _dist(a: dict, gx: float, gy: float) -> float:
+                return math.hypot(float(a.get("x", 0)) - gx, float(a.get("y", 0)) - gy)
+
+            warm = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 3.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(warm.get("isError"), warm)
+            start = _wait_settled()
+            pos = start.get("position") or {}
+            x0 = float(pos.get("x", 0))
+            y0 = float(pos.get("y", 0))
+            print(f"[live] short-floor start pos=({x0},{y0})")
+
+            # ~0.5 → sync arrived + reason=already_there; position unchanged.
+            under = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": x0 + 0.5, "y": y0}},
+            )["result"]
+            self.assertFalse(under.get("isError"), under)
+            under_payload = json.loads(under["content"][0]["text"])
+            self.assertEqual(under_payload.get("status"), "arrived")
+            self.assertEqual(under_payload.get("reason"), "already_there")
+            after_under = _agent().get("position") or {}
+            self.assertAlmostEqual(float(after_under.get("x", 0)), x0, delta=0.05)
+            self.assertAlmostEqual(float(after_under.get("y", 0)), y0, delta=0.05)
+            print("[live] under-1 → already_there; pos unchanged")
+
+            # ≈1.0 / ≈1.2 / ≈2.0 → moving, displacement, settle within PATH_GOAL_RADIUS.
+            for offset in (1.0, 1.2, 2.0):
+                cur = _agent().get("position") or after_under
+                cx = float(cur.get("x", x0))
+                cy = float(cur.get("y", y0))
+                gx = cx + offset
+                gy = cy
+                before = {"x": cx, "y": cy}
+                hop = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": gx, "y": gy}},
+                )["result"]
+                if hop.get("isError"):
+                    # Local collision — try opposite side once.
+                    gx = cx - offset
+                    hop = session.request(
+                        "tools/call",
+                        {"name": "move", "arguments": {"x": gx, "y": gy}},
+                    )["result"]
+                self.assertFalse(hop.get("isError"), hop)
+                hop_payload = json.loads(hop["content"][0]["text"])
+                self.assertEqual(
+                    hop_payload.get("status"),
+                    "moving",
+                    f"offset={offset} expected pathing move, got {hop_payload}",
+                )
+                settled = _wait_settled()
+                spos = settled.get("position") or {}
+                moved = _dist(spos, before["x"], before["y"]) > 0.2
+                self.assertTrue(moved, f"offset={offset} made no displacement")
+                final_d = _dist(spos, gx, gy)
+                self.assertLess(
+                    final_d,
+                    1.0,
+                    f"offset={offset} settled {final_d:.3f} from goal (want <1)",
+                )
+                print(
+                    f"[live] offset={offset} → moving; settle d={final_d:.3f} "
+                    f"at ({spos.get('x')},{spos.get('y')})"
+                )
+
+            # Longer charted leg (≥10) must not stop ~1–2 short (#633).
+            cur = _agent().get("position") or {}
+            cx = float(cur.get("x", x0))
+            cy = float(cur.get("y", y0))
+            far_x = cx + 12.0
+            far_y = cy
+            far = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": far_x, "y": far_y}},
+            )["result"]
+            if far.get("isError"):
+                far_x = cx - 12.0
+                far = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": far_x, "y": far_y}},
+                )["result"]
+            self.assertFalse(far.get("isError"), far)
+            self.assertEqual(json.loads(far["content"][0]["text"]).get("status"), "moving")
+            far_settled = _wait_settled(max_loops=80)
+            far_pos = far_settled.get("position") or {}
+            far_d = _dist(far_pos, far_x, far_y)
+            self.assertLess(
+                far_d,
+                1.0,
+                f"long walk settled {far_d:.3f} from goal (want ≪1; #633)",
+            )
+            print(f"[live] long walk settle d={far_d:.3f} (not 1–2 short)")
+
+            # Controls: water sync-invalid; under-1 still already_there.
+            water = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": -64.0, "y": -57.0}},
+            )["result"]
+            self.assertTrue(water.get("isError"), water)
+            self.assertEqual(water["content"][0]["text"], "invalid destination")
+            cur_pos = _agent().get("position") or far_pos
+            short = session.request(
+                "tools/call",
+                {
+                    "name": "move",
+                    "arguments": {
+                        "x": float(cur_pos.get("x", 0)) + 0.5,
+                        "y": float(cur_pos.get("y", 0)),
+                    },
+                },
+            )["result"]
+            self.assertFalse(short.get("isError"), short)
+            short_payload = json.loads(short["content"][0]["text"])
+            self.assertEqual(short_payload.get("status"), "arrived")
+            self.assertEqual(short_payload.get("reason"), "already_there")
+            print("[live] short-floor controls: water invalid + already_there OK")
         finally:
             session.close()
 
