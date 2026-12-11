@@ -29,7 +29,7 @@ You already need packs of a chosen `name` produced by an assembling machine (not
 5. **Feed ingredients** — from live **`get_item`** rows for `name`, ensure ingredients in character main (**`get_inventory`**) or upstream machines. **`insert`** each item into assembler `inventory=input` (never into `output`). For continuous lines, compose **`inserter-mechanics`** / **`belt-lanes-and-splitters`** / **`machine-to-machine-feed`** when those skills are loaded — this skill does not redesign factory layouts.
 6. **Oil / chem intermediates** (when `get_item` lists them for the chosen pack, e.g. many blue-pack paths) — compose **`oil-processing-basics`** / plate / circuit / engine skills as needed. Do not re-teach oil or steel here.
 7. **Poll** — **`get_entity_inventory`** / **`observe`** / **`observe_counts`** until `output` holds the pack `name`. Crafting is real-time; no same-tick products. Bound the wait; if empty, check power, recipe, input, and blocked output.
-8. **`take`** packs from `output` into character main, or leave them for inserters feeding labs. Lab **place / feed / `set_research`** stays in **`lab-research-automation`** — this skill stops at packs in machine output or held main.
+8. **`take`** packs from `output` into character main (omit `count` to take all available packs, capped at 1000), or leave them for inserters feeding labs. Lab **place / feed / `set_research`** stays in **`lab-research-automation`** — this skill stops at packs in machine output or held main.
 
 Do **not** mint per-pack sibling skills. Same procedure on any surface; planet-unique quirks belong in `*-unique-properties` skills.
 

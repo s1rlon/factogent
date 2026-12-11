@@ -2423,6 +2423,26 @@ class TestLive(unittest.TestCase):
             self.assertEqual(take_obj["count"], 2)
             self.assertEqual(take_obj["inventory"], "output")
 
+            # #523: omit count → take all available plates in output.
+            _fixture_entity_output("stone-furnace", fx, fy, "iron-plate", 3)
+            take_all = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "iron-plate",
+                        "inventory": "output",
+                    },
+                },
+            )["result"]
+            self.assertFalse(take_all.get("isError", False), take_all)
+            take_all_obj = json.loads(take_all["content"][0]["text"])
+            self.assertEqual(take_all_obj["count"], 3)
+            self.assertEqual(take_all_obj["inventory"], "output")
+
             # Drill fuel + no input inventory.
             session.request(
                 "tools/call",

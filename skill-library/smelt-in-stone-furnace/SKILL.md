@@ -25,7 +25,7 @@ Need plates from ore already in character inventory (hand-mined, or taken from a
 3. **`place`** `stone-furnace` if none is already in reach (item-cost). On `missing items`, gather first.
 4. **`insert`** fuel (`inventory`: `fuel`) then ore (`inventory`: `input`). Compose **`move`** if `out of range`. Never `insert` into furnace `output` — crafter output is take-only (`cannot insert`).
 5. **Poll** — call **`get_entity_inventory`** (and optionally **`observe_counts`**) until `output` has plates (`iron-plate` / `copper-plate`). Furnaces are real-time; do not assume same-tick products. Bound the wait; if empty after a long poll, check fuel/input and refuel/reload.
-6. **`take`** plates from `output` into character main.
+6. **`take`** plates from `output` into character main — omit `count` to take all available plates in that inventory (capped at 1000); pass an explicit `count` only when you need a partial take.
 
 ## Errors
 

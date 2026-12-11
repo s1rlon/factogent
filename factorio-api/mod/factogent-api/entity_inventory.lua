@@ -141,10 +141,11 @@ local function parse_xy_name_surface(args)
   }, nil
 end
 
-local function parse_count(args)
+-- Explicit count only (nil = omitted). Shared validation for insert/take.
+local function parse_explicit_count(args)
   local count = args.count
   if count == nil then
-    count = 1
+    return nil, nil
   end
   if type(count) ~= "number" then
     return nil, "bad arguments"
@@ -152,6 +153,18 @@ local function parse_count(args)
   count = math.floor(count)
   if count < 1 or count > util.ENTITY_INV_COUNT_MAX then
     return nil, "bad arguments"
+  end
+  return count, nil
+end
+
+-- insert: omit → 1
+local function parse_count(args)
+  local count, err = parse_explicit_count(args)
+  if err then
+    return nil, err
+  end
+  if count == nil then
+    return 1, nil
   end
   return count, nil
 end
@@ -295,7 +308,9 @@ function entity_inventory.take(args)
     return util.err_result("bad arguments")
   end
 
-  local count, cerr = parse_count(args)
+  -- Omit count → take all available of item in this inventory (#523), capped
+  -- at ENTITY_INV_COUNT_MAX. Explicit count keeps all-or-nothing (#196).
+  local count, cerr = parse_explicit_count(args)
   if cerr then
     return util.err_result(cerr)
   end
@@ -310,7 +325,16 @@ function entity_inventory.take(args)
     return util.err_result("no inventory")
   end
 
-  if inv.get_item_count(item) < count then
+  local available = inv.get_item_count(item)
+  if count == nil then
+    if available < 1 then
+      return util.err_result("missing items")
+    end
+    count = available
+    if count > util.ENTITY_INV_COUNT_MAX then
+      count = util.ENTITY_INV_COUNT_MAX
+    end
+  elseif available < count then
     return util.err_result("missing items")
   end
 
