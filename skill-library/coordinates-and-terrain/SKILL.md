@@ -1,6 +1,6 @@
 ---
 name: coordinates-and-terrain
-description: How to read Factorio coordinates, surfaces, terrain, entity→tile centers (.5), footprints, drop_position vs entity position, and charting/FoW via Factorio MCP — for place / move / observe; no goals.
+description: How to read Factorio coordinates, surfaces, terrain, place-as-center (not NW), odd/even .5 snaps, footprints, drop_position vs entity position, and charting/FoW via Factorio MCP — for place / move / observe; no goals.
 ---
 
 # Coordinates and terrain
@@ -11,7 +11,7 @@ Shared **map geometry** how for Factorio MCP: coordinates, surfaces, tiles vs en
 
 | Param | Meaning |
 |---|---|
-| `x`, `y` | World coordinates for focus / goal / place aim (numbers; often tile centers `n.5`). |
+| `x`, `y` | World coordinates for focus / goal / **`place` entity-center aim** (never footprint NW/SW corner; numbers; odd buildings prefer `n.5`). |
 | `surface` | Optional surface name (MCP default `nauvis`). Confirm live via **`get_state`** / tool echoes — never invent planet ids. |
 | `name` | Optional entity / place-result id when reading footprint (`get_item` / `observe`). |
 
@@ -24,10 +24,11 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 ### Coordinates and `.5` centers
 
 1. The map is a **tile grid**. Integer lines are tile **corners**; the center of the tile whose southwest corner is `(n, m)` is **`(n + 0.5, m + 0.5)`**.
-2. Most buildings are **grid-aligned**. Passing an integer to **`place`** is fine — the engine snaps onto the grid. After place, **`observe`** / place success **`position`** often shows the snapped **center** (commonly `.5` for odd-sized footprints).
-3. **Odd** `tile_width` / `tile_height` → entity center sits in a **tile center** (`.5`). **Even** dims → center sits on a **tile edge / transition** (integer). Read live dims — do not invent.
-4. Character / vehicle / many non-building entities are **not** forced to `.5`. Poll **`get_state.agent.position`** as continuous world coords. Path arrival is “close enough” (`move` path radii), not “exactly on a tile center.”
-5. Aim tools that resolve “nearest within ≤1 tile” (`mine`, `insert`, `take`, `get_entity_inventory`, `set_recipe`) at a point **near** the entity — prefer the live **`position`** from **`observe`**, or the port you care about when that is the target (see ports below).
+2. **`place` `x,y` is the entity-center aim** (pre-snap). It is **not** the footprint’s NW/SW corner and not “south-west tile of the pad.” Guessing a corner as the place arg puts the **body** on that corner and shifts the whole footprint.
+3. Most buildings are **grid-aligned**. The engine **snaps** the aim onto the building grid; after place, **`observe`** / place success **`position`** is the snapped **center** — always re-read it (do not assume it equals the request or a `place_preview` `valid[]` row).
+4. **Odd** `tile_width` / `tile_height` → prefer aim **`n.5`**; center lands on a **tile center**. An integer aim still works but typically snaps by **`+0.5,+0.5`** to `.5` (e.g. place `(36,20)` → `(36.5,20.5)` for a 3×3). **Even** dims → prefer **integer** aims; center sits on a **tile edge / transition**. A `.5` even aim snaps to a neighboring **integer** center (e.g. `(30.5,20.5)` → `(31,21)` for a 2×2). Read live dims — do not invent.
+5. Character / vehicle / many non-building entities are **not** forced to `.5`. Poll **`get_state.agent.position`** as continuous world coords. Path arrival is “close enough” (`move` path radii), not “exactly on a tile center.”
+6. Aim tools that resolve “nearest within ≤1 tile” (`mine`, `insert`, `take`, `get_entity_inventory`, `set_recipe`) at a point **near** the entity — prefer the live **`position`** from **`observe`**, or the port you care about when that is the target (see ports below).
 
 ### Surfaces
 
@@ -38,9 +39,10 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 ### Entity → tile mapping and collision footprints
 
 1. **`get_item`** `name=<item>` when `place_result` is set → read **`tile_width`** / **`tile_height`**. Same fields appear on **`observe`** entity rows. Never assume “everything is 3×3.”
-2. Footprint is the integer tile rectangle the building occupies for placement/clearance. **Collision** is stricter than the full tile square (buildings leave a small border so the character can slip beside them) — do not invent `collision_box` math; treat live footprint + **`place_preview`** / **`cannot place`** as SoT.
-3. Clearance: **`observe`** the planned rectangle; ensure overlapping tiles are free of **blocking** entities (living trees, rocks, machines, …). Multi-tile machines need every tile of the footprint clear — aiming the center alone is not enough if a corner is blocked. Felled-tree `*-stump` **`type=corpse`** remnants (**`chop-tree`**) are **not** blockers — **`place`** / **`place_preview`** can succeed on that tile.
-4. **`place_preview`** (charted-only) → green-box / `valid[]` sites for a `name` around a focus. Green ≠ inventory held and ≠ build reach. Then **`move`** in range and **`place`**.
+2. Footprint is the integer tile rectangle the building occupies for placement/clearance. From a live snapped center `(cx,cy)` and dims `tw`×`th`: occupied tiles are **`floor(cx - tw/2) .. floor(cx - tw/2) + tw - 1`** (same for `y` / `th`). The world-space NW of that rectangle is approximately `(cx - tw/2, cy - th/2)` — use it only to reason about clearance, **never** as the `place` argument.
+3. **Collision** is stricter than the full tile square (buildings leave a small border so the character can slip beside them) — do not invent `collision_box` math; treat live footprint + **`place_preview`** / **`cannot place`** as SoT.
+4. Clearance: **`observe`** the planned rectangle; ensure overlapping tiles are free of **blocking** entities (living trees, rocks, machines, …). Multi-tile machines need every tile of the footprint clear — aiming the center alone is not enough if a corner is blocked. Felled-tree `*-stump` **`type=corpse`** remnants (**`chop-tree`**) are **not** blockers — **`place`** / **`place_preview`** can succeed on that tile. **Stand outside** the footprint when placing (character on the pad → `cannot place` even when preview looks green).
+5. **`place_preview`** (charted-only) → green-box / `valid[]` sites for a `name` around a focus. Green ≠ inventory held and ≠ build reach. Scan **`valid[{x,y,direction}]` often uses an integer lattice** even for odd buildings — those coords are **pre-snap aims**, not guaranteed final entity centers. After **`place`**, trust the returned / **`observe`** `position` (odd may be `.5`). Then **`move`** in range (off the pad) and **`place`**.
 
 ### `drop_position` vs entity `position`
 
@@ -67,7 +69,7 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 
 1. **Read** — `get_state` (agent position / surface) → `get_item` footprint → `inspect_terrain` / `place_preview` (charted) → `observe` for live entities/ports.
 2. **Move** — standable charted goal → `move` → poll position.
-3. **Place** — in build distance → `place` → re-`observe` `position`, `direction`/`mirroring`, ports, footprint.
+3. **Place** — stand off the footprint, in build distance → `place` with **center** aim (odd prefer `.5`, even prefer integer) → re-`observe` snapped `position`, `direction`/`mirroring`, ports, footprint tiles from that center.
 4. Cross-link machine procedures (`setup-mining-drill`, `inserter-mechanics`, `power-poles-and-steam`, …) without restating their full loops here.
 
 ## Errors
@@ -75,9 +77,9 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 | MCP / mod text | What to do |
 |---|---|
 | `invalid destination` | Goal tile blocked / water / ungenerated — **`inspect_terrain`**, pick another standable tile; do not keep probing `move` |
-| `cannot place` | Footprint blocked, wrong coast/land, or fogged site — re-`observe` / **`place_preview`** / **`inspect_terrain`**; never invent clearance |
-| `out of range` | **`move`** within build/reach distance; retry |
-| `place_preview` green but `place` fails | Preview ignores inventory and reach — gather items and move closer |
+| `cannot place` | Footprint blocked, character standing on the pad, wrong coast/land, or fogged site — step off the footprint; re-`observe` / **`place_preview`** / **`inspect_terrain`**; never invent clearance or NW-corner aims |
+| `out of range` | **`move`** within build/reach distance (still **outside** the footprint); retry |
+| `place_preview` green but `place` fails | Preview ignores inventory, reach, and the character body — gather items, move closer but **off** the pad; re-read snapped place/`observe` position after a successful place |
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
 | ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position`; re-place (no rotate write yet) |
