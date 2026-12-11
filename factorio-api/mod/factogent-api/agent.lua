@@ -20,8 +20,13 @@ local VISION_CHART_TICKS = 30
 -- Pin (vanilla character continuous reveal — wiki Player / Radar): 5×5 chunks
 -- (160×160 tiles) centered on the chunk the character occupies. Not camera zoom,
 -- not radar local 7×7, not radar sector scan. Chunk-aligned; not a tile ±N box.
+-- Separate from freeplay one-shot starting chart (#591) below.
 local VISION_CHART_CHUNK_RADIUS = 2 -- ±2 around current chunk → 5×5
 local CHUNK_SIZE = 32
+-- Freeplay chart_starting_area default (storage.chart_distance or 200). One-shot
+-- per save for headless orphan worlds that never fire on_player_created (#591).
+-- Not continuous vision — do not raise VISION_CHART_CHUNK_RADIUS to match this.
+local STARTING_CHART_DISTANCE = 200
 
 -- Project baseline create-time starters (#338) — not vanilla freeplay created_items.
 -- Always this constant; never prefer the freeplay remote (would reintroduce iron plates / mag×10).
@@ -220,6 +225,62 @@ function agent.is_chunk_explored(force, surface, chunk)
   return map[explored_key(surface.name, cx, cy)] == true
 end
 
+-- One-shot freeplay ±STARTING_CHART_DISTANCE starting chart around force spawn.
+-- Bookkeep (#468) then force.chart; soft-fail; once-per-save flag. Not continuous
+-- 5×5 vision and not the chart-tag ±16 pad (#366 / #341 / #591).
+function agent.chart_starting_area(character, force)
+  if storage.agent_starting_chart_done then
+    return
+  end
+  if not character or not character.valid or not force then
+    return
+  end
+  local surface = character.surface
+  if not surface then
+    return
+  end
+  -- Set after a valid attempt starts so soft-fail does not spin (same honesty as
+  -- agent_world_bootstrapped / agent_starters_granted).
+  storage.agent_starting_chart_done = true
+
+  local spawn = character.position
+  local ok_spawn, spawn_pos = pcall(function()
+    return force.get_spawn_position(surface)
+  end)
+  if ok_spawn and spawn_pos then
+    spawn = spawn_pos
+  end
+
+  local d = STARTING_CHART_DISTANCE
+  local left = spawn.x - d
+  local top = spawn.y - d
+  local right = spawn.x + d
+  local bottom = spawn.y + d
+  local cx0 = math.floor(left / CHUNK_SIZE)
+  local cy0 = math.floor(top / CHUNK_SIZE)
+  local cx1 = math.floor(right / CHUNK_SIZE)
+  local cy1 = math.floor(bottom / CHUNK_SIZE)
+  for cx = cx0, cx1 do
+    for cy = cy0, cy1 do
+      agent.mark_chunk_explored(surface, cx, cy)
+    end
+  end
+  local ok, err = pcall(function()
+    force.chart(surface, {
+      { x = left, y = top },
+      { x = right, y = bottom },
+    })
+  end)
+  if not ok then
+    util.flog(
+      "starting chart soft-fail tick="
+        .. tostring(game.tick)
+        .. " err="
+        .. tostring(err)
+    )
+  end
+end
+
 -- Ongoing orphan vision → force.chart vanilla 5×5 chunk reveal + explored mark.
 -- Soft-fail; never blocks writes. Separate from chart-tag first-place pad (#366).
 function agent.chart_vision(character, force)
@@ -416,6 +477,7 @@ end
 function agent.ensure_agent_character(surface, force)
   local existing = agent.find_agent_character(surface, force)
   if existing then
+    agent.chart_starting_area(existing, force)
     agent.chart_vision(existing, force)
     agent.sync_chart_tag(existing, force)
     return existing
@@ -457,6 +519,7 @@ function agent.ensure_agent_character(surface, force)
       .. " "
       .. starters_note
   )
+  agent.chart_starting_area(character, force)
   agent.chart_vision(character, force)
   agent.sync_chart_tag(character, force)
   return character
@@ -473,6 +536,7 @@ function agent.bootstrap_if_needed(surface, force)
   end
   local existing = agent.find_agent_character(surface, force)
   if existing then
+    agent.chart_starting_area(existing, force)
     agent.chart_vision(existing, force)
     agent.sync_chart_tag(existing, force)
     storage.agent_world_bootstrapped = true
