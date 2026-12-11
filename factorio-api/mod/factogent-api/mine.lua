@@ -168,13 +168,20 @@ function mine.cover_reject_error(cover)
   return "blocked by entity"
 end
 
+--- Pin progressive mine to the resolved LuaEntity (#632).
+--- Position-only neighbor pick is unsafe in dense stands.
+function mine.select_mining_target(character, target)
+  local pos = { x = target.position.x, y = target.position.y }
+  character.selected = target
+  character.mining_state = { mining = true, position = pos }
+  return pos
+end
+
 function mine.start_mining_job(character, target, duration_ticks)
   local tname = target.name
   local tx = target.position.x
   local ty = target.position.y
-  local pos = { x = tx, y = ty }
-  character.update_selected_entity(pos)
-  character.mining_state = { mining = true, position = pos }
+  local pos = mine.select_mining_target(character, target)
   storage.agent_mine = {
     end_tick = game.tick + duration_ticks,
     duration_ticks = duration_ticks,

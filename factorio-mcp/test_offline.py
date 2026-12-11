@@ -1662,6 +1662,37 @@ class TestServer(unittest.TestCase):
         self.assertIn("out of range", place_tool["description"])
         self.assertIn("compose move", place_tool["description"])
 
+    def test_mine_selected_entity_not_position_pick(self) -> None:
+        """Static guard (#632): progressive mine pins character.selected to target."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        skill_coords = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_chop = (
+            ROOT / "skill-library" / "chop-tree" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        import mcp_constants as consts
+
+        self.assertIn("function mine.select_mining_target", mine_lua)
+        self.assertIn("character.selected = target", mine_lua)
+        self.assertIn("mine.select_mining_target", tick_lua)
+        self.assertNotIn("update_selected_entity", mine_lua)
+        self.assertNotIn("update_selected_entity", tick_lua)
+
+        mine = next(t for t in consts.TOOLS if t["name"] == "mine")
+        self.assertIn("ore/trees/rocks", mine["description"])
+        self.assertIn("buildings/piles", mine["description"])
+
+        self.assertIn("#632", docs_api)
+        self.assertIn("character.selected", docs_api)
+        self.assertIn("trees, rocks", skill_coords)
+        self.assertIn("resource_reach_distance", skill_coords)
+        self.assertIn("≈2.7", skill_chop)
+        self.assertNotIn("reach ≈10", skill_chop)
+
     def test_character_reach_and_speed_constants(self) -> None:
         """Vanilla character reach/speed constants + skill/MCP prose pin."""
         import mcp_constants as consts
@@ -1679,6 +1710,7 @@ class TestServer(unittest.TestCase):
         move = next(t for t in consts.TOOLS if t["name"] == "move")
         self.assertIn("10", place["description"])
         self.assertIn("2.7", mine["description"])
+        self.assertIn("ore/trees/rocks", mine["description"])
         self.assertIn("out of range", mine["description"])
         self.assertIn("10", set_recipe["description"])
         self.assertIn("0.15", move["description"])
@@ -1689,6 +1721,7 @@ class TestServer(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("build_distance", skill)
         self.assertIn("≈2.7", skill)
+        self.assertIn("trees, rocks", skill)
         self.assertIn("item_pickup_distance", skill)
         self.assertIn("pickup_items", skill)
         self.assertIn("0.15 tiles/tick", skill)
