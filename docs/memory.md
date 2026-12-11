@@ -27,7 +27,7 @@ This is a **project policy** choice, not a claim that cloud platforms cannot run
 
 ### Player harness (local)
 
-The OpenCode **completion player** (`player/`) is **local-only** and **human-launched**. It uses the **same** existing ai-memory instance via the consultant’s **global** OpenCode plugin (not a second server) under deny-`*` + allowlisted `memory_*` in `player/opencode.jsonc`. Scope is pinned by **`player/.ai-memory.toml`**: workspace **`player`**, project **`session1`** (wipe by bumping to `session2`+). Start with `cd player && opencode` so the nearest-marker walk hits that file — not root `.ai-memory.toml` (`default` / `factogent`). SI / learning continuity writes go **only** to `player` / `session1`; live Factorio MCP remains SoT for tick / inventory / map / win. Cloud delivery agents stay git-only and **never** tunnel LAN memory. How-to: [`player/README.md`](../player/README.md). Staging *why:* [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md).
+The OpenCode **completion player** (`player/`) is **local-only** and **human-launched**. It uses the **same** existing ai-memory instance (not a second server): since #576 the root `opencode.jsonc` declares it with `codemode: false`, so tools register directly as `ai-memory_*` (the consultant's global plugin remains for lifecycle capture), under deny-`*` + allowlisted `ai-memory_*` in `player/opencode.jsonc`. Scope is pinned by **`player/.ai-memory.toml`**: workspace **`player`**, project **`session1`** (wipe by bumping to `session2`+). Start with `cd player && opencode` so the nearest-marker walk hits that file — not root `.ai-memory.toml` (`default` / `factogent`). SI / learning continuity writes go **only** to `player` / `session1`; live Factorio MCP remains SoT for tick / inventory / map / win. Cloud delivery agents stay git-only and **never** tunnel LAN memory. How-to: [`player/README.md`](../player/README.md). Staging *why:* [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md).
 
 ### QA harness (`qa/`)
 
@@ -208,6 +208,8 @@ Ask the PM to record durable choices; merges and vetoes that change process shou
 ## Retrieval and tools
 
 Prefer **deterministic** paths first; treat LLM-backed tools as optional.
+
+> **Names (#576):** since the root `opencode.jsonc` declares the ai-memory MCP with `codemode: false`, tools register directly as `ai-memory_<tool>` (e.g. `ai-memory_memory_query`). The bare `memory_*` names used in this doc and the role contracts refer to the **same tools**. Calls from non-root-project sessions must pass `workspace`/`project` **explicitly** — scope-omitted calls silently resolve to the session's root-project scope.
 
 | Need | Tool / approach |
 |---|---|

@@ -70,7 +70,7 @@ target_milestone: assembling-machine-placed
 # optional: fresh_world: true (default); seed 284042001
 ```
 
-Coordinator/operator: wipe+recreate Factorio (below), dispatch `qa` with that mission text, ensure `memory_*` reaches `qa` / `session1`.
+Coordinator/operator: wipe+recreate Factorio (below), dispatch `qa` with that mission text, ensure the `ai-memory_*` tools (#576 direct registration) reach `qa` / `session1`.
 
 ### 1. Local Grok CLI (~80% of QA runtime)
 
@@ -92,7 +92,7 @@ grok mcp add factorio -- env FACTOGENT_TRACE_LOG=1 python3 ../factorio-mcp/serve
 grok --system-prompt-override "$(cat instructions.md)"
 ```
 
-Allow surface ≤ OpenCode SoT above. Do not enable `shell *`. Milestone-run needs working `memory_*` on `qa` / `session1`.
+Allow surface ≤ OpenCode SoT above. Do not enable `shell *`. Milestone-run needs working `ai-memory_*` tools on `qa` / `session1` (pass `workspace`/`project` explicitly — scope-omitted calls silently resolve to the root scope, #576).
 
 ### 2. OpenCode / Qwen4 (when PM wants a Qwen4 check)
 
@@ -105,7 +105,7 @@ cd qa
 opencode   # default_agent is qa in this cwd only
 ```
 
-Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, narrow **`read`** (`qa/*` + `skill-library/**` how-skills + version-pin paths for Start; not mod/Lua beyond those pins), plus narrow shell (below). Contract load uses OpenCode `read`, not `cat`/`head` ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
+Permissions: deny-`*`, then `factorio_*`, `memory_*` + `ai-memory_*` (direct memory tools, #576), `skill` `*`, narrow **`read`** (`qa/*` + `skill-library/**` how-skills + version-pin paths for Start; not mod/Lua beyond those pins), plus narrow shell (below). Contract load uses OpenCode `read`, not `cat`/`head` ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
 
 #### Commands that work
 
@@ -138,7 +138,7 @@ Env SoT: [`.cursor/environment.json`](../.cursor/environment.json). Ops: [`docs/
 3. Background in-VM Factorio; wait for localhost RCON.
 4. `cd qa`; load `instructions.md`; attach Factorio MCP to **localhost RCON only**. Start probes research / player machines / #338 project starters and fail-closes on dirt.
 5. Ambient Cloud Issues credential OK for create/list/view on `s1rlon/factogent` (env `GH_TOKEN` and/or cursor token; Start = `gh auth status` only, not `gh api user`) — no PR/merge; secrets inject at boot only ([#351](https://github.com/s1rlon/factogent/issues/351)).
-6. **`milestone-run`:** pass `target_milestone` in the mission; ensure `memory_*` can write `qa` / `session1` `milestone-runs/…` and `friction/…` (if memory unreachable, hand off page bodies — do not git-commit the recap; still file GitHub Issues mid-run).
+6. **`milestone-run`:** pass `target_milestone` in the mission; ensure the `ai-memory_*` tools (#576) can write `qa` / `session1` `milestone-runs/…` and `friction/…` with explicit `workspace`/`project` args (if memory unreachable, hand off page bodies — do not git-commit the recap; still file GitHub Issues mid-run).
 
 ## Check
 
@@ -147,6 +147,6 @@ cd qa
 opencode mcp list
 ```
 
-Prefer a live `factorio_ping` / `factorio_get_state` if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Confirm `memory_*` against **`qa` / `session1`**.
+Prefer a live `factorio_ping` / `factorio_get_state` if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Confirm the `ai-memory_*` tools against **`qa` / `session1`** (explicit `workspace`/`project` args — scope-omitted calls silently resolve to the root scope, #576).
 
 Architecture: [`docs/architecture.md`](../docs/architecture.md#player-harness). Completion play: [`../player/README.md`](../player/README.md).
