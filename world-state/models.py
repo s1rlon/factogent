@@ -50,6 +50,31 @@ class ItemStackRef:
 
 
 @dataclass(frozen=True)
+class BeltLaneItemRef:
+    """Aggregated item count on one transport-line lane (#583)."""
+
+    name: str
+    count: int
+
+
+@dataclass(frozen=True)
+class BeltLaneRef:
+    """One transport-line lane summary (#583 Option A)."""
+
+    index: int
+    side: str
+    items: tuple[BeltLaneItemRef, ...]
+
+
+@dataclass(frozen=True)
+class BeltContentsRef:
+    """Live belt-family observe belt_contents (#583)."""
+
+    lanes: tuple[BeltLaneRef, ...]
+    total: tuple[BeltLaneItemRef, ...]
+
+
+@dataclass(frozen=True)
 class EntityRef:
     name: str
     position: Position
@@ -74,6 +99,8 @@ class EntityRef:
     move_speed: dict | None = None
     # item-on-ground stack {name,count[,quality]} (#575).
     stack: ItemStackRef | None = None
+    # Belt-family transport-line contents (#583).
+    belt_contents: BeltContentsRef | None = None
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,9 @@
 from collect import collect_observe
 from find import nearest_resource, richest_resource, resources_by_name
 from models import (
+    BeltContentsRef,
+    BeltLaneItemRef,
+    BeltLaneRef,
     EntityRef,
     FluidBoxConnectionRef,
     FluidBoxRef,
@@ -21,6 +24,9 @@ from parse import (
 )
 
 __all__ = [
+    "BeltContentsRef",
+    "BeltLaneItemRef",
+    "BeltLaneRef",
     "EntityRef",
     "FluidBoxConnectionRef",
     "FluidBoxRef",

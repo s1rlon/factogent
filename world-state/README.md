@@ -9,8 +9,11 @@ Frozen dataclasses:
 | Type | Fields |
 |---|---|
 | `Position` | `x`, `y` |
-| `EntityRef` | `name`, `position`, optional `type` / `ghost` / `ghost_name` / `force` / `health_ratio` / `status` / `direction` / `mirroring` / `drop_position` / `pickup_position` / `fluidboxes` / `tile_width` / `tile_height` / `collision_box` / `selection_box` / `orientation` / `move_speed` / `stack` |
+| `EntityRef` | `name`, `position`, optional `type` / `ghost` / `ghost_name` / `force` / `health_ratio` / `status` / `direction` / `mirroring` / `drop_position` / `pickup_position` / `fluidboxes` / `tile_width` / `tile_height` / `collision_box` / `selection_box` / `orientation` / `move_speed` / `stack` / `belt_contents` |
 | `ItemStackRef` | `name`, `count`, optional `quality` — observe `item-on-ground` / `item-entity` stack (#575) |
+| `BeltContentsRef` | live belt-family observe `belt_contents` (#583): `lanes[]` + `total[]` |
+| `BeltLaneRef` | one transport-line lane: `index`, `side`, `items[{name,count}]` |
+| `BeltLaneItemRef` | aggregated `{name, count}` on a lane or in `total` |
 | `BoundingBoxRef` | `left_top`, `right_bottom` (`Position`) — observe/get_item `collision_box` / `selection_box` (#550) |
 | `FluidBoxRef` | nested observe fluid box (#500): `index`, optional `production_type` / `filter` / live `name`/`amount` / `connections[]` |
 | `FluidBoxConnectionRef` | pipe connection on a box: optional `position` / `target_position` (abut tile) / `flow_direction` |

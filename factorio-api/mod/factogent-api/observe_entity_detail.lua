@@ -1,6 +1,7 @@
--- Orientation, ports, fluidboxes, and footprint enrichment for observe detail rows
--- (#363 / #354). Shared filters/paging stay in observe_common.lua.
--- Catalog orientation / boxes / poles come from placeable_orientation (#546 / #550).
+-- Orientation, ports, fluidboxes, footprint, and belt_contents enrichment for
+-- observe detail rows (#363 / #354 / #583). Shared filters/paging stay in
+-- observe_common.lua. Catalog orientation / boxes / poles come from
+-- placeable_orientation (#546 / #550).
 
 local util = require("util")
 local placeable_orientation = require("placeable_orientation")
@@ -218,6 +219,138 @@ local function fluidbox_summary(ent)
   return boxes
 end
 
+--- Option A (#583): aggregate ItemWithQualityCount rows by name (no quality).
+local function contents_to_items(contents)
+  local by_name = {}
+  local order = {}
+  if type(contents) ~= "table" then
+    return {}
+  end
+  for _, entry in pairs(contents) do
+    if type(entry) == "table" then
+      local name = entry.name
+      local count = entry.count
+      if type(name) == "string" and name ~= "" and type(count) == "number" and count > 0 then
+        if by_name[name] == nil then
+          by_name[name] = 0
+          order[#order + 1] = name
+        end
+        by_name[name] = by_name[name] + count
+      end
+    end
+  end
+  local items = {}
+  for _, name in ipairs(order) do
+    items[#items + 1] = { name = name, count = by_name[name] }
+  end
+  return items
+end
+
+--- Type-aware side labels: underground vs secondary share numeric indices.
+local function transport_line_side(etype, index)
+  local tl = defines.transport_line
+  if etype == "underground-belt" then
+    if index == tl.left_line then
+      return "left"
+    end
+    if index == tl.right_line then
+      return "right"
+    end
+    if index == tl.left_underground_line then
+      return "left_underground"
+    end
+    if index == tl.right_underground_line then
+      return "right_underground"
+    end
+  elseif etype == "splitter" or etype == "lane-splitter" then
+    if index == tl.left_line then
+      return "left"
+    end
+    if index == tl.right_line then
+      return "right"
+    end
+    if index == tl.secondary_left_line then
+      return "secondary_left"
+    end
+    if index == tl.secondary_right_line then
+      return "secondary_right"
+    end
+    if index == tl.left_split_line then
+      return "left_split"
+    end
+    if index == tl.right_split_line then
+      return "right_split"
+    end
+    if index == tl.secondary_left_split_line then
+      return "secondary_left_split"
+    end
+    if index == tl.secondary_right_split_line then
+      return "secondary_right_split"
+    end
+  else
+    -- transport-belt / loader / loader-1x1 / linked-belt / …
+    if index == tl.left_line then
+      return "left"
+    end
+    if index == tl.right_line then
+      return "right"
+    end
+  end
+  return "line_" .. tostring(index)
+end
+
+--- Live belt-family transport-line summary (#583). Capability probe via pcall.
+local function belt_contents_summary(ent)
+  local ok_max, max_idx = pcall(function()
+    return ent.get_max_transport_line_index()
+  end)
+  if not ok_max or type(max_idx) ~= "number" or max_idx < 1 then
+    return nil
+  end
+
+  local etype = ent.type
+  local lanes = {}
+  local total_by_name = {}
+  local total_order = {}
+
+  for i = 1, max_idx do
+    local ok_line, line = pcall(function()
+      return ent.get_transport_line(i)
+    end)
+    if ok_line and line then
+      local ok_c, contents = pcall(function()
+        return line.get_contents()
+      end)
+      -- Failed line read → omit that lane (never invent).
+      if ok_c then
+        local items = contents_to_items(contents)
+        lanes[#lanes + 1] = {
+          index = i,
+          side = transport_line_side(etype, i),
+          items = items,
+        }
+        for _, it in ipairs(items) do
+          if total_by_name[it.name] == nil then
+            total_by_name[it.name] = 0
+            total_order[#total_order + 1] = it.name
+          end
+          total_by_name[it.name] = total_by_name[it.name] + it.count
+        end
+      end
+    end
+  end
+
+  if #lanes == 0 then
+    return nil
+  end
+
+  local total = {}
+  for _, name in ipairs(total_order) do
+    total[#total + 1] = { name = name, count = total_by_name[name] }
+  end
+  return { lanes = lanes, total = total }
+end
+
 --- Mutate an observe detail row with orientation / ports / fluids / footprint.
 function observe_entity_detail.enrich(row, ent, ghost)
   -- Orientation: Factorio 2.1 string direction + mirroring (#363).
@@ -365,6 +498,14 @@ function observe_entity_detail.enrich(row, ent, ghost)
           row.stack = stack_row
         end
       end
+    end
+  end
+
+  -- Belt-family transport-line contents (#583 Option A). Ghosts omit the field.
+  if not ghost then
+    local belt_contents = belt_contents_summary(ent)
+    if belt_contents then
+      row.belt_contents = belt_contents
     end
   end
 end

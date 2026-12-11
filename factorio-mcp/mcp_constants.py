@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.49"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.50"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -354,9 +354,11 @@ TOOLS: list[dict[str, Any]] = [
             "catalog orientation (fluid_ports_by_direction, inserter, "
             "belt, electric_pole) matching get_item placeables; tile-ghost may include "
             "move_speed.walking_speed_modifier; item-on-ground / item-entity rows may "
-            "include stack {name,count} for pile identity before mine) and resource "
-            "patches. Same offset/limit applied independently to both lists; page until "
-            "has_more and resource_has_more are false (nothing silently dropped). "
+            "include stack {name,count} for pile identity before mine; live belt-family "
+            "rows may include belt_contents {lanes[{index,side,items[{name,count}]}],"
+            "total[]} from get_transport_line) and resource patches. Same offset/limit "
+            "applied independently to both lists; page until has_more and "
+            "resource_has_more are false (nothing silently dropped). "
             "Tallies live on observe_counts. Find ore here (then world-state) before mine."
         ),
         "inputSchema": {
