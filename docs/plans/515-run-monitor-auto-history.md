@@ -88,9 +88,10 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
   - Add read-only `GET`/`HEAD /api/history` endpoint returning sanitized `{active_run, runs, store_enabled}` JSON (keep `405` on mutating methods).
 - **`run-monitor/index.html`**:
   - Show both wall hit time (`reached_at` / `+split`) and game time (`game_time_s` / `tick`) on each reached milestone.
+  - **Achieved milestones ordered latest-on-top:** in both the live **Milestone Ladder** (achieved section/group, cleanly separated from `Active` / `Upcoming` next-up milestones) and the **Run History** milestone table, sort achieved (`reached`) milestones by hit time descending — latest on top (`reached_at` descending, tie-breaking by `tick` descending then reverse ladder order when multiple milestones hit on the same poll). Keep `format_timing_tsv` chronological ascending (earliest first) to stay compatible with `qa/instructions.md`'s Timing TSV format.
   - **Activity box crafting queue:** when `agent.crafting.size > 0`, render the full crafting queue inside the Activity box (active head recipe with `%` progress plus ordered queued items `recipe ×count`, and a `+N more` overflow chip when `size > items.length`) instead of only `items[0]`.
   - Add click-to-focus visual target toggle on milestone rows (+ "Auto" reset pill) backed by `localStorage`.
-  - Add a **Run History** panel/drawer reading `/api/history` with run selector, milestone hit-time table, and a one-click **Copy Timing TSV** button (all DOM updates via `textContent`/`createElement`, zero `innerHTML`).
+  - Add a **Run History** panel/drawer reading `/api/history` with run selector, milestone hit-time table (latest-on-top), and a one-click **Copy Timing TSV** button (all DOM updates via `textContent`/`createElement`, zero `innerHTML`).
 - **`run-monitor/test_history.py`** (new dedicated offline unittest file — avoids bloating `test_run_monitor.py`):
   - Atomic save/load round-trip, retention cap (`MAX_HISTORY_RUNS`), corrupt/missing/unwritable store resilience.
   - Restart resume (`tick >= max_tick` with continuity intact, including when an inventory-held milestone like `iron-plates-held` was consumed while drills/research remain) preserves original `reached_at` / `duration_s` / `tick` / `game_time_s`.
@@ -98,7 +99,7 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
   - Live world-reset rollover (`tick < max_tick`) archives prior run and resets live milestone state cleanly.
   - `tick is None` never triggers false rollover.
   - `GET /api/history` (and `HEAD`, `405` on `POST`) returns sanitized data with zero host paths or secrets.
-  - `format_timing_tsv` output check (verifying exact `tick=<N> game=<M>s` note and empty `""` note when `tick` is `None`).
+  - `format_timing_tsv` output check (verifying chronological ascending order, exact `tick=<N> game=<M>s` note, and empty `""` note when `tick` is `None`).
 - **`run-monitor/README.md`**:
   - Update Quickstart (lead with zero-flag `python3 run-monitor/serve.py`), CLI flags (`--store`, `--no-store`), automatic world-reset rollover, restart resume + offline-reset caveat/escape (`--no-store` or deleting `.cache/run-monitor-history.json`), `GET /api/history`, and Run History UI.
 - **Module shape:** new `run-monitor/history.py` + `run-monitor/test_history.py` keep Python modules cleanly split by domain (no kitchen-sink megafile); Offline CI already discovers `run-monitor/`.
@@ -120,7 +121,7 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
 2. Create `run-monitor/history.py` implementing `RunHistoryStore` (atomic JSON persistence, retention cap, error resilience, `format_timing_tsv` with `tick=<N> game=<M>s` / `""` note column).
 3. Update `run-monitor/state.py` to record `tick` / `game_time_s` and `researched`, hydrate on restart resume with the first-poll continuity check, roll over on world reset (`tick < max_tick` or continuity mismatch), raise `crafting.items` cap to `10`, and expose `history_snapshot()`.
 4. Update `run-monitor/serve.py` with `--store` / `--no-store` flags and read-only `GET`/`HEAD /api/history`.
-5. Update `run-monitor/index.html` with wall + game hit times, full crafting queue display inside the Activity box when crafting is active, click-to-focus client-side visual target, and the Run History panel + Copy Timing TSV button (`node --check` on inline JS).
+5. Update `run-monitor/index.html` with wall + game hit times, achieved milestones sorted latest-on-top (in both live Milestone Ladder and Run History), full crafting queue display inside the Activity box when crafting is active, click-to-focus client-side visual target, and the Run History panel + Copy Timing TSV button (`node --check` on inline JS).
 6. Add `run-monitor/test_history.py` and update `run-monitor/README.md`.
 7. Open a `feat(run-monitor):` PR referencing `#515`, this plan, and the auditor signoff Issue; verify Offline CI green; different-agent review; consultant merges.
 
@@ -130,7 +131,7 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
 - [ ] `python3 run-monitor/serve.py` (no `--target`) automatically tracks the full ladder and persists every milestone hit (`reached_at`, `duration_s`, `elapsed_s`, `tick`, `game_time_s`) atomically to `.cache/run-monitor-history.json`.
 - [ ] Restarting `serve.py` on the same world preserves prior hit times (even if a transient held-item milestone was consumed); resetting Factorio's world (`tick` drop, or offline reset failing first-poll continuity) archives the previous run and starts fresh.
 - [ ] `GET /api/history` and `/api/snapshot` remain strictly read-only (`405` on mutating methods) and expose zero RCON credentials or host filesystem paths.
-- [ ] UI renders wall + game hit times, full crafting queue inside the Activity box when crafting is active, click-to-focus visual target, and Run History + Copy Timing TSV (`tick=<N> game=<M>s` / `""` note) using safe DOM builders (no `innerHTML`).
+- [ ] UI renders wall + game hit times, achieved milestones ordered by hit time latest-on-top (live ladder + Run History), full crafting queue inside the Activity box when crafting is active, click-to-focus visual target, and Run History + Copy Timing TSV (chronological ascending, `tick=<N> game=<M>s` / `""` note) using safe DOM builders (no `innerHTML`).
 - [ ] Offline CI green (`.github/workflows/ci.yml`, including `run-monitor` suite); `node --check` passes on inline JS; agents do not merge.
 
 ## Risks / open questions
