@@ -49,6 +49,7 @@ Canonical shape for **how-skills** (mechanic tutorials). Keep one predictable sk
 | `burner-iron-plates` | How to run the early iron-plate loop (#10) |
 | `burner-copper-plates` | How to run the early copper-plate loop (#13) |
 | `make-red-science` | How to unlock + hand-craft `automation-science-pack` on 2.1 (electronics→craft lab trigger; #13/#227) |
+| `hand-craft` | How to hand-craft any unlocked recipe via MCP `craft` — prefer leaf ingredients; engine `allow_intermediates` autocrafts; surface-agnostic ([#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `lab-research-automation` | How to place/feed a lab → `set_research` by tech `name` + pack item(s) from live `get_research`; Automation is the worked example; power via `power-poles-and-steam` (#252/#261/#403) |
 | `craft-place-crafting-machine` | How to craft+place a crafting-machine `name` (e.g. `assembling-machine-1`); after place configure recipe via MCP **`set_recipe`** (#290 / [#182](https://github.com/s1rlon/factogent/issues/182) / [#373](https://github.com/s1rlon/factogent/issues/373)) |
 | `inserter-mechanics` | How to place/fuel/verify inserters (all tiers via `name`); insertion limits + burner self-fuel (#299 tips paraphrase; [#182](https://github.com/s1rlon/factogent/issues/182)) |

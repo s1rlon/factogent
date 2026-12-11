@@ -33,6 +33,7 @@
         { "action": "skill", "resource": "burner-iron-plates", "effect": "allow" },
         { "action": "skill", "resource": "burner-copper-plates", "effect": "allow" },
         { "action": "skill", "resource": "make-red-science", "effect": "allow" },
+        { "action": "skill", "resource": "hand-craft", "effect": "allow" },
         { "action": "skill", "resource": "lab-research-automation", "effect": "allow" },
         { "action": "skill", "resource": "craft-place-crafting-machine", "effect": "allow" },
         { "action": "skill", "resource": "inserter-mechanics", "effect": "allow" },
