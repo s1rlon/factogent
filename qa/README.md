@@ -104,7 +104,7 @@ cd qa
 opencode   # default_agent is qa in this cwd only
 ```
 
-Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, narrow **`read`** (`qa/*` + version-pin paths for Start), plus narrow shell — `gh auth status` / `gh --version`, create / `list --label qa` / `view` on `s1rlon/factogent`, and `python3 …/factorio-api/rcon_client.py *` (**`per-feature`:** fixture seed; **`milestone-run`:** verify-only probe). Contract load uses OpenCode `read`, not `cat`/`head` ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
+Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, narrow **`read`** (`qa/*` + `skill-library/**` how-skills + version-pin paths for Start; not mod/Lua beyond those pins), plus narrow shell — `gh auth status` / `gh --version`, create / `list --label qa` / `view` on `s1rlon/factogent`, and `python3 …/factorio-api/rcon_client.py *` (**`per-feature`:** fixture seed; **`milestone-run`:** verify-only probe). Contract load uses OpenCode `read`, not `cat`/`head` ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
 
 ### 3. Cloud Grok (common PM launch path)
 
