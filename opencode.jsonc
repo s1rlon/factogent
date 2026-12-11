@@ -16,9 +16,11 @@
         "protocol": "legacy",
         "codemode": false,
         // #262 / #356: spectator chat for write tools via factogent.announce.
-        // Python default stays off for Offline CI; OpenCode play/QA enables it.
+        // #482: opt-in redacted JSONL trace log (.cache/mcp-events.jsonl) for human monitoring.
+        // Python defaults stay off for Offline CI; OpenCode play/QA enables them.
         "environment": {
-          "FACTOGENT_ANNOUNCE": "1"
+          "FACTOGENT_ANNOUNCE": "1",
+          "FACTOGENT_TRACE_LOG": "1"
         }
       }
     }

@@ -32,7 +32,7 @@ ANNOUNCE_TOOLS = frozenset(
 MESSAGE_MAX = 120
 _PREFIX = "[factogent]"
 _SECRET_KEY_RE = re.compile(r"(password|token|secret|FACTOGENT_RCON)", re.IGNORECASE)
-_ABS_PATH_RE = re.compile(r"(^|[\s\"'])(/[^\s\"']+|[A-Za-z]:\\[^\s\"']+)")
+_ABS_PATH_RE = re.compile(r"(^|[\s\"'=])(/[^\s\"']+|[A-Za-z]:\\[^\s\"']+)")
 
 
 def announce_enabled() -> bool:
@@ -46,18 +46,21 @@ def should_announce(tool: str) -> bool:
 
 def _redact_value(value: Any) -> Any:
     if isinstance(value, dict):
-        return _redact_args(value)
+        return redact_args(value)
     if isinstance(value, list):
         return [_redact_value(item) for item in value]
     if isinstance(value, str):
-        # Drop absolute paths; keep short relative / game ids.
+        # Drop absolute paths; scrub env secret values and embedded paths.
         if value.startswith("/") or (len(value) >= 3 and value[1:3] == ":\\"):
             return "<redacted>"
-        return value
+        return scrub_message_secrets(value)
     return value
 
 
-def _redact_args(arguments: dict[str, Any]) -> dict[str, Any]:
+def redact_args(arguments: Any) -> dict[str, Any]:
+    """Return a redacted copy of a tool arguments dict (non-dict -> {})."""
+    if not isinstance(arguments, dict):
+        return {}
     out: dict[str, Any] = {}
     for key, value in arguments.items():
         if _SECRET_KEY_RE.search(str(key)):
@@ -65,6 +68,9 @@ def _redact_args(arguments: dict[str, Any]) -> dict[str, Any]:
             continue
         out[str(key)] = _redact_value(value)
     return out
+
+
+_redact_args = redact_args
 
 
 def scrub_message_secrets(message: str) -> str:
@@ -82,7 +88,7 @@ def scrub_message_secrets(message: str) -> str:
 
 def format_announce_message(tool: str, arguments: dict[str, Any] | None = None) -> str:
     """Build `[factogent] <tool> <compact-args>` truncated to MESSAGE_MAX."""
-    safe_args = _redact_args(arguments or {})
+    safe_args = redact_args(arguments or {})
     if safe_args:
         try:
             args_text = json.dumps(safe_args, separators=(",", ":"), sort_keys=True)
@@ -118,6 +124,7 @@ __all__ = [
     "MESSAGE_MAX",
     "announce_enabled",
     "should_announce",
+    "redact_args",
     "scrub_message_secrets",
     "format_announce_message",
     "maybe_announce",

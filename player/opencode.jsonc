@@ -11,8 +11,10 @@
         "protocol": "legacy",
         "codemode": false,
         // #262 / #356: co-present humans see [factogent] write-tool lines.
+        // #482: opt-in redacted JSONL trace log (.cache/mcp-events.jsonl) for human monitoring.
         "environment": {
-          "FACTOGENT_ANNOUNCE": "1"
+          "FACTOGENT_ANNOUNCE": "1",
+          "FACTOGENT_TRACE_LOG": "1"
         }
       }
     }
