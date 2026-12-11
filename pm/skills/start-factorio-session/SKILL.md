@@ -1,6 +1,6 @@
 ---
 name: start-factorio-session
-description: Coordinator / PM only — exact startup checklist for QA milestone-run vs live-observe (join-and-watch) Factorio sessions, including Factorio server, run-monitor, MCP trace/announce env, and worker dispatch.
+description: Coordinator / PM only — exact startup checklist for QA milestone-run vs live-observe (join-and-watch) Factorio sessions, including Factorio server, run-monitor, MCP trace/announce env, MCP respawn after checkout updates, and worker dispatch.
 ---
 
 # Start Factorio Session (Coordinator / PM)
@@ -63,7 +63,43 @@ Give the consultant the dashboard URL (`http://127.0.0.1:8765`, or `http://<host
 ### 4. Verify MCP + mod versions (before dispatching `qa`)
 Run `factorio_ping` (or check the `run-monitor` header):
 - `mod_version` mismatch or `null` → **restart Factorio** (Factorio does not hot-reload mods).
-- `mcp_version` mismatch → **reload MCP / relaunch client** so `factorio-mcp/server.py` respawns from the current checkout.
+- `mcp_version` mismatch → **respawn the MCP** (§4b) so `factorio-mcp/server.py` reloads from the current checkout. No Factorio restart needed, and no TUI required.
+
+### 4b. Respawn the MCP without restarting Factorio (no TUI needed)
+
+The `factorio` MCP is a **local stdio child of the OpenCode background service** (`python3 factorio-mcp/server.py`, declared in root `opencode.jsonc`). After `git pull` moves `factorio-mcp/`, the already-running child keeps the old code — a checkout pin bump does **not** reach it on its own.
+
+The OpenCode service exposes the same connect/disconnect the TUI `/mcps` screen drives, so the **coordinator can respawn it from the shell** (works when the consultant is on mobile and cannot run slash commands):
+
+```bash
+# location[directory] is required — the API is per-directory, and without it the
+# call targets a different directory where `factorio` is not configured at all.
+LOC="/api/experimental/mcp/factorio"
+DIR="<abs-path-to-checkout>"          # directory the MCP is declared for
+
+opencode api get "/api/mcp?location[directory]=$DIR"                    # expect factorio: connected
+opencode api post "$LOC/disconnect?location[directory]=$DIR"
+opencode api post "$LOC/connect?location[directory]=$DIR"
+```
+
+Then verify all three before trusting the run:
+
+1. **New child PID** — `ps -eo pid,etime,cmd | grep factorio-mcp/server.py`; `etime` should be seconds, not hours.
+2. **Fresh connect in the service log** — `~/.local/share/opencode/log/opencode.log` gains `mcp connected server=factorio … connectionID=<new>` (the session also receives an updated `<server name="factorio">` instruction block, which is the live signal the tool catalog was re-registered).
+3. **Version matches the checkout pin** — `factorio_ping` → `mcp_version` equals `SERVER_INFO.version` in `factorio-mcp/mcp_constants.py`.
+
+Scope of a respawn:
+
+- **Factorio and the world are untouched** — the MCP reconnects over RCON, so a held/blocked run's save survives.
+- **Mods are *not* updated** — `factogent-api` loads inside Factorio at world start, so a mod-side fix still needs a Factorio restart (§2). Respawn only refreshes MCP-side code.
+- Tools briefly disappear mid-restart; finish in-flight MCP calls first.
+
+Dead ends worth recording (each cost real time — don't re-derive):
+
+- **Editing `opencode.jsonc` does not hot-reload the MCP in this setup.** A whitespace-only save produced zero watcher/reload log events and left the child PID untouched. Config-save is *not* a respawn mechanism here; use the API (or TUI `/mcps` → disconnect → connect, or `/reload`).
+- **Never `kill` the MCP child PID.** Undocumented path; the service may leave the server marked errored instead of respawning it.
+- **`opencode service restart` is a last resort**, not a respawn tool — the docs scope it to stuck/unhealthy services, and it disrupts every session the service owns.
+- `opencode mcp` has **no restart subcommand** (`list` / `add` / `auth` / `logout` only), so the experimental API above is the scripted path.
 
 ### 5. Dispatch `qa` worker
 Pass explicit mission text:
