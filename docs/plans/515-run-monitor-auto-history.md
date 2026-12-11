@@ -34,6 +34,7 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
       "mod_version": "0.3.39",
       "max_tick": 18900,
       "last_reach_epoch": 1796986035.0,
+      "researched": ["automation"],
       "milestones": {
         "agent-alive": {
           "id": "agent-alive",
@@ -56,10 +57,14 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
 1. **Zero-flag automatic mode (`--target` optional):**
    - Running `python3 run-monitor/serve.py` with no `--target` evaluates the full shipped ladder from `goal-stack/milestones.py`, automatically focuses the first unreached milestone (`active_milestone_id`), and advances automatically as each gate passes.
    - Explicit `--target <id>` remains supported for backwards compatibility and CLI-pinned runs.
-2. **Restart resume vs. world-reset rollover (deterministic on `tick`):**
-   - On the first connected poll with a non-null integer `tick`:
-     - If a persisted `active_run` exists and `tick >= active_run.max_tick` (same world): hydrate `run_id`, `started_at`/`started_epoch`, `last_reach_epoch`, `max_tick`, and all persisted `milestones` entries into `RunState` **before** recording newly passing milestones, so restarting `serve.py` mid-run preserves exact earlier hit timestamps and game ticks.
-     - If a persisted `active_run` exists and `tick < active_run.max_tick` (fresh world after `reset-qa-world.sh` / new save): archive the prior `active_run` into `runs` (setting `ended_at` to its `updated_at`), and begin a fresh `active_run` at `ts_now` / `tick`.
+2. **Restart resume vs. world-reset rollover (`tick` + first-poll continuity check):**
+   - Persist `researched` (sorted list of researched tech names from `get_research`) on `active_run` alongside `max_tick` and `milestones`.
+   - On the first connected poll with a non-null integer `tick`, decide resume vs. rollover against a persisted `active_run`:
+     - **Rollover (archive prior `active_run` with `ended_at = updated_at`, start fresh at `ts_now` / `tick`)** if **any** of:
+       1. `tick < active_run.max_tick` (strict backward tick drop, e.g. fresh save via `reset-qa-world.sh`);
+       2. any tech in persisted `active_run.researched` is missing from live `research.researched` (researched techs are strictly monotonic on the same world); **or**
+       3. `active_run` recorded ≥ 1 reached milestone beyond `agent-alive`, yet on the first live poll **none** of those persisted milestones (beyond `agent-alive`) are `currently_ok` **and** live `research.researched` is empty (catches an offline wipe that ran past prior `max_tick` without rebuilding, while avoiding false rollovers when an agent legitimately consumes hand-held `iron-plate`s while drills/furnaces/research remain intact).
+     - **Resume (same world):** otherwise, hydrate `run_id`, `started_at`/`started_epoch`, `last_reach_epoch`, `max_tick`, `researched`, and all persisted `milestones` entries into `RunState` **before** recording newly passing milestones, preserving exact earlier hit timestamps and game ticks.
    - During steady-state polling, if a connected poll observes `tick is not None` and `self._max_tick is not None` and `tick < self._max_tick`:
      - Archive the current run (preserving all reached milestones), clear milestone records and stall fingerprint, reset `started_at` and `last_reach_at` to `ts_now`, and start a fresh `active_run` automatically.
    - Ignore `tick is None` for reset comparison so transient/missing fields never trigger spurious rollovers.
@@ -71,11 +76,11 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
 
 - **`run-monitor/history.py`** (new domain module):
   - `RunHistoryStore` with `load()`, `save_active(...)`, `archive_active(...)`, `list_runs()`, atomic write (`os.replace`), `MAX_HISTORY_RUNS = 50`, and safe fallback on missing/corrupt/unwritable paths.
-  - Pure helper `format_timing_tsv(run_record)` (matching `qa/instructions.md` Timing TSV columns: `milestone_id\treached_at_iso\tduration_s_from_prior\tnote`).
+  - Pure helper `format_timing_tsv(run_record)` matching `qa/instructions.md` Timing TSV columns (`milestone_id\treached_at_iso\tduration_s_from_prior\tnote`), where `note` is `f"tick={tick} game={game_time_s}s"` when `tick` is present (e.g. `tick=180 game=3.0s`) and empty string `""` when `tick` is `None`.
 - **`run-monitor/state.py`**:
   - Integrate optional `history: RunHistoryStore | None = None`.
   - Record `reached_tick` (`tick`) and `game_time_s` (`round(tick / 60.0, 1)` when `tick is not None`, else `None`) on every newly hit milestone.
-  - Implement restart-resume hydration and live world-reset rollover (`tick < max_tick`).
+  - Implement restart-resume hydration with the first-poll world-continuity check (persisted `researched` monotonicity + regression guard) and live world-reset rollover (`tick < max_tick`).
   - Expose `run_id`, `max_tick`, `history_count`, `store_enabled`, and per-milestone `tick` / `game_time_s` in `/api/snapshot` (no filesystem paths), plus `history_snapshot()` for `GET /api/history`.
   - Raise `_extract_agent` `crafting.items` cap from `6` to `10` (matching `factogent-api`'s `util.QUEUE_CAP = 10`; zero extra RCON calls).
 - **`run-monitor/serve.py`**:
@@ -88,13 +93,14 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
   - Add a **Run History** panel/drawer reading `/api/history` with run selector, milestone hit-time table, and a one-click **Copy Timing TSV** button (all DOM updates via `textContent`/`createElement`, zero `innerHTML`).
 - **`run-monitor/test_history.py`** (new dedicated offline unittest file — avoids bloating `test_run_monitor.py`):
   - Atomic save/load round-trip, retention cap (`MAX_HISTORY_RUNS`), corrupt/missing/unwritable store resilience.
-  - Restart resume (`tick >= max_tick`) preserves original `reached_at` / `duration_s` / `tick` / `game_time_s`.
-  - World-reset rollover (`tick < max_tick`) archives prior run and resets live milestone state cleanly.
+  - Restart resume (`tick >= max_tick` with continuity intact, including when an inventory-held milestone like `iron-plates-held` was consumed while drills/research remain) preserves original `reached_at` / `duration_s` / `tick` / `game_time_s`.
+  - Offline world-reset detection when `tick >= max_tick` fails continuity (persisted researched tech missing, or zero persisted milestones beyond `agent-alive` still passing with empty research) archives prior run and starts fresh instead of hydrating stale timestamps.
+  - Live world-reset rollover (`tick < max_tick`) archives prior run and resets live milestone state cleanly.
   - `tick is None` never triggers false rollover.
   - `GET /api/history` (and `HEAD`, `405` on `POST`) returns sanitized data with zero host paths or secrets.
-  - `format_timing_tsv` output check.
+  - `format_timing_tsv` output check (verifying exact `tick=<N> game=<M>s` note and empty `""` note when `tick` is `None`).
 - **`run-monitor/README.md`**:
-  - Update Quickstart (lead with zero-flag `python3 run-monitor/serve.py`), CLI flags (`--store`, `--no-store`), automatic world-reset rollover, restart resume, `GET /api/history`, and Run History UI.
+  - Update Quickstart (lead with zero-flag `python3 run-monitor/serve.py`), CLI flags (`--store`, `--no-store`), automatic world-reset rollover, restart resume + offline-reset caveat/escape (`--no-store` or deleting `.cache/run-monitor-history.json`), `GET /api/history`, and Run History UI.
 - **Module shape:** new `run-monitor/history.py` + `run-monitor/test_history.py` keep Python modules cleanly split by domain (no kitchen-sink megafile); Offline CI already discovers `run-monitor/`.
 
 ## Out of scope
@@ -111,8 +117,8 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
 ## Steps
 
 1. Wait for auditor **`Plan signoff: SIGNOFF`** on `#515`.
-2. Create `run-monitor/history.py` implementing `RunHistoryStore` (atomic JSON persistence, retention cap, error resilience, `format_timing_tsv`).
-3. Update `run-monitor/state.py` to record `tick` / `game_time_s`, hydrate on restart resume, roll over on world reset (`tick < max_tick`), raise `crafting.items` cap to `10`, and expose `history_snapshot()`.
+2. Create `run-monitor/history.py` implementing `RunHistoryStore` (atomic JSON persistence, retention cap, error resilience, `format_timing_tsv` with `tick=<N> game=<M>s` / `""` note column).
+3. Update `run-monitor/state.py` to record `tick` / `game_time_s` and `researched`, hydrate on restart resume with the first-poll continuity check, roll over on world reset (`tick < max_tick` or continuity mismatch), raise `crafting.items` cap to `10`, and expose `history_snapshot()`.
 4. Update `run-monitor/serve.py` with `--store` / `--no-store` flags and read-only `GET`/`HEAD /api/history`.
 5. Update `run-monitor/index.html` with wall + game hit times, full crafting queue display inside the Activity box when crafting is active, click-to-focus client-side visual target, and the Run History panel + Copy Timing TSV button (`node --check` on inline JS).
 6. Add `run-monitor/test_history.py` and update `run-monitor/README.md`.
@@ -122,13 +128,14 @@ Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 ru
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** recorded for `#515`.
 - [ ] `python3 run-monitor/serve.py` (no `--target`) automatically tracks the full ladder and persists every milestone hit (`reached_at`, `duration_s`, `elapsed_s`, `tick`, `game_time_s`) atomically to `.cache/run-monitor-history.json`.
-- [ ] Restarting `serve.py` on the same world preserves prior hit times; resetting Factorio's world (`tick` drop) automatically archives the previous run and starts a fresh run.
+- [ ] Restarting `serve.py` on the same world preserves prior hit times (even if a transient held-item milestone was consumed); resetting Factorio's world (`tick` drop, or offline reset failing first-poll continuity) archives the previous run and starts fresh.
 - [ ] `GET /api/history` and `/api/snapshot` remain strictly read-only (`405` on mutating methods) and expose zero RCON credentials or host filesystem paths.
-- [ ] UI renders wall + game hit times, full crafting queue inside the Activity box when crafting is active, click-to-focus visual target, and Run History + Copy Timing TSV using safe DOM builders (no `innerHTML`).
+- [ ] UI renders wall + game hit times, full crafting queue inside the Activity box when crafting is active, click-to-focus visual target, and Run History + Copy Timing TSV (`tick=<N> game=<M>s` / `""` note) using safe DOM builders (no `innerHTML`).
 - [ ] Offline CI green (`.github/workflows/ci.yml`, including `run-monitor` suite); `node --check` passes on inline JS; agents do not merge.
 
 ## Risks / open questions
 
+- **Offline reset played past prior `max_tick` *and* matching prior milestones:** without a Factorio world-UUID in the mod (explicitly out of scope to keep `factorio-api/` untouched), if the monitor is stopped, a new world is created, and that new world is played past *both* the prior `max_tick` *and* the same reached milestones/research before restarting `serve.py`, the first-poll continuity check cannot distinguish it from the same world. Accepted v0 limitation — operator escape hatch is `--no-store` or deleting `.cache/run-monitor-history.json` (documented in `run-monitor/README.md`).
 - **Reloading an older save with a lower tick:** a strict `tick < max_tick` drop treats any backward tick jump (including loading an earlier save) as a new run and archives the prior one — desirable for fresh QA runs (`reset-qa-world.sh` starts near tick `0`) and non-destructive since the prior run stays in `runs`.
 - **Two runs starting on the exact same second:** suffix `run_id` deterministically if a collision ever occurs in tests or fast resets.
 - **Line budget:** Python changes (`history.py`, `state.py`, `serve.py`, `test_history.py`) stay compact and cleanly split; UI additions in `index.html` should stay focused and readable.
