@@ -1375,6 +1375,181 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_inspect_terrain_cliff_entities(self) -> None:
+        """#630: FoW-gated cliff entities on inspect_terrain + observe type=cliff.
+
+        Live gate seed: ``284042001``. QA pocket ~(480,-15) has real cliffs; fixture
+        generates + bookkeeps those chunks so inspect_terrain sees them without a
+        long walk. Soft-brick / pocket escape is OOS.
+        """
+        session = McpSession()
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(move.get("isError"), move)
+
+            # Control: open grass near spawn should not invent cliffs.
+            clear = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {"x": 0, "y": 0, "radius": 8},
+                },
+            )["result"]
+            self.assertFalse(clear.get("isError"), clear)
+            clear_obj = json.loads(clear["content"][0]["text"])
+            self.assertTrue(clear_obj.get("ok"))
+            self.assertGreater(int(clear_obj.get("charted_tiles") or 0), 0)
+            self.assertFalse((clear_obj.get("flags") or {}).get("cliff"))
+            self.assertNotIn("cliffs", clear_obj)
+            self.assertNotIn("cliff_count", clear_obj)
+            print("[live] inspect_terrain spawn control → flags.cliff=false, no cliffs")
+
+            # Locate real cliffs (prefer QA pocket), generate, mark explored (#468).
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local force=game.forces['player'];"
+                "local found=nil;"
+                "for _,e in pairs(s.find_entities_filtered{area={{460,-40},{500,10}},"
+                "type='cliff'}) do found=e; break end;"
+                "if not found then "
+                "for _,e in pairs(s.find_entities_filtered{area={{-800,-800},{800,800}},"
+                "type='cliff'}) do found=e; break end end;"
+                "if not found then rcon.print('none'); return end;"
+                "local px=found.position.x; local py=found.position.y;"
+                "s.request_to_generate_chunks({x=px,y=py}, 2);"
+                "s.force_generate_chunk_requests();"
+                "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                "local cx=math.floor(px/32); local cy=math.floor(py/32);"
+                "for dx=-1,1 do for dy=-1,1 do "
+                "storage.agent_explored_chunks[s.name..':'..(cx+dx)..':'..(cy+dy)]=true "
+                "end end;"
+                "rcon.print(helpers.table_to_json({x=px,y=py,name=found.name,"
+                "type=found.type,force=found.force and found.force.name or nil}))"
+            )
+            cliff_out = _rcon_exec(f"/silent-command {lua}").strip()
+            if not cliff_out or cliff_out == "none":
+                print("[live] inspect_terrain cliffs: no cliff entities (skip)")
+                return
+            cliff_pos = json.loads(cliff_out)
+            self.assertEqual(cliff_pos.get("type"), "cliff")
+
+            terrain = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {
+                        "x": cliff_pos["x"],
+                        "y": cliff_pos["y"],
+                        "radius": 12,
+                    },
+                },
+            )["result"]
+            self.assertFalse(terrain.get("isError"), terrain)
+            terrain_obj = json.loads(terrain["content"][0]["text"])
+            self.assertTrue(terrain_obj.get("ok"))
+            self.assertGreater(int(terrain_obj.get("charted_tiles") or 0), 0)
+            self.assertTrue((terrain_obj.get("flags") or {}).get("cliff"))
+            cliffs = terrain_obj.get("cliffs")
+            self.assertIsInstance(cliffs, list)
+            self.assertGreater(len(cliffs), 0)
+            self.assertLessEqual(len(cliffs), 20)
+            self.assertGreater(int(terrain_obj.get("cliff_count") or 0), 0)
+            self.assertIn("name", cliffs[0])
+            self.assertIn("x", cliffs[0])
+            self.assertIn("y", cliffs[0])
+            # walkable remains tile SoT — do not require grass flipped to blocked.
+            self.assertIn("walkable", terrain_obj)
+            print(
+                f"[live] inspect_terrain cliffs@{cliff_pos} "
+                f"count={terrain_obj.get('cliff_count')} sample={len(cliffs)}"
+            )
+
+            # Fog: same world cliffs beyond explored bookkeeping must not leak.
+            fog = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {"x": 50000.0, "y": 50000.0, "radius": 8},
+                },
+            )["result"]
+            self.assertFalse(fog.get("isError"), fog)
+            fog_obj = json.loads(fog["content"][0]["text"])
+            self.assertTrue(fog_obj.get("ok"))
+            self.assertEqual(int(fog_obj.get("charted_tiles") or 0), 0)
+            self.assertFalse((fog_obj.get("flags") or {}).get("cliff"))
+            self.assertNotIn("cliffs", fog_obj)
+            print("[live] inspect_terrain far fog → no cliff peek")
+
+            # observe / observe_counts / find_nearest type=cliff (no force).
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": cliff_pos["x"],
+                        "y": cliff_pos["y"],
+                        "radius": 16,
+                        "type": "cliff",
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError"), obs)
+            obs_obj = json.loads(obs["content"][0]["text"])
+            self.assertTrue(obs_obj.get("ok"))
+            entities = obs_obj.get("entities") or []
+            self.assertGreater(len(entities), 0)
+            self.assertEqual(entities[0].get("type"), "cliff")
+            print(f"[live] observe type=cliff matched={len(entities)}")
+
+            # force=player may correctly be empty (neutral cliffs) — document, do not fail.
+            forced = session.request(
+                "tools/call",
+                {
+                    "name": "observe_counts",
+                    "arguments": {
+                        "x": cliff_pos["x"],
+                        "y": cliff_pos["y"],
+                        "radius": 16,
+                        "type": "cliff",
+                        "force": "player",
+                    },
+                },
+            )["result"]
+            self.assertFalse(forced.get("isError"), forced)
+            forced_obj = json.loads(forced["content"][0]["text"])
+            self.assertTrue(forced_obj.get("ok"))
+            print(
+                f"[live] observe_counts type=cliff force=player "
+                f"matched={forced_obj.get('matched')}"
+            )
+
+            nearest = session.request(
+                "tools/call",
+                {
+                    "name": "find_nearest",
+                    "arguments": {
+                        "x": cliff_pos["x"],
+                        "y": cliff_pos["y"],
+                        "type": "cliff",
+                        "max_radius": 64,
+                    },
+                },
+            )["result"]
+            self.assertFalse(nearest.get("isError"), nearest)
+            nearest_obj = json.loads(nearest["content"][0]["text"])
+            self.assertTrue(nearest_obj.get("ok"))
+            self.assertIn("hit", nearest_obj)
+            self.assertEqual(nearest_obj["hit"].get("type"), "cliff")
+            print(
+                f"[live] find_nearest type=cliff hit@{nearest_obj['hit'].get('position')}"
+            )
+        finally:
+            session.close()
+
     def test_find_nearest_charted_only(self) -> None:
         """#367: charted nearest; fog miss empty; uncharted candidates ignored.
 

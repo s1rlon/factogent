@@ -1262,7 +1262,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("lab_input", mod.SERVER_INSTRUCTIONS)
 
     def test_inspect_terrain_lua_contract(self) -> None:
-        """Static guard: inspect_terrain charted-only + walkability (#358/#366/#468)."""
+        """Static guard: inspect_terrain charted-only + walkability + cliffs (#358/#366/#468/#630)."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         terrain_lua = (mod_dir / "inspect_terrain.lua").read_text(encoding="utf-8")
         move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
@@ -1276,7 +1276,14 @@ class TestServer(unittest.TestCase):
         self.assertIn("MAX_RADIUS = 16", terrain_lua)
         self.assertIn("DEFAULT_RADIUS = 8", terrain_lua)
         self.assertIn("SAMPLE_CAP = 20", terrain_lua)
+        self.assertIn("CLIFF_SAMPLE_CAP = 20", terrain_lua)
+        self.assertIn('type = "cliff"', terrain_lua)
+        self.assertIn("find_entities_filtered", terrain_lua)
+        self.assertIn("payload.cliffs", terrain_lua)
+        self.assertIn("cliff_count", terrain_lua)
+        # walkable/blocked stay tile collision — do not fold entity blockers (#603 OOS).
         self.assertIn("move.tile_blocks_player", terrain_lua)
+        self.assertNotIn("walkable = walkable - cliff", terrain_lua)
         self.assertIn("charted_tiles", terrain_lua)
         self.assertNotIn("force = args.force", terrain_lua)
         self.assertIn("function move.tile_blocks_player", move_lua)
@@ -1284,7 +1291,13 @@ class TestServer(unittest.TestCase):
         self.assertIn("inspect_terrain = function", control_lua)
         self.assertIn("inspect_terrain", mod.ACTION_TOOLS)
         self.assertIn("inspect_terrain", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("type=cliff", mod.SERVER_INSTRUCTIONS)
         self.assertNotIn("inspect_terrain", mcp_announce.ANNOUNCE_TOOLS)
+        terrain_desc = next(
+            t["description"] for t in mod.TOOLS if t["name"] == "inspect_terrain"
+        )
+        self.assertIn("cliffs", terrain_desc)
+        self.assertIn("type=cliff", terrain_desc)
 
     def test_find_nearest_lua_contract(self) -> None:
         """Static guard: find_nearest charted-only + empty miss (#367/#468)."""
