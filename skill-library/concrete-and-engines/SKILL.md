@@ -39,7 +39,7 @@ Need concrete tiles/items or engine intermediates already chosen by the caller (
 
 Do **not** mint per-item tip skills (`concrete-*`, `engine-unit-*`, `electric-engine-*`) or planet-prefixed twins. Hazard / refined concrete variants use the same `recipe=` parameter pattern when unlocked — do not spawn sibling skill IDs.
 
-**Walk speed (when path tiles exist):** placed **concrete** / hazard ≈ **+40%** walk; **refined** variants ≈ **+50%**; stone brick ≈ **+30%** — see **`coordinates-and-terrain`**. This skill crafts the **item**; do not invent a tile-paint MCP.
+**Walk speed (when path tiles exist):** placed **concrete** / hazard ≈ **+40%** walk; **refined** variants ≈ **+50%**; stone brick ≈ **+30%** — confirm live via **`get_item` → `move_speed.walking_speed_modifier`**; see **`coordinates-and-terrain`**. This skill crafts the **item**; do not invent a tile-paint MCP.
 
 ## Errors
 

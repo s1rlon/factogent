@@ -4,6 +4,7 @@
 
 local util = require("util")
 local placeable_orientation = require("placeable_orientation")
+local move_speed_modifiers = require("move_speed_modifiers")
 
 local observe_entity_detail = {}
 
@@ -314,6 +315,12 @@ function observe_entity_detail.enrich(row, ent, ghost)
     if selection_box ~= nil then
       row.selection_box = selection_box
     end
+  end
+
+  -- Tile-ghost (and tile prototypes) walk-speed modifiers (FAC-301).
+  local move_speed = move_speed_modifiers.from_observe(ent, proto, ghost)
+  if move_speed ~= nil then
+    row.move_speed = move_speed
   end
 end
 

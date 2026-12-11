@@ -221,6 +221,13 @@ def _parse_entity(obj: Any) -> EntityRef:
             raise WorldStateError("missing or invalid field: orientation")
         orientation = raw_ori
 
+    move_speed = None
+    if "move_speed" in data and data.get("move_speed") is not None:
+        raw_ms = data.get("move_speed")
+        if not isinstance(raw_ms, dict):
+            raise WorldStateError("missing or invalid field: move_speed")
+        move_speed = raw_ms
+
     return EntityRef(
         name=name,
         position=_parse_position(data.get("position"), "position"),
@@ -240,6 +247,7 @@ def _parse_entity(obj: Any) -> EntityRef:
         collision_box=collision_box,
         selection_box=selection_box,
         orientation=orientation,
+        move_speed=move_speed,
     )
 
 

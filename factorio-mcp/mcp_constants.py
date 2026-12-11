@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.45"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.46"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -75,7 +75,8 @@ SERVER_INSTRUCTIONS = (
     "placeables may include collision_box/selection_box plus orientation "
     "(fluid_ports_by_direction, inserter pickup/drop, belt items_move, electric_pole "
     "supply_area_distance/maximum_wire_distance) so clearance, place.direction, and pole "
-    "spacing can be chosen before stamp — compose "
+    "spacing can be chosen before stamp; tile/equipment items may include sparse "
+    "move_speed (walking_speed_modifier / movement_bonus) — compose "
     "get_research for tech prereqs/science_cost (not live craftable counts). "
     "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog). "
     "Find the nearest explored entity/resource with find_nearest (vision/chart explored; "
@@ -339,7 +340,8 @@ TOOLS: list[dict[str, Any]] = [
             "target_position abut tile); tile_width/tile_height; collision_box/"
             "selection_box (rotated for cardinal direction only; mirroring not applied); "
             "catalog orientation (fluid_ports_by_direction, inserter, "
-            "belt, electric_pole) matching get_item placeables) and resource patches. Same "
+            "belt, electric_pole) matching get_item placeables; tile-ghost may include "
+            "move_speed.walking_speed_modifier) and resource patches. Same "
             "offset/limit applied independently to both lists; page until has_more and "
             "resource_has_more are false (nothing silently dropped). Tallies live on "
             "observe_counts. Find ore here (then world-state) before mine."
@@ -588,7 +590,9 @@ TOOLS: list[dict[str, Any]] = [
             "optional collision_box/selection_box (left_top/right_bottom), "
             "optional orientation (fluid_ports_by_direction, inserter pickup/drop, "
             "belt items_move=place_direction, electric_pole supply_area_distance/"
-            "supply_area_span/maximum_wire_distance), unlock_path. "
+            "supply_area_span/maximum_wire_distance), optional move_speed for "
+            "place_as_tile (walking_speed_modifier) or movement-bonus equipment "
+            "(movement_bonus), unlock_path. "
             "Compose get_research for tech prereqs; not live craftable counts."
         ),
         "inputSchema": {

@@ -4,6 +4,7 @@
 
 local util = require("util")
 local placeable_orientation = require("placeable_orientation")
+local move_speed_modifiers = require("move_speed_modifiers")
 
 local item = {}
 
@@ -365,6 +366,11 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   end
   if orientation ~= nil then
     row.orientation = orientation
+  end
+  -- Tile / exo walk-speed modifiers (FAC-301); omit when N/A.
+  local move_speed = move_speed_modifiers.from_item_prototype(iproto)
+  if move_speed ~= nil then
+    row.move_speed = move_speed
   end
   return row
 end

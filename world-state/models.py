@@ -61,6 +61,8 @@ class EntityRef:
     selection_box: BoundingBoxRef | None = None
     # Catalog orientation blob from placeable_orientation (#546/#550); opaque dict.
     orientation: dict | None = None
+    # Sparse tile/equipment walk-speed modifiers (FAC-301); opaque dict.
+    move_speed: dict | None = None
 
 
 @dataclass(frozen=True)
