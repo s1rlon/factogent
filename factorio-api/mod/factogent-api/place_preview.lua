@@ -3,6 +3,7 @@
 
 local util = require("util")
 local agent = require("agent")
+local place_cannot_place = require("place_cannot_place")
 
 local place_preview = {}
 
@@ -105,22 +106,34 @@ function place_preview.run(args)
   if radius == 0 then
     local charted = position_chunk_charted(chart_force, surface, x, y)
     local checks = {}
+    local character = nil
+    if charted then
+      -- Optional reason uses agent character when present; preview stays read-only.
+      local agent_force = game.forces["player"]
+      if agent_force then
+        character = agent.find_agent_character(surface, agent_force)
+      end
+    end
     for _, dir in ipairs(directions) do
       local placeable = false
+      local reason = nil
       -- Charted-only gate before engine: never call can_place_entity on fog.
       if charted then
-        placeable = engine_placeable(
-          surface,
-          ename,
-          { x = x, y = y },
-          dir.value,
-          place_force
-        )
+        local pos = { x = x, y = y }
+        placeable = engine_placeable(surface, ename, pos, dir.value, place_force)
+        if not placeable then
+          -- Same classifier as place (#506); omit when unclassified / fog.
+          reason = place_cannot_place.reason(surface, ename, pos, dir.name, character)
+        end
       end
-      checks[#checks + 1] = {
+      local row = {
         direction = dir.name,
         placeable = placeable,
       }
+      if reason then
+        row.reason = reason
+      end
+      checks[#checks + 1] = row
     end
     util.flog(
       "place_preview single name="

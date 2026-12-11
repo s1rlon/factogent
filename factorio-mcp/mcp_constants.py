@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.52"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.53"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -85,7 +85,8 @@ SERVER_INSTRUCTIONS = (
     "empty hit when none in explored area — not a god-view / observe substitute; "
     "trees: filter type=tree — there is no entity named tree). "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
-    "multi-site scan; engine can_place_entity, explored-only; compose inspect_terrain → "
+    "multi-site scan; engine can_place_entity, explored-only; single-point may include "
+    "optional reason when placeable:false; compose inspect_terrain → "
     "place_preview → move/place — green ≠ items+reach; inserter station wagon preview "
     "is not pump multi-site greens). "
     "Drills dump ore at drop_position (output port) onto ground or into "
@@ -392,6 +393,10 @@ TOOLS: list[dict[str, Any]] = [
             "agent character inventory (fails with missing items if empty). "
             "On success, vacuums item-on-ground piles inside the new footprint "
             "into character main (inventory-full leaves remainder). "
+            "Engine cannot-place rejects classify as "
+            "'cannot place: character on footprint' / "
+            "'cannot place: occupied by <name>' / "
+            "'cannot place: water|cliff|terrain' / bare 'cannot place'. "
             f"Requires the tile within character build_distance "
             f"(vanilla {CHARACTER_BUILD_DISTANCE}); otherwise out of "
             "range — compose move first (stand off the footprint). No teleport."
@@ -922,7 +927,10 @@ TOOLS: list[dict[str, Any]] = [
             "max 16; cap 20 nearest-first), especially for multi-site greens like "
             "offshore-pump (and Space Age thruster). Engine can_place_entity with "
             "manual build_check_type; explored-only for every candidate — fog never "
-            "peeks the engine. radius 0 = secondary single-point checks[]. "
+            "peeks the engine. radius 0 = secondary single-point checks[] with "
+            "optional reason on charted placeable:false (character on footprint / "
+            "occupied by … / water / cliff / terrain; omit when unclassified; "
+            "fog stays reason-less). Scan omits reasons. "
             "directions=cardinals sweeps N/E/S/W (mutually exclusive with direction). "
             "Does not check inventory or build_distance — green ≠ place will succeed. "
             "Placeability only: does not vacuum ground piles (vacuum is on place "

@@ -4613,7 +4613,9 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertTrue(blocked.get("isError", False), blocked)
             blocked_body = json.loads(blocked["content"][0]["text"])
-            self.assertIn("cannot place", str(blocked_body.get("error", "")).lower())
+            err = str(blocked_body.get("error", "")).lower()
+            self.assertIn("cannot place", err)
+            self.assertIn("occupied by", err)
             print("[live] place vacuum + drill-overlap control ok")
         finally:
             for px, py in piles:
@@ -4626,6 +4628,188 @@ class TestLive(unittest.TestCase):
                     _destroy_nearby(name, x, y)
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] place-vacuum teardown warn: {exc}")
+            session.close()
+
+    def test_place_cannot_place_reasons(self) -> None:
+        """Live #506: character / occupied / terrain suffixes; clear pad still ok."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            self.assertGreater(_insert_main_items("stone-furnace", 4), 0)
+
+            fx, fy = 28.0, 4.0
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(24):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"for _,e in pairs(surf.find_entities_filtered{{area={{{{{fx-2},{fy-2}}},"
+                f"{{{fx+2},{fy+2}}}}}}}) do "
+                "if e.valid and e.name~='character' and e.type~='resource' then "
+                "e.destroy() end end; rcon.print('ok')"
+            )
+
+            # Character standing on furnace footprint → character on footprint.
+            on_pad = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertTrue(on_pad.get("isError", False), on_pad)
+            on_pad_body = json.loads(on_pad["content"][0]["text"])
+            self.assertIn(
+                "character on footprint",
+                str(on_pad_body.get("error", "")).lower(),
+            )
+
+            preview = session.request(
+                "tools/call",
+                {
+                    "name": "place_preview",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(preview.get("isError", False), preview)
+            preview_body = json.loads(preview["content"][0]["text"])
+            checks = preview_body.get("checks") or []
+            self.assertTrue(checks, preview_body)
+            self.assertFalse(checks[0].get("placeable"), checks[0])
+            self.assertEqual(
+                str(checks[0].get("reason", "")).lower(),
+                "character on footprint",
+            )
+
+            # Step off pad → place ok.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx - 3.0, "y": fy}},
+            )
+            for _ in range(20):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            clear = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(clear.get("isError", False), clear)
+            clear_body = json.loads(clear["content"][0]["text"])
+            self.assertTrue(clear_body.get("ok"), clear_body)
+            placed.append(("stone-furnace", fx, fy))
+
+            # Occupied: second furnace on same pad.
+            occupied = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertTrue(occupied.get("isError", False), occupied)
+            occupied_body = json.loads(occupied["content"][0]["text"])
+            occ_err = str(occupied_body.get("error", "")).lower()
+            self.assertIn("cannot place", occ_err)
+            self.assertIn("occupied by", occ_err)
+            self.assertIn("stone-furnace", occ_err)
+
+            # Terrain / water: aim into water when inspect_terrain finds it.
+            terrain = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {"x": 0, "y": 0, "radius": 16},
+                },
+            )["result"]
+            self.assertFalse(terrain.get("isError", False), terrain)
+            terrain_body = json.loads(terrain["content"][0]["text"])
+            flags = terrain_body.get("flags") or {}
+            sample = terrain_body.get("sample") or []
+            water_tile = next(
+                (
+                    s
+                    for s in sample
+                    if isinstance(s.get("name"), str) and "water" in s["name"]
+                ),
+                None,
+            )
+            if flags.get("water") and water_tile:
+                wx, wy = float(water_tile["x"]) + 0.5, float(water_tile["y"]) + 0.5
+                session.request(
+                    "tools/call",
+                    {
+                        "name": "move",
+                        "arguments": {"x": wx - 2.0, "y": wy},
+                    },
+                )
+                for _ in range(24):
+                    time.sleep(0.3)
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = (
+                        json.loads(state["result"]["content"][0]["text"]).get("agent")
+                        or {}
+                    )
+                    if not agent.get("moving"):
+                        break
+                wet = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": "stone-furnace",
+                            "x": wx,
+                            "y": wy,
+                        },
+                    },
+                )["result"]
+                self.assertTrue(wet.get("isError", False), wet)
+                wet_body = json.loads(wet["content"][0]["text"])
+                wet_err = str(wet_body.get("error", "")).lower()
+                self.assertIn("cannot place", wet_err)
+                self.assertTrue(
+                    ("water" in wet_err)
+                    or ("terrain" in wet_err)
+                    or ("cliff" in wet_err),
+                    wet_err,
+                )
+                print(f"[live] place cannot-place water/terrain ok: {wet_err}")
+            else:
+                print("[live] place cannot-place: no water sample in ±16 (skip)")
+
+            print("[live] place cannot-place reasons ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place-reasons teardown warn: {exc}")
             session.close()
 
 

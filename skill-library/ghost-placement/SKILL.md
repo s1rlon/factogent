@@ -47,7 +47,7 @@ Need to know whether a construction ghost blocks place, how far you must stand, 
 |---|---|---|
 | Inventory held | `get_inventory` / place spend | `missing items` |
 | Within character **`build_distance`** (vanilla **≈10**) of the aim | `place` (before spend) | **`out of range`** — **`move`** closer, still **outside** the footprint (resource `mine` is shorter ≈2.7 — see **`coordinates-and-terrain`**) |
-| Tile / collision / character-on-pad / terrain | `place_preview` then `place` | green ≠ success; `cannot place` if engine rejects |
+| Tile / collision / character-on-pad / terrain | `place_preview` then `place` | green ≠ success; charted single-point may include `reason`; `cannot place: …` suffixes on place |
 | Fog | charted-only `place_preview` / `inspect_terrain` | empty/`ok` — explore; do not treat fog as clearance |
 
 Compose: **`get_item`** (dims + boxes + orientation) → **`inspect_terrain`** / **`place_preview`** (charted) → **`move`** in range off the pad → **`place`** → **`observe`** real (non-ghost) entity.
@@ -65,7 +65,10 @@ Compose: **`get_item`** (dims + boxes + orientation) → **`inspect_terrain`** /
 | MCP / mod text | What to do |
 |---|---|
 | `out of range` | Beyond **`build_distance` ≈10** for `place` — **`move`** nearer; stay off the footprint; retry `place` |
-| `cannot place` | Collision / terrain / character on pad / occupied — step off pad; re-`observe` blockers; **`place_preview`**; re-read **`collision_box`** / tile dims |
+| `cannot place: character on footprint` | **`move`** off the pad; retry; optional **`place_preview`** `reason` |
+| `cannot place: occupied by <name>` | Re-`observe` / **`mine`** owned blockers or re-aim; ghosts/stumps/piles are not this class |
+| `cannot place: water` / `cliff` / `terrain` | **`inspect_terrain`** + re-aim land/coast |
+| `cannot place` (bare) | Unclassified engine reject — re-`place_preview` / re-read **`collision_box`** / tile dims; do not invent fog reasons |
 | `missing items` | Craft/gather the place-result; preview ignores inventory |
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and character body — gather, move in range off pad, retry |
 | only `entity-ghost` / `ghost_name` after “place” | Stamp did not land a real entity — re-`place` or re-`observe` with `ghost=false`; do not invent bot build |

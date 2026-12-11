@@ -35,7 +35,7 @@ Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.
 |---|---|
 | `recipe locked` | Required tech not researched — re-`get_item` / `get_research`; for assembler-1 finish Automation first |
 | `missing ingredients` | Gather/craft the named ingredients; never invent |
-| `cannot place` / blocked footprint | Pick another clear tile matching the entity size; re-`observe` |
+| `cannot place: …` / bare `cannot place` | Step off pad / clear occupied / re-aim land — see **`coordinates-and-terrain`**; re-`observe` |
 | `out of range` | **`move`** within build ≈10 (off the pad); retry place. After place, **`set_recipe`** / insert also need reach ≈10 |
 | `missing items` | Craft the machine first; never invent the item |
 

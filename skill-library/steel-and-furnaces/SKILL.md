@@ -41,7 +41,7 @@ Cross-link early iron/copper plate loops to `smelt-in-stone-furnace` / `burner-i
 | `out of range` | **`move`** closer; retry place/insert/take |
 | `missing items` | Craft/gather the named furnace, plates, or fuel; never invent |
 | `recipe locked` / locked furnace | Required tech not researched — re-`get_item` / `get_research`; never invent unlocks |
-| `cannot place` / blocked footprint | Pick another clear tile matching the furnace size; re-`observe` |
+| `cannot place: …` / bare `cannot place` | Step off pad / clear occupied / re-aim — see **`coordinates-and-terrain`**; re-`observe` |
 | `no inventory` / `cannot insert` | Wrong machine, full slot, bad key, or insert into crafter `output` (take-only) — fuel/input in; products out via `take` |
 | electric furnace placed but idle | No electricity — compose **`power-poles-and-steam`** / connect poles; do not invent power tools here |
 | empty `output` after wait | Still smelting, out of fuel/power/`iron-plate`, or wrong input — re-read inventories / power |

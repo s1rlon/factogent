@@ -1828,6 +1828,77 @@ class TestServer(unittest.TestCase):
         self.assertIn("place_preview", skill_ghost)
         self.assertIn("footprint overlap", skill_drill.lower())
 
+    def test_place_cannot_place_reasons_contract(self) -> None:
+        """Static guard (#506): place classifier priority + preview reason + skills."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        helper_lua = (mod_dir / "place_cannot_place.lua").read_text(encoding="utf-8")
+        place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
+        preview_lua = (mod_dir / "place_preview.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        skill_coords = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_ghost = (
+            ROOT / "skill-library" / "ghost-placement" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("function place_cannot_place.reason", helper_lua)
+        self.assertIn("function place_cannot_place.place_error", helper_lua)
+        self.assertIn("function place_cannot_place.predicted_area", helper_lua)
+        self.assertIn("character on footprint", helper_lua)
+        self.assertIn("occupied by ", helper_lua)
+        self.assertIn('return "water"', helper_lua)
+        self.assertIn('return "cliff"', helper_lua)
+        self.assertIn('return "terrain"', helper_lua)
+        self.assertIn('["item-entity"] = true', helper_lua)
+        self.assertIn('["entity-ghost"] = true', helper_lua)
+        self.assertIn("corpse = true", helper_lua)
+        self.assertIn("ERR_MAX = 120", helper_lua)
+        # Priority order inside reason(): character → occupied → water/cliff/terrain.
+        reason_fn = helper_lua.find("function place_cannot_place.reason")
+        self.assertGreater(reason_fn, 0)
+        reason_body = helper_lua[reason_fn:]
+        char_idx = reason_body.find('return "character on footprint"')
+        occ_idx = reason_body.find('return "occupied by "')
+        water_idx = reason_body.find('return "water"')
+        cliff_idx = reason_body.find('return "cliff"')
+        terrain_idx = reason_body.find('return "terrain"')
+        self.assertGreater(char_idx, 0)
+        self.assertGreater(occ_idx, char_idx)
+        self.assertGreater(water_idx, occ_idx)
+        self.assertGreater(cliff_idx, water_idx)
+        self.assertGreater(terrain_idx, cliff_idx)
+
+        self.assertIn('require("place_cannot_place")', place_lua)
+        self.assertIn("place_cannot_place.place_error", place_lua)
+        self.assertIn("#506", place_lua)
+        self.assertNotIn('util.err_result("cannot place")', place_lua)
+
+        self.assertIn('require("place_cannot_place")', preview_lua)
+        self.assertIn("place_cannot_place.reason", preview_lua)
+        self.assertIn("row.reason = reason", preview_lua)
+        # Scan path must not attach reasons.
+        scan_idx = preview_lua.find("-- Bounded scan")
+        self.assertGreater(scan_idx, 0)
+        self.assertNotIn("reason", preview_lua[scan_idx:])
+
+        place_tool = next(t for t in mod.TOOLS if t["name"] == "place")
+        preview_tool = next(t for t in mod.TOOLS if t["name"] == "place_preview")
+        self.assertIn("character on footprint", place_tool["description"])
+        self.assertIn("occupied by", place_tool["description"])
+        self.assertIn("optional reason", preview_tool["description"].lower())
+
+        self.assertIn("#506", docs_api)
+        self.assertIn("character on footprint", docs_api)
+        self.assertIn("occupied by", docs_api)
+        self.assertIn("#506", readme)
+        self.assertIn("character on footprint", skill_coords)
+        self.assertIn("occupied by", skill_coords)
+        self.assertIn("character on footprint", skill_ghost)
+        self.assertIn("reason", skill_ghost)
+
     def test_mine_cover_reject_and_observe_stack_contract(self) -> None:
         """Static guard (#575): cover-reject + observe pile stack + skills."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
