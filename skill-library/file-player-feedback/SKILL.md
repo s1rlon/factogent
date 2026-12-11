@@ -26,9 +26,11 @@ Game actions stay on **`factorio_*`**. This skill is the **only** allowed shell 
 | wrong instructions | Skill/player text clearly contradicts live MCP / game | `enhancement` |
 | missing tool | Needed Factorio capability is absent from today’s MCP surface | `enhancement` |
 | broken tool | Tool exists but returns wrong / `ok=false` / inconsistent with live state | `bug` |
+| opaque failure | Error/result gives no actionable next step (QA milestone-run: file mid-run) | `bug` |
+| too-slow | Same step thrash / far too long wall time (QA milestone-run: note duration, file mid-run) | `enhancement` |
 | MCP/RCON failure | Transport / RCON / server attach failure blocking play | `bug` |
 
-Always also label **`player-feedback`**.
+Always also label **`player-feedback`**. During **`qa` milestone-run**, file friction as it happens (do not wait for STOP); link Issue URLs on the ai-memory run page.
 
 ## Required `gh` shape
 
