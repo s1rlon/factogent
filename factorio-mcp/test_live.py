@@ -2970,6 +2970,28 @@ class TestLive(unittest.TestCase):
                 ),
                 cost,
             )
+            # Pack-cost tech has no research_trigger; omit key (not null).
+            self.assertNotIn("research_trigger", auto_row)
+
+            # #520: known 2.1 craft-item trigger tech.
+            pack_trig = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {
+                        "filter": ["researched", "available", "locked"],
+                        "name": "automation-science-pack",
+                    },
+                },
+            )["result"]
+            self.assertFalse(pack_trig.get("isError", False), pack_trig)
+            pack_obj = json.loads(pack_trig["content"][0]["text"])
+            self.assertEqual(pack_obj.get("matched"), 1)
+            pack_row = pack_obj["technologies"][0]
+            self.assertEqual(pack_row["name"], "automation-science-pack")
+            trigger = pack_row.get("research_trigger") or {}
+            self.assertEqual(trigger.get("type"), "craft-item")
+            self.assertEqual(trigger.get("item"), "lab")
 
             queued = session.request(
                 "tools/call",

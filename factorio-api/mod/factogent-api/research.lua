@@ -72,6 +72,75 @@ local function science_cost(tech)
   }
 end
 
+-- JSON-safe name from string or ItemIDFilter / EntityIDFilter table.
+local function id_filter_name(raw)
+  if type(raw) == "string" and raw ~= "" then
+    return raw
+  end
+  if type(raw) == "table" and type(raw.name) == "string" and raw.name ~= "" then
+    return raw.name
+  end
+  return nil
+end
+
+-- Serialize LuaTechnologyPrototype.research_trigger (omit when absent).
+local function research_trigger_row(tech)
+  local proto = tech.prototype
+  if not proto then
+    return nil
+  end
+  local trig = proto.research_trigger
+  if not trig or type(trig) ~= "table" then
+    return nil
+  end
+  local t = trig.type
+  if type(t) ~= "string" or t == "" then
+    return nil
+  end
+  local out = { type = t }
+  if t == "craft-item" or t == "send-item-to-orbit" then
+    local item = id_filter_name(trig.item)
+    if item then
+      out.item = item
+    end
+    if type(trig.count) == "number" then
+      out.count = trig.count
+    end
+  elseif t == "mine-entity" then
+    local entity = id_filter_name(trig.entity)
+    if entity then
+      out.entity = entity
+    end
+    if type(trig.entities) == "table" then
+      local names = {}
+      for _, e in pairs(trig.entities) do
+        local ename = id_filter_name(e)
+        if ename then
+          names[#names + 1] = ename
+        end
+      end
+      table.sort(names)
+      if #names > 0 then
+        out.entities = names
+      end
+    end
+  elseif t == "craft-fluid" then
+    if type(trig.fluid) == "string" and trig.fluid ~= "" then
+      out.fluid = trig.fluid
+    end
+    if type(trig.amount) == "number" then
+      out.amount = trig.amount
+    end
+  elseif t == "capture-spawner" or t == "build-entity" then
+    local entity = id_filter_name(trig.entity)
+    if entity then
+      out.entity = entity
+    end
+  end
+  -- create-space-platform / scripted: type only (skip LocalisedString bodies).
+  return out
+end
+
 local function normalize_filters(raw)
   if raw == nil then
     local set = {}
@@ -130,7 +199,7 @@ local function tech_row(tech, force, queued_set, current_name)
   local researched = tech.researched == true
   local available = is_available(tech, force)
   local locked = is_locked(tech, force)
-  return {
+  local row = {
     name = name,
     prerequisites = prereq_names(tech),
     science_cost = science_cost(tech),
@@ -141,6 +210,11 @@ local function tech_row(tech, force, queued_set, current_name)
     available = available,
     locked = locked,
   }
+  local trigger = research_trigger_row(tech)
+  if trigger then
+    row.research_trigger = trigger
+  end
+  return row
 end
 
 local function matches_filters(row, filters)

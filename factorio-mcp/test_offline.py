@@ -1135,6 +1135,10 @@ class TestServer(unittest.TestCase):
         self.assertIn("add_research", research_lua)
         self.assertIn("research_unit_ingredients", research_lua)
         self.assertIn("prerequisites", research_lua)
+        self.assertIn("tech.prototype", research_lua)
+        self.assertIn("proto.research_trigger", research_lua)
+        self.assertIn("research_trigger", research_lua)
+        self.assertIn("craft-item", research_lua)
         for filt in ("current", "queued", "locked", "researched", "available"):
             self.assertIn(filt, research_lua)
         self.assertIn('util.err_result("unknown technology")', research_lua)
@@ -1740,6 +1744,66 @@ class TestServer(unittest.TestCase):
         self.assertEqual(parsed["filter"], [])
         self.assertEqual(parsed["technologies"][0]["prerequisites"], [])
         self.assertEqual(parsed["technologies"][0]["science_cost"]["ingredients"], [])
+
+    def test_get_research_trigger_known_tech_shape(self) -> None:
+        """#520: decode preserves research_trigger; empty entities {} → []."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "current_research": None,
+                "research_progress": 0,
+                "research_enabled": True,
+                "queue": [],
+                "filter": ["available"],
+                "matched": 2,
+                "technologies": [
+                    {
+                        "name": "automation-science-pack",
+                        "prerequisites": ["electronics", "steam-power"],
+                        "science_cost": {"count": 0, "energy": 0, "ingredients": []},
+                        "researched": False,
+                        "enabled": True,
+                        "current": False,
+                        "queued": False,
+                        "available": True,
+                        "locked": False,
+                        "research_trigger": {
+                            "type": "craft-item",
+                            "item": "lab",
+                            "count": 1,
+                        },
+                    },
+                    {
+                        "name": "oil-processing",
+                        "prerequisites": [],
+                        "science_cost": {"count": 0, "energy": 0, "ingredients": []},
+                        "researched": False,
+                        "enabled": True,
+                        "current": False,
+                        "queued": False,
+                        "available": True,
+                        "locked": False,
+                        "research_trigger": {
+                            "type": "mine-entity",
+                            "entities": {},
+                        },
+                    },
+                ],
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        pack = parsed["technologies"][0]
+        self.assertEqual(pack["name"], "automation-science-pack")
+        pack_trig = pack.get("research_trigger") or {}
+        self.assertEqual(pack_trig.get("type"), "craft-item")
+        self.assertEqual(pack_trig.get("item"), "lab")
+        self.assertEqual(pack_trig.get("count"), 1)
+        oil_trig = parsed["technologies"][1].get("research_trigger") or {}
+        self.assertEqual(oil_trig.get("type"), "mine-entity")
+        self.assertEqual(oil_trig.get("entities"), [])
 
     def test_get_item_empty_list_normalization(self) -> None:
         """decode_action_result: Lua {} get_item lists → []."""
