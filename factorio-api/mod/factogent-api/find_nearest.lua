@@ -1,6 +1,8 @@
--- Charted-only nearest entity/resource (#367). Force player is_chunk_charted only.
+-- Charted-only nearest entity/resource (#367 / #468).
+-- Force player explored predicate (engine chart + orphan vision bookkeeping).
 
 local util = require("util")
+local agent = require("agent")
 
 local find_nearest = {}
 
@@ -123,13 +125,13 @@ local function better_than(cand, best)
 end
 
 local function position_chunk_charted(force, surface, pos)
-  -- Reject hits whose *position* chunk is uncharted (area queries can return
-  -- collision-box overhangs from a neighboring uncharted chunk).
+  -- Reject hits whose *position* chunk is unexplored (area queries can return
+  -- collision-box overhangs from a neighboring unexplored chunk).
   local chunk = {
     x = math.floor(pos.x / CHUNK),
     y = math.floor(pos.y / CHUNK),
   }
-  return force.is_chunk_charted(surface, chunk)
+  return agent.is_chunk_explored(force, surface, chunk)
 end
 
 local function consider_entity(ent, force, surface, ox, oy, max_r2, best)
@@ -230,7 +232,7 @@ function find_nearest.run(args)
   local best, charted_chunks_searched, seen = nil, 0, {}
 
   local function scan_chunk(cx, cy)
-    if not force.is_chunk_charted(surface, { x = cx, y = cy }) then
+    if not agent.is_chunk_explored(force, surface, { x = cx, y = cy }) then
       return
     end
     local cmin = chunk_min_dist2(x, y, cx, cy)

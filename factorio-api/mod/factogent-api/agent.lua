@@ -170,8 +170,58 @@ function agent.maybe_sync_chart_tag(character, force)
   agent.sync_chart_tag(character, force)
 end
 
--- Ongoing orphan vision → force.chart vanilla 5×5 chunk reveal. Soft-fail; never
--- blocks writes. Separate from chart-tag first-place pad (#366).
+-- Persist vision-explored chunks for charted-only tools (#468).
+-- Engine force.chart only *queues* scan; with zero players on the force the
+-- scan never runs (Rseding) so is_chunk_charted stays false headless. Bookkeep
+-- the same 5×5 vision footprint so QA/tools work without a connected client.
+local function explored_key(surface_name, cx, cy)
+  return tostring(surface_name) .. ":" .. tostring(cx) .. ":" .. tostring(cy)
+end
+
+function agent.mark_chunk_explored(surface, cx, cy)
+  if not surface then
+    return
+  end
+  local map = storage.agent_explored_chunks
+  if not map then
+    map = {}
+    storage.agent_explored_chunks = map
+  end
+  map[explored_key(surface.name, cx, cy)] = true
+end
+
+function agent.mark_vision_chunks_explored(surface, cx, cy)
+  if not surface then
+    return
+  end
+  local r = VISION_CHART_CHUNK_RADIUS
+  for dx = -r, r do
+    for dy = -r, r do
+      agent.mark_chunk_explored(surface, cx + dx, cy + dy)
+    end
+  end
+end
+
+-- Charted-only predicate: engine chart when a player is on the force, else
+-- mod vision bookkeeping from orphan explore (#366 / #468).
+function agent.is_chunk_explored(force, surface, chunk)
+  if not surface or not chunk then
+    return false
+  end
+  local cx = chunk.x
+  local cy = chunk.y
+  if force and force.is_chunk_charted(surface, { x = cx, y = cy }) then
+    return true
+  end
+  local map = storage.agent_explored_chunks
+  if not map then
+    return false
+  end
+  return map[explored_key(surface.name, cx, cy)] == true
+end
+
+-- Ongoing orphan vision → force.chart vanilla 5×5 chunk reveal + explored mark.
+-- Soft-fail; never blocks writes. Separate from chart-tag first-place pad (#366).
 function agent.chart_vision(character, force)
   if not character or not character.valid or not force then
     return
@@ -189,6 +239,9 @@ function agent.chart_vision(character, force)
   local top = (cy - r) * CHUNK_SIZE
   local right = (cx + r + 1) * CHUNK_SIZE
   local bottom = (cy + r + 1) * CHUNK_SIZE
+  -- Always bookkeep explored first so charted-only tools work headless even
+  -- when the engine leaves is_chunk_charted false (#468).
+  agent.mark_vision_chunks_explored(surface, cx, cy)
   local ok, err = pcall(function()
     force.chart(surface, {
       { x = left, y = top },

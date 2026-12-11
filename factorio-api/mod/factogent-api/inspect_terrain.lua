@@ -1,8 +1,9 @@
--- Charted-only tile / walkability summary for a bounded area (#358 / #366).
+-- Charted-only tile / walkability summary for a bounded area (#358 / #366 / #468).
 -- Same player-collision spirit as move.validate_goal; no god-view beyond fog.
 
 local util = require("util")
 local move = require("move")
+local agent = require("agent")
 
 local inspect_terrain = {}
 
@@ -80,7 +81,7 @@ function inspect_terrain.run(args)
       local tx = pos.x
       local ty = pos.y
       local chunk = { x = math.floor(tx / 32), y = math.floor(ty / 32) }
-      if force.is_chunk_charted(surface, chunk) then
+      if agent.is_chunk_explored(force, surface, chunk) then
         charted_tiles = charted_tiles + 1
         local name = tile.name
         name_counts[name] = (name_counts[name] or 0) + 1

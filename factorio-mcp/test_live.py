@@ -1124,18 +1124,15 @@ class TestLive(unittest.TestCase):
             self.assertEqual(int(far_obj.get("blocked") or 0), 0)
             print("[live] inspect_terrain far fog → empty charted payload")
 
-            # Fixture: chart a water tile if present, then assert flags.water.
+            # Fixture: water inside spawn vision (±96); no force.chart needed (#468).
             lua = (
                 "local s=game.surfaces['nauvis'] or game.surfaces[1];"
-                "local f=game.forces['player'];"
                 "local found=nil;"
-                "for _,t in pairs(s.find_tiles_filtered{area={{-128,-128},{128,128}},"
+                "for _,t in pairs(s.find_tiles_filtered{area={{-96,-96},{96,96}},"
                 "name={'water','water-shallow','water-mud','deepwater','deepwater-green',"
                 "'water-green','water-wube'}}) do "
                 "found=t; break end;"
                 "if found then "
-                "f.chart(s,{{x=found.position.x-2,y=found.position.y-2},"
-                "{x=found.position.x+2,y=found.position.y+2}});"
                 "rcon.print(helpers.table_to_json({x=found.position.x,y=found.position.y,"
                 "name=found.name}))"
                 " else rcon.print('none') end"
@@ -1209,22 +1206,18 @@ class TestLive(unittest.TestCase):
             self.assertEqual(int(fog_obj.get("charted_chunks_searched") or 0), 0)
             print("[live] find_nearest far fog → empty hit")
 
-            # Chart a near ore patch if present, leave a far uncharted ore uncharted.
+            # Near ore inside spawn vision (±~96 tiles / 5×5 chunks); far ore stays fog.
+            # No force.chart fixture — headless never completes engine chart (#468).
             lua = (
                 "local s=game.surfaces['nauvis'] or game.surfaces[1];"
-                "local f=game.forces['player'];"
                 "local near=nil; local far=nil;"
-                "for _,e in pairs(s.find_entities_filtered{area={{-200,-200},{200,200}},"
+                "for _,e in pairs(s.find_entities_filtered{area={{-96,-96},{96,96}},"
                 "type='resource',name='iron-ore'}) do "
                 "local d=e.position.x*e.position.x+e.position.y*e.position.y;"
                 "if not near or d<(near.position.x*near.position.x+near.position.y*near.position.y) then "
                 "near=e end end;"
                 "for _,e in pairs(s.find_entities_filtered{area={{800,800},{1200,1200}},"
                 "type='resource',name='iron-ore'}) do far=e; break end;"
-                "if near then "
-                "f.chart(s,{{x=near.position.x-16,y=near.position.y-16},"
-                "{x=near.position.x+16,y=near.position.y+16}});"
-                "end;"
                 "rcon.print(helpers.table_to_json({"
                 "near=near and {x=near.position.x,y=near.position.y,name=near.name} or nil,"
                 "far=far and {x=far.position.x,y=far.position.y,name=far.name} or nil}))"
@@ -1254,16 +1247,11 @@ class TestLive(unittest.TestCase):
                 self.assertGreater(int(hit_obj.get("charted_chunks_searched") or 0), 0)
                 hx = float(hit_obj["hit"]["position"]["x"])
                 hy = float(hit_obj["hit"]["position"]["y"])
-                # Hit *position* chunk must be charted (not only search-area chunk).
-                chart_lua = (
-                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
-                    "local f=game.forces['player'];"
-                    f"local cx=math.floor({hx}/32); local cy=math.floor({hy}/32);"
-                    "rcon.print(tostring(f.is_chunk_charted(s,{x=cx,y=cy})))"
-                )
-                charted = _rcon_exec(f"/silent-command {chart_lua}").strip()
-                self.assertEqual(charted, "true", f"hit position chunk uncharted @{hx},{hy}")
-                # Far uncharted must not win over nearer charted.
+                # Hit proves position-chunk explore (agent.is_chunk_explored); do not
+                # assert raw is_chunk_charted under headless (#468 / Rseding).
+                self.assertLessEqual(abs(hx), 96.0)
+                self.assertLessEqual(abs(hy), 96.0)
+                # Far unexplored must not win over nearer explored.
                 far = ore_info.get("far")
                 if far:
                     far_d2 = float(far["x"]) ** 2 + float(far["y"]) ** 2
@@ -1347,18 +1335,14 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertTrue(bad.get("isError"), bad)
 
-            # Near charted water: scan for offshore-pump greens.
+            # Near spawn-vision water (5×5 chunks / ±~96 tiles): offshore-pump greens.
+            # Do not gate on is_chunk_charted — headless never flips it (#468).
             lua = (
                 "local s=game.surfaces['nauvis'] or game.surfaces[1];"
-                "local f=game.forces['player'];"
                 "local water=nil;"
-                "for _,t in pairs(s.find_tiles_filtered{area={{-128,-128},{128,128}}}) do "
+                "for _,t in pairs(s.find_tiles_filtered{area={{-96,-96},{96,96}}}) do "
                 "if string.find(t.name,'water',1,true) then "
-                "local c={x=math.floor(t.position.x/32),y=math.floor(t.position.y/32)};"
-                "if f.is_chunk_charted(s,c) then water=t.position; break end end end;"
-                "if water then "
-                "f.chart(s,{{x=water.x-24,y=water.y-24},{x=water.x+24,y=water.y+24}});"
-                "end;"
+                "water=t.position; break end end;"
                 "rcon.print(helpers.table_to_json("
                 "{water=water and {x=water.x,y=water.y} or nil}))"
             )

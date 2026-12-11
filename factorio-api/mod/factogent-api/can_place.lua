@@ -1,7 +1,8 @@
--- Read-only place preview via surface.can_place_entity (#369).
+-- Read-only place preview via surface.can_place_entity (#369 / #468).
 -- Charted-only for every candidate (single-point and scan); no fog oracle.
 
 local util = require("util")
+local agent = require("agent")
 
 local can_place = {}
 
@@ -28,7 +29,7 @@ end
 
 local function position_chunk_charted(chart_force, surface, x, y)
   local chunk = { x = math.floor(x / 32), y = math.floor(y / 32) }
-  return chart_force.is_chunk_charted(surface, chunk)
+  return agent.is_chunk_explored(chart_force, surface, chunk)
 end
 
 local function resolve_directions(args)

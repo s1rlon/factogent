@@ -77,6 +77,7 @@ Canonical staging bodies:
 - [`staging-mcp-chat-tool.md`](staging-mcp-chat-tool.md) → ingest as `decisions/mcp-chat-tool.md` (intentional MCP `chat` / `[Clanker]` outbox #293 vs #262 announce).
 - [`staging-mine-nil-unit-number.md`](staging-mine-nil-unit-number.md) → ingest as `decisions/mine-nil-unit-number.md` (mine tick identity for nil `unit_number`; piles/trees via existing `mine` #319).
 - [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → ingest as `decisions/orphan-fow-inspect-terrain.md` (orphan vision `force.chart` + charted-only `inspect_terrain` #366/#358; unblocked #367 after #376).
+- [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → ingest as `decisions/headless-explored-chunks.md` (vision bookkeeping + `is_chunk_explored` when engine chart scan skips 0-player forces #468).
 - [`staging-find-nearest-charted.md`](staging-find-nearest-charted.md) → ingest as `decisions/find-nearest-charted.md` (charted-only MCP `find_nearest`; empty miss; #367).
 - [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
 - [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → ingest as `decisions/offshore-pump-place-validity.md` (engine-backed MCP `can_place` / place preview; #369).
@@ -232,6 +233,7 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for connected player Clanker (#133, **superseded**): [`staging-clanker-connected-player.md`](staging-clanker-connected-player.md) → `decisions/clanker-connected-player.md`
 - Staging for orphan Clanker + chart-tag blip (#340/#341): [`staging-clanker-orphan-chart-tag.md`](staging-clanker-orphan-chart-tag.md) → `decisions/clanker-orphan-chart-tag.md`
 - Staging for orphan FoW chart + `inspect_terrain` (#366/#358): [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → `decisions/orphan-fow-inspect-terrain.md`
+- Staging for headless explored-chunk bookkeeping (#468): [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → `decisions/headless-explored-chunks.md`
 - Staging for observe ports + footprint (#363/#354): [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → `decisions/observe-entity-ports-footprint.md`
 - Staging for engine-backed `can_place` / offshore-pump place validity (#369): [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → `decisions/offshore-pump-place-validity.md`
 - Staging for tree-safe mine default duration (#390): [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → `decisions/tree-mine-duration.md`

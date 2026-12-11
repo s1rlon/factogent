@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.29"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.30"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -51,10 +51,10 @@ SERVER_INSTRUCTIONS = (
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable, "
     "prefix, or exact name); each row has unlock_path + craft recipes + place_cost — "
     "compose get_research for tech prereqs/science_cost (not live craftable counts). "
-    "Read charted tiles/walkability with inspect_terrain (not move probes; skips fog). "
-    "Find the nearest charted entity/resource with find_nearest (is_chunk_charted only; "
+    "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog). "
+    "Find the nearest explored entity/resource with find_nearest (vision/chart explored; "
     "empty hit when none in explored area — not a god-view / observe substitute). "
-    "Preview placement with can_place (engine can_place_entity, charted-only; "
+    "Preview placement with can_place (engine can_place_entity, explored-only; "
     "compose inspect_terrain → can_place → move/place — green ≠ items+reach). "
     "Drills dump ore at drop_position — take from a collector chest/belt or hand-mine "
     "piles/resources/trees with mine (nil unit_number tick re-resolve); never take from "
@@ -627,13 +627,13 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "inspect_terrain",
         "description": (
-            "Read a compact charted-only tile/walkability summary around (x, y) "
-            "(default radius 8, max 16). Skips uncharted chunks (force player "
-            "is_chunk_charted) — no god-view beyond fog. Returns counts, "
+            "Read a compact explored-only tile/walkability summary around (x, y) "
+            "(default radius 8, max 16). Skips unexplored chunks (force player "
+            "vision/chart explored) — no god-view beyond fog. Returns counts, "
             "walkable/blocked tallies (same player-collision spirit as move "
             "validate_goal), optional water/cliff flags, and a capped sample "
             "(≤20 rows). Prefer this over probing move for water/cliffs. "
-            "Uncharted-only queries return an empty charted payload (ok), not an error."
+            "Unexplored-only queries return an empty charted payload (ok), not an error."
         ),
         "inputSchema": {
             "type": "object",
@@ -658,12 +658,12 @@ TOOLS: list[dict[str, Any]] = [
         "name": "find_nearest",
         "description": (
             "Return the nearest matching entity and/or resource from (x, y) that "
-            "force player has actually charted (is_chunk_charted) within max_radius "
-            "(default 256, hard max 1024). Requires at least one of name / type / "
-            "resource_name. Unified nearest across requested filters. Uncharted "
-            "chunks never contribute hits. No match in explored area → ok with "
-            "hit omitted (stable empty/none), not an error. Compact hit only — "
-            "not a full observe page. Distinct from observe (≤64 local) and "
+            "force player has explored (engine charted or orphan vision) within "
+            "max_radius (default 256, hard max 1024). Requires at least one of "
+            "name / type / resource_name. Unified nearest across requested filters. "
+            "Unexplored chunks never contribute hits. No match in explored area → "
+            "ok with hit omitted (stable empty/none), not an error. Compact hit "
+            "only — not a full observe page. Distinct from observe (≤64 local) and "
             "world-state.nearest_resource (in-box over one observe payload)."
         ),
         "inputSchema": {
@@ -701,8 +701,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "can_place",
         "description": (
             "Read-only place preview: engine can_place_entity with manual "
-            "build_check_type (player green-box spirit). Charted-only for every "
-            "candidate including single-point — uncharted never peeks the engine. "
+            "build_check_type (player green-box spirit). Explored-only for every "
+            "candidate including single-point — unexplored never peeks the engine. "
             "radius 0 (default) = one tile; radius>0 = bounded scan (max 16) of "
             "valid {x,y,direction} hits (cap 20, nearest first). directions="
             "cardinals sweeps N/E/S/W (mutually exclusive with direction). "

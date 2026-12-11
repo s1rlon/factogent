@@ -632,11 +632,22 @@ class TestServer(unittest.TestCase):
         self.assertIn("maybe_sync_chart_tag", tick_lua)
         self.assertIn("function agent.chart_vision", agent_lua)
         self.assertIn("function agent.maybe_chart_vision", agent_lua)
+        self.assertIn("function agent.is_chunk_explored", agent_lua)
+        self.assertIn("function agent.mark_vision_chunks_explored", agent_lua)
+        self.assertIn("agent_explored_chunks", agent_lua)
         self.assertIn("VISION_CHART_CHUNK_RADIUS = 2", agent_lua)
         self.assertIn("5×5 chunks", agent_lua)
         self.assertNotIn("VISION_CHART_RADIUS = 64", agent_lua)
         self.assertIn("maybe_chart_vision", tick_lua)
         self.assertIn("agent.chart_vision", tick_lua)
+        # Headless FoW: bookkeep before force.chart so tools work with 0 players (#468).
+        chart_fn = agent_lua.find("function agent.chart_vision")
+        chart_end = agent_lua.find("function agent.maybe_chart_vision", chart_fn)
+        chart_body = agent_lua[chart_fn:chart_end]
+        mark_idx = chart_body.find("mark_vision_chunks_explored")
+        force_chart_idx = chart_body.find("force.chart")
+        self.assertGreater(mark_idx, 0)
+        self.assertGreater(force_chart_idx, mark_idx)
         bootstrap_body = agent_lua[bootstrap_fn:]
         self.assertIn("ensure_agent_character", bootstrap_body)
 
@@ -1147,7 +1158,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("lab_input", mod.SERVER_INSTRUCTIONS)
 
     def test_inspect_terrain_lua_contract(self) -> None:
-        """Static guard: inspect_terrain charted-only + walkability (#358/#366)."""
+        """Static guard: inspect_terrain charted-only + walkability (#358/#366/#468)."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         terrain_lua = (mod_dir / "inspect_terrain.lua").read_text(encoding="utf-8")
         move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
@@ -1156,7 +1167,8 @@ class TestServer(unittest.TestCase):
         import mcp_constants as mod
 
         self.assertIn("function inspect_terrain.run", terrain_lua)
-        self.assertIn("is_chunk_charted", terrain_lua)
+        self.assertIn("agent.is_chunk_explored", terrain_lua)
+        self.assertNotIn("force.is_chunk_charted", terrain_lua)
         self.assertIn("MAX_RADIUS = 16", terrain_lua)
         self.assertIn("DEFAULT_RADIUS = 8", terrain_lua)
         self.assertIn("SAMPLE_CAP = 20", terrain_lua)
@@ -1171,7 +1183,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("inspect_terrain", mcp_announce.ANNOUNCE_TOOLS)
 
     def test_find_nearest_lua_contract(self) -> None:
-        """Static guard: find_nearest charted-only + empty miss (#367)."""
+        """Static guard: find_nearest charted-only + empty miss (#367/#468)."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         nearest_lua = (mod_dir / "find_nearest.lua").read_text(encoding="utf-8")
         control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
@@ -1179,7 +1191,8 @@ class TestServer(unittest.TestCase):
         import mcp_constants as mod
 
         self.assertIn("function find_nearest.run", nearest_lua)
-        self.assertIn("is_chunk_charted", nearest_lua)
+        self.assertIn("agent.is_chunk_explored", nearest_lua)
+        self.assertNotIn("force.is_chunk_charted", nearest_lua)
         self.assertIn("DEFAULT_MAX_RADIUS = 256", nearest_lua)
         self.assertIn("HARD_MAX_RADIUS = 1024", nearest_lua)
         self.assertIn("charted_chunks_searched", nearest_lua)
@@ -1188,7 +1201,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("Miss: omit hit", nearest_lua)
         self.assertNotIn("is_chunk_visible", nearest_lua)
         self.assertNotIn("force = args.force", nearest_lua)
-        # Hit position-chunk must be charted (not only the search-area chunk).
+        # Hit position-chunk must be explored (not only the search-area chunk).
         self.assertIn("function position_chunk_charted", nearest_lua)
         self.assertIn("math.floor(pos.x / CHUNK)", nearest_lua)
         self.assertIn("math.floor(pos.y / CHUNK)", nearest_lua)
@@ -1196,7 +1209,7 @@ class TestServer(unittest.TestCase):
             "if not position_chunk_charted(force, surface, pos) then",
             nearest_lua,
         )
-        self.assertGreaterEqual(nearest_lua.count("is_chunk_charted"), 2)
+        self.assertGreaterEqual(nearest_lua.count("agent.is_chunk_explored"), 2)
         self.assertIn('require("find_nearest")', control_lua)
         self.assertIn("find_nearest = function", control_lua)
         self.assertIn("find_nearest", mod.ACTION_TOOLS)
@@ -1208,7 +1221,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("not search_entities and not search_resources", nearest_lua)
 
     def test_can_place_lua_contract(self) -> None:
-        """Static guard: can_place charted-only single+scan + manual build_check (#369)."""
+        """Static guard: can_place charted-only single+scan + manual build_check (#369/#468)."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         can_place_lua = (mod_dir / "can_place.lua").read_text(encoding="utf-8")
         place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
@@ -1217,7 +1230,9 @@ class TestServer(unittest.TestCase):
         import mcp_constants as mod
 
         self.assertIn("function can_place.run", can_place_lua)
-        self.assertIn("is_chunk_charted", can_place_lua)
+        self.assertIn("agent.is_chunk_explored", can_place_lua)
+        self.assertNotIn("force.is_chunk_charted", can_place_lua)
+        self.assertNotIn("chart_force.is_chunk_charted", can_place_lua)
         self.assertIn("function position_chunk_charted", can_place_lua)
         self.assertIn("MAX_RADIUS = 16", can_place_lua)
         self.assertIn("DEFAULT_RADIUS = 0", can_place_lua)
@@ -1243,7 +1258,7 @@ class TestServer(unittest.TestCase):
             "if position_chunk_charted(chart_force, surface, tx, ty) then",
             can_place_lua,
         )
-        self.assertGreaterEqual(can_place_lua.count("is_chunk_charted"), 1)
+        self.assertGreaterEqual(can_place_lua.count("agent.is_chunk_explored"), 1)
         self.assertGreaterEqual(can_place_lua.count("position_chunk_charted"), 2)
         # place.lua shares manual build_check_type.
         self.assertIn("build_check_type = defines.build_check_type.manual", place_lua)
