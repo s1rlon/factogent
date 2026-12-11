@@ -157,18 +157,6 @@ local function parse_explicit_count(args)
   return count, nil
 end
 
--- insert: omit → 1
-local function parse_count(args)
-  local count, err = parse_explicit_count(args)
-  if err then
-    return nil, err
-  end
-  if count == nil then
-    return 1, nil
-  end
-  return count, nil
-end
-
 local function resolve_character_and_entity(args, spawn)
   local parsed, perr = parse_xy_name_surface(args)
   if perr then
@@ -240,7 +228,9 @@ function entity_inventory.insert(args)
     return util.err_result("bad arguments")
   end
 
-  local count, cerr = parse_count(args)
+  -- Omit count → insert all available of item from character main (#528),
+  -- capped at ENTITY_INV_COUNT_MAX. Explicit count keeps all-or-nothing (#196).
+  local count, cerr = parse_explicit_count(args)
   if cerr then
     return util.err_result(cerr)
   end
@@ -262,7 +252,20 @@ function entity_inventory.insert(args)
   end
 
   local main = ctx.character.get_main_inventory()
-  if not main or main.get_item_count(item) < count then
+  if not main then
+    return util.err_result("missing items")
+  end
+
+  local available = main.get_item_count(item)
+  if count == nil then
+    if available < 1 then
+      return util.err_result("missing items")
+    end
+    count = available
+    if count > util.ENTITY_INV_COUNT_MAX then
+      count = util.ENTITY_INV_COUNT_MAX
+    end
+  elseif available < count then
     return util.err_result("missing items")
   end
 

@@ -2443,6 +2443,34 @@ class TestLive(unittest.TestCase):
             self.assertEqual(take_all_obj["count"], 3)
             self.assertEqual(take_all_obj["inventory"], "output")
 
+            # #528: omit count → insert all held coal into furnace fuel.
+            held_coal = _main_item_count("coal")
+            if held_coal < 2:
+                self.assertGreater(_insert_main_items("coal", 4), 0)
+                held_coal = _main_item_count("coal")
+            self.assertGreaterEqual(held_coal, 2)
+            ins_all = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_all.get("isError", False), ins_all)
+            ins_all_obj = json.loads(ins_all["content"][0]["text"])
+            self.assertEqual(ins_all_obj["count"], held_coal)
+            self.assertEqual(ins_all_obj["inventory"], "fuel")
+            self.assertEqual(ins_all_obj["item"], "coal")
+            self.assertEqual(_main_item_count("coal"), 0)
+            # Re-seed coal for the drill fuel path below.
+            self.assertGreater(_insert_main_items("coal", 10), 0)
+
             # Drill fuel + no input inventory.
             session.request(
                 "tools/call",
