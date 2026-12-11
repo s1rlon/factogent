@@ -1,0 +1,652 @@
+"""Offline unittest suite for run-monitor (no live Factorio/RCON required)."""
+
+from __future__ import annotations
+
+import contextlib
+import http.client
+import io
+import json
+import os
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from typing import Any
+
+from collector import PollResult, collect_snapshot, milestones_for_target, validate_target
+from serve import MonitorPoller, create_server, main as serve_main
+from state import (
+    STATUS_ACTIVE,
+    STATUS_DISCONNECTED,
+    STATUS_REACHED,
+    STATUS_STALLED,
+    STATUS_THINKING,
+    STATUS_THRASHING,
+    RunState,
+)
+from trace_tail import TraceSnapshot, TraceTailer
+
+
+def _tool_ok(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "content": [{"type": "text", "text": json.dumps(payload, separators=(",", ":"))}],
+        "isError": False,
+    }
+
+
+def _tool_err(msg: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": msg}], "isError": True}
+
+
+class FakeActions:
+    """In-process fake matching factorio-mcp/mcp_actions.py surface."""
+
+    def __init__(
+        self,
+        *,
+        ping: dict[str, Any] | None = None,
+        state: dict[str, Any] | None = None,
+        inventory: dict[str, Any] | None = None,
+        research: dict[str, Any] | None = None,
+        observe: dict[str, Any] | None = None,
+        observe_counts: dict[str, Any] | None = None,
+    ) -> None:
+        self.calls: list[tuple[str, Any]] = []
+        self._ping = ping if ping is not None else _tool_ok(
+            {"ok": "pong", "mcp_version": "0.3.32", "mod_version": "0.3.37"}
+        )
+        self._state = state if state is not None else _tool_ok(
+            {
+                "tick": 600,
+                "speed": 1.0,
+                "player_count": 0,
+                "forces": [{"name": "player", "current_research": "automation", "research_progress": 0.25}],
+                "agent": {
+                    "unit_number": 1,
+                    "position": {"x": 10.5, "y": -4.0},
+                    "inventory": [{"name": "iron-plate", "count": 5}],
+                    "crafting_queue": {"size": 1, "progress": 0.5, "items": [{"recipe": "iron-gear-wheel", "count": 2}]},
+                    "moving": {"moving": True, "goal": {"x": 20.0, "y": 0.0}},
+                    "mining": None,
+                },
+            }
+        )
+        self._inventory = inventory if inventory is not None else _tool_ok(
+            {
+                "ok": True,
+                "inventories": {
+                    "main": {
+                        "items": [
+                            {"name": "iron-plate", "count": 12},
+                            {"name": "iron-ore", "count": 6},
+                        ],
+                        "distinct": 2,
+                        "count": 18,
+                    },
+                    "guns": {"items": [], "distinct": 0, "count": 0},
+                    "ammo": {"items": [], "distinct": 0, "count": 0},
+                    "armor": {"items": [], "distinct": 0, "count": 0},
+                    "trash": {"items": [], "distinct": 0, "count": 0},
+                },
+            }
+        )
+        self._research = research if research is not None else _tool_ok(
+            {
+                "ok": True,
+                "current_research": "automation",
+                "research_progress": 0.25,
+                "technologies": [
+                    {"name": "automation", "researched": False, "current": True}
+                ],
+            }
+        )
+        self._observe = observe if observe is not None else _tool_ok(
+            {
+                "ok": True,
+                "entities": [
+                    {"name": "burner-mining-drill", "force": "player", "ghost": False},
+                    {"name": "stone-furnace", "force": "player", "ghost": False},
+                ],
+                "resources": [{"name": "iron-ore", "amount": 500}],
+                "matched": 2,
+                "resource_matched": 1,
+                "has_more": False,
+                "resource_has_more": False,
+            }
+        )
+        self._observe_counts = observe_counts if observe_counts is not None else _tool_ok(
+            {
+                "ok": True,
+                "matched": 7,
+                "counts": {
+                    "burner-mining-drill": 1,
+                    "stone-furnace": 2,
+                    "tree-04": 4,
+                },
+                "status_counts": {"working": 2, "no_fuel": 1},
+                "resource_counts": {"iron-ore": 12},
+            }
+        )
+
+    def call_tool(self, fn: str) -> dict[str, Any]:
+        self.calls.append((fn, None))
+        if fn == "ping":
+            return self._ping
+        if fn == "get_state":
+            return self._state
+        return _tool_err(f"unexpected tool {fn}")
+
+    def call_inventory_tool(self) -> dict[str, Any]:
+        self.calls.append(("get_inventory", None))
+        return self._inventory
+
+    def call_action_tool(self, fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append((fn, dict(arguments)))
+        if fn == "get_research":
+            return self._research
+        if fn == "observe":
+            return self._observe
+        if fn == "observe_counts":
+            return self._observe_counts
+        return _tool_err(f"unexpected action {fn}")
+
+
+def _connected_poll(
+    *,
+    tick: int = 100,
+    x: float = 0.0,
+    y: float = 0.0,
+    iron_plates: int = 0,
+    checks: list[dict[str, Any]] | None = None,
+    last_error: str | None = None,
+    counts: dict[str, int] | None = None,
+) -> PollResult:
+    agent: dict[str, Any] = {
+        "position": {"x": x, "y": y},
+        "crafting_queue": {"size": 0, "progress": 0.0, "items": []},
+    }
+    if last_error is not None:
+        agent["last_error"] = last_error
+    items = [{"name": "iron-plate", "count": iron_plates}] if iron_plates > 0 else []
+    return PollResult(
+        connected=True,
+        error=None,
+        mcp_version="0.3.32",
+        mod_version="0.3.37",
+        state={
+            "tick": tick,
+            "speed": 1.0,
+            "player_count": 0,
+            "forces": [{"name": "player", "current_research": None, "research_progress": 0.0}],
+            "agent": agent,
+        },
+        inventory={
+            "ok": True,
+            "inventories": {
+                "main": {"items": items, "distinct": len(items), "count": iron_plates}
+            },
+        },
+        research={"ok": True, "current_research": None, "research_progress": 0.0, "technologies": []},
+        observe={"ok": True, "entities": [], "resources": []},
+        observe_counts={"ok": True, "counts": counts or {}, "status_counts": {}},
+        checks=checks or [],
+    )
+
+
+class TestCollector(unittest.TestCase):
+    def test_validate_target_and_catalog(self) -> None:
+        self.assertIsNone(validate_target(None))
+        self.assertEqual(validate_target("red-science-automated"), "red-science-automated")
+        self.assertEqual(validate_target("robotics-online"), "robotics-online")
+        self.assertEqual(validate_target("space-science-online"), "space-science-online")
+        self.assertEqual(len(milestones_for_target(None)), 21)
+        self.assertEqual(
+            [m.id for m in milestones_for_target("burner-machines-placed")],
+            ["agent-alive", "iron-ore-in-hand-or-sight", "burner-machines-placed"],
+        )
+        with self.assertRaises(ValueError) as ctx:
+            validate_target("does-not-exist")
+        self.assertIn("robotics-online", str(ctx.exception))
+
+    def test_ping_rcon_not_connected_marks_disconnected(self) -> None:
+        # Signoff #490: call_tool("ping") returns isError=False with rcon="not connected" (#335).
+        actions = FakeActions(
+            ping=_tool_ok(
+                {
+                    "ok": "pong",
+                    "mcp_version": "0.3.32",
+                    "mod_version": None,
+                    "rcon": "not connected",
+                }
+            )
+        )
+        result = collect_snapshot(target="iron-plates-held", actions=actions)
+        self.assertFalse(result.connected)
+        self.assertEqual(result.error, "rcon not connected")
+        self.assertEqual(result.mcp_version, "0.3.32")
+        self.assertEqual([name for name, _ in actions.calls], ["ping"])
+
+    def test_get_state_error_marks_disconnected(self) -> None:
+        actions = FakeActions(state=_tool_err("rcon unreachable"))
+        result = collect_snapshot(target="iron-plates-held", actions=actions)
+        self.assertFalse(result.connected)
+        self.assertEqual(result.error, "rcon unreachable")
+
+    def test_no_agent_character_stays_connected(self) -> None:
+        actions = FakeActions(
+            state=_tool_ok({"tick": 10, "speed": 1.0, "player_count": 0, "forces": []}),
+            inventory=_tool_err("no agent character"),
+        )
+        result = collect_snapshot(target="agent-alive", actions=actions)
+        self.assertTrue(result.connected)
+        self.assertIsNone(result.inventory)
+        self.assertEqual(len(result.checks), 1)
+        self.assertFalse(result.checks[0]["ok"])
+
+    def test_collect_connected_evaluates_milestones_and_read_args(self) -> None:
+        actions = FakeActions()
+        result = collect_snapshot(target="iron-plates-held", actions=actions)
+        self.assertTrue(result.connected)
+        self.assertEqual(result.mod_version, "0.3.37")
+        self.assertEqual(len(result.checks), 4)
+        self.assertTrue(all(chk["ok"] for chk in result.checks))
+
+        call_map = {name: args for name, args in actions.calls}
+        self.assertEqual(call_map["get_research"], {"filter": ["researched", "current"]})
+        self.assertEqual(
+            call_map["observe"],
+            {"x": 10.5, "y": -4.0, "radius": 64, "offset": 0, "limit": 100},
+        )
+        self.assertEqual(
+            call_map["observe_counts"],
+            {"x": 10.5, "y": -4.0, "radius": 64},
+        )
+
+
+class TestTraceTailer(unittest.TestCase):
+    def test_missing_append_malformed_partial_ring_truncate_rotate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            trace_path = Path(tmp) / "mcp-events.jsonl"
+            tailer = TraceTailer(trace_path, max_events=3)
+
+            # Missing file degrades gracefully
+            snap0 = tailer.poll(now=1000.0)
+            self.assertFalse(snap0.available)
+            self.assertEqual(snap0.events, [])
+
+            # Empty file is available
+            trace_path.write_text("", encoding="utf-8")
+            snap1 = tailer.poll(now=1001.0)
+            self.assertTrue(snap1.available)
+            self.assertEqual(snap1.events, [])
+
+            # Append valid + malformed + partial trailing fragment
+            with trace_path.open("a", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "ts": "2026-12-11T09:00:01Z",
+                            "tool": "get_state",
+                            "args": {},
+                            "ok": True,
+                            "is_error": False,
+                            "duration_ms": 12,
+                        }
+                    )
+                    + "\n"
+                )
+                fh.write("{not valid json\n")
+                fh.write(json.dumps(["not", "an", "object"]) + "\n")
+                fh.write('{"ts":"2026-12-11T09:00:02Z","tool":"move","args":{"x":1')
+
+            snap2 = tailer.poll(now=1002.0)
+            self.assertTrue(snap2.available)
+            self.assertEqual(len(snap2.events), 1)
+            self.assertEqual(snap2.events[0]["tool"], "get_state")
+            self.assertEqual(snap2.skipped_lines, 2)
+
+            # Finish partial line and add 3 more to exercise ring buffer (max_events=3)
+            with trace_path.open("a", encoding="utf-8") as fh:
+                fh.write(',"y":2},"ok":true,"is_error":false,"duration_ms":18}\n')
+                for idx in range(3):
+                    fh.write(
+                        json.dumps(
+                            {
+                                "ts": f"2026-12-11T09:00:0{idx + 3}Z",
+                                "tool": "place",
+                                "args": {"name": "stone-furnace", "x": idx, "y": 0},
+                                "ok": False,
+                                "is_error": True,
+                                "duration_ms": 9,
+                                "error_hint": "out of range",
+                            }
+                        )
+                        + "\n"
+                    )
+
+            snap3 = tailer.poll(now=1006.0)
+            self.assertEqual(snap3.total_seen, 5)
+            self.assertEqual(len(snap3.events), 3)
+            self.assertEqual([e["tool"] for e in snap3.events], ["place", "place", "place"])
+            self.assertEqual(snap3.events[-1]["error_hint"], "out of range")
+
+            # Truncation resets cleanly
+            trace_path.write_text(
+                json.dumps(
+                    {
+                        "ts": "2026-12-11T09:01:00Z",
+                        "tool": "ping",
+                        "args": {},
+                        "ok": True,
+                        "is_error": False,
+                        "duration_ms": 4,
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            snap4 = tailer.poll(now=1060.0)
+            self.assertEqual(snap4.total_seen, 1)
+            self.assertEqual([e["tool"] for e in snap4.events], ["ping"])
+
+            # Inode rotation via atomic replace resets cleanly
+            rotated = Path(tmp) / "mcp-events.new.jsonl"
+            rotated.write_text(
+                json.dumps(
+                    {
+                        "ts": "2026-12-11T09:02:00Z",
+                        "tool": "craft",
+                        "args": {"recipe": "iron-gear-wheel"},
+                        "ok": True,
+                        "is_error": False,
+                        "duration_ms": 7,
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            os.replace(rotated, trace_path)
+            snap5 = tailer.poll(now=1120.0)
+            self.assertEqual(snap5.total_seen, 1)
+            self.assertEqual([e["tool"] for e in snap5.events], ["craft"])
+
+
+class TestRunState(unittest.TestCase):
+    def test_milestone_timings_splits_and_latch(self) -> None:
+        st = RunState(target="iron-plates-held", started_at=1000.0)
+        empty_trace = TraceSnapshot(False, [], 0, 0, None, None)
+
+        # Poll 1 at t=1010: first 2 milestones reached
+        s1 = st.update(
+            _connected_poll(
+                tick=600,
+                checks=[
+                    {"ok": True, "check": "agent-alive", "detail": {"has_agent": True}},
+                    {"ok": True, "check": "iron-ore-in-hand-or-sight", "detail": {"held": 2}},
+                    {"ok": False, "check": "burner-machines-placed", "detail": {"drill": False, "furnace": False}},
+                    {"ok": False, "check": "iron-plates-held", "detail": {"held": 0}},
+                ],
+            ),
+            empty_trace,
+            now=1010.0,
+        )
+        self.assertEqual(s1["status"], STATUS_ACTIVE)
+        self.assertEqual(s1["progress"]["reached"], 2)
+        self.assertEqual(s1["progress"]["total"], 4)
+        self.assertEqual(s1["progress"]["active_milestone_id"], "burner-machines-placed")
+        ms = {m["id"]: m for m in s1["milestones"]}
+        self.assertEqual(ms["agent-alive"]["duration_s"], 10.0)
+        self.assertEqual(ms["iron-ore-in-hand-or-sight"]["duration_s"], 0.0)
+        self.assertEqual(ms["burner-machines-placed"]["status"], "active")
+
+        # Poll 2 at t=1045: burner-machines-placed reached; iron-ore no longer held/seen -> stays latched
+        s2 = st.update(
+            _connected_poll(
+                tick=2700,
+                checks=[
+                    {"ok": True, "check": "agent-alive", "detail": {"has_agent": True}},
+                    {"ok": False, "check": "iron-ore-in-hand-or-sight", "detail": {"held": 0}},
+                    {"ok": True, "check": "burner-machines-placed", "detail": {"drill": True, "furnace": True}},
+                    {"ok": False, "check": "iron-plates-held", "detail": {"held": 0}},
+                ],
+            ),
+            empty_trace,
+            now=1045.0,
+        )
+        ms2 = {m["id"]: m for m in s2["milestones"]}
+        self.assertTrue(ms2["iron-ore-in-hand-or-sight"]["reached"])
+        self.assertFalse(ms2["iron-ore-in-hand-or-sight"]["currently_ok"])
+        self.assertEqual(ms2["burner-machines-placed"]["duration_s"], 35.0)
+        self.assertEqual(ms2["burner-machines-placed"]["elapsed_s"], 45.0)
+        self.assertEqual(s2["progress"]["active_milestone_id"], "iron-plates-held")
+
+    def test_all_six_health_states_and_priority(self) -> None:
+        st = RunState(
+            target="iron-plates-held",
+            stall_seconds=60.0,
+            thinking_seconds=15.0,
+            thrash_streak=3,
+            started_at=1000.0,
+        )
+        no_trace = TraceSnapshot(False, [], 0, 0, None, None)
+
+        # 1. DISCONNECTED
+        snap_disc = st.update(PollResult(connected=False, error="rcon not connected"), no_trace, now=1001.0)
+        self.assertEqual(snap_disc["status"], STATUS_DISCONNECTED)
+
+        # 6. ACTIVE (connected, recent trace ok)
+        ok_trace = TraceSnapshot(
+            True,
+            [{"ts": "2026-12-11T00:00:00Z", "tool": "move", "args": {}, "ok": True, "is_error": False, "duration_ms": 5}],
+            1,
+            0,
+            "2026-12-11T00:00:00Z",
+            1005.0,
+        )
+        base_checks = [
+            {"ok": True, "check": "agent-alive", "detail": {"has_agent": True}},
+            {"ok": False, "check": "iron-ore-in-hand-or-sight", "detail": {}},
+            {"ok": False, "check": "burner-machines-placed", "detail": {}},
+            {"ok": False, "check": "iron-plates-held", "detail": {"held": 0}},
+        ]
+        snap_act = st.update(_connected_poll(tick=10, x=1.0, checks=base_checks), ok_trace, now=1006.0)
+        self.assertEqual(snap_act["status"], STATUS_ACTIVE)
+
+        # 5. THINKING (20s since last MCP event >= 15s, not yet stalled at 60s)
+        snap_think = st.update(_connected_poll(tick=20, x=1.0, checks=base_checks), ok_trace, now=1025.0)
+        self.assertEqual(snap_think["status"], STATUS_THINKING)
+
+        # 4. STALLED (no world/milestone change for >= 60s since t=1006)
+        snap_stall = st.update(_connected_poll(tick=30, x=1.0, checks=base_checks), ok_trace, now=1070.0)
+        self.assertEqual(snap_stall["status"], STATUS_STALLED)
+
+        # Moving position resets stall timer -> back to ACTIVE with recent trace
+        fresh_trace = TraceSnapshot(True, ok_trace.events, 2, 0, "2026-12-11T00:00:00Z", 1071.0)
+        snap_moved = st.update(_connected_poll(tick=40, x=8.0, checks=base_checks), fresh_trace, now=1072.0)
+        self.assertEqual(snap_moved["status"], STATUS_ACTIVE)
+
+        # 3. THRASHING (3 consecutive errors on same tool, recent)
+        err_events = [
+            {"ts": "2026-12-11T00:00:01Z", "tool": "place", "args": {}, "ok": False, "is_error": True, "duration_ms": 6, "error_hint": "out of range"},
+            {"ts": "2026-12-11T00:00:02Z", "tool": "place", "args": {}, "ok": False, "is_error": True, "duration_ms": 6, "error_hint": "out of range"},
+            {"ts": "2026-12-11T00:00:03Z", "tool": "place", "args": {}, "ok": False, "is_error": True, "duration_ms": 6, "error_hint": "out of range"},
+        ]
+        thrash_trace = TraceSnapshot(True, err_events, 5, 0, "2026-12-11T00:00:03Z", 1074.0)
+        snap_thrash = st.update(_connected_poll(tick=50, x=8.0, checks=base_checks), thrash_trace, now=1075.0)
+        self.assertEqual(snap_thrash["status"], STATUS_THRASHING)
+        self.assertEqual(snap_thrash["thrash"]["tool"], "place")
+        self.assertEqual(snap_thrash["thrash"]["streak"], 3)
+
+        # 2. REACHED overrides THRASHING
+        reached_checks = [dict(c, ok=True) for c in base_checks]
+        snap_reached = st.update(
+            _connected_poll(tick=60, x=8.0, iron_plates=2, checks=reached_checks),
+            thrash_trace,
+            now=1076.0,
+        )
+        self.assertEqual(snap_reached["status"], STATUS_REACHED)
+
+        # 1. DISCONNECTED overrides REACHED
+        snap_disc2 = st.update(PollResult(connected=False, error="rcon unreachable"), thrash_trace, now=1077.0)
+        self.assertEqual(snap_disc2["status"], STATUS_DISCONNECTED)
+
+    def test_thrash_requires_same_tool_and_recent_events(self) -> None:
+        st = RunState(
+            target="iron-plates-held",
+            stall_seconds=300.0,
+            thinking_seconds=30.0,
+            thrash_streak=3,
+            started_at=1000.0,
+        )
+        base_checks = [
+            {"ok": True, "check": "agent-alive", "detail": {"has_agent": True}},
+            {"ok": False, "check": "iron-ore-in-hand-or-sight", "detail": {}},
+            {"ok": False, "check": "burner-machines-placed", "detail": {}},
+            {"ok": False, "check": "iron-plates-held", "detail": {}},
+        ]
+        # Mixed tools failing -> not THRASHING
+        mixed = TraceSnapshot(
+            True,
+            [
+                {"ts": "2026-12-11T00:00:01Z", "tool": "place", "args": {}, "ok": False, "is_error": True, "duration_ms": 5},
+                {"ts": "2026-12-11T00:00:02Z", "tool": "insert", "args": {}, "ok": False, "is_error": True, "duration_ms": 5},
+                {"ts": "2026-12-11T00:00:03Z", "tool": "place", "args": {}, "ok": False, "is_error": True, "duration_ms": 5},
+            ],
+            3,
+            0,
+            "2026-12-11T00:00:03Z",
+            1009.0,
+        )
+        snap_mixed = st.update(_connected_poll(tick=10, checks=base_checks), mixed, now=1010.0)
+        self.assertEqual(snap_mixed["status"], STATUS_ACTIVE)
+
+        # Same tool failing but stale (90s ago > 60s recent window) -> THINKING, not THRASHING
+        stale_same = TraceSnapshot(
+            True,
+            [
+                {"ts": "2026-12-11T00:00:01Z", "tool": "place", "args": {}, "ok": False, "is_error": True, "duration_ms": 5},
+                {"ts": "2026-12-11T00:00:02Z", "tool": "place", "args": {}, "ok": False, "is_error": True, "duration_ms": 5},
+                {"ts": "2026-12-11T00:00:03Z", "tool": "place", "args": {}, "ok": False, "is_error": True, "duration_ms": 5},
+            ],
+            6,
+            0,
+            "2026-12-11T00:00:03Z",
+            1010.0,
+        )
+        snap_stale = st.update(_connected_poll(tick=20, x=2.0, checks=base_checks), stale_same, now=1100.0)
+        self.assertEqual(snap_stale["status"], STATUS_THINKING)
+
+    def test_factory_filters_ambient_and_snapshot_has_no_secrets_or_host_paths(self) -> None:
+        st = RunState(target="iron-plates-held", started_at=1000.0)
+        poll = collect_snapshot(target="iron-plates-held", actions=FakeActions())
+        with tempfile.TemporaryDirectory() as tmp:
+            secret_looking_path = Path(tmp) / "super-secret-host-dir" / "mcp-events.jsonl"
+            tailer = TraceTailer(secret_looking_path)
+            snap = st.update(poll, tailer.poll(now=1005.0), now=1005.0)
+
+        entity_names = [row["name"] for row in snap["factory"]["entity_counts"]]
+        self.assertIn("stone-furnace", entity_names)
+        self.assertIn("burner-mining-drill", entity_names)
+        self.assertNotIn("tree-04", entity_names)
+
+        raw = json.dumps(snap)
+        self.assertNotIn("super-secret-host-dir", raw)
+        self.assertNotIn("rcon.password", raw)
+        self.assertNotIn("password", raw.lower())
+        self.assertNotIn("rcon_host", raw.lower())
+        self.assertNotIn("rcon_port", raw.lower())
+
+
+class TestHttpServer(unittest.TestCase):
+    def test_http_endpoints_and_methods(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            trace_path = Path(tmp) / "events.jsonl"
+            trace_path.write_text(
+                json.dumps(
+                    {
+                        "ts": "2026-12-11T09:00:00Z",
+                        "tool": "get_state",
+                        "args": {},
+                        "ok": True,
+                        "is_error": False,
+                        "duration_ms": 11,
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            state = RunState(target="iron-plates-held")
+            tailer = TraceTailer(trace_path)
+            poller = MonitorPoller(
+                state=state,
+                tailer=tailer,
+                poll_fn=lambda: collect_snapshot(target="iron-plates-held", actions=FakeActions()),
+                interval=60.0,
+            )
+            poller.poll_once()
+
+            server = create_server("127.0.0.1", 0, state)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                try:
+                    # GET /
+                    conn.request("GET", "/")
+                    res = conn.getresponse()
+                    body = res.read().decode("utf-8")
+                    self.assertEqual(res.status, 200)
+                    self.assertIn("text/html", res.getheader("Content-Type", ""))
+                    self.assertIn("factogent", body)
+                    self.assertNotIn("innerHTML", body)
+
+                    # HEAD /
+                    conn.request("HEAD", "/")
+                    res = conn.getresponse()
+                    self.assertEqual(res.status, 200)
+                    self.assertEqual(res.read(), b"")
+
+                    # GET /api/snapshot
+                    conn.request("GET", "/api/snapshot")
+                    res = conn.getresponse()
+                    payload = json.loads(res.read().decode("utf-8"))
+                    self.assertEqual(res.status, 200)
+                    self.assertIn("application/json", res.getheader("Content-Type", ""))
+                    self.assertEqual(payload["status"], STATUS_REACHED)
+                    self.assertTrue(payload["trace"]["available"])
+                    self.assertEqual(payload["trace"]["total_seen"], 1)
+                    self.assertNotIn(tmp, json.dumps(payload))
+
+                    # 404 unknown path
+                    conn.request("GET", "/nope")
+                    res = conn.getresponse()
+                    res.read()
+                    self.assertEqual(res.status, 404)
+
+                    # 405 mutating methods
+                    for method in ("POST", "PUT", "DELETE", "PATCH"):
+                        conn.request(method, "/api/snapshot", body=b"{}")
+                        res = conn.getresponse()
+                        err_body = json.loads(res.read().decode("utf-8"))
+                        self.assertEqual(res.status, 405, f"expected 405 for {method}")
+                        self.assertEqual(res.getheader("Allow"), "GET, HEAD")
+                        self.assertEqual(err_body.get("error"), "method not allowed")
+                finally:
+                    conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+
+    def test_cli_rejects_unknown_target(self) -> None:
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            code = serve_main(["--target", "invalid-milestone-id"])
+        self.assertEqual(code, 2)
+        self.assertIn("Valid targets:", buf.getvalue())
+        self.assertIn("red-science-automated", buf.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

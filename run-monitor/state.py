@@ -1,0 +1,637 @@
+"""Thread-safe in-memory run tracker, milestone timings, and health classifier."""
+
+from __future__ import annotations
+
+import threading
+import time
+from datetime import datetime, timezone
+from typing import Any
+
+from collector import PollResult, milestones_for_target
+from trace_tail import TraceSnapshot
+
+STATUS_DISCONNECTED = "DISCONNECTED"
+STATUS_REACHED = "REACHED"
+STATUS_THRASHING = "THRASHING"
+STATUS_STALLED = "STALLED"
+STATUS_THINKING = "THINKING"
+STATUS_ACTIVE = "ACTIVE"
+
+_AMBIENT_EXACT = frozenset(
+    {
+        "character",
+        "cliff",
+        "entity-ghost",
+        "fish",
+        "item-on-ground",
+        "item-request-proxy",
+        "tile-ghost",
+    }
+)
+_AMBIENT_PREFIXES = (
+    "tree-",
+    "dead-",
+    "dry-",
+    "big-rock",
+    "huge-rock",
+    "big-sand-rock",
+    "crater-cliff",
+)
+_AMBIENT_SUFFIXES = ("-stump", "-corpse", "-remnants")
+
+MAX_TOP_INVENTORY = 12
+MAX_FACTORY_ENTITIES = 16
+MAX_RESEARCHED_LIST = 50
+
+
+def _iso_utc(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return default
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return int(value)
+    return default
+
+
+def _is_ambient_entity(name: str) -> bool:
+    if name in _AMBIENT_EXACT:
+        return True
+    if name.startswith(_AMBIENT_PREFIXES) or name.endswith(_AMBIENT_SUFFIXES):
+        return True
+    return False
+
+
+def _extract_inventory(inventory: dict[str, Any] | None, state: dict[str, Any] | None) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = []
+    if isinstance(inventory, dict):
+        main = ((inventory.get("inventories") or {}).get("main")) or {}
+        if isinstance(main, dict) and isinstance(main.get("items"), list):
+            rows = main["items"]
+    if not rows and isinstance(state, dict):
+        agent = state.get("agent")
+        if isinstance(agent, dict) and isinstance(agent.get("inventory"), list):
+            rows = agent["inventory"]
+
+    totals: dict[str, int] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("name")
+        count = _safe_int(row.get("count"), 0)
+        if isinstance(name, str) and name and count > 0:
+            totals[name] = totals.get(name, 0) + count
+
+    sorted_items = sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {
+        "total_items": sum(totals.values()),
+        "distinct_items": len(totals),
+        "top_items": [
+            {"name": name, "count": count} for name, count in sorted_items[:MAX_TOP_INVENTORY]
+        ],
+        "_all_sorted": tuple(sorted(totals.items())),
+    }
+
+
+def _extract_research(research: dict[str, Any] | None, state: dict[str, Any] | None) -> dict[str, Any]:
+    current: str | None = None
+    progress = 0.0
+    researched: list[str] = []
+
+    if isinstance(research, dict):
+        cur = research.get("current_research")
+        if isinstance(cur, str) and cur:
+            current = cur
+        progress = _safe_float(research.get("research_progress"), 0.0)
+        techs = research.get("technologies")
+        if isinstance(techs, list):
+            for row in techs:
+                if (
+                    isinstance(row, dict)
+                    and row.get("researched") is True
+                    and isinstance(row.get("name"), str)
+                ):
+                    researched.append(row["name"])
+
+    if isinstance(state, dict):
+        forces = state.get("forces")
+        if isinstance(forces, list):
+            for force in forces:
+                if isinstance(force, dict) and force.get("name") in (None, "player"):
+                    if current is None:
+                        cur = force.get("current_research")
+                        if isinstance(cur, str) and cur:
+                            current = cur
+                    if progress == 0.0:
+                        progress = _safe_float(force.get("research_progress"), 0.0)
+                    break
+
+    researched_sorted = sorted(set(researched))
+    return {
+        "current": current,
+        "progress": round(max(0.0, min(1.0, progress)), 4),
+        "researched_count": len(researched_sorted),
+        "researched": researched_sorted[:MAX_RESEARCHED_LIST],
+        "_researched_tuple": tuple(researched_sorted),
+    }
+
+
+def _extract_agent(state: dict[str, Any] | None) -> dict[str, Any]:
+    agent = state.get("agent") if isinstance(state, dict) else None
+    if not isinstance(agent, dict) or not agent:
+        return {
+            "present": False,
+            "position": None,
+            "moving": None,
+            "mining": None,
+            "crafting": {"size": 0, "progress": 0.0, "items": []},
+            "last_error": None,
+        }
+
+    pos_raw = agent.get("position")
+    position = None
+    if isinstance(pos_raw, dict) and "x" in pos_raw and "y" in pos_raw:
+        position = {
+            "x": round(_safe_float(pos_raw.get("x")), 2),
+            "y": round(_safe_float(pos_raw.get("y")), 2),
+        }
+
+    moving_raw = agent.get("moving")
+    moving = None
+    if isinstance(moving_raw, dict) and moving_raw.get("moving"):
+        goal = moving_raw.get("goal")
+        moving = {
+            "active": True,
+            "pathing": bool(moving_raw.get("pathing", False)),
+            "goal": (
+                {
+                    "x": round(_safe_float(goal.get("x")), 1),
+                    "y": round(_safe_float(goal.get("y")), 1),
+                }
+                if isinstance(goal, dict) and "x" in goal and "y" in goal
+                else None
+            ),
+        }
+
+    mining_raw = agent.get("mining")
+    mining = None
+    if isinstance(mining_raw, dict) and mining_raw.get("mining"):
+        mining = {
+            "active": True,
+            "name": mining_raw.get("name") if isinstance(mining_raw.get("name"), str) else None,
+            "remaining_ticks": _safe_int(mining_raw.get("remaining_ticks"), 0),
+        }
+
+    cq_raw = agent.get("crafting_queue")
+    cq_items: list[dict[str, Any]] = []
+    cq_size = 0
+    cq_progress = 0.0
+    if isinstance(cq_raw, dict):
+        cq_size = _safe_int(cq_raw.get("size"), 0)
+        cq_progress = round(max(0.0, min(1.0, _safe_float(cq_raw.get("progress"), 0.0))), 3)
+        raw_items = cq_raw.get("items")
+        if isinstance(raw_items, list):
+            for entry in raw_items[:6]:
+                if isinstance(entry, dict) and isinstance(entry.get("recipe"), str):
+                    cq_items.append(
+                        {
+                            "recipe": entry["recipe"],
+                            "count": _safe_int(entry.get("count"), 1),
+                        }
+                    )
+
+    last_err_raw = agent.get("last_error")
+    last_error = str(last_err_raw)[:200] if isinstance(last_err_raw, str) and last_err_raw.strip() else None
+
+    return {
+        "present": True,
+        "position": position,
+        "moving": moving,
+        "mining": mining,
+        "crafting": {"size": cq_size, "progress": cq_progress, "items": cq_items},
+        "last_error": last_error,
+    }
+
+
+def _extract_factory(
+    observe_counts: dict[str, Any] | None,
+    observe: dict[str, Any] | None,
+) -> dict[str, Any]:
+    raw_counts: dict[str, int] = {}
+    status_counts: dict[str, int] = {}
+
+    if isinstance(observe_counts, dict):
+        counts_map = observe_counts.get("counts")
+        if isinstance(counts_map, dict):
+            for name, count in counts_map.items():
+                if isinstance(name, str) and name:
+                    val = _safe_int(count, 0)
+                    if val > 0:
+                        raw_counts[name] = val
+        statuses = observe_counts.get("status_counts")
+        if isinstance(statuses, dict):
+            for st_name, count in statuses.items():
+                if isinstance(st_name, str) and st_name:
+                    val = _safe_int(count, 0)
+                    if val > 0:
+                        status_counts[st_name] = val
+    elif isinstance(observe, dict) and isinstance(observe.get("entities"), list):
+        for ent in observe["entities"]:
+            if isinstance(ent, dict) and isinstance(ent.get("name"), str) and not ent.get("ghost"):
+                raw_counts[ent["name"]] = raw_counts.get(ent["name"], 0) + 1
+
+    factory_items = [
+        (name, count) for name, count in raw_counts.items() if not _is_ambient_entity(name)
+    ]
+    factory_items.sort(key=lambda kv: (-kv[1], kv[0]))
+
+    return {
+        "entity_counts": [
+            {"name": name, "count": count} for name, count in factory_items[:MAX_FACTORY_ENTITIES]
+        ],
+        "status_counts": dict(sorted(status_counts.items())),
+        "total_entities": sum(count for _, count in factory_items),
+        "_all_counts_tuple": tuple(sorted(raw_counts.items())),
+    }
+
+
+def _detect_thrash(
+    trace: TraceSnapshot,
+    *,
+    streak_n: int,
+    now: float,
+    thinking_seconds: float,
+    stall_seconds: float,
+) -> dict[str, Any] | None:
+    if not trace.available or streak_n < 1 or len(trace.events) < streak_n:
+        return None
+    if trace.last_event_epoch is None:
+        return None
+    age_s = max(0.0, now - trace.last_event_epoch)
+    recent_window = min(float(stall_seconds), max(float(thinking_seconds) * 2.0, 60.0))
+    if age_s > recent_window:
+        return None
+
+    tail = trace.events[-streak_n:]
+    tool = tail[-1].get("tool")
+    if not isinstance(tool, str) or not tool:
+        return None
+    for ev in tail:
+        failed = (not bool(ev.get("ok", True))) or bool(ev.get("is_error", False))
+        if not failed or ev.get("tool") != tool:
+            return None
+
+    full_streak = 0
+    for ev in reversed(trace.events):
+        failed = (not bool(ev.get("ok", True))) or bool(ev.get("is_error", False))
+        if failed and ev.get("tool") == tool:
+            full_streak += 1
+        else:
+            break
+
+    return {
+        "tool": tool,
+        "streak": full_streak,
+        "last_error_hint": tail[-1].get("error_hint"),
+    }
+
+
+class RunState:
+    """Thread-safe run monitor state tracker producing sanitized /api/snapshot JSON."""
+
+    def __init__(
+        self,
+        *,
+        target: str | None = None,
+        stall_seconds: float = 300.0,
+        thinking_seconds: float = 30.0,
+        thrash_streak: int = 3,
+        started_at: float | None = None,
+    ) -> None:
+        self._lock = threading.RLock()
+        self._milestones = milestones_for_target(target)
+        self._target = target
+        self._stall_seconds = max(1.0, float(stall_seconds))
+        self._thinking_seconds = max(1.0, float(thinking_seconds))
+        self._thrash_streak = max(1, int(thrash_streak))
+
+        start = time.time() if started_at is None else float(started_at)
+        self._started_at = start
+        self._last_reach_at = start
+        self._last_progress_at = start
+        self._last_updated_at = start
+        self._poll_count = 0
+
+        self._connected = False
+        self._connection_error: str | None = "waiting for first poll"
+        self._mcp_version: str | None = None
+        self._mod_version: str | None = None
+
+        self._records: dict[str, dict[str, Any]] = {
+            m.id: {
+                "id": m.id,
+                "title": m.title,
+                "summary": m.summary,
+                "reached": False,
+                "currently_ok": False,
+                "reached_at": None,
+                "duration_s": None,
+                "elapsed_s": None,
+                "detail": None,
+            }
+            for m in self._milestones
+        }
+
+        self._last_fingerprint: Any = None
+        self._world: dict[str, Any] = {"tick": None, "speed": None, "player_count": None}
+        self._agent: dict[str, Any] = _extract_agent(None)
+        self._research: dict[str, Any] = {
+            "current": None,
+            "progress": 0.0,
+            "researched_count": 0,
+            "researched": [],
+        }
+        self._inventory: dict[str, Any] = {
+            "total_items": 0,
+            "distinct_items": 0,
+            "top_items": [],
+        }
+        self._factory: dict[str, Any] = {
+            "entity_counts": [],
+            "status_counts": {},
+            "total_entities": 0,
+        }
+        self._trace = TraceSnapshot(
+            available=False,
+            events=[],
+            total_seen=0,
+            skipped_lines=0,
+            last_event_ts=None,
+            last_event_epoch=None,
+        )
+
+    def update(
+        self,
+        poll: PollResult,
+        trace: TraceSnapshot,
+        *,
+        now: float | None = None,
+    ) -> dict[str, Any]:
+        """Apply one poll + trace snapshot and return the updated JSON dict."""
+        ts_now = time.time() if now is None else float(now)
+        with self._lock:
+            self._poll_count += 1
+            self._last_updated_at = ts_now
+            self._trace = trace
+            self._connected = poll.connected
+            self._connection_error = poll.error
+            if poll.mcp_version is not None:
+                self._mcp_version = poll.mcp_version
+            if poll.mod_version is not None or poll.connected:
+                self._mod_version = poll.mod_version
+
+            if poll.connected:
+                self._apply_connected_poll(poll, ts_now)
+
+            return self._build_snapshot_locked(ts_now)
+
+    def _apply_connected_poll(self, poll: PollResult, ts_now: float) -> None:
+        state = poll.state if isinstance(poll.state, dict) else {}
+        self._world = {
+            "tick": _safe_int(state.get("tick")) if state.get("tick") is not None else None,
+            "speed": round(_safe_float(state.get("speed"), 1.0), 2)
+            if state.get("speed") is not None
+            else None,
+            "player_count": _safe_int(state.get("player_count"))
+            if state.get("player_count") is not None
+            else None,
+        }
+
+        agent_info = _extract_agent(state)
+        inv_info = _extract_inventory(poll.inventory, state)
+        res_info = _extract_research(poll.research, state)
+        fac_info = _extract_factory(poll.observe_counts, poll.observe)
+
+        self._agent = agent_info
+        self._inventory = {
+            "total_items": inv_info["total_items"],
+            "distinct_items": inv_info["distinct_items"],
+            "top_items": inv_info["top_items"],
+        }
+        self._research = {
+            "current": res_info["current"],
+            "progress": res_info["progress"],
+            "researched_count": res_info["researched_count"],
+            "researched": res_info["researched"],
+        }
+        self._factory = {
+            "entity_counts": fac_info["entity_counts"],
+            "status_counts": fac_info["status_counts"],
+            "total_entities": fac_info["total_entities"],
+        }
+
+        checks_by_id = {
+            str(chk.get("check")): chk for chk in poll.checks if isinstance(chk, dict)
+        }
+
+        newly_reached = False
+        split_base = self._last_reach_at
+        for milestone in self._milestones:
+            rec = self._records[milestone.id]
+            chk = checks_by_id.get(milestone.id)
+            ok = bool(chk.get("ok")) if chk is not None else False
+            rec["currently_ok"] = ok
+            rec["detail"] = chk.get("detail") if chk is not None else None
+            if ok and not rec["reached"]:
+                rec["reached"] = True
+                rec["reached_at"] = _iso_utc(ts_now)
+                rec["duration_s"] = round(max(0.0, ts_now - split_base), 1)
+                rec["elapsed_s"] = round(max(0.0, ts_now - self._started_at), 1)
+                split_base = ts_now
+                newly_reached = True
+
+        if newly_reached:
+            self._last_reach_at = ts_now
+
+        pos = agent_info["position"]
+        pos_fp = (
+            (round(pos["x"], 1), round(pos["y"], 1)) if isinstance(pos, dict) else None
+        )
+        reached_ids = tuple(m.id for m in self._milestones if self._records[m.id]["reached"])
+        fingerprint = (
+            pos_fp,
+            inv_info["_all_sorted"],
+            res_info["current"],
+            round(res_info["progress"], 4),
+            res_info["_researched_tuple"],
+            fac_info["_all_counts_tuple"],
+            reached_ids,
+        )
+        if self._last_fingerprint is None or fingerprint != self._last_fingerprint or newly_reached:
+            self._last_fingerprint = fingerprint
+            self._last_progress_at = ts_now
+
+    def _target_currently_passing_locked(self) -> bool:
+        if not self._milestones:
+            return False
+        if self._target is not None:
+            return bool(self._records[self._target]["currently_ok"])
+        return all(bool(self._records[m.id]["currently_ok"]) for m in self._milestones)
+
+    def _classify_health_locked(
+        self,
+        ts_now: float,
+    ) -> tuple[str, str, dict[str, Any] | None, float | None]:
+        trace = self._trace
+        last_event_age_s: float | None = None
+        if trace.available and trace.last_event_epoch is not None:
+            last_event_age_s = round(max(0.0, ts_now - trace.last_event_epoch), 1)
+
+        thrash = _detect_thrash(
+            trace,
+            streak_n=self._thrash_streak,
+            now=ts_now,
+            thinking_seconds=self._thinking_seconds,
+            stall_seconds=self._stall_seconds,
+        )
+
+        # Priority 1: DISCONNECTED
+        if not self._connected:
+            reason = self._connection_error or "RCON unreachable"
+            return STATUS_DISCONNECTED, reason, None, last_event_age_s
+
+        # Priority 2: REACHED
+        if self._target_currently_passing_locked():
+            label = self._target or "all milestones"
+            return STATUS_REACHED, f"Target {label} passing", None, last_event_age_s
+
+        # Priority 3: THRASHING
+        if thrash is not None:
+            reason = f"{thrash['streak']} consecutive errors on {thrash['tool']}"
+            return STATUS_THRASHING, reason, thrash, last_event_age_s
+
+        # Priority 4: STALLED
+        stall_elapsed_s = max(0.0, ts_now - self._last_progress_at)
+        if stall_elapsed_s >= self._stall_seconds:
+            return (
+                STATUS_STALLED,
+                f"No milestone or world change for {int(stall_elapsed_s)}s",
+                None,
+                last_event_age_s,
+            )
+
+        # Priority 5: THINKING
+        if (
+            trace.available
+            and last_event_age_s is not None
+            and last_event_age_s >= self._thinking_seconds
+        ):
+            return (
+                STATUS_THINKING,
+                f"{int(last_event_age_s)}s since last MCP tool call",
+                None,
+                last_event_age_s,
+            )
+
+        # Priority 6: ACTIVE
+        return STATUS_ACTIVE, "Connected and progressing", None, last_event_age_s
+
+    def _build_snapshot_locked(self, ts_now: float) -> dict[str, Any]:
+        status, status_reason, thrash, last_event_age_s = self._classify_health_locked(ts_now)
+        target_reached = self._connected and self._target_currently_passing_locked()
+
+        active_id: str | None = None
+        if not target_reached:
+            for milestone in self._milestones:
+                if not self._records[milestone.id]["reached"]:
+                    active_id = milestone.id
+                    break
+
+        milestones_out: list[dict[str, Any]] = []
+        reached_count = 0
+        for milestone in self._milestones:
+            rec = self._records[milestone.id]
+            if rec["reached"]:
+                reached_count += 1
+                m_status = "reached"
+            elif milestone.id == active_id:
+                m_status = "active"
+            else:
+                m_status = "pending"
+            milestones_out.append(
+                {
+                    "id": rec["id"],
+                    "title": rec["title"],
+                    "summary": rec["summary"],
+                    "status": m_status,
+                    "reached": rec["reached"],
+                    "currently_ok": rec["currently_ok"],
+                    "reached_at": rec["reached_at"],
+                    "duration_s": rec["duration_s"],
+                    "elapsed_s": rec["elapsed_s"],
+                    "detail": rec["detail"],
+                }
+            )
+
+        total = len(self._milestones)
+        percent = round((reached_count / total) * 100.0, 1) if total > 0 else 0.0
+        elapsed_s = round(max(0.0, ts_now - self._started_at), 1)
+        stall_elapsed_s = round(max(0.0, ts_now - self._last_progress_at), 1)
+
+        return {
+            "version": "0.1.0",
+            "status": status,
+            "status_reason": status_reason,
+            "target": self._target,
+            "started_at": _iso_utc(self._started_at),
+            "updated_at": _iso_utc(self._last_updated_at),
+            "elapsed_s": elapsed_s,
+            "stall_elapsed_s": stall_elapsed_s,
+            "poll_count": self._poll_count,
+            "connection": {
+                "connected": self._connected,
+                "error": self._connection_error,
+                "mcp_version": self._mcp_version,
+                "mod_version": self._mod_version,
+            },
+            "progress": {
+                "reached": reached_count,
+                "total": total,
+                "percent": percent,
+                "active_milestone_id": active_id,
+                "target_reached": target_reached,
+            },
+            "milestones": milestones_out,
+            "world": dict(self._world),
+            "agent": dict(self._agent),
+            "research": dict(self._research),
+            "inventory": dict(self._inventory),
+            "factory": dict(self._factory),
+            "thrash": thrash,
+            "trace": {
+                "available": self._trace.available,
+                "event_count": len(self._trace.events),
+                "total_seen": self._trace.total_seen,
+                "skipped_lines": self._trace.skipped_lines,
+                "last_event_ts": self._trace.last_event_ts,
+                "last_event_age_s": last_event_age_s,
+                "events": list(self._trace.events),
+            },
+            "thresholds": {
+                "stall_seconds": self._stall_seconds,
+                "thinking_seconds": self._thinking_seconds,
+                "thrash_streak": self._thrash_streak,
+            },
+        }
+
+    def snapshot(self, *, now: float | None = None) -> dict[str, Any]:
+        """Return a sanitized, JSON-serializable snapshot dict."""
+        ts_now = time.time() if now is None else float(now)
+        with self._lock:
+            return self._build_snapshot_locked(ts_now)

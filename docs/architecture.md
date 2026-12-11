@@ -78,6 +78,7 @@ Classical production/tech planners come later, after the bridge and early skills
 | `goal-stack/` | Milestones / curriculum through Tier 4 Nauvis exit / `space-science-online` (#12/#13/#252/#290/#459/#461/#462/#464) |
 | `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + lab research #252 + parameterized craft+place crafting-machine #290/#182 + tips→skills inserters/belts #299 + cargo-landing-pad #412/#375 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
 | `critic/` | Success checks from live MCP state through `space-science-online` (#12/#13/#252/#290/#459/#461/#462/#464; never achievements) |
+| `run-monitor/` | Human-only read-only local web dashboard for milestone/player runs (stdlib Python + vanilla HTML/CSS/JS; #483) |
 | `context/` | History clip + summarization (sized for a ~128k window) |
 
 There is no `repl/` or `agent/`, and no Node/TS harness. The in-process code-exec REPL and the hosted-model harness scaffold were dropped (consultant, 2026-12-08); why: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md#durable-why-staged-for-pm-backport).

@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>factogent · run-monitor</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --bg-elev: #121821;
+      --bg-card: #161e29;
+      --bg-subtle: #1c2635;
+      --border: #263244;
+      --border-strong: #364760;
+      --text: #e6edf3;
+      --text-muted: #8b9bb0;
+      --text-dim: #62738a;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --cyan: #38bdf8;
+      --cyan-soft: rgba(56, 189, 248, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.16);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .app {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Header */
+    .header {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.02em;
+      color: var(--text);
+    }
+
+    .brand-accent {
+      color: var(--accent);
+    }
+
+    .target-pill {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .status-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-ACTIVE { color: var(--green); background: var(--green-soft); border-color: rgba(34, 197, 94, 0.35); }
+    .status-REACHED { color: var(--purple); background: var(--purple-soft); border-color: rgba(167, 139, 250, 0.4); }
+    .status-THINKING { color: var(--cyan); background: var(--cyan-soft); border-color: rgba(56, 189, 248, 0.35); }
+    .status-STALLED { color: var(--accent); background: var(--accent-soft); border-color: rgba(245, 158, 11, 0.4); }
+    .status-THRASHING { color: var(--red); background: var(--red-soft); border-color: rgba(239, 68, 68, 0.45); }
+    .status-DISCONNECTED { color: var(--red); background: var(--red-soft); border-color: rgba(239, 68, 68, 0.45); }
+
+    .status-ACTIVE .status-dot,
+    .status-THINKING .status-dot,
+    .status-THRASHING .status-dot {
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .status-reason {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .meta-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .meta-badge strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .meta-ok { border-color: rgba(34, 197, 94, 0.35); color: var(--green); }
+    .meta-warn { border-color: rgba(245, 158, 11, 0.35); color: var(--accent); }
+    .meta-err { border-color: rgba(239, 68, 68, 0.4); color: var(--red); }
+
+    .btn {
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .btn:hover { background: #243144; }
+    .btn:active { transform: translateY(1px); }
+
+    /* Progress bar */
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .progress-track {
+      flex: 1;
+      height: 10px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b 0%, #22c55e 100%);
+      transition: width 0.3s ease;
+    }
+
+    .progress-label {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .progress-label strong {
+      color: var(--text);
+    }
+
+    /* Alert Banner */
+    .alert-banner {
+      display: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      background: var(--red-soft);
+      color: #fecaca;
+      font-size: 13px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .alert-banner.visible { display: flex; }
+    .alert-banner.warn {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: var(--accent-soft);
+      color: #fde68a;
+    }
+
+    /* Main Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(360px, 1.05fr) minmax(400px, 1.35fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .card-header {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-elev);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .card-body {
+      padding: 12px 16px;
+    }
+
+    /* Milestone Ladder */
+    .ladder {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ms-row {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-elev);
+      overflow: hidden;
+      transition: border-color 0.15s ease;
+    }
+
+    .ms-row.ms-reached {
+      border-color: rgba(34, 197, 94, 0.25);
+    }
+
+    .ms-row.ms-active {
+      border-color: rgba(245, 158, 11, 0.65);
+      background: rgba(245, 158, 11, 0.06);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .ms-row.ms-pending {
+      opacity: 0.78;
+    }
+
+    .ms-head {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .ms-head:hover {
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .ms-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .ms-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .ms-reached .ms-icon { color: var(--green); background: var(--green-soft); }
+    .ms-active .ms-icon { color: var(--accent); background: var(--accent-soft); }
+    .ms-pending .ms-icon { color: var(--text-dim); background: var(--bg-subtle); }
+
+    .ms-names {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ms-id {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ms-title {
+      font-size: 12px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ms-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .split-chip {
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--green-soft);
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    .not-held-chip {
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--bg-subtle);
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+
+    .ms-detail {
+      border-top: 1px solid var(--border);
+      padding: 8px 12px 10px 41px;
+      background: rgba(0, 0, 0, 0.18);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ms-summary {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .signal-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .signal-chip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+    }
+
+    .signal-pass {
+      border-color: rgba(34, 197, 94, 0.35);
+      background: var(--green-soft);
+      color: #86efac;
+    }
+
+    .signal-miss {
+      border-color: rgba(239, 68, 68, 0.4);
+      background: var(--red-soft);
+      color: #fca5a5;
+    }
+
+    /* Agent & Factory */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 600px) {
+      .stat-grid { grid-template-columns: 1fr; }
+    }
+
+    .stat-box {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .stat-value {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .stat-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .mini-bar {
+      height: 6px;
+      background: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 3px;
+    }
+
+    .mini-bar-fill {
+      height: 100%;
+      background: var(--cyan);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    .err-callout {
+      color: #fca5a5;
+      background: var(--red-soft);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .section-block {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .section-head strong {
+      color: var(--text);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .item-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .item-count {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .status-chip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .status-chip.good { color: #86efac; border-color: rgba(34, 197, 94, 0.3); }
+    .status-chip.bad { color: #fde68a; border-color: rgba(245, 158, 11, 0.35); }
+
+    .activity-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .act-pill {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--cyan-soft);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
+    }
+
+    /* Tool Feed */
+    .feed-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .feed-list {
+      max-height: 460px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .feed-empty {
+      padding: 22px 14px;
+      text-align: center;
+      color: var(--text-muted);
+      background: var(--bg-elev);
+      border: 1px dashed var(--border-strong);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .feed-row {
+      display: grid;
+      grid-template-columns: 70px minmax(110px, auto) 1fr 58px 46px;
+      gap: 8px;
+      align-items: baseline;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    @media (max-width: 680px) {
+      .feed-row {
+        grid-template-columns: 64px 1fr 48px;
+      }
+      .feed-args, .feed-ms { grid-column: 1 / -1; }
+    }
+
+    .feed-row.is-error {
+      background: rgba(239, 68, 68, 0.09);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    .feed-row.is-thrash {
+      box-shadow: inset 3px 0 0 var(--red);
+    }
+
+    .feed-ts { color: var(--text-dim); }
+    .feed-tool { color: var(--cyan); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .feed-row.is-error .feed-tool { color: #fca5a5; }
+    .feed-args { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .feed-ms { color: var(--text-dim); text-align: right; }
+
+    .feed-state {
+      text-align: center;
+      font-weight: 700;
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .feed-ok { color: var(--green); background: var(--green-soft); }
+    .feed-err { color: #fecaca; background: rgba(239, 68, 68, 0.28); }
+
+    .feed-hint {
+      grid-column: 1 / -1;
+      color: #fca5a5;
+      font-size: 11.5px;
+      padding-top: 2px;
+      word-break: break-word;
+    }
+
+    .muted { color: var(--text-dim); font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header-top">
+        <div class="brand-group">
+          <span class="brand"><span class="brand-accent">factogent</span> · run-monitor</span>
+          <span id="target-pill" class="target-pill">target: —</span>
+        </div>
+        <div class="status-group">
+          <span id="status-pill" class="status-pill status-DISCONNECTED">
+            <span class="status-dot"></span>
+            <span id="status-text">CONNECTING</span>
+          </span>
+          <span id="status-reason" class="status-reason">Waiting for snapshot…</span>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <span id="progress-label" class="progress-label"><strong>0 / 0</strong> (0%)</span>
+      </div>
+
+      <div class="header-top">
+        <div class="header-meta">
+          <span class="meta-badge">Elapsed <strong id="meta-elapsed">0s</strong></span>
+          <span class="meta-badge">Tick <strong id="meta-tick">—</strong></span>
+          <span id="meta-rcon" class="meta-badge">RCON: —</span>
+          <span id="meta-trace" class="meta-badge">Trace: —</span>
+        </div>
+        <div class="header-meta">
+          <span id="meta-updated" class="meta-badge">Updated —</span>
+          <button id="btn-refresh" class="btn" type="button">Refresh</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="alert-banner" class="alert-banner" role="alert">
+      <span id="alert-text"></span>
+    </div>
+
+    <main class="grid">
+      <section class="card" aria-label="Milestone Ladder">
+        <div class="card-header">
+          <h2 class="card-title">Milestone Ladder</h2>
+          <span id="ladder-summary" class="meta-badge">—</span>
+        </div>
+        <div class="card-body">
+          <div id="ladder-list" class="ladder"></div>
+        </div>
+      </section>
+
+      <div class="right-col">
+        <section class="card" aria-label="Agent and Factory">
+          <div class="card-header">
+            <h2 class="card-title">Agent &amp; Factory</h2>
+            <span id="world-players" class="meta-badge">Players: —</span>
+          </div>
+          <div class="card-body">
+            <div class="stat-grid">
+              <div class="stat-box">
+                <span class="stat-label">Position</span>
+                <span id="agent-pos" class="stat-value">—</span>
+                <span id="agent-presence" class="stat-sub">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Activity</span>
+                <div id="agent-activity" class="activity-pills"></div>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Research</span>
+                <span id="research-current" class="stat-value">—</span>
+                <div class="mini-bar"><div id="research-bar" class="mini-bar-fill"></div></div>
+                <span id="research-meta" class="stat-sub">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Last Agent Error</span>
+                <div id="agent-error" class="stat-value muted">None</div>
+              </div>
+            </div>
+
+            <div class="section-block">
+              <div class="section-head">
+                <strong>Inventory</strong>
+                <span id="inv-summary">—</span>
+              </div>
+              <div id="inv-chips" class="chip-wrap"></div>
+            </div>
+
+            <div class="section-block">
+              <div class="section-head">
+                <strong>Placed Machines</strong>
+                <span id="factory-summary">—</span>
+              </div>
+              <div id="factory-chips" class="chip-wrap"></div>
+              <div id="factory-statuses" class="chip-wrap"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-label="Live MCP Tool Feed">
+          <div class="card-header">
+            <h2 class="card-title">Live MCP Tool Feed</h2>
+            <div class="feed-controls">
+              <span id="feed-count">0 calls</span>
+              <label class="toggle-label">
+                <input id="chk-errors-only" type="checkbox">
+                Errors only
+              </label>
+              <label class="toggle-label">
+                <input id="chk-pause-feed" type="checkbox">
+                Pause feed
+              </label>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="feed-list" class="feed-list"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const POLL_MS = 2000;
+      const expandedMilestones = new Set();
+      let fetching = false;
+      let latestSnapshot = null;
+
+      const el = (id) => document.getElementById(id);
+
+      function makeEl(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function fmtDuration(seconds) {
+        if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "—";
+        const s = Math.max(0, Math.round(seconds));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        if (h > 0) return h + "h " + String(m).padStart(2, "0") + "m " + String(r).padStart(2, "0") + "s";
+        if (m > 0) return m + "m " + String(r).padStart(2, "0") + "s";
+        return r + "s";
+      }
+
+      function fmtSplit(seconds) {
+        if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "";
+        if (seconds < 60) return "+" + seconds.toFixed(1) + "s";
+        return "+" + fmtDuration(seconds);
+      }
+
+      function fmtShortUtc(iso) {
+        if (typeof iso !== "string" || !iso) return "—";
+        const tIdx = iso.indexOf("T");
+        if (tIdx >= 0) {
+          return iso.slice(tIdx + 1, tIdx + 9) + "Z";
+        }
+        return iso.slice(0, 12);
+      }
+
+      function fmtCompactArgs(args) {
+        if (!args || typeof args !== "object") return "";
+        const keys = Object.keys(args);
+        if (keys.length === 0) return "{}";
+        try {
+          const text = JSON.stringify(args);
+          return text.length > 140 ? text.slice(0, 140) + "…" : text;
+        } catch (_err) {
+          return "{}";
+        }
+      }
+
+      function fmtSignalValue(val) {
+        if (val === null || val === undefined) return "null";
+        if (typeof val === "boolean" || typeof val === "number") return String(val);
+        if (typeof val === "string") return val;
+        try {
+          const s = JSON.stringify(val);
+          return s.length > 90 ? s.slice(0, 90) + "…" : s;
+        } catch (_err) {
+          return String(val);
+        }
+      }
+
+      function classifySignal(val) {
+        if (val === true) return "signal-pass";
+        if (val === false || val === null || val === 0) return "signal-miss";
+        if (typeof val === "number" && val > 0) return "signal-pass";
+        return "";
+      }
+
+      function renderHeader(snap) {
+        el("target-pill").textContent = snap.target
+          ? "target: " + snap.target
+          : "target: full ladder";
+
+        const status = snap.status || "DISCONNECTED";
+        const pill = el("status-pill");
+        pill.className = "status-pill status-" + status;
+        el("status-text").textContent = status;
+        el("status-reason").textContent = snap.status_reason || "";
+
+        const prog = snap.progress || { reached: 0, total: 0, percent: 0 };
+        el("progress-fill").style.width = Math.max(0, Math.min(100, prog.percent || 0)) + "%";
+        const progLabel = el("progress-label");
+        progLabel.replaceChildren(
+          makeEl("strong", "", prog.reached + " / " + prog.total),
+          document.createTextNode(" (" + (prog.percent || 0).toFixed(0) + "%)")
+        );
+
+        el("meta-elapsed").textContent = fmtDuration(snap.elapsed_s);
+        const tick = snap.world && snap.world.tick !== null && snap.world.tick !== undefined
+          ? Number(snap.world.tick).toLocaleString()
+          : "—";
+        el("meta-tick").textContent = tick;
+
+        const conn = snap.connection || {};
+        const rconEl = el("meta-rcon");
+        if (conn.connected) {
+          rconEl.className = "meta-badge meta-ok";
+          const ver = conn.mod_version ? " (mod " + conn.mod_version + ")" : "";
+          rconEl.textContent = "RCON: connected" + ver;
+        } else {
+          rconEl.className = "meta-badge meta-err";
+          rconEl.textContent = "RCON: disconnected";
+        }
+
+        const trace = snap.trace || {};
+        const traceEl = el("meta-trace");
+        if (trace.available) {
+          traceEl.className = "meta-badge meta-ok";
+          traceEl.textContent = "Trace: live (" + (trace.total_seen || 0) + ")";
+        } else {
+          traceEl.className = "meta-badge meta-warn";
+          traceEl.textContent = "Trace: off";
+        }
+
+        el("meta-updated").textContent = "Updated " + fmtShortUtc(snap.updated_at);
+
+        const banner = el("alert-banner");
+        const alertText = el("alert-text");
+        if (status === "DISCONNECTED") {
+          banner.className = "alert-banner visible";
+          alertText.textContent = "Factorio RCON disconnected: " + (conn.error || "unreachable");
+        } else if (status === "THRASHING" && snap.thrash) {
+          banner.className = "alert-banner visible";
+          const hint = snap.thrash.last_error_hint ? " — " + snap.thrash.last_error_hint : "";
+          alertText.textContent =
+            "Thrashing detected: " + snap.thrash.streak + "× consecutive errors on " + snap.thrash.tool + hint;
+        } else if (status === "STALLED") {
+          banner.className = "alert-banner visible warn";
+          alertText.textContent =
+            "Run stalled: no milestone or world state change for " + fmtDuration(snap.stall_elapsed_s) + ".";
+        } else {
+          banner.className = "alert-banner";
+          alertText.textContent = "";
+        }
+      }
+
+      function renderLadder(snap) {
+        const list = el("ladder-list");
+        const milestones = Array.isArray(snap.milestones) ? snap.milestones : [];
+        const prog = snap.progress || {};
+        el("ladder-summary").textContent = prog.target_reached
+          ? "Target reached"
+          : (prog.active_milestone_id ? "Next: " + prog.active_milestone_id : "—");
+
+        const frag = document.createDocumentFragment();
+        for (const ms of milestones) {
+          const row = makeEl("div", "ms-row ms-" + (ms.status || "pending"));
+
+          const head = makeEl("div", "ms-head");
+          head.addEventListener("click", () => {
+            if (expandedMilestones.has(ms.id)) {
+              expandedMilestones.delete(ms.id);
+            } else {
+              expandedMilestones.add(ms.id);
+            }
+            if (latestSnapshot) renderLadder(latestSnapshot);
+          });
+
+          const left = makeEl("div", "ms-left");
+          const iconText = ms.status === "reached" ? "✓" : (ms.status === "active" ? "→" : "○");
+          left.appendChild(makeEl("span", "ms-icon", iconText));
+
+          const names = makeEl("div", "ms-names");
+          names.appendChild(makeEl("span", "ms-id", ms.id));
+          names.appendChild(makeEl("span", "ms-title", ms.title));
+          left.appendChild(names);
+          head.appendChild(left);
+
+          const right = makeEl("div", "ms-right");
+          if (ms.reached) {
+            if (!ms.currently_ok) {
+              right.appendChild(makeEl("span", "not-held-chip", "consumed"));
+            }
+            if (ms.reached_at) {
+              right.appendChild(makeEl("span", "", fmtShortUtc(ms.reached_at)));
+            }
+            if (ms.duration_s !== null && ms.duration_s !== undefined) {
+              right.appendChild(makeEl("span", "split-chip", fmtSplit(ms.duration_s)));
+            }
+          } else if (ms.status === "active") {
+            right.appendChild(makeEl("span", "", "in progress"));
+          }
+          head.appendChild(right);
+          row.appendChild(head);
+
+          const showDetail = ms.status === "active" || expandedMilestones.has(ms.id);
+          if (showDetail) {
+            const detailBox = makeEl("div", "ms-detail");
+            if (ms.summary) {
+              detailBox.appendChild(makeEl("div", "ms-summary", ms.summary));
+            }
+            if (ms.detail && typeof ms.detail === "object") {
+              const signals = makeEl("div", "signal-list");
+              for (const [k, v] of Object.entries(ms.detail)) {
+                const cls = classifySignal(v);
+                signals.appendChild(
+                  makeEl("span", "signal-chip " + cls, k + ": " + fmtSignalValue(v))
+                );
+              }
+              detailBox.appendChild(signals);
+            } else {
+              detailBox.appendChild(makeEl("div", "ms-summary muted", "No critic detail yet."));
+            }
+            row.appendChild(detailBox);
+          }
+
+          frag.appendChild(row);
+        }
+
+        list.replaceChildren(frag);
+      }
+
+      function renderAgentFactory(snap) {
+        const world = snap.world || {};
+        el("world-players").textContent =
+          "Players: " + (world.player_count !== null && world.player_count !== undefined ? world.player_count : "—");
+
+        const agent = snap.agent || {};
+        if (agent.present && agent.position) {
+          el("agent-pos").textContent =
+            "(" + Number(agent.position.x).toFixed(1) + ", " + Number(agent.position.y).toFixed(1) + ")";
+          el("agent-presence").textContent = "Character active on nauvis";
+        } else {
+          el("agent-pos").textContent = "Not spawned";
+          el("agent-presence").textContent = "No agent character in world";
+        }
+
+        const actEl = el("agent-activity");
+        const pills = [];
+        if (agent.moving && agent.moving.active) {
+          const g = agent.moving.goal;
+          const label = g ? "Moving → (" + g.x + ", " + g.y + ")" : (agent.moving.pathing ? "Pathing…" : "Moving");
+          pills.push(makeEl("span", "act-pill", label));
+        }
+        if (agent.mining && agent.mining.active) {
+          const rem = agent.mining.remaining_ticks ? " (" + (agent.mining.remaining_ticks / 60).toFixed(1) + "s)" : "";
+          pills.push(makeEl("span", "act-pill", "Mining " + (agent.mining.name || "target") + rem));
+        }
+        const craft = agent.crafting || {};
+        if (craft.size > 0) {
+          const top = Array.isArray(craft.items) && craft.items.length > 0
+            ? craft.items[0].recipe + " ×" + craft.items[0].count
+            : craft.size + " queued";
+          const pct = Math.round((craft.progress || 0) * 100);
+          pills.push(makeEl("span", "act-pill", "Crafting " + top + " (" + pct + "%)"));
+        }
+        if (pills.length === 0) {
+          pills.push(makeEl("span", "stat-sub muted", "Idle"));
+        }
+        actEl.replaceChildren(...pills);
+
+        const res = snap.research || {};
+        const resPct = Math.round((res.progress || 0) * 100);
+        el("research-current").textContent = res.current ? res.current + " (" + resPct + "%)" : "None active";
+        el("research-bar").style.width = (res.current ? resPct : 0) + "%";
+        el("research-meta").textContent = (res.researched_count || 0) + " technologies researched";
+
+        const errEl = el("agent-error");
+        if (agent.last_error) {
+          errEl.replaceChildren(makeEl("div", "err-callout", agent.last_error));
+        } else {
+          errEl.replaceChildren(makeEl("span", "muted", "None"));
+        }
+
+        const inv = snap.inventory || {};
+        el("inv-summary").textContent = (inv.total_items || 0) + " items · " + (inv.distinct_items || 0) + " types";
+        const invChips = el("inv-chips");
+        const topItems = Array.isArray(inv.top_items) ? inv.top_items : [];
+        if (topItems.length === 0) {
+          invChips.replaceChildren(makeEl("span", "muted", "Empty inventory"));
+        } else {
+          const frag = document.createDocumentFragment();
+          for (const item of topItems) {
+            const chip = makeEl("span", "item-chip");
+            chip.appendChild(document.createTextNode(item.name));
+            chip.appendChild(makeEl("span", "item-count", "×" + item.count));
+            frag.appendChild(chip);
+          }
+          invChips.replaceChildren(frag);
+        }
+
+        const fac = snap.factory || {};
+        el("factory-summary").textContent = (fac.total_entities || 0) + " placed nearby (r=64)";
+        const facChips = el("factory-chips");
+        const entities = Array.isArray(fac.entity_counts) ? fac.entity_counts : [];
+        if (entities.length === 0) {
+          facChips.replaceChildren(makeEl("span", "muted", "No player machines detected nearby"));
+        } else {
+          const frag = document.createDocumentFragment();
+          for (const ent of entities) {
+            const chip = makeEl("span", "item-chip");
+            chip.appendChild(document.createTextNode(ent.name));
+            chip.appendChild(makeEl("span", "item-count", "×" + ent.count));
+            frag.appendChild(chip);
+          }
+          facChips.replaceChildren(frag);
+        }
+
+        const facStatuses = el("factory-statuses");
+        const statusMap = fac.status_counts || {};
+        const statusEntries = Object.entries(statusMap);
+        if (statusEntries.length === 0) {
+          facStatuses.replaceChildren();
+        } else {
+          const frag = document.createDocumentFragment();
+          for (const [stName, count] of statusEntries) {
+            const cls = stName === "working" ? "good" : (stName.startsWith("no_") ? "bad" : "");
+            frag.appendChild(makeEl("span", "status-chip " + cls, stName + ": " + count));
+          }
+          facStatuses.replaceChildren(frag);
+        }
+      }
+
+      function renderFeed(snap) {
+        if (el("chk-pause-feed").checked) return;
+
+        const trace = snap.trace || {};
+        const events = Array.isArray(trace.events) ? trace.events : [];
+        const errorsOnly = el("chk-errors-only").checked;
+        el("feed-count").textContent = (trace.total_seen || 0) + " calls";
+
+        const container = el("feed-list");
+        if (!trace.available) {
+          container.replaceChildren(
+            makeEl(
+              "div",
+              "feed-empty",
+              "MCP trace log not detected (.cache/mcp-events.jsonl). Live RCON & critic state continues polling; enable FACTOGENT_TRACE=1 (#482) to stream tool calls here."
+            )
+          );
+          return;
+        }
+
+        if (events.length === 0) {
+          container.replaceChildren(
+            makeEl("div", "feed-empty", "Trace file attached — waiting for MCP tool calls…")
+          );
+          return;
+        }
+
+        const thrashTool = snap.thrash ? snap.thrash.tool : null;
+        const thrashCount = snap.thrash ? snap.thrash.streak : 0;
+
+        const ordered = events.slice().reverse();
+        const filtered = errorsOnly
+          ? ordered.filter((ev) => !ev.ok || ev.is_error)
+          : ordered;
+
+        if (filtered.length === 0) {
+          container.replaceChildren(
+            makeEl("div", "feed-empty", "No error tool calls in the recent trace buffer.")
+          );
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        filtered.forEach((ev, idx) => {
+          const isErr = !ev.ok || Boolean(ev.is_error);
+          const isThrashRow =
+            !errorsOnly && thrashTool && idx < thrashCount && isErr && ev.tool === thrashTool;
+
+          const row = makeEl(
+            "div",
+            "feed-row" + (isErr ? " is-error" : "") + (isThrashRow ? " is-thrash" : "")
+          );
+          row.appendChild(makeEl("span", "feed-ts", fmtShortUtc(ev.ts)));
+          row.appendChild(makeEl("span", "feed-tool", ev.tool || "unknown"));
+          row.appendChild(makeEl("span", "feed-args", fmtCompactArgs(ev.args)));
+          row.appendChild(makeEl("span", "feed-ms", (ev.duration_ms || 0) + "ms"));
+          row.appendChild(
+            makeEl("span", "feed-state " + (isErr ? "feed-err" : "feed-ok"), isErr ? "ERR" : "OK")
+          );
+
+          if (ev.error_hint) {
+            row.appendChild(makeEl("div", "feed-hint", ev.error_hint));
+          }
+          frag.appendChild(row);
+        });
+
+        container.replaceChildren(frag);
+      }
+
+      function renderAll(snap) {
+        latestSnapshot = snap;
+        renderHeader(snap);
+        renderLadder(snap);
+        renderAgentFactory(snap);
+        renderFeed(snap);
+      }
+
+      async function fetchSnapshot() {
+        if (fetching) return;
+        fetching = true;
+        try {
+          const res = await fetch("/api/snapshot", { cache: "no-store" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const snap = await res.json();
+          renderAll(snap);
+        } catch (_err) {
+          const banner = el("alert-banner");
+          banner.className = "alert-banner visible";
+          el("alert-text").textContent = "Unable to reach run-monitor server (/api/snapshot). Retrying…";
+        } finally {
+          fetching = false;
+        }
+      }
+
+      el("btn-refresh").addEventListener("click", fetchSnapshot);
+      el("chk-errors-only").addEventListener("change", () => {
+        if (latestSnapshot) renderFeed(latestSnapshot);
+      });
+      el("chk-pause-feed").addEventListener("change", () => {
+        if (latestSnapshot && !el("chk-pause-feed").checked) renderFeed(latestSnapshot);
+      });
+
+      fetchSnapshot();
+      setInterval(fetchSnapshot, POLL_MS);
+    })();
+  </script>
+</body>
+</html>
