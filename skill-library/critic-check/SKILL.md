@@ -30,6 +30,9 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 | `automation-researched` | `get_research` | technology `automation` `researched=true` |
 | `assembling-machine-held` | `get_inventory` | ≥1 `assembling-machine-1` |
 | `assembling-machine-placed` | `observe` / `observe_counts` | player-force `assembling-machine-1` (not ghost) |
+| `steam-power-online` | `observe` / `observe_counts` (+ optional `get_entity_inventory`) | player-force `offshore-pump`, `boiler`, `steam-engine`, electric pole + `status == "working"` or `steam` in `fluidboxes` |
+| `assembler-producing` | `observe` / `observe_counts` (+ `get_entity_inventory`) | player-force assembling machine (`status` not `no_recipe`/`no_power`) + inserter + `status` in `working`/`full_output` or non-empty `output` |
+| `red-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | configured assembling machine + belt + inserter + powered `lab` + live flow (`lab` `working`, `automation-science-pack` in assembler `output`/lab `input`, or `research_progress > 0`) |
 
 ## Errors
 
@@ -45,4 +48,4 @@ Do **not** use memory as pass. Optional: note a false-positive approach in playe
 
 ## Out of scope
 
-How-tutorials. Choosing what’s next (`goal-stack` / SI). Recipe config / belt-assembler factory checks. Achievements. New MCP tools.
+How-tutorials. Choosing what’s next (`goal-stack` / SI). Achievements. New MCP tools.

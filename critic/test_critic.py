@@ -223,6 +223,167 @@ class TestCriticPredicates(unittest.TestCase):
         self.assertFalse(unknown.ok)
         self.assertEqual(unknown.detail.get("error"), "unknown milestone")
 
+    def test_steam_power_online(self) -> None:
+        steam_entities = [
+            {"name": "offshore-pump", "force": "player", "ghost": False},
+            {
+                "name": "boiler",
+                "force": "player",
+                "ghost": False,
+                "status": "working",
+                "fluidboxes": [{"name": "steam", "amount": 120.0}],
+            },
+            {"name": "steam-engine", "force": "player", "ghost": False, "status": "working"},
+            {"name": "small-electric-pole", "force": "player", "ghost": False},
+        ]
+        res = evaluate_milestone(
+            "steam-power-online",
+            observe=_obs(entities=steam_entities),
+            entity_inventories={"boiler": {"inventories": {"fuel": {"items": [{"name": "coal", "count": 5}]}}}},
+        )
+        self.assertTrue(res.ok)
+        self.assertTrue(res.detail["fuel_hint"])
+
+        # Pass with steam fluidbox even when engine status is idle/normal.
+        fluid_only = [
+            {"name": "offshore-pump", "force": "player"},
+            {"name": "boiler", "force": "player", "status": "normal"},
+            {
+                "name": "steam-engine",
+                "force": "player",
+                "status": "normal",
+                "fluidboxes": [{"name": "steam", "amount": 50}],
+            },
+            {"name": "medium-electric-pole", "force": "player"},
+        ]
+        self.assertTrue(evaluate_milestone("steam-power-online", observe=_obs(entities=fluid_only)).ok)
+
+        # Reject dry / unconnected machines (no working status, no steam fluid).
+        dry = [
+            {"name": "offshore-pump", "force": "player"},
+            {"name": "boiler", "force": "player", "status": "no_fuel", "fluidboxes": [{"name": "water", "amount": 100}]},
+            {"name": "steam-engine", "force": "player", "status": "no_fluid"},
+            {"name": "small-electric-pole", "force": "player"},
+        ]
+        self.assertFalse(evaluate_milestone("steam-power-online", observe=_obs(entities=dry)).ok)
+
+        # Reject missing pole, ghost steam engine, or enemy force.
+        self.assertFalse(evaluate_milestone("steam-power-online", observe=_obs(entities=steam_entities[:-1])).ok)
+        ghost_engine = [
+            *steam_entities[:2],
+            {"name": "steam-engine", "force": "player", "ghost": True, "status": "working"},
+            steam_entities[3],
+        ]
+        self.assertFalse(evaluate_milestone("steam-power-online", observe=_obs(entities=ghost_engine)).ok)
+        enemy_boiler = [
+            steam_entities[0],
+            {"name": "boiler", "force": "enemy", "status": "working"},
+            *steam_entities[2:],
+        ]
+        self.assertFalse(evaluate_milestone("steam-power-online", observe=_obs(entities=enemy_boiler)).ok)
+
+    def test_assembler_producing(self) -> None:
+        working = [
+            {"name": "assembling-machine-1", "force": "player", "ghost": False, "status": "working"},
+            {"name": "inserter", "force": "player", "ghost": False},
+        ]
+        self.assertTrue(evaluate_milestone("assembler-producing", observe=_obs(entities=working)).ok)
+
+        # Pass via assembler output inventory when status is idle/no_ingredients.
+        with_output = [
+            {"name": "assembling-machine-2", "force": "player", "status": "no_ingredients"},
+            {"name": "burner-inserter", "force": "player"},
+        ]
+        self.assertTrue(
+            evaluate_milestone(
+                "assembler-producing",
+                observe=_obs(entities=with_output),
+                entity_inventories={
+                    "assembling-machine-2": {
+                        "inventories": {"output": {"items": [{"name": "iron-gear-wheel", "count": 4}]}}
+                    }
+                },
+            ).ok
+        )
+
+        # Reject no_recipe, no_power, ghost, missing inserter, and hand-craft-only cheat.
+        no_recipe = [
+            {"name": "assembling-machine-1", "force": "player", "status": "no_recipe"},
+            {"name": "inserter", "force": "player"},
+        ]
+        self.assertFalse(
+            evaluate_milestone(
+                "assembler-producing",
+                observe=_obs(entities=no_recipe),
+                inventory=_inv(**{"iron-gear-wheel": 20}),
+            ).ok
+        )
+        no_power = [
+            {"name": "assembling-machine-1", "force": "player", "status": "no_power"},
+            {"name": "inserter", "force": "player"},
+        ]
+        self.assertFalse(evaluate_milestone("assembler-producing", observe=_obs(entities=no_power)).ok)
+        self.assertFalse(evaluate_milestone("assembler-producing", observe=_obs(entities=[working[0]])).ok)
+        ghost_asm = [
+            {"name": "assembling-machine-1", "force": "player", "ghost": True, "status": "working"},
+            {"name": "inserter", "force": "player"},
+        ]
+        self.assertFalse(evaluate_milestone("assembler-producing", observe=_obs(entities=ghost_asm)).ok)
+
+    def test_red_science_automated(self) -> None:
+        factory = [
+            {"name": "assembling-machine-1", "force": "player", "status": "working"},
+            {"name": "transport-belt", "force": "player"},
+            {"name": "inserter", "force": "player"},
+            {"name": "lab", "force": "player", "status": "working"},
+        ]
+        self.assertTrue(evaluate_milestone("red-science-automated", observe=_obs(entities=factory)).ok)
+
+        # Pass when lab is idle in observe but packs sit in lab input or research progresses.
+        idle_lab = [*factory[:-1], {"name": "lab", "force": "player", "status": "normal"}]
+        self.assertTrue(
+            evaluate_milestone(
+                "red-science-automated",
+                observe=_obs(entities=idle_lab),
+                entity_inventories={
+                    "lab": {
+                        "inventories": {
+                            "input": {"items": [{"name": "automation-science-pack", "count": 2}]}
+                        }
+                    }
+                },
+            ).ok
+        )
+        self.assertTrue(
+            evaluate_milestone(
+                "red-science-automated",
+                observe=_obs(entities=idle_lab),
+                research=_research(current="logistics", progress=0.25),
+            ).ok
+        )
+
+        # Reject hand-craft-only packs in character inventory (no live factory flow).
+        self.assertFalse(
+            evaluate_milestone(
+                "red-science-automated",
+                observe=_obs(entities=idle_lab),
+                inventory=_inv(**{"automation-science-pack": 10}),
+            ).ok
+        )
+        # Reject unconfigured assembler, unpowered lab, or missing belt/inserter.
+        no_recipe = [{"name": "assembling-machine-1", "force": "player", "status": "no_recipe"}, *factory[1:]]
+        self.assertFalse(evaluate_milestone("red-science-automated", observe=_obs(entities=no_recipe)).ok)
+        unpowered_lab = [*factory[:-1], {"name": "lab", "force": "player", "status": "no_power"}]
+        self.assertFalse(
+            evaluate_milestone(
+                "red-science-automated",
+                observe=_obs(entities=unpowered_lab),
+                research=_research(current="logistics", progress=0.5),
+            ).ok
+        )
+        no_belt = [factory[0], factory[2], factory[3]]
+        self.assertFalse(evaluate_milestone("red-science-automated", observe=_obs(entities=no_belt)).ok)
+
 
 if __name__ == "__main__":
     unittest.main()

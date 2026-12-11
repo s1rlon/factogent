@@ -88,11 +88,13 @@ def run_vertical(session: Any) -> tuple[int, dict[str, Any]]:
             return EXIT_MCP_FAILED, {**summary, "status": "mcp failed", "step": "ping"}
         snapshots = fetch_snapshots(session)
         results = evaluate_ordered(snapshots)
+        milestones = [m.id for m in list_milestones()]
         summary["checks"] = results
-        summary["milestones"] = [m.id for m in list_milestones()]
+        summary["milestones"] = milestones
         if (
             results
-            and results[-1].get("check") == "assembling-machine-placed"
+            and milestones
+            and results[-1].get("check") == milestones[-1]
             and results[-1].get("ok")
         ):
             summary["status"] = "ok"

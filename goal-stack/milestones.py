@@ -1,4 +1,4 @@
-"""v0 curriculum milestones (through assembler craft+place)."""
+"""Curriculum milestones through Phase-0 automated red science (#459)."""
 
 from __future__ import annotations
 
@@ -92,6 +92,32 @@ MILESTONES: tuple[Milestone, ...] = (
         summary="Player-force assembling-machine-1 visible via observe / observe_counts.",
         mcp_reads=("observe", "observe_counts"),
         burner_skills=("craft-place-crafting-machine",),
+    ),
+    Milestone(
+        id="steam-power-online",
+        title="Steam power online",
+        summary="Player-force offshore-pump, boiler, steam-engine, and electric pole placed with live steam or working status.",
+        mcp_reads=("observe", "observe_counts", "get_entity_inventory"),
+        burner_skills=("power-poles-and-steam", "fluid-pipe-networks"),
+    ),
+    Milestone(
+        id="assembler-producing",
+        title="Assembling machine producing",
+        summary="Player-force powered, configured assembling machine with inserter and live production evidence.",
+        mcp_reads=("observe", "observe_counts", "get_entity_inventory"),
+        burner_skills=("craft-place-crafting-machine", "inserter-mechanics", "machine-to-machine-feed"),
+    ),
+    Milestone(
+        id="red-science-automated",
+        title="Automated red science",
+        summary="Player-force configured assembling machine + belt + inserter + powered lab with live red-science flow or research progress.",
+        mcp_reads=("observe", "observe_counts", "get_entity_inventory", "get_research"),
+        burner_skills=(
+            "science-pack-crafting",
+            "belt-lanes-and-splitters",
+            "machine-to-machine-feed",
+            "lab-research-automation",
+        ),
     ),
 )
 

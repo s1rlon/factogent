@@ -9,7 +9,7 @@ from milestones import MILESTONE_IDS, MILESTONES
 
 
 class TestGoalStack(unittest.TestCase):
-    def test_ordered_through_assembler_place(self) -> None:
+    def test_ordered_through_red_science_automated(self) -> None:
         ids = [m.id for m in list_milestones()]
         self.assertEqual(
             ids,
@@ -25,10 +25,13 @@ class TestGoalStack(unittest.TestCase):
                 "automation-researched",
                 "assembling-machine-held",
                 "assembling-machine-placed",
+                "steam-power-online",
+                "assembler-producing",
+                "red-science-automated",
             ],
         )
         self.assertEqual(ids, list(MILESTONE_IDS))
-        self.assertEqual(len(MILESTONES), 11)
+        self.assertEqual(len(MILESTONES), 14)
 
     def test_current_and_next(self) -> None:
         self.assertEqual(current(None).id, "agent-alive")
@@ -42,7 +45,10 @@ class TestGoalStack(unittest.TestCase):
         self.assertEqual(next_after("lab-placed").id, "automation-researched")
         self.assertEqual(next_after("automation-researched").id, "assembling-machine-held")
         self.assertEqual(next_after("assembling-machine-held").id, "assembling-machine-placed")
-        self.assertEqual(next_after("assembling-machine-placed"), None)
+        self.assertEqual(next_after("assembling-machine-placed").id, "steam-power-online")
+        self.assertEqual(next_after("steam-power-online").id, "assembler-producing")
+        self.assertEqual(next_after("assembler-producing").id, "red-science-automated")
+        self.assertEqual(next_after("red-science-automated"), None)
         self.assertEqual(next_after("nope"), None)
 
     def test_get_milestone(self) -> None:
@@ -62,6 +68,16 @@ class TestGoalStack(unittest.TestCase):
         placed = get_milestone("assembling-machine-placed")
         self.assertIsNotNone(placed)
         self.assertIn("observe", placed.mcp_reads)
+        steam = get_milestone("steam-power-online")
+        self.assertIsNotNone(steam)
+        self.assertIn("power-poles-and-steam", steam.burner_skills)
+        producing = get_milestone("assembler-producing")
+        self.assertIsNotNone(producing)
+        self.assertIn("inserter-mechanics", producing.burner_skills)
+        red_auto = get_milestone("red-science-automated")
+        self.assertIsNotNone(red_auto)
+        self.assertIn("get_research", red_auto.mcp_reads)
+        self.assertIn("science-pack-crafting", red_auto.burner_skills)
         self.assertIsNone(get_milestone("lab-fed"))
 
 

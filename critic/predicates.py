@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from automation import (
+    check_assembler_producing,
+    check_red_science_automated,
+    check_steam_power_online,
+)
 from entities import counts_name, entity_present, resource_counts_name, resource_present
 from inventory import capped_agent_item_count, main_item_count
 from research import (
@@ -195,6 +200,9 @@ PREDICATES = {
     "automation-researched": check_automation_researched,
     "assembling-machine-held": check_assembling_machine_held,
     "assembling-machine-placed": check_assembling_machine_placed,
+    "steam-power-online": check_steam_power_online,
+    "assembler-producing": check_assembler_producing,
+    "red-science-automated": check_red_science_automated,
 }
 
 
@@ -238,4 +246,24 @@ def evaluate_milestone(
         return check_assembling_machine_held(inventory=inventory, state=state)
     if milestone_id == "assembling-machine-placed":
         return check_assembling_machine_placed(observe=observe, observe_counts=observe_counts)
+    if milestone_id == "steam-power-online":
+        return check_steam_power_online(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+        )
+    if milestone_id == "assembler-producing":
+        return check_assembler_producing(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+        )
+    if milestone_id == "red-science-automated":
+        return check_red_science_automated(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+            research=research,
+            state=state,
+        )
     return CheckResult(ok=False, check=milestone_id, detail={"error": "unknown milestone"})

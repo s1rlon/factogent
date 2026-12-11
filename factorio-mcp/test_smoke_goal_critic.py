@@ -66,12 +66,24 @@ def _machines() -> list[dict[str, Any]]:
 
 
 def _lab_entities() -> list[dict[str, Any]]:
-    return _machines() + [{"name": "lab", "force": "player", "ghost": False}]
+    return _machines() + [{"name": "lab", "force": "player", "ghost": False, "status": "working"}]
 
 
-def _assembler_entities() -> list[dict[str, Any]]:
+def _automated_red_science_entities() -> list[dict[str, Any]]:
     return _lab_entities() + [
-        {"name": "assembling-machine-1", "force": "player", "ghost": False}
+        {"name": "assembling-machine-1", "force": "player", "ghost": False, "status": "working"},
+        {"name": "offshore-pump", "force": "player", "ghost": False},
+        {
+            "name": "boiler",
+            "force": "player",
+            "ghost": False,
+            "status": "working",
+            "fluidboxes": [{"name": "steam", "amount": 100.0}],
+        },
+        {"name": "steam-engine", "force": "player", "ghost": False, "status": "working"},
+        {"name": "small-electric-pole", "force": "player", "ghost": False},
+        {"name": "inserter", "force": "player", "ghost": False},
+        {"name": "transport-belt", "force": "player", "ghost": False},
     ]
 
 
@@ -101,7 +113,7 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                     }
                 ),
                 "observe": _observe(
-                    entities=_assembler_entities(),
+                    entities=_automated_red_science_entities(),
                     resources=[
                         {"name": "iron-ore", "amount": 10},
                         {"name": "copper-ore", "amount": 10},
@@ -110,7 +122,7 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                 "research": _research_done(),
             }
         )
-        self.assertEqual(len(rows), 11)
+        self.assertEqual(len(rows), 14)
         self.assertTrue(all(r["ok"] for r in rows))
 
     def test_evaluate_stops_on_first_fail(self) -> None:
@@ -137,7 +149,7 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
             _ok(_research_done()),
             _ok(
                 _observe(
-                    entities=_assembler_entities(),
+                    entities=_automated_red_science_entities(),
                     resources=[
                         {"name": "iron-ore", "amount": 100},
                         {"name": "copper-ore", "amount": 50},
@@ -152,6 +164,12 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                         "stone-furnace": 1,
                         "lab": 1,
                         "assembling-machine-1": 1,
+                        "offshore-pump": 1,
+                        "boiler": 1,
+                        "steam-engine": 1,
+                        "small-electric-pole": 1,
+                        "inserter": 1,
+                        "transport-belt": 1,
                     },
                 }
             ),
@@ -171,8 +189,8 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
         play(ok_script)
         code, summary = smoke.run_vertical(session)
         self.assertEqual(code, smoke.EXIT_OK)
-        self.assertEqual(len(summary["checks"]), 11)
-        self.assertEqual(summary["checks"][-1]["check"], "assembling-machine-placed")
+        self.assertEqual(len(summary["checks"]), 14)
+        self.assertEqual(summary["checks"][-1]["check"], "red-science-automated")
 
         play(fail_script)
         code, summary = smoke.run_vertical(session)
