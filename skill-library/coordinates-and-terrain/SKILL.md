@@ -39,7 +39,7 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 
 1. **`get_item`** `name=<item>` when `place_result` is set → read **`tile_width`** / **`tile_height`**. Same fields appear on **`observe`** entity rows. Never assume “everything is 3×3.”
 2. Footprint is the integer tile rectangle the building occupies for placement/clearance. **Collision** is stricter than the full tile square (buildings leave a small border so the character can slip beside them) — do not invent `collision_box` math; treat live footprint + **`place_preview`** / **`cannot place`** as SoT.
-3. Clearance: **`observe`** the planned rectangle; ensure overlapping tiles are free of blocking entities. Multi-tile machines need every tile of the footprint clear — aiming the center alone is not enough if a corner is blocked.
+3. Clearance: **`observe`** the planned rectangle; ensure overlapping tiles are free of **blocking** entities (living trees, rocks, machines, …). Multi-tile machines need every tile of the footprint clear — aiming the center alone is not enough if a corner is blocked. Felled-tree `*-stump` **`type=corpse`** remnants (**`chop-tree`**) are **not** blockers — **`place`** / **`place_preview`** can succeed on that tile.
 4. **`place_preview`** (charted-only) → green-box / `valid[]` sites for a `name` around a focus. Green ≠ inventory held and ≠ build reach. Then **`move`** in range and **`place`**.
 
 ### `drop_position` vs entity `position`

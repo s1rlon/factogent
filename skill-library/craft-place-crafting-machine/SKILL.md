@@ -24,7 +24,7 @@ You already need a crafting-machine item or entity on the map (caller chose `nam
 1. **`get_item`** `name=<name>` — confirm unlocked / ingredients / `place_result` / live **`tile_width`×`tile_height`**. Re-`get_research` if locked. Never invent sizes (assembler-1 is 3×3; drills/furnaces differ).
 2. **`get_inventory`** — prefer **leaf** ingredients for the unlocked recipe (compose plate skills as needed). Engine **`allow_intermediates`** autocrafts gears/circuits/cables — see **`hand-craft`**. Never invent.
 3. **`craft`** `recipe=<name>` → poll **`get_craft_queue`** / **`get_inventory`** until ≥1 held.
-4. **Clear footprint** — **`observe`** / **`move`** within build distance; leave space matching the item’s **`tile_width`/`tile_height`** (or the placed row’s dims after a scout place). Avoid trees, rocks, water, and existing machines.
+4. **Clear footprint** — **`observe`** / **`move`** within build distance; leave space matching the item’s **`tile_width`/`tile_height`** (or the placed row’s dims after a scout place). Avoid **living** trees, rocks, water, and existing machines. After **`chop-tree`**, a leftover `*-stump` **`type=corpse`** is **buildable** — it does **not** block **`place`** / **`place_preview`**; do not remine or relocate just to clear a stump.
 5. **`place`** `name=<name>` at the chosen tile. Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count); read orientation/`tile_*` from the observe row when needed.
 
 Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.g. `assembling-machine-held` / `assembling-machine-placed` when `name=assembling-machine-1`).
