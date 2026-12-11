@@ -2,7 +2,7 @@
 
 **GitHub issue:** [#583](https://github.com/s1rlon/factogent/issues/583)  
 **After merge tip at plan author:** [#586](https://github.com/s1rlon/factogent/pull/586) @ `b4b9ff7` on `main` (mod **0.3.49** / MCP **0.3.48**; #575 mine cover-reject + pile `stack` shipped)  
-**Evidence:** QA baseline **HIGH FRICTION** — Project Library [`docs/belt-visibility-qa-baseline.md`](../../docs/belt-visibility-qa-baseline.md); options write-up [`docs/belt-item-visibility-options.md`](../../docs/belt-item-visibility-options.md) (Option **A**).
+**Evidence:** QA baseline **HIGH FRICTION** — Project Library `docs/belt-visibility-qa-baseline.md`; options write-up Project Library `docs/belt-item-visibility-options.md` (Option **A**).
 
 (No `**Status:**` line — lifecycle is Issue Status + `parallel` + auditor signoff.)
 
