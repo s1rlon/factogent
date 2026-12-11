@@ -9,7 +9,7 @@ Place, power, and feed a **`rocket-silo`** so it crafts **rocket parts** into a 
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | site | Clear footprint tiles from live **`observe`** / **`can_place`** (silo is large — read `tile_width`×`tile_height` from **`get_item`**, never invent). |
 | ingredients | Part inputs confirmed live via **`get_item`** / machine feed (typically `processing-unit`, `low-density-structure`, `rocket-fuel` — re-check; never invent counts). |
@@ -51,3 +51,7 @@ No Lua, shell, or raw RCON. Module slots OOS (#163). No strategy text.
 ## Memory
 
 Optional: note a failed silo footprint or power approach in player ai-memory (`player` / `session1`). Always re-read live MCP before acting — never store inventory/part progress as truth. Never write into delivery `factogent`.
+
+## Out of scope
+
+Cargo landing pad (`cargo-landing-pad`). Space platform create (`space-platform-basics`). Goals / which planet next. Invented rocket-cargo / launch GUI MCP tools.

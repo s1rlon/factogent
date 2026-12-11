@@ -1,6 +1,6 @@
 ---
 name: craft-place-crafting-machine
-description: Parameterized craft+place for crafting-machine entities (name=assembling-machine-1|2|…); get_item → craft → clear footprint → place → observe; recipe config via set_recipe after place; no per-tier one-off skills.
+description: How to craft and place crafting-machine entities via Factorio MCP — parameterized by name (assembling-machine-1|2|…); get_item → craft → clear footprint → place → observe; set_recipe after place; no per-tier one-off skills.
 ---
 
 # Craft + place crafting machine
@@ -9,7 +9,7 @@ One how-only skill for **crafting-machine** placeables — same consolidation sh
 
 **Parameters** (caller / SI supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Vanilla item / placeable entity id (`assembling-machine-1`, later `-2` / `-3`, …). Confirm live via **`get_item`**. |
 

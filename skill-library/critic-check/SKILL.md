@@ -1,11 +1,21 @@
 ---
 name: critic-check
-description: Verify the active goal-stack milestone using live Factorio MCP reads — never achievements.
+description: SI only — verify the active goal-stack milestone with live Factorio MCP reads; never achievements or memory-as-pass (not a how-skill).
 ---
 
-# Critic check (v0)
+# Critic check (SI)
 
-Ask **did that work?** Mirrors `critic/` predicates. **Live Factorio MCP predicates only** — never achievements, never memory-as-pass. Call only the MCP tools needed:
+**Not a how-skill.** Companion to **`goal-stack`** for SI verification. Ask **did that work?** Mirrors `critic/` predicates. **Live Factorio MCP predicates only** — never achievements, never memory-as-pass. Call only the MCP tools needed.
+
+## When
+
+SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milestone from **`goal-stack`**.
+
+## Workflow
+
+1. Identify the milestone id under test (from SI / `goal-stack`).
+2. Run the matching live reads below — no memory short-circuit.
+3. Return pass only when the Pass column holds; otherwise fail closed.
 
 | Milestone | Reads | Pass |
 |---|---|---|
@@ -21,4 +31,18 @@ Ask **did that work?** Mirrors `critic/` predicates. **Live Factorio MCP predica
 | `assembling-machine-held` | `get_inventory` | ≥1 `assembling-machine-1` |
 | `assembling-machine-placed` | `observe` / `observe_counts` | player-force `assembling-machine-1` (not ghost) |
 
-On fail, do not fake success. Ghosts / enemy force do not count. No new MCP tools. Recipe config / belt-assembler factory checks stay out of scope.
+## Errors
+
+| Situation | What to do |
+|---|---|
+| Ghost / enemy-force entity | Fail — does not count |
+| Unknown milestone id | Fail closed — do not invent a predicate |
+| Partial inventory / capped `get_state` snippet | Prefer full `get_inventory` / targeted observe |
+
+## Memory
+
+Do **not** use memory as pass. Optional: note a false-positive approach in player ai-memory (`player` / `session1`) after a live fail — still re-check MCP next time. Never write into delivery `factogent`.
+
+## Out of scope
+
+How-tutorials. Choosing what’s next (`goal-stack` / SI). Recipe config / belt-assembler factory checks. Achievements. New MCP tools.

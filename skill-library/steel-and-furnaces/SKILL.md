@@ -9,7 +9,7 @@ Place and run a **furnace** (any vanilla furnace tier) and smelt **`steel-plate`
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Furnace item / entity id — confirm live via **`get_item`** (`stone-furnace`, `steel-furnace`, `electric-furnace`, …). |
 | product | Smelt product to take — this skill’s primary product is `steel-plate` (input `iron-plate`). Early ore→plate loops stay in `smelt-in-stone-furnace` / plate skills. |

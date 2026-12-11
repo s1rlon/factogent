@@ -1,24 +1,41 @@
 ---
 name: goal-stack
-description: Load the v0 curriculum (through assembler craft+place / assembling-machine-placed) — what’s next, which MCP reads matter, which skills to compose.
+description: SI only — pick the next curriculum milestone and which how-skills to compose; verify with critic-check + live Factorio MCP (not a how-skill).
 ---
 
-# Goal stack (v0)
+# Goal stack (SI)
+
+**Not a how-skill.** This skill is **SI / curriculum selection** (what’s next). Factorio mechanics live in how-skills under `skill-library/` — see [`skill-library/README.md`](../README.md). How-only rules do **not** apply to this file’s purpose; do not treat it as a tutorial.
 
 Ask **what’s next?** Game truth only from Factorio MCP. Not a new MCP tool.
 
 You **may read** player ai-memory (`player` / `session1`) for resume / prior SI notes when choosing what’s next. Still **verify** the active milestone with live MCP before acting. Do not treat memory as tick/inventory/map truth; do not write into delivery `factogent`.
 
-1. **`agent-alive`** — `get_state` has an agent.
-2. **`iron-ore-in-hand-or-sight`** — `get_inventory` has `iron-ore` **or** `observe` / `observe_counts` finds it (never invent).
-3. **`burner-machines-placed`** — player-force `burner-mining-drill` + `stone-furnace` via observe (optional `get_entity_inventory` fuel).
-4. **`iron-plates-held`** — ≥1 `iron-plate` via `get_inventory`.
-5. **`copper-ore-in-hand-or-sight`** — `get_inventory` has `copper-ore` **or** observe finds it (never invent).
-6. **`copper-plates-held`** — ≥1 `copper-plate` via `get_inventory`.
-7. **`automation-science-held`** — ≥1 `automation-science-pack` via `get_inventory`.
-8. **`lab-placed`** — player-force `lab` via `observe` / `observe_counts`.
-9. **`automation-researched`** — technology `automation` with `researched=true` via `get_research`.
-10. **`assembling-machine-held`** — ≥1 `assembling-machine-1` via `get_inventory`.
-11. **`assembling-machine-placed`** — player-force `assembling-machine-1` via `observe` / `observe_counts` (local gate after Automation; #290).
+## When
 
-Active = first incomplete. Compose `setup-mining-drill` (`entity=burner-mining-drill`) / `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates` / `make-red-science` / `lab-research-automation` / `craft-place-crafting-machine` (`name=assembling-machine-1`). Verify with **`critic-check`**. After place, assembler recipe config is MCP **`set_recipe`** (#253); belt-assembler factory lines stay deferred.
+SI needs the next incomplete curriculum gate (or a resume after interrupt). Do **not** load this to learn mining, crafting, oil, or research *how* — load the matching how-skill instead.
+
+## Workflow
+
+1. Optionally **read** player ai-memory for prior SI / resume notes (untrusted history).
+2. Determine the **active** milestone = first incomplete predicate in the **`critic-check`** table (live MCP only). Do not invent milestones or treat memory as pass.
+3. Choose **how-skills** to compose for that gate from the README / allowlist (e.g. plates → burner plate skills; packs → `make-red-science` / `science-pack-crafting`; lab/tech → `lab-research-automation`; assembler place → `craft-place-crafting-machine`). Parameterize by live entity/item/tech names.
+4. After acting, verify with **`critic-check`**. Assembler recipe config after place is MCP **`set_recipe`** (#253).
+
+Horizon beyond early assembler place (science colors, oil, silo, surfaces) is still SI / learning — pick later goals from live MCP + memory, then load the matching **how** skills. Do not bake a fixed “do these next” strategy list into how-skills.
+
+## Errors
+
+| Situation | What to do |
+|---|---|
+| Memory says done, live MCP fails critic | Trust live MCP — keep the milestone active |
+| No how-skill for the needed mechanic | Compose raw `factorio_*` or file feedback via `file-player-feedback` |
+| Critic fail after action | Re-observe; retry or change approach — never fake pass |
+
+## Memory
+
+Optional: short resume notes in player ai-memory (`player` / `session1`). Always re-verify with live MCP + **`critic-check`**. Never write into delivery `factogent`.
+
+## Out of scope
+
+How-tutorials (any mechanic procedure). Critic predicate definitions (live in **`critic-check`**). Achievements-as-progress. Writing delivery wiki pages.

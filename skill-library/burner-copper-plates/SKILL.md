@@ -1,15 +1,22 @@
 ---
 name: burner-copper-plates
-description: Early copper-plate loop — drill or hand-mine copper-ore, smelt in a stone furnace, take copper-plate via Factorio MCP (or sibling skills).
+description: How to produce early copper-plate via Factorio MCP — drill or hand-mine copper-ore, smelt in stone furnace, take plates (or sibling skills).
 ---
 
 # Burner copper plates
 
 Produce **`copper-plate`**. Prefer machines; never invent ore/plates.
 
+**Parameters** (caller supplies; this skill does not pick goals):
+
+| Param | Meaning |
+|---|---|
+| ore | `copper-ore` (confirm live). |
+| product | `copper-plate`. |
+
 ## When
 
-Need copper for red science. Compose `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=copper-ore`), `smelt-in-stone-furnace`, or inline the same `factorio_*` calls. One starter drill may already sit on iron — craft a second drill or hand-`mine`.
+Need copper for crafting or red science. Compose `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=copper-ore`), `smelt-in-stone-furnace`, or inline the same `factorio_*` calls. One starter drill may already sit on iron — craft a second drill or hand-`mine`.
 
 ## Workflow
 
@@ -19,7 +26,12 @@ Need copper for red science. Compose `setup-mining-drill` (`entity=burner-mining
 
 ## Errors
 
-`out of range` → `move`; `missing items` → gather; `no inventory` on drill `output` → expected; no copper on map → stop (never fake ore).
+| MCP / mod text | What to do |
+|---|---|
+| `out of range` | **`move`** closer; retry |
+| `missing items` | Gather/craft; never invent |
+| `no inventory` on drill `output` | Expected — collector or hand-mine |
+| no copper on map | Stop — never fake ore |
 
 ## Memory
 

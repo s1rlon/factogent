@@ -1,6 +1,6 @@
 ---
 name: space-platform-basics
-description: Space-surface-unique how for platforms — starter pack → hub/foundation, asteroids, collectors/crushers, thrusters, space-science craft via Factorio MCP; remote-view/ghost/tile gaps deferred; leave-Nauvis platform skill (one ID).
+description: How to use space-platform surfaces via Factorio MCP — starter pack → hub/foundation, asteroids, collectors/crushers, thrusters, space-science craft; remote-view/ghost/tile gaps deferred; one leave-Nauvis platform skill ID.
 ---
 
 # Space platform basics
@@ -11,12 +11,18 @@ Shared mechanics (belts, inserters, assemblers, electric furnaces, pipes) stay i
 
 **Parameters** (caller / SI supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Platform-unique entity/item id — confirm live via **`get_item`** (`space-platform-starter-pack`, `space-platform-foundation`, `asteroid-collector`, `crusher`, `thruster`, `cargo-bay`, `space-science-pack`, …). |
 | `surface` | Live platform surface name from **`get_state`** / observe (not assumed `nauvis`). Pass through MCP `surface` args; never invent surface ids. |
 
-## Unique surface facts (how)
+## When
+
+Need space-platform **how** (create/expand/process asteroids / craft space science / thruster plumbing) and must stay MCP-honest about remote-view gaps. Caller already chose this surface — this skill does not decide when to leave Nauvis.
+
+## Workflow
+
+### Surface facts
 
 - A platform starts as a small **foundation** square with a central **`space-platform-hub`**. The hub is **not** a normal placeable the character builds; destroying it loses the platform.
 - **Nothing builds on empty space** — expand with **`space-platform-foundation`** first. Foundation must stay one connected area (no islands / holes); engine rejects violating tiles.
@@ -25,12 +31,6 @@ Shared mechanics (belts, inserters, assemblers, electric furnaces, pipes) stay i
 - **`asteroid-collector`**: edge-only; collection face toward empty space (live **`can_place`** + `direction`).
 - **`thruster`**: southern edge only; leave clear plume space south of thrusters (live place rules — do not hardcode tile counts from memory).
 - Stationary Nauvis orbit sees **chunks** only (safe build). Travel speed raises larger damaging asteroids — defense compose is out of this skill’s MCP reach when GUI-only.
-
-## When
-
-Need space-platform **how** (create/expand/process asteroids / craft space science / thruster plumbing) and must stay MCP-honest about remote-view gaps. Caller already chose this surface — this skill does not decide when to leave Nauvis.
-
-## Workflow
 
 ### A. Starter pack → hub (create)
 
@@ -76,3 +76,7 @@ No Lua, shell, or raw RCON. No strategy / “what planet next.” No per-chunk o
 ## Memory
 
 Optional: note a failed edge facing or deferred GUI gap in player ai-memory (`player` / `session1`). Always re-`observe` / re-`get_item` live — never trust stored surface names, chunk counts, or fluid amounts. Never write into delivery `factogent`.
+
+## Out of scope
+
+Shared belt/inserter/assembler how (other skills). Rocket silo launch (`rocket-silo-and-launch`). Cargo pad (`cargo-landing-pad`). Goals / which planet next. Invented remote-view / tile-place / hub-GUI MCP tools.

@@ -5,11 +5,11 @@ description: How to place a minimal steam island (coast offshore-pump, land boil
 
 # Power poles and steam
 
-Build a **minimal steam power island** and wire consumers with **electric poles**. Shared mechanics are surface-agnostic; **water-edge pump rules live in this skill** (do not mint `nauvis-steam` or planet-prefixed clones). Act only through Factorio MCP (`factorio_*`).
+Build a **minimal steam power island** and wire consumers with **electric poles**. Shared mechanics are surface-agnostic; **this skill owns the offshore-pump coast place procedure** (`inspect_terrain` → `can_place` → `place`) — Nauvis water/coast *facts* stay in `nauvis-unique-properties` without restating place steps. Do not mint `nauvis-steam` or planet-prefixed clones. Act only through Factorio MCP (`factorio_*`).
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `pole` | Electric-pole item / entity id — confirm live via **`get_item`** (`small-electric-pole`, `medium-electric-pole`, `big-electric-pole`, `substation`, …). |
 | targets | Live positions of machines that need electricity (`steam-engine`, `lab`, assemblers, …) from **`observe`**. |
@@ -60,3 +60,7 @@ No Lua, shell, or raw RCON. No strategy / next-milestone text. Lab feed and `set
 ## Memory
 
 Optional: note a failed coast tile or pole gap in player ai-memory (`player` / `session1`). Always re-`inspect_terrain` / `can_place` / `observe` live before place — never trust stored coords or fluid amounts. Never write into delivery `factogent`.
+
+## Out of scope
+
+Lab feed / `set_research` (`lab-research-automation`). Pipe-only graphs (`fluid-pipe-networks`). Goals / next milestones. Planet-prefixed steam twins.

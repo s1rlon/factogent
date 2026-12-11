@@ -9,7 +9,7 @@ Place **transport belts** (and underground / splitter siblings) and verify two-l
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Belt / underground / splitter item id — confirm live via **`get_item`** (`transport-belt`, `fast-transport-belt`, `underground-belt`, `splitter`, …). |
 | path | Tile sequence and facing from live **`observe`**. |
@@ -45,3 +45,7 @@ No Lua, shell, or raw RCON. Underground pairing / drag-build tips stay later bat
 ## Memory
 
 Optional: note a blocked tile in player ai-memory (`player` / `session1`). Always re-`observe` live before place — never trust stored belt maps. Never write into delivery `factogent`.
+
+## Out of scope
+
+Inserter how (`inserter-mechanics`). Goals / next milestones. Per-tier tip skill IDs.

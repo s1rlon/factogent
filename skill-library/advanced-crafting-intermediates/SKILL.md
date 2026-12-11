@@ -9,13 +9,13 @@ Produce **mid/late craft intermediates** with one parameterized how-skill (#182 
 
 **Parameters** (caller / SI supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `product` | Item or fluid product id to make — confirm live via **`get_item`**. Covered set (vanilla names): `plastic-bar`, `sulfur`, `sulfuric-acid`, `battery`, `lubricant`, `low-density-structure`, `processing-unit`, `rocket-fuel`. |
 | `recipe` | Recipe id when it differs from `product`, or when several recipes share a product — always re-read from **`get_item`** `recipes[]` / unlock path. Never invent ingredients or categories. |
 | machine | Live chem-plant / assembling-machine from **`observe`** (or place via **`craft-place-crafting-machine`** / oil skills). Category must fit the recipe — confirm with live prototype/`get_item`, not assumed tiers. |
 
-Oil feed (pumpjack → refinery → petroleum/light/heavy) belongs to **`oil-processing-basics`** (#407). Pipe graphs → **`fluid-pipe-networks`** (#405). Power → **`power-poles-and-steam`** (#403). This skill is the **recipe → machine → verify** loop for the intermediates above.
+**Ownership:** this skill owns the listed intermediates. Crude **extraction + refining** (+ solid-fuel-from-oil-fraction recipes) belong to **`oil-processing-basics`** (#407) — compose that skill for pumpjack → refinery feed (and solid-fuel feedstock when needed). Pipe graphs → **`fluid-pipe-networks`** (#405). Power → **`power-poles-and-steam`** (#403). This skill is the **recipe → machine → verify** loop for the intermediates above — do not restate the full oil-island place workflow here.
 
 ## When
 

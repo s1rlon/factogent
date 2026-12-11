@@ -1,11 +1,18 @@
 ---
 name: smelt-in-stone-furnace
-description: Place and fuel a stone furnace, load ore into input, poll until plates appear, and take output via Factorio MCP insert/take/get_entity_inventory.
+description: How to place and fuel a stone furnace, load ore, poll until plates appear, and take output via Factorio MCP insert/take/get_entity_inventory.
 ---
 
 # Smelt in stone furnace
 
 Place (or reuse) a `stone-furnace`, fuel it, load ore, wait for plates, and **`take`** them. MCP tools only.
+
+**Parameters** (caller supplies; this skill does not pick goals):
+
+| Param | Meaning |
+|---|---|
+| ore | `iron-ore` or `copper-ore` (confirm live in inventory). |
+| product | Matching plate (`iron-plate` / `copper-plate`). |
 
 ## When
 
@@ -34,3 +41,7 @@ No unbounded “smelt forever” daemon in this skill — one load → wait → 
 ## Memory
 
 Optional: note a failed approach in player ai-memory (`player` / `session1`) when useful. Always re-read live inventories before insert/take — do not store plate counts as truth. Never write into delivery `factogent`.
+
+## Out of scope
+
+Drill setup (`setup-mining-drill`). Electric / steel furnaces (`steel-and-furnaces`). Goals / next milestones.
