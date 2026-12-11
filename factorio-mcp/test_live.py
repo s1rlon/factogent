@@ -3658,11 +3658,15 @@ class TestLive(unittest.TestCase):
                         float(pole["supply_area_distance"]) * 2,
                         places=5,
                     )
-                    self.assertIsInstance(pole.get("max_wire_distance"), (int, float), pole)
-                    self.assertGreater(float(pole["max_wire_distance"]), 0, pole)
+                    self.assertIsInstance(pole.get("maximum_wire_distance"), (int, float), pole)
+                    self.assertGreater(float(pole["maximum_wire_distance"]), 0, pole)
                     self.assertEqual(
-                        pole.get("wire_connects_within"), "min_max_wire_distance", pole
+                        pole.get("wire_connects_within"),
+                        "min_maximum_wire_distance",
+                        pole,
                     )
+                    self.assertNotIn("wire_reach", pole)
+                    self.assertNotIn("max_wire_distance", pole)
 
             # Non-orientable placeable omits orientation (or lacks fluid/inserter/belt).
             furnace_res = session.request(

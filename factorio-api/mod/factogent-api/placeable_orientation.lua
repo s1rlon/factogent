@@ -281,8 +281,10 @@ local function build_belt(eproto)
 end
 
 --- Electric-pole supply area + wire reach (consultant add-on for #550 / #546).
---- supply_area_distance is the radius; square coverage side = 2 * radius (e.g. 3.5 → 7×7).
---- Two poles connect when distance ≤ min(their max_wire_distance) (vanilla copper rule).
+--- JSON keys match prototype / runtime names (not invented "wire_reach"):
+---   supply_area_distance ← get_supply_area_distance (radius; tooltip supply area ≈ 2×)
+---   maximum_wire_distance ← get_max_wire_distance (tooltip "wire reach")
+--- Two poles connect when distance ≤ min(their maximum_wire_distance) (vanilla copper).
 local function build_electric_pole(eproto)
   local ok_type, etype = pcall(function()
     return eproto.type
@@ -322,18 +324,18 @@ local function build_electric_pole(eproto)
   local pole = {}
   if supply ~= nil then
     pole.supply_area_distance = supply
-    -- Square power-coverage side length in tiles (tooltip "supply area").
+    -- Convenience: square coverage side ≈ tooltip supply area (2 × radius).
     pole.supply_area_span = supply * 2
   end
   if wire ~= nil then
-    pole.max_wire_distance = wire
+    pole.maximum_wire_distance = wire
   end
   if circuit ~= nil then
-    pole.max_circuit_wire_distance = circuit
+    pole.maximum_circuit_wire_distance = circuit
   end
   -- Connection rule for agents (vanilla): poles link when Euclidean distance
-  -- between them is ≤ min(max_wire_distance of each pole).
-  pole.wire_connects_within = "min_max_wire_distance"
+  -- between them is ≤ min(maximum_wire_distance of each pole).
+  pole.wire_connects_within = "min_maximum_wire_distance"
   return pole
 end
 

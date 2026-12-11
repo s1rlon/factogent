@@ -562,7 +562,7 @@ TOOLS: list[dict[str, Any]] = [
             "place_result/place_cost, tile_width/tile_height when placeable, "
             "optional orientation (fluid_ports_by_direction, inserter pickup/drop, "
             "belt items_move=place_direction, electric_pole supply_area_distance/"
-            "supply_area_span/max_wire_distance), unlock_path. "
+            "supply_area_span/maximum_wire_distance), unlock_path. "
             "Compose get_research for tech prereqs; not live craftable counts."
         ),
         "inputSchema": {

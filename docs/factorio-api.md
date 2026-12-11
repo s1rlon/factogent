@@ -128,7 +128,7 @@ Errors: `no resource`, `out of range`, `bad arguments`, `unknown entity (use pro
 | `fluid_ports_by_direction` | Agent-facing SoT: `north`/`east`/`south`/`west` → port rows `{box_index, position, production_type?, filter?, flow_direction?}` as they appear when that `place.direction` is chosen (engine `positions[]` when present, else deterministic rotate) |
 | `inserter` | `{pickup:{x,y}, drop:{x,y}}` relative vectors — rotate with `place.direction` |
 | `belt` | `{items_move:"place_direction"}` when `belt_speed` is set — items travel toward `place.direction` |
-| `electric_pole` | When `place_result.type == "electric-pole"`: `supply_area_distance` (radius), `supply_area_span` (= `2 * distance`, square coverage side), `max_wire_distance` (copper reach), optional `max_circuit_wire_distance`, and `wire_connects_within: "min_max_wire_distance"` (two poles link when distance ≤ min of their wire reaches) |
+| `electric_pole` | When `place_result.type == "electric-pole"`: `supply_area_distance` (radius from `get_supply_area_distance`; tooltip supply area ≈ `2×`), convenience `supply_area_span` (= `2 * supply_area_distance`), `maximum_wire_distance` (tooltip “wire reach” from `get_max_wire_distance`), optional `maximum_circuit_wire_distance`, and `wire_connects_within: "min_maximum_wire_distance"` (two poles link when distance ≤ min of their `maximum_wire_distance`) — no invented `wire_reach` key |
 
 No live amounts / world coords / abut `target_position` here — post-place **`observe`** remains SoT for live ports and pipe abut tiles (#363/#491/#500).
 
