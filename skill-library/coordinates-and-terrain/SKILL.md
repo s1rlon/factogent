@@ -1,11 +1,11 @@
 ---
 name: coordinates-and-terrain
-description: How to read Factorio coordinates, surfaces, terrain, place-as-center (not NW), odd/even .5 snaps, footprints, drop_position vs entity position, and charting/FoW via Factorio MCP — for place / move / observe; no goals.
+description: How to read Factorio coordinates, surfaces, terrain, place-as-center (not NW), odd/even .5 snaps, footprints, reach distances, character move speed (+ modifiers), drop_position vs entity position, and charting/FoW via Factorio MCP — for place / move / observe / mine / interact; no goals.
 ---
 
 # Coordinates and terrain
 
-Shared **map geometry** how for Factorio MCP: coordinates, surfaces, tiles vs entities, footprints, ports, terrain walkability, and charting/fog. Compose before or beside place/move/observe workflows in other skills. Surface-agnostic mechanics; planet-unique tiles stay in surface skills. Act only through Factorio MCP (`factorio_*`).
+Shared **map geometry** how for Factorio MCP: coordinates, surfaces, tiles vs entities, footprints, ports, **reach distances**, **character move speed**, terrain walkability, and charting/fog. Compose before or beside place/move/observe/mine/interact workflows in other skills. Surface-agnostic mechanics; planet-unique tiles stay in surface skills. Act only through Factorio MCP (`factorio_*`).
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
@@ -17,9 +17,51 @@ Shared **map geometry** how for Factorio MCP: coordinates, surfaces, tiles vs en
 
 ## When
 
-Need correct tile aim, clearance, port vs body position, walkability, or charted-vs-fog honesty before **`place`**, **`move`**, **`observe`**, **`inspect_terrain`**, **`place_preview`**, or **`find_nearest`**.
+Need correct tile aim, clearance, port vs body position, **how far to stand** for `place` / `mine` / interact, **how fast walks take**, walkability, or charted-vs-fog honesty before **`place`**, **`move`**, **`observe`**, **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**, **`mine`**, **`set_recipe`**, or machine inventory tools.
 
 ## Workflow
+
+### Reach distances (vanilla character)
+
+Orphan Clanker is a vanilla **`character`** prototype. Hand actions fail with **`out of range`** when too far — compose **`move`** closer (still **off** a place footprint). Same agent-facing string for every path; different engine knobs:
+
+| Tool / path | Check | Vanilla distance (tiles) |
+|---|---|---|
+| **`place`** | Euclidean to place aim vs **`build_distance`** (no entity for empty-tile place) | **10** |
+| **`mine`** resources (ore / coal / stone / …) | `can_reach_entity` → **`resource_reach_distance`** | **≈2.7** |
+| **`mine`** trees, item-on-ground piles, placed buildings | `can_reach_entity` → **`reach_distance`** | **10** |
+| **`insert`** / **`take`** / **`get_entity_inventory`** / **`set_recipe`** / **`rotate`** / **`flip`** | `can_reach_entity` → **`reach_distance`** | **10** |
+
+Notes:
+
+1. **Ore is short-reach.** Standing ~5–8 tiles from a patch is fine for **`place`** / **`set_recipe`** / tree chop, but **`mine`** on `iron-ore` (etc.) still needs **≈2.7** — walk next to the tile.
+2. **Aim radius ≠ reach.** Tools that resolve “nearest within ≤1 tile” of `(x,y)` (`mine`, `insert`, `take`, `get_entity_inventory`, `set_recipe`, `rotate`/`flip`) use that box only to **pick** the entity — you must still be within the reach row above.
+3. **`place_preview`** does **not** enforce `build_distance` — green ≠ in range.
+4. Multi-tile machines: `can_reach_entity` uses the entity body; stand beside the footprint edge, not necessarily within N of the center alone. For **`place`**, distance is to the **center aim**.
+5. Do **not** invent armor/research reach bonuses — if live play differs, re-check with **`move`** + retry; these numbers are the unmodded baseline.
+
+### Character move speed
+
+`move` drives the vanilla character with per-tick **`walking_state`** (pathfind + walk; **no teleport**). factogent does **not** apply a custom speed multiplier.
+
+| Fact | Value / rule |
+|---|---|
+| Prototype base | `running_speed` **0.15 tiles/tick** |
+| At 60 UPS | **≈ 9 tiles/s** (0.15 × 60). Engine positions quantize to 1/256 tile → effective straight-line ≈ **0.1484375** tiles/tick (~**8.9** tiles/s) |
+| Rule of thumb | Straight-line seconds ≈ **euclidean_tiles / 9** (path detours + path accept latency extra). Example: ~45 tiles ≈ **~5 s**, not minutes |
+| Common mistake | Treating **0.15 as tiles/second** overestimates walk time by **~60×** — that is tiles/**tick**, not tiles/s |
+| Polling | Always **poll `get_state.agent.position` / `moving` / `last_error`** until settled. Do **not** invent long ETAs. Mine `duration` / `duration_ticks` / `remaining_ticks` are **mine gates**, not walk ETA |
+
+**What multiplies / changes walk speed** (vanilla; stack with the base):
+
+| Modifier | Effect |
+|---|---|
+| **Path tiles** (`walking_speed_modifier`) | **Stone brick +30%**; **concrete / hazard concrete +40%**; **refined concrete / refined hazard +50%**. Natural dirt/grass ≈ baseline (modifier 1). Read live tile names via **`inspect_terrain`** — do not invent planet tile speeds. |
+| **Exoskeleton** equipment | Each powered **`exoskeleton-equipment`** in armor adds **+30% of base** (stackable). Needs armor equipment grid + electricity in that grid; unpowered / drained → no bonus. |
+| Other engine effects | Force/character running-speed bonuses, combat/shooting slowdowns, stickers, vehicles (different entity) — do **not** invent MCP-only knobs. |
+| Not a speed tool | **`move`** has no speed arg; there is **no** MCP “equip armor / toggle exo” surface yet — craft/place path tiles via item skills when unlocked; do not invent equip/tile-paint tools. |
+
+Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor paint stays MCP-honest (no invented tile-write). Prefer poll-until-arrived over forecasting exo/path combinations.
 
 ### Coordinates and `.5` centers
 
@@ -56,7 +98,7 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 
 1. Prefer **`inspect_terrain`** `x,y` (optional `radius`, `surface`) for tile names, **`walkable`/`blocked`**, and cheap **`flags.water` / `flags.cliff`**. Do **not** probe **`move`** as the primary water/cliff oracle.
 2. **`move`** validates the **exact goal tile** (chunk generated + player-standable in a tight radius). Bad goals → sync **`invalid destination`** (no path started). Prefer terrain inspect, then pick a standable neighbor.
-3. Poll **`get_state.agent.position`** / `moving` / `last_error` until settled after a valid **`move`**. No walk ETA formula in this skill.
+3. Poll **`get_state.agent.position`** / `moving` / `last_error` until settled after a valid **`move`**. Use the **≈9 tiles/s** thumb above only to avoid absurd waits — never skip polling; path tiles / exos change the real rate.
 
 ### Charting / fog of war
 
@@ -68,9 +110,10 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 ### Compose for place / move / observe
 
 1. **Read** — `get_state` (agent position / surface) → `get_item` footprint → `inspect_terrain` / `place_preview` (charted) → `observe` for live entities/ports.
-2. **Move** — standable charted goal → `move` → poll position.
-3. **Place** — stand off the footprint, in build distance → `place` with **center** aim (odd prefer `.5`, even prefer integer) → re-`observe` snapped `position`, `direction`/`mirroring`, ports, footprint tiles from that center.
-4. Cross-link machine procedures (`setup-mining-drill`, `inserter-mechanics`, `power-poles-and-steam`, …) without restating their full loops here.
+2. **Move** — standable charted goal → `move` → poll position (≈9 tiles/s base; path/exo modifiers above).
+3. **Place** — stand off the footprint, within **build distance ≈10** → `place` with **center** aim (odd prefer `.5`, even prefer integer) → re-`observe` snapped `position`, `direction`/`mirroring`, ports, footprint tiles from that center.
+4. **Mine / interact** — resources within **≈2.7**; trees / buildings / `set_recipe` / insert-take within **≈10** (table above).
+5. Cross-link machine procedures (`setup-mining-drill`, `inserter-mechanics`, `power-poles-and-steam`, …) without restating their full loops here.
 
 ## Errors
 
@@ -78,7 +121,7 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 |---|---|
 | `invalid destination` | Goal tile blocked / water / ungenerated — **`inspect_terrain`**, pick another standable tile; do not keep probing `move` |
 | `cannot place` | Footprint blocked, character standing on the pad, wrong coast/land, or fogged site — step off the footprint; re-`observe` / **`place_preview`** / **`inspect_terrain`**; never invent clearance or NW-corner aims |
-| `out of range` | **`move`** within build/reach distance (still **outside** the footprint); retry |
+| `out of range` | **`move`** within the right distance (**≈2.7** for resource `mine`; **≈10** for place / tree / building / interact) — still **outside** a place footprint; retry |
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and the character body — gather items, move closer but **off** the pad; re-read snapped place/`observe` position after a successful place |
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
@@ -92,4 +135,4 @@ Optional: note a bad tile or fog edge in player ai-memory (`player` / `session1`
 
 ## Out of scope
 
-Goals / where to expand next (SI / `goal-stack`). Full machine loops (miner, inserter, steam, belts, …). Surface-unique tile meanings beyond shared geometry. Implementing observe FoW filter (#66). Walk-time formulas.
+Goals / where to expand next (SI / `goal-stack`). Full machine loops (miner, inserter, steam, belts, …). Surface-unique tile meanings beyond shared geometry. Implementing observe FoW filter (#66). Armor equip / exo MCP (none yet). Per-entity mining duration / loot. Exact diagonal quantize math beyond the ≈9 tiles/s thumb.

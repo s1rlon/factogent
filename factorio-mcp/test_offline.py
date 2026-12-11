@@ -1561,6 +1561,36 @@ class TestServer(unittest.TestCase):
         self.assertIn("out of range", place_tool["description"])
         self.assertIn("compose move", place_tool["description"])
 
+    def test_character_reach_and_speed_constants(self) -> None:
+        """Vanilla character reach/speed constants + skill/MCP prose pin."""
+        import mcp_constants as consts
+
+        self.assertEqual(consts.CHARACTER_BUILD_DISTANCE, 10)
+        self.assertEqual(consts.CHARACTER_REACH_DISTANCE, 10)
+        self.assertEqual(consts.CHARACTER_RESOURCE_REACH_DISTANCE, 2.7)
+        self.assertEqual(consts.CHARACTER_RUNNING_SPEED_TILES_PER_TICK, 0.15)
+        self.assertEqual(consts.CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS, 9.0)
+
+        place = next(t for t in consts.TOOLS if t["name"] == "place")
+        mine = next(t for t in consts.TOOLS if t["name"] == "mine")
+        set_recipe = next(t for t in consts.TOOLS if t["name"] == "set_recipe")
+        move = next(t for t in consts.TOOLS if t["name"] == "move")
+        self.assertIn("10", place["description"])
+        self.assertIn("2.7", mine["description"])
+        self.assertIn("out of range", mine["description"])
+        self.assertIn("10", set_recipe["description"])
+        self.assertIn("0.15", move["description"])
+        self.assertIn("tiles/s", move["description"])
+
+        skill = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("build_distance", skill)
+        self.assertIn("≈2.7", skill)
+        self.assertIn("0.15 tiles/tick", skill)
+        self.assertIn("Exoskeleton", skill)
+        self.assertIn("concrete / hazard concrete +40%", skill)
+
     def test_mine_nil_unit_number_re_resolve_contract(self) -> None:
         """Static guard (#319): nil unit_number jobs re-resolve by name+near position.
 

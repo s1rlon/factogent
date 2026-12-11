@@ -32,7 +32,7 @@ Need to clear a tile, move a belt/inserter/pole/pipe run, fix a wrong placement,
 
 1. **`observe`** the entity — confirm `name`, `position`, footprint. Prefer aiming the body center, not an adjacent ore tile under a covering machine.
 2. **`get_inventory`** — note counts for the place-result item (and fuel if relevant) so you can verify the pickup.
-3. **`move`** within reach; poll **`get_state.agent.position`** / `moving` until settled.
+3. **`move`** within **reach ≈10** tiles (same as place / `set_recipe` interact — not ore’s **≈2.7**; see **`coordinates-and-terrain`**); poll **`get_state.agent.position`** / `moving` until settled.
 4. **`mine`** at the entity coords with optional **`name=<prototype>`** so find prefers that building. Omit short tree-style duration rituals — a placed building usually finishes quickly under the default gate; poll **`get_state.agent.mining`** until clear.
 5. **`get_inventory`** — confirm the item (and expected contents) returned. **`observe`** — entity gone from that tile.
 6. **Re-`place`** at the new tile when rearranging (compose the matching place skill: belts → `belt-lanes-and-splitters`, inserters → `inserter-mechanics`, poles/steam → `power-poles-and-steam`, pipes → `fluid-pipe-networks`, assemblers → `craft-place-crafting-machine`, …). Clearance / `.5` centers → **`coordinates-and-terrain`**.
@@ -50,7 +50,7 @@ Do **not** file “mine destroyed my building” as a tool bug when you aimed a 
 
 | MCP / mod text | What to do |
 |---|---|
-| `out of range` | **`move`** closer; retry |
+| `out of range` | **`move`** within ≈10 tiles; retry |
 | `no resource` | Wrong aim / already gone / unminable remnant — re-`observe`; do not invent a pickup tool |
 | `unknown entity (use prototype…)` | Pass the live prototype from observe — not a type id |
 | inventory gained the building unexpectedly while “mining ore” | Under-footprint selection — stop; re-place the machine; mine uncovered tiles / drop piles only |

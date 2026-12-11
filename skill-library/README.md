@@ -46,7 +46,7 @@ Canonical shape for **how-skills** (mechanic tutorials). Keep one predictable sk
 | `setup-mining-drill` | How to place + power a mining drill on a real ore patch (`entity` / `resource_name`; #182, was #10 burner-only) |
 | `chop-tree` | How to chop living trees for wood via `mine` (few-second fell, optional stump corpse that is buildable / does not block place, inventory check; duration is a gate not a 10s ritual; surface-agnostic) |
 | `pickup-placed-entities` | How to pick up / deconstruct placed entities via `mine` (belts, inserters, poles, pipes, machines, …; no separate pickup tool; mine then re-place when rearranging) |
-| `coordinates-and-terrain` | How Factorio coordinates, surfaces, terrain, entity→tile `.5` centers, footprints, `drop_position` vs entity position, and charting/FoW work for MCP `place` / `move` / `observe` (how-only; surface-agnostic) |
+| `coordinates-and-terrain` | How Factorio coordinates, surfaces, terrain, entity→tile `.5` centers, footprints, reach distances (place build≈10 / interact≈10 / resource mine≈2.7), character move speed (~9 tiles/s base; path tiles / exos), `drop_position` vs entity position, and charting/FoW work for MCP `place` / `move` / `observe` / `mine` / interact (how-only; surface-agnostic) |
 | `smelt-in-stone-furnace` | How to place/fuel furnace, load ore, take plates (#10) |
 | `burner-iron-plates` | How to run the early iron-plate loop (#10) |
 | `burner-copper-plates` | How to run the early copper-plate loop (#13) |
