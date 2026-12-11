@@ -16,7 +16,7 @@ python3 run-monitor/serve.py
 
 Open `http://127.0.0.1:8765` in your browser. The UI auto-refreshes every `2s`.
 
-- **With MCP trace (`#482`):** when `FACTOGENT_TRACE=1` is enabled on `factorio-mcp`, `run-monitor` tails `.cache/mcp-events.jsonl` incrementally and displays live tool calls, latencies, errors, `THINKING` idle gaps, and `THRASHING` error streaks.
+- **With MCP trace (`#482`):** when `FACTOGENT_TRACE_LOG=1` is enabled on `factorio-mcp`, `run-monitor` tails `.cache/mcp-events.jsonl` incrementally and displays live tool calls, latencies, errors, `THINKING` idle gaps, and `THRASHING` error streaks.
 - **Without MCP trace:** if `.cache/mcp-events.jsonl` does not exist yet, `run-monitor` degrades gracefully (`trace.available: false`) and continues polling live Factorio state and `critic` milestones over RCON.
 
 ## CLI flags
