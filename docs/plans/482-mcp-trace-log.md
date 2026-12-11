@@ -8,7 +8,7 @@
 
 ## Queue / parallel note
 
-- Keep label **`parallel`** on `#482`; do **not** steal sole `active-plan` from the play-milestone critical path (`#462`).
+- Keep label **`parallel`** on `#482` (and `#483`); set Issue Status **`Todo`** while awaiting auditor signoff (PM/consultant if Cloud token lacks Projects write). Do **not** steal sole `active-plan` from the play-milestone critical path (`#462`).
 - Disjoint from `#483`: `#482` owns `factorio-mcp/` + OpenCode/QA configs; `#483` owns `run-monitor/` + CI entry. Both can implement, review, and merge in either order.
 
 ## Goal
@@ -53,6 +53,7 @@ Add an opt-in, env-gated JSONL activity trace sink (`FACTOGENT_TRACE_LOG`) at th
   - `record_tool_call(tool, arguments, result, duration_ms)` — creates parent dir if needed, opens in append mode (`"a"`, UTF-8), writes one line + flush; catches all `OSError`/serialization exceptions and logs via `LOG.warning` (never fails the tool call).
 - **`factorio-mcp/server.py`**:
   - Extract a small `_dispatch_tool_call(name, arguments)` helper inside `handle_request`, measure `time.monotonic()` around it, and call `record_tool_call(...)` before returning the unchanged `_rpc_result(...)`.
+- **`SERVER_INFO.version` bump** in `factorio-mcp/mcp_constants.py` (**0.3.30 → 0.3.31** at plan author; bump the then-current patch if `main` moved): `tools/call` gains an opt-in JSONL side-effect, so `ping.mcp_version` must detect stale long-lived MCP processes. Keep the offline pin site (#240 / `version_pins()`) and any README / docs `v0.3.*` MCP markers in sync — no new scattered literals. (No deliberate no-bump: this is an MCP process behavior change.)
 - **`factorio-mcp/test_mcp_trace.py`** (new dedicated offline unittest file — do not bloat `test_offline.py`):
   - Disabled default writes nothing.
   - `FACTOGENT_TRACE_LOG=1` resolves to `<repo-root>/.cache/mcp-events.jsonl`; explicit path honored.
@@ -83,15 +84,17 @@ Add an opt-in, env-gated JSONL activity trace sink (`FACTOGENT_TRACE_LOG`) at th
 1. Wait for auditor **`Plan signoff: SIGNOFF`** on `#482`.
 2. Expose a clean public redaction helper in `factorio-mcp/mcp_announce.py` (e.g. `redact_args`) if needed, and create `factorio-mcp/mcp_trace.py` implementing the pinned schema, path resolution, bounds, and best-effort append.
 3. Wire `record_tool_call` into `factorio-mcp/server.py` around `tools/call` dispatch without altering RPC responses.
-4. Add offline unit tests in `factorio-mcp/test_mcp_trace.py`.
-5. Enable `"FACTOGENT_TRACE_LOG": "1"` in `opencode.jsonc`, `qa/opencode.jsonc`, and `player/opencode.jsonc`; update `factorio-mcp/README.md` and `qa/README.md`.
-6. Open a small `feat(mcp):` PR referencing `#482`, this plan, and the auditor signoff Issue; verify Offline CI green; different-agent review; consultant merges.
+4. Bump `SERVER_INFO.version` in `factorio-mcp/mcp_constants.py` (**0.3.30 → 0.3.31**, or next patch if already higher on `main`); refresh any README / docs MCP `v0.3.*` markers that pin the process version (offline `version_pins()` continues to read `SERVER_INFO` — no new hardcoded asserts).
+5. Add offline unit tests in `factorio-mcp/test_mcp_trace.py`.
+6. Enable `"FACTOGENT_TRACE_LOG": "1"` in `opencode.jsonc`, `qa/opencode.jsonc`, and `player/opencode.jsonc`; update `factorio-mcp/README.md` and `qa/README.md`.
+7. Open a small `feat(mcp):` PR referencing `#482`, this plan, and the auditor signoff Issue; verify Offline CI green; different-agent review; consultant merges.
 
 ## Done when
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** recorded for `#482`.
 - [ ] `FACTOGENT_TRACE_LOG` default is off; `1` writes `<repo-root>/.cache/mcp-events.jsonl`; explicit paths work.
 - [ ] Every `tools/call` appends one valid, redacted, bounded JSONL line matching the pinned schema; trace errors never fail tool calls.
+- [ ] `SERVER_INFO.version` bumped in `factorio-mcp/mcp_constants.py` (plan-author target **0.3.31**); offline pin site / any MCP `v0.3.*` doc markers stay in sync so `ping.mcp_version` detects stale MCP processes.
 - [ ] OpenCode configs (`opencode.jsonc`, `qa/opencode.jsonc`, `player/opencode.jsonc`) enable `FACTOGENT_TRACE_LOG=1`; `factorio-mcp/README.md` and `qa/README.md` document it.
 - [ ] `tools/list`, tool responses, and agent instructions/skills remain untouched.
 - [ ] Offline CI green (`.github/workflows/ci.yml`); PR ≪ 500 lines net; agents do not merge.

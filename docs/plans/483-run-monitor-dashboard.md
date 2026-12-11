@@ -8,7 +8,7 @@
 
 ## Queue / parallel note
 
-- Keep label **`parallel`** on `#483`; do **not** steal sole `active-plan` from the play-milestone critical path (`#462`).
+- Keep label **`parallel`** on `#483` (and `#482`); set Issue Status **`Todo`** while awaiting auditor signoff (PM/consultant if Cloud token lacks Projects write). Do **not** steal sole `active-plan` from the play-milestone critical path (`#462`).
 - Disjoint from `#482`: `#483` owns the new root tool directory `run-monitor/` + one Offline CI discover step in `.github/workflows/ci.yml` + `docs/architecture.md` top-level dirs table row. It degrades gracefully when `.cache/mcp-events.jsonl` does not yet exist, so `#482` and `#483` can implement, review, and merge in either order.
 
 ## Goal
