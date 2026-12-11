@@ -1,0 +1,93 @@
+---
+name: coordinates-and-terrain
+description: How to read Factorio coordinates, surfaces, terrain, entity→tile centers (.5), footprints, drop_position vs entity position, and charting/FoW via Factorio MCP — for place / move / observe; no goals.
+---
+
+# Coordinates and terrain
+
+Shared **map geometry** how for Factorio MCP: coordinates, surfaces, tiles vs entities, footprints, ports, terrain walkability, and charting/fog. Compose before or beside place/move/observe workflows in other skills. Surface-agnostic mechanics; planet-unique tiles stay in surface skills. Act only through Factorio MCP (`factorio_*`).
+
+**Parameters** (caller supplies; this skill does not pick goals):
+
+| Param | Meaning |
+|---|---|
+| `x`, `y` | World coordinates for focus / goal / place aim (numbers; often tile centers `n.5`). |
+| `surface` | Optional surface name (MCP default `nauvis`). Confirm live via **`get_state`** / tool echoes — never invent planet ids. |
+| `name` | Optional entity / place-result id when reading footprint (`get_item` / `observe`). |
+
+## When
+
+Need correct tile aim, clearance, port vs body position, walkability, or charted-vs-fog honesty before **`place`**, **`move`**, **`observe`**, **`inspect_terrain`**, **`place_preview`**, or **`find_nearest`**.
+
+## Workflow
+
+### Coordinates and `.5` centers
+
+1. The map is a **tile grid**. Integer lines are tile **corners**; the center of the tile whose southwest corner is `(n, m)` is **`(n + 0.5, m + 0.5)`**.
+2. Most buildings are **grid-aligned**. Passing an integer to **`place`** is fine — the engine snaps onto the grid. After place, **`observe`** / place success **`position`** often shows the snapped **center** (commonly `.5` for odd-sized footprints).
+3. **Odd** `tile_width` / `tile_height` → entity center sits in a **tile center** (`.5`). **Even** dims → center sits on a **tile edge / transition** (integer). Read live dims — do not invent.
+4. Character / vehicle / many non-building entities are **not** forced to `.5`. Poll **`get_state.agent.position`** as continuous world coords. Path arrival is “close enough” (`move` path radii), not “exactly on a tile center.”
+5. Aim tools that resolve “nearest within ≤1 tile” (`mine`, `insert`, `take`, `get_entity_inventory`, `set_recipe`) at a point **near** the entity — prefer the live **`position`** from **`observe`**, or the port you care about when that is the target (see ports below).
+
+### Surfaces
+
+1. Every MCP world call is on one **`surface`** (default **`nauvis`**). Same `(x,y)` on another surface is a different place.
+2. Pass `surface` when not on the default; confirm the agent is on that surface via **`get_state`** / move/place echoes before treating coords as local.
+3. Surface-unique terrain (lava, oilsand, ice platform, space foundation, …) → compose the matching `*-unique-properties` / `space-platform-basics` skill for *what* those tiles mean; this skill owns the shared coordinate/charting mechanics only.
+
+### Entity → tile mapping and collision footprints
+
+1. **`get_item`** `name=<item>` when `place_result` is set → read **`tile_width`** / **`tile_height`**. Same fields appear on **`observe`** entity rows. Never assume “everything is 3×3.”
+2. Footprint is the integer tile rectangle the building occupies for placement/clearance. **Collision** is stricter than the full tile square (buildings leave a small border so the character can slip beside them) — do not invent `collision_box` math; treat live footprint + **`place_preview`** / **`cannot place`** as SoT.
+3. Clearance: **`observe`** the planned rectangle; ensure overlapping tiles are free of blocking entities. Multi-tile machines need every tile of the footprint clear — aiming the center alone is not enough if a corner is blocked.
+4. **`place_preview`** (charted-only) → green-box / `valid[]` sites for a `name` around a focus. Green ≠ inventory held and ≠ build reach. Then **`move`** in range and **`place`**.
+
+### `drop_position` vs entity `position`
+
+1. Entity **`position`** is the body’s grid center (after snap). It is **not** automatically the ore dump, inserter handoff, or pipe abut.
+2. Mining drills: live **`drop_position`** from **`observe`** is where ore hits the ground / collector. Orient / place so that port lands on the intended tile; verify after place — do **not** invent offsets from facing alone (`direction` + `mirroring` together).
+3. Inserters: live **`pickup_position` → `drop_position`** is the from→to handoff. Confirm with **`observe`** after **`place`**.
+4. Fluids: connection **`position`** is often **inside** the footprint; place pipes on **`target_position`** (abut) when present — compose `fluid-pipe-networks` / `power-poles-and-steam`.
+5. Ground piles and drill stalls: mine / collect at the **drop** tile (or adjacent uncovered resource), **never** invent mining under a covering building footprint.
+
+### Terrain (walk / water / cliffs)
+
+1. Prefer **`inspect_terrain`** `x,y` (optional `radius`, `surface`) for tile names, **`walkable`/`blocked`**, and cheap **`flags.water` / `flags.cliff`**. Do **not** probe **`move`** as the primary water/cliff oracle.
+2. **`move`** validates the **exact goal tile** (chunk generated + player-standable in a tight radius). Bad goals → sync **`invalid destination`** (no path started). Prefer terrain inspect, then pick a standable neighbor.
+3. Poll **`get_state.agent.position`** / `moving` / `last_error` until settled after a valid **`move`**. No walk ETA formula in this skill.
+
+### Charting / fog of war
+
+1. Orphan Clanker vision charts roughly a **5×5 chunk** window (**160×160** tiles) centered on the character’s current chunk as it exists/moves — approximate vanilla continuous reveal, not camera zoom or radar hacks.
+2. **Charted-only tools** (empty/`ok` when fogged — not a peek): **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**. Uncharted → explore with **`move`** to extend charting; do not invent ore, water, or green boxes beyond fog.
+3. **`observe` / `observe_counts`** may still return entities in uncharted chunks (**god-view** until [#66](https://github.com/s1rlon/factogent/issues/66)). Prefer charted tools + exploration for “what have I actually seen”; do not treat fogged observe hits as explored ground truth for planning terrain.
+4. Chunks are **32×32** tiles. Minimap paint for human observers can lag headless chart bookkeeping — tool Done uses explored/chart bookkeeping, not spectator pixels.
+
+### Compose for place / move / observe
+
+1. **Read** — `get_state` (agent position / surface) → `get_item` footprint → `inspect_terrain` / `place_preview` (charted) → `observe` for live entities/ports.
+2. **Move** — standable charted goal → `move` → poll position.
+3. **Place** — in build distance → `place` → re-`observe` `position`, `direction`/`mirroring`, ports, footprint.
+4. Cross-link machine procedures (`setup-mining-drill`, `inserter-mechanics`, `power-poles-and-steam`, …) without restating their full loops here.
+
+## Errors
+
+| MCP / mod text | What to do |
+|---|---|
+| `invalid destination` | Goal tile blocked / water / ungenerated — **`inspect_terrain`**, pick another standable tile; do not keep probing `move` |
+| `cannot place` | Footprint blocked, wrong coast/land, or fogged site — re-`observe` / **`place_preview`** / **`inspect_terrain`**; never invent clearance |
+| `out of range` | **`move`** within build/reach distance; retry |
+| `place_preview` green but `place` fails | Preview ignores inventory and reach — gather items and move closer |
+| empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
+| `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
+| ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position`; re-place (no rotate write yet) |
+
+No Lua, shell, or raw RCON. No goals / next milestones.
+
+## Memory
+
+Optional: note a bad tile or fog edge in player ai-memory (`player` / `session1`). Always re-read live **`get_state` / `observe` / `inspect_terrain`** — never trust stored coordinates as truth. Never write into delivery `factogent`.
+
+## Out of scope
+
+Goals / where to expand next (SI / `goal-stack`). Full machine loops (miner, inserter, steam, belts, …). Surface-unique tile meanings beyond shared geometry. Implementing observe FoW filter (#66). Walk-time formulas.
