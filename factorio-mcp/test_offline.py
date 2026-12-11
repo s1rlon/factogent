@@ -1391,7 +1391,9 @@ class TestServer(unittest.TestCase):
         self.assertIn("job.unit_number", mine_lua)
         # #319: must not early-return solely on nil unit_number (resources/trees/piles).
         self.assertNotIn("job.unit_number == nil then", mine_lua)
-        self.assertIn('storage.agent_last_error = "no resource"', tick_lua)
+        # #474: deplete/fell is quiet success — do not set last_error=no resource.
+        self.assertIn("mine target depleted", tick_lua)
+        self.assertNotIn('storage.agent_last_error = "no resource"', tick_lua)
         self.assertIn('storage.agent_last_error = "out of range"', tick_lua)
         # Place reach before spend; empty-tile uses build_distance.
         self.assertIn("build_distance", place_lua)
@@ -1518,10 +1520,11 @@ class TestServer(unittest.TestCase):
         self.assertIn("unreachable", move_tool["description"])
 
     def test_tree_mine_duration_contract(self) -> None:
-        """Static guard (#390): default mine duration 10s + prototype name error."""
+        """Static guard (#390 / #474): default 10s, tree floor, quiet deplete, name error."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
         mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         memory = (ROOT / "docs" / "memory.md").read_text(encoding="utf-8")
@@ -1530,23 +1533,32 @@ class TestServer(unittest.TestCase):
         self.assertIn("util.MINE_DURATION_DEFAULT = 10", util_lua)
         self.assertNotRegex(util_lua, r"util\.MINE_DURATION_DEFAULT\s*=\s*1\s*\n")
         self.assertIn("prototypes.entity[name_filter]", mine_lua)
+        self.assertIn('target.type == "tree"', mine_lua)
+        self.assertIn("duration < util.MINE_DURATION_DEFAULT", mine_lua)
+        self.assertIn("mine target depleted", tick_lua)
+        self.assertNotIn('storage.agent_last_error = "no resource"', tick_lua)
         err = "unknown entity (use prototype e.g. tree-07; see observe)"
         self.assertIn(f'util.err_result("{err}")', mine_lua)
         self.assertLessEqual(len(err), 120)
 
         mine_tool = next(t for t in mod.TOOLS if t["name"] == "mine")
         self.assertIn("default 10", mine_tool["description"])
+        self.assertIn("floor", mine_tool["description"].lower())
         self.assertIn("stump", mine_tool["description"].lower())
+        dur_prop = mine_tool["inputSchema"]["properties"]["duration"]
+        self.assertEqual(dur_prop.get("default"), 10)
         self.assertIn(
             "default 10",
-            mine_tool["inputSchema"]["properties"]["duration"]["description"],
+            dur_prop["description"],
         )
         self.assertIn("prototype", mine_tool["inputSchema"]["properties"]["name"]["description"])
 
         self.assertIn("#390", docs_api)
+        self.assertIn("#474", docs_api)
         self.assertIn("default **10**", docs_api)
         self.assertIn(err, docs_api)
         self.assertIn("*-stump", docs_api)
+        self.assertIn("quietly", docs_api.lower())
         self.assertIn("default **10**", readme)
         self.assertIn("staging-tree-mine-duration.md", memory)
         self.assertIn("decisions/tree-mine-duration.md", memory)

@@ -1513,6 +1513,7 @@ class TestLive(unittest.TestCase):
                 self.assertEqual(int(mined.get("duration_ticks") or 0), 600)
 
             settled = False
+            last_agent: dict = {}
             for _ in range(30):
                 time.sleep(0.5)
                 st = session.request(
@@ -1520,11 +1521,13 @@ class TestLive(unittest.TestCase):
                 )["result"]
                 if st.get("isError"):
                     continue
-                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
-                if not agent.get("mining") and not agent.get("moving"):
+                last_agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not last_agent.get("mining") and not last_agent.get("moving"):
                     settled = True
                     break
             self.assertTrue(settled, "mine job did not settle")
+            # #474: successful fell must not look like async failure.
+            self.assertNotEqual(last_agent.get("last_error"), "no resource")
 
             # Living tree gone (stump corpse OK); wood gained.
             obs2 = session.request(
@@ -1586,6 +1589,56 @@ class TestLive(unittest.TestCase):
                     stump_text,
                 )
                 print(f"[live] stump remine → {stump['content'][0]['text']}")
+
+            # #474: explicit short duration on a living tree is floored to 10s.
+            trees2 = [
+                e
+                for e in (
+                    json.loads(
+                        session.request(
+                            "tools/call",
+                            {
+                                "name": "observe",
+                                "arguments": {
+                                    "x": 0.0,
+                                    "y": 0.0,
+                                    "radius": 64,
+                                    "type": "tree",
+                                    "limit": 25,
+                                },
+                            },
+                        )["result"]["content"][0]["text"]
+                    ).get("entities")
+                    or []
+                )
+                if e.get("type") == "tree" and "stump" not in str(e.get("name") or "")
+            ]
+            if trees2:
+                t2 = trees2[0]
+                short = session.request(
+                    "tools/call",
+                    {
+                        "name": "mine",
+                        "arguments": {
+                            "x": float(t2["position"]["x"]),
+                            "y": float(t2["position"]["y"]),
+                            "name": t2["name"],
+                            "duration": 0.5,
+                        },
+                    },
+                )["result"]
+                if not short.get("isError"):
+                    short_body = json.loads(short["content"][0]["text"])
+                    if short_body.get("status") == "mining":
+                        self.assertEqual(
+                            int(short_body.get("duration_ticks") or 0),
+                            600,
+                            "tree duration floor should raise 0.5s → 10s",
+                        )
+                        print(
+                            f"[live] tree floor: duration=0.5 → "
+                            f"{short_body.get('duration_ticks')} ticks"
+                        )
         finally:
             session.close()
 

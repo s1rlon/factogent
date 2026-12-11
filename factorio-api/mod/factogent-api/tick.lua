@@ -207,9 +207,12 @@ function tick.register()
       else
         local target = mine.find_job_target(surface, job)
         if not target or not target.valid then
+          -- Depleted / felled mid-job is success (wood/ore already looted). Do not
+          -- set last_error=no resource — that thrash signal made agents remine
+          -- unminable *-stump corpses after an honest tree fell (#474 / #390).
           mine.stop_mining(character)
-          storage.agent_last_error = "no resource"
-          util.flog("mine target gone tick=" .. tostring(game.tick))
+          storage.agent_character_position = { x = character.position.x, y = character.position.y }
+          util.flog("mine target depleted tick=" .. tostring(game.tick))
         elseif not character.can_reach_entity(target) then
           mine.stop_mining(character)
           storage.agent_last_error = "out of range"

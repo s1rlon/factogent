@@ -81,7 +81,7 @@ Canonical staging bodies:
 - [`staging-find-nearest-charted.md`](staging-find-nearest-charted.md) → ingest as `decisions/find-nearest-charted.md` (charted-only MCP `find_nearest`; empty miss; #367).
 - [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
 - [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → ingest as `decisions/offshore-pump-place-validity.md` (engine-backed MCP `can_place` / place preview; #369).
-- [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → ingest as `decisions/tree-mine-duration.md` (mine default 10s tree-safe; stumps not remine targets; prototype name guard #390).
+- [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → ingest as `decisions/tree-mine-duration.md` (mine default/floor 10s tree-safe; quiet deplete; stumps not remine targets; prototype name guard #390 / #474).
 - [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → ingest as `decisions/move-goal-validation-polish.md` (tight sync move accept + `arrived`; #387/#389).
 
 ### PM detect / backport checklist
