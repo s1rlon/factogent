@@ -56,8 +56,8 @@ Notes:
 
 | Modifier | Effect |
 |---|---|
-| **Path tiles** (`walking_speed_modifier`) | **Stone brick +30%**; **concrete / hazard concrete +40%**; **refined concrete / refined hazard +50%**. Natural dirt/grass ≈ baseline (modifier 1). Read live tile names via **`inspect_terrain`** — do not invent planet tile speeds. |
-| **Exoskeleton** equipment | Each powered **`exoskeleton-equipment`** in armor adds **+30% of base** (stackable). Needs armor equipment grid + electricity in that grid; unpowered / drained → no bonus. |
+| **Path tiles** (`walking_speed_modifier`) | **Stone brick +30%**; **concrete / hazard concrete +40%**; **refined concrete / refined hazard +50%**. Natural dirt/grass ≈ baseline (modifier 1). Live prototype SoT: **`get_item` → `move_speed.walking_speed_modifier`** (tile items) / **`observe` tile-ghost `move_speed`**; live floor names via **`inspect_terrain`** — do not invent planet tile speeds. |
+| **Exoskeleton** equipment | Each powered **`exoskeleton-equipment`** in armor adds **+30% of base** (stackable). Needs armor equipment grid + electricity in that grid; unpowered / drained → no bonus. Catalog: **`get_item` → `move_speed.movement_bonus`** (vanilla `0.3`). |
 | Other engine effects | Force/character running-speed bonuses, combat/shooting slowdowns, stickers, vehicles (different entity) — do **not** invent MCP-only knobs. |
 | Not a speed tool | **`move`** has no speed arg; there is **no** MCP “equip armor / toggle exo” surface yet — craft/place path tiles via item skills when unlocked; do not invent equip/tile-paint tools. |
 

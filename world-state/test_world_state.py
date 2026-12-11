@@ -260,6 +260,47 @@ class ParseTests(unittest.TestCase):
         self.assertIsNone(legacy.entities[2].direction)
         self.assertIsNone(legacy.entities[2].tile_width)
 
+    def test_parse_move_speed_optional(self) -> None:
+        """Optional FAC-301 move_speed blob on tile-ghost rows."""
+        payload = _canned_observe(with_resources=False)
+        payload["entities"] = [
+            {
+                "name": "tile-ghost",
+                "type": "tile-ghost",
+                "position": {"x": 1.0, "y": 2.0},
+                "ghost": True,
+                "ghost_name": "concrete",
+                "move_speed": {
+                    "walking_speed_modifier": 1.4,
+                    "tile": "concrete",
+                },
+            }
+        ]
+        payload["matched"] = 1
+        payload["returned"] = 1
+        obs = observation_from_result(payload)
+        row = obs.entities[0]
+        self.assertEqual(row.ghost_name, "concrete")
+        self.assertEqual(
+            row.move_speed,
+            {"walking_speed_modifier": 1.4, "tile": "concrete"},
+        )
+        # Invalid type rejected.
+        bad = _canned_observe(with_resources=False)
+        bad["entities"] = [
+            {
+                "name": "tile-ghost",
+                "type": "tile-ghost",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": True,
+                "move_speed": "nope",
+            }
+        ]
+        bad["matched"] = 1
+        bad["returned"] = 1
+        with self.assertRaises(WorldStateError):
+            observation_from_result(bad)
+
     def test_reject_counts_on_detail(self) -> None:
         payload = _canned_observe()
         payload["counts"] = {"tree-01": 1}
