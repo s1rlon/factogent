@@ -16,7 +16,7 @@ Place and fuel **inserters** so they move items between entities. One parameteri
 
 ## When
 
-Need an inserter handoff between machines, chests, and/or belts — including burner fuel and stop-when-full behavior.
+Need an inserter handoff between machines, chests, and/or belts — including burner fuel and stop-when-full behavior. Belts **do not** move items into adjacent chests or machine inventories by themselves; an inserter is required for belt↔chest / belt↔machine (see also `belt-lanes-and-splitters` / `machine-to-machine-feed`).
 
 ## Workflow
 
@@ -41,6 +41,7 @@ Cross-link fuel **`insert`** patterns from `setup-mining-drill` / `smelt-in-ston
 | `no inventory` / `cannot insert` (fuel) | Wrong entity, full fuel, or non-burner — re-`observe`; only burner inserters take `fuel` |
 | `no inventory` / `no entity` on a **belt** | Expected — not an inventory machine; read observe **`belt_contents`** instead |
 | placed but no handoff | Wrong `direction`/`mirroring`, pickup/drop tiles miss the handoff (check observe `pickup_position`/`drop_position`), out of reach (use long-handed or closer tile), destination at insertion limit / full, or no power on electric inserters — re-`observe` and adjust (mine/re-place via **`pickup-placed-entities`** when the arm must move) |
+| belt abutting chest, no inserter, items parked | Expected — belts never dump into chests; place this skill’s inserter for the belt→chest (or chest→belt) handoff |
 
 No Lua, shell, or raw RCON. Module slots OOS (#163). Lab-to-lab pack shuttles deferred (tip `move-between-labs`).
 
