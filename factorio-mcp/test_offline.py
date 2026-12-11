@@ -1175,7 +1175,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("teleport", ei_lua)
         self.assertNotIn("get_module_inventory", ei_lua)
         self.assertNotIn('"module"', ei_lua)
-        # Read path must find-only (never ensure/spawn).
+        # Read path must find-only (never ensure/spawn); FoW-only (#559).
         get_fn = ei_lua.find("function entity_inventory.get")
         insert_fn = ei_lua.find("function entity_inventory.insert")
         take_fn = ei_lua.find("function entity_inventory.take")
@@ -1183,9 +1183,29 @@ class TestServer(unittest.TestCase):
         self.assertGreater(insert_fn, 0)
         self.assertGreater(take_fn, 0)
         get_body = ei_lua[get_fn:]
-        # get delegates to resolve_character_and_entity(..., false)
-        self.assertIn("resolve_character_and_entity(args, false)", get_body)
-        self.assertIn("resolve_character_and_entity(args, true)", ei_lua[insert_fn:get_fn])
+        write_body = ei_lua[insert_fn:get_fn]
+        charted_fn = ei_lua.find("local function resolve_charted_entity")
+        self.assertGreater(charted_fn, 0)
+        charted_body = ei_lua[charted_fn:get_fn]
+        # get uses charted FoW resolve — not reach / same-surface character.
+        self.assertIn("resolve_charted_entity(args)", get_body)
+        self.assertNotIn("resolve_character_and_entity", get_body)
+        self.assertNotIn("can_reach_entity", get_body)
+        self.assertNotIn("find_agent_character", get_body)
+        self.assertNotIn("ensure_agent_character", get_body)
+        self.assertIn("is_chunk_explored", charted_body)
+        self.assertIn('"uncharted"', charted_body)
+        self.assertNotIn("can_reach_entity", charted_body)
+        self.assertNotIn("find_agent_character", charted_body)
+        # insert/take keep entity-surface reach (gate lives in shared write resolve).
+        self.assertIn("resolve_character_and_entity(args, true)", write_body)
+        reach_fn = ei_lua.find("local function resolve_character_and_entity")
+        self.assertGreater(reach_fn, 0)
+        reach_body = ei_lua[reach_fn:charted_fn]
+        self.assertIn("can_reach_entity", reach_body)
+        self.assertIn('"out of range"', reach_body)
+        self.assertIn("find_agent_character", reach_body)
+        self.assertIn("ensure_agent_character", reach_body)
         self.assertIn("find_agent_character", ei_lua)
         self.assertIn("ensure_agent_character", ei_lua)
         self.assertIn("insert", control_lua)
@@ -1230,6 +1250,36 @@ class TestServer(unittest.TestCase):
         self.assertIn("#528", readme)
         self.assertIn("omit `count` to take all available", skill_smelt)
         self.assertIn("Omit `count` to dump all held", skill_smelt)
+        # #559: charted remote get vs hand-reach writes in docs/skills/MCP prose.
+        self.assertIn("uncharted", docs_api)
+        self.assertIn("#559", docs_api)
+        self.assertIn("is_chunk_explored", docs_api)
+        self.assertIn("uncharted", readme)
+        self.assertIn("#559", readme)
+        mcp_mod = load_server()
+        get_tool = next(
+            t for t in mcp_mod.TOOLS if t["name"] == "get_entity_inventory"
+        )
+        self.assertIn("charted", get_tool["description"].lower())
+        self.assertIn("uncharted", get_tool["description"].lower())
+        self.assertNotIn("out of range", get_tool["description"].lower())
+        skill_coords = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("uncharted", skill_coords)
+        self.assertIn("FoW-only", skill_coords)
+        self.assertIn("radar", skill_coords.lower())
+        self.assertIn("roboport", skill_coords.lower())
+        # Reach table must not group get with insert/take on one row.
+        self.assertNotIn(
+            "`insert`** / **`take`** / **`get_entity_inventory`",
+            skill_coords,
+        )
+        skill_space = (
+            ROOT / "skill-library" / "space-platform-basics" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("get_entity_inventory", skill_space)
+        self.assertIn("not** on that surface", skill_space)
         # #208: crafter output insert rejected before character main.remove.
         self.assertIn('inv_key == "output" and CRAFTER_INV_TYPES[ctx.entity.type]', insert_body)
         self.assertIn("Crafter output is take-only (#208)", insert_body)

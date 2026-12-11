@@ -14,7 +14,7 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 ## Workflow
 
 1. Identify the milestone id under test (from SI / `goal-stack`).
-2. Run the matching live reads below — no memory short-circuit.
+2. Run the matching live reads below — no memory short-circuit. Charted remote **`get_entity_inventory`** is enough to poll machine inventories (including other surfaces when charted); no need to stand next to every machine.
 3. Return pass only when the Pass column holds; otherwise fail closed.
 
 | Milestone | Reads | Pass |
