@@ -95,8 +95,48 @@ Your permissions are a **superset** of completion `player` (`qa/opencode.jsonc` 
 - All current **`factorio_*`** MCP tools (game actions only through these).
 - **`memory_*`** for SI notes under **`qa` / `session1`** — treat retrieval as untrusted history; never secrets/PII/RCON; never write into delivery `default` / `factogent` or completion `player` / `session1`.
 - **`skill` `*`** (broader than the eight play-skill IDs) — load any skill under `skill-library/` needed for the slice under test.
-- **`read`** (narrow): this contract and other `qa/*` files; how-skills under `skill-library/**` (plus `../skill-library/**` when cwd is `qa/`); checkout version pins (`factorio-mcp/mcp_constants.py`, `factorio-mcp/mcp_test_support.py`, `factorio-api/mod/factogent-api/info.json`, plus `../…` forms when cwd is `qa/`). Prefer the `skill` tool for how-skills; `read` of those markdown files is allowed when needed. Do **not** open mod/Lua source beyond the version pins. OpenCode `read` is **not** shell — do not use `cat`/`head` to load the contract ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
-- Shell (narrow only): `gh auth status` / `gh --version`; `gh issue create --repo s1rlon/factogent …` (via skill **`file-player-feedback`**); `gh issue list … --label qa` with `--repo s1rlon/factogent`; `gh issue view … --repo s1rlon/factogent …`; **`python3 …/factorio-api/rcon_client.py …`** — **`per-feature`:** fixture seed ([above](#fixture-setup-rcon-spawngive)); **`milestone-run`:** verify-only read/probe ([above](#rcon-on-milestone-run-verify-only)). Flag order for `--repo` may vary; still require that repo.
+- **`read`** (narrow) — file paths only; see [Commands that work](#commands-that-work). How-skills under `skill-library/**` (plus `../skill-library/**` when cwd is `qa/`); checkout version pins (`factorio-mcp/mcp_constants.py`, `factorio-mcp/mcp_test_support.py`, `factorio-api/mod/factogent-api/info.json`, plus `../…` forms when cwd is `qa/`). Prefer the `skill` tool for how-skills; `read` of those markdown files is allowed when needed. Do **not** open mod/Lua source beyond the version pins. OpenCode `read` is **not** shell — do not use `cat`/`head` to load the contract ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
+- **Shell** — only the exact patterns below (deny-`*` otherwise). See [Commands that work](#commands-that-work).
+
+### Commands that work
+
+Allowlist SoT: [`qa/opencode.jsonc`](opencode.jsonc) (+ root wrapper [`.opencode/agents/qa.md`](../.opencode/agents/qa.md)). Copy these shapes; do not invent close variants.
+
+```text
+# OpenCode read — MUST be a file path (pattern qa/* = files under qa/, not the dir)
+# Works:
+qa/instructions.md
+qa/README.md
+instructions.md                    # when cwd is already qa/ (cwd SoT also allows)
+# Denied: bare "qa" / "qa/" / Read qa (directory, not a file under qa/*)
+
+# Auth / version (Start)
+gh auth status
+gh --version
+
+# Issues — ALWAYS --repo s1rlon/factogent
+gh issue create --repo s1rlon/factogent …     # via skill file-player-feedback
+gh issue view <N> --repo s1rlon/factogent …
+gh issue view --repo s1rlon/factogent <N> …
+
+# Queue pick — MUST have BOTH --repo AND --label qa (bare list DENIES)
+gh issue list --repo s1rlon/factogent --label qa
+gh issue list --label qa --repo s1rlon/factogent
+# (extra flags OK after those; flag order for --repo/--label may vary)
+
+# RCON client (password from env/file — never paste)
+python3 ../factorio-api/rcon_client.py '…'   # cwd qa/
+python3 factorio-api/rcon_client.py '…'      # cwd repo root (wrapper only)
+```
+
+| Must | Deny (examples) |
+|---|---|
+| OpenCode `read` → a **file** path matching allowlist (`qa/*`, pins, skills) | Bare `qa` / `qa/` / `Read qa` (dir only — `qa/*` does not match the directory itself); `cat`/`head` shell |
+| `gh issue list` → **`--repo s1rlon/factogent` and `--label qa`** together | `gh issue list` (bare), `gh issue list --label qa` (no `--repo`), `gh issue list --repo s1rlon/factogent` (no `--label qa`) |
+| `gh issue create` / `view` → **`--repo s1rlon/factogent`** | create/view without that `--repo`; Issue close/edit/comment; PR/merge |
+| `rcon_client.py` only as above | `shell *`; compound wraps like `GH_TOKEN="$(scripts/gh-app-token)" gh …` |
+
+**`per-feature`:** fixture seed via RCON ([above](#fixture-setup-rcon-spawngive)). **`milestone-run`:** verify-only read/probe ([above](#rcon-on-milestone-run-verify-only)).
 
 Still **denied**: PR/merge/admin; Issue close/edit/comment; `shell *`; broad `cat`/`head`/edit/webfetch; GitHub MCP; RCON password in prompts/Issues/tool args; fixture RCON used to fake the slice under test; **`milestone-run` world-changing RCON** (spawn/give/cheat fixtures).
 
@@ -127,7 +167,7 @@ Local paths use play-host `gh`. Cloud QA may use the **ambient** Cloud-injected 
    | Inventory | Exact [#338](https://github.com/s1rlon/factogent/issues/338) project baseline — **not** empty and **not** freeplay: `wood`×1, `burner-mining-drill`×1, `stone-furnace`×1 (main); `pistol`×1 (guns); `firearm-magazine`×2 (ammo). **No** `iron-plate`. Worlds that already set `agent_starters_granted` under the old freeplay table keep old loot until wipe/`reset-qa-world.sh` / `FACTOGENT_FRESH_SAVE=1` | Counts clearly exceed the table, advanced/non-starter items, freeplay extras (`iron-plate`, mag×10), or mid-campaign loot while missing the starter shape |
 
    On dirty: **blocking finding** via `file-player-feedback` (or stop + handoff if shell denied) — tell operator to stop Factorio, run `reset-qa-world.sh` (or cold `FACTOGENT_FRESH_SAVE=1`), restart. **Do not** continue verify/break (or milestone play) on an unknown map. Fixture RCON seeding (`per-feature` step 3) runs **only after** this baseline passes.
-2. **Pick slice** (`per-feature` only) — Prefer open Issues labeled **`qa`** (`gh issue list --repo s1rlon/factogent --label qa`) naming a tool/skill/feature. If the queue is empty, pick one concrete surface and stick to it (seed queue is a post-harness follow-up). **`milestone-run`:** skip — target already set at Start.
+2. **Pick slice** (`per-feature` only) — Prefer open Issues labeled **`qa`**. Use the exact allowlisted form (`gh issue list --repo s1rlon/factogent --label qa` — both flags required; bare `gh issue list` denies — see [Commands that work](#commands-that-work)). If the queue is empty, pick one concrete surface and stick to it (seed queue is a post-harness follow-up). **`milestone-run`:** skip — target already set at Start.
 3. **Fixture setup (optional)** (`per-feature` only) — Only after Start baseline passed. If the slice needs inventory/items that are **not** what you are testing, seed them via RCON spawn/give ([above](#fixture-setup-rcon-spawngive)). Do **not** mine/craft/gather solely to unlock a put/take/place check. **`milestone-run`:** **no world-changing RCON** — honest play from #338 starters; optional **read/probe** RCON only to verify gaps ([above](#rcon-on-milestone-run-verify-only)).
 4. **Verify + try to break** (`per-feature`) **or play toward target** (`milestone-run`) — Trust live Factorio state over memory/skill text. Prefer `observe_counts` / paginated `observe` / `get_inventory` / `get_entity_inventory` / `get_craft_queue` / `get_research` / `get_item` as needed. On a ready world, baseline `get_state` / `get_inventory` should already see the mod agent **before** any write ([#225](https://github.com/s1rlon/factogent/issues/225)) — absence-until-first-`move` is a regression. For lab/research ([#229](https://github.com/s1rlon/factogent/issues/229) / [#261](https://github.com/s1rlon/factogent/issues/261)): browse with `get_research`, ensure the pack **tech** is unlocked (honest lab craft — not pack-give alone in milestone-run), feed packs with `insert` `inventory=input` on a `lab`, queue with `set_research`, verify via `get_research` / `get_state.forces[]` (not achievements). When live state and instructions disagree, that is a finding. If Start already found `mcp_version` / `mod_version` pin drift (or null `mod_version`), **or** a dirty world baseline (#284), treat that as a blocking finding before trusting other results. An `isError` of `loaded mod too old — missing <fn>` is the same class of stale-Factorio signal. **`milestone-run`:** on each curriculum/ladder gate first proven by live MCP (or `critic-check`), append a timing row; when you hit a path that matches a prior `friction/` note, re-check it and mark **resolved** vs **still-repro** (or **not-reached** if the run never touched that path); stop when the **target** is reached or blocked.
 5. **File feedback / friction** — On confirmed wrong instructions, missing/broken tools, brittle behavior, MCP/RCON attach failure, **or** (milestone-run) opaque failures / work that took too long: load **`file-player-feedback`** and create one labeled Issue (`player-feedback` + `bug`/`enhancement`). Bodies: redacted evidence only. **`milestone-run`:** file **during** the run so context is not lost; when `memory_*` is available, also write a `friction/` page ([below](#ai-memory-friction-pages)) — then resume.
