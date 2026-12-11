@@ -298,8 +298,9 @@ function observe_entity_detail.enrich(row, ent, ghost)
   end
 
   -- Same catalog fields as get_item placeables (#550): orientation + boxes.
-  -- Boxes rotated to live direction when known; orientation keeps north reference
-  -- + fluid_ports_by_direction (agent uses row.direction / live fluidboxes too).
+  -- Boxes rotate only for cardinal live direction (16-way non-cardinal → north
+  -- reference; mirroring not applied). Orientation keeps north reference +
+  -- fluid_ports_by_direction (agent uses row.direction / live fluidboxes too).
   if proto then
     local orientation = placeable_orientation.build(proto)
     if orientation ~= nil then

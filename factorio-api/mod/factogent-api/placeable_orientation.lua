@@ -1,13 +1,25 @@
 -- Shared placeable display: orientation / boxes / poles (#546 / #550).
 -- Used by get_item (prototype, reference north) and observe (placed; boxes
--- rotated to live direction). Relative geometry: +x east, +y south.
+-- rotated to live *cardinal* direction only). Relative geometry: +x east, +y south.
 -- fluid_ports_by_direction uses engine positions[] or deterministic rotate.
+-- Observe boxes ignore mirroring (direction-only); mirrored layouts may disagree
+-- with live collision until flip is handled.
 
 local util = require("util")
 
 local placeable_orientation = {}
 
 local CARDINALS = { "north", "east", "south", "west" }
+local CARDINAL_SET = {
+  north = true,
+  east = true,
+  south = true,
+  west = true,
+}
+
+local function is_cardinal(name)
+  return type(name) == "string" and CARDINAL_SET[name] == true
+end
 
 local function map_xy(pos)
   if not pos then
@@ -65,7 +77,9 @@ local function rotate_offset(pos, cardinal)
 end
 
 local function rotate_box(box, cardinal)
-  if not box or not cardinal or cardinal == "north" then
+  -- Safe fallback: unknown / non-cardinal / north → leave north-reference box.
+  -- Never nil-index: rotate_offset returns nil outside {N,E,S,W}.
+  if not box or not is_cardinal(cardinal) or cardinal == "north" then
     return box
   end
   local corners = {
@@ -74,10 +88,17 @@ local function rotate_box(box, cardinal)
     rotate_offset({ x = box.left_top.x, y = box.right_bottom.y }, cardinal),
     rotate_offset({ x = box.right_bottom.x, y = box.right_bottom.y }, cardinal),
   }
-  local min_x, max_x = corners[1].x, corners[1].x
-  local min_y, max_y = corners[1].y, corners[1].y
+  local first = corners[1]
+  if not first then
+    return box
+  end
+  local min_x, max_x = first.x, first.x
+  local min_y, max_y = first.y, first.y
   for i = 2, #corners do
     local c = corners[i]
+    if not c then
+      return box
+    end
     if c.x < min_x then
       min_x = c.x
     end
@@ -98,8 +119,11 @@ local function rotate_box(box, cardinal)
 end
 
 --- Prototype collision_box / selection_box for placeable clearance (#550).
---- When direction_name is a cardinal, rotate boxes from north into that facing
---- (observe / placed rows). get_item passes nil → reference north.
+--- When direction_name is a *cardinal* (north/east/south/west), rotate boxes from
+--- north into that facing (observe / placed rows). Factorio 2.1 directions are
+--- 16-way — non-cardinal live facings (northeast, character, rails, …) leave
+--- north-reference boxes (no rotate, no crash). Mirroring is not applied.
+--- get_item passes nil → reference north.
 function placeable_orientation.entity_boxes(eproto, direction_name)
   if not eproto then
     return nil, nil
@@ -118,7 +142,7 @@ function placeable_orientation.entity_boxes(eproto, direction_name)
   if ok_s then
     selection = placeable_orientation.map_bounding_box(sbox)
   end
-  if type(direction_name) == "string" and direction_name ~= "" and direction_name ~= "north" then
+  if is_cardinal(direction_name) and direction_name ~= "north" then
     collision = rotate_box(collision, direction_name)
     selection = rotate_box(selection, direction_name)
   end

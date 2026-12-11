@@ -111,7 +111,7 @@ When `place_result` is set, also emit prototype **`collision_box`** and **`selec
 
 Relative to entity center (+x east, +y south). Omit empty `{{0,0},{0,0}}`. Use for clearance / stand-off; tile footprint remains the integer tile grid SoT for multi-tile buildings.
 
-**Shared module + observe:** `placeable_orientation.lua` is the single SoT helper for **get_item** and **observe** detail rows. Observe attaches the same `orientation` blob plus `collision_box`/`selection_box` (boxes rotated to live `direction` when known) alongside existing live `direction`/`mirroring`/world fluidboxes/ports.
+**Shared module + observe:** `placeable_orientation.lua` is the single SoT helper for **get_item** and **observe** detail rows. Observe attaches the same `orientation` blob plus `collision_box`/`selection_box` (boxes rotated to live **cardinal** `direction` only — non-cardinal 16-way leaves north-reference; **mirroring not applied**) alongside existing live `direction`/`mirroring`/world fluidboxes/ports.
 
 ### 4. Electric poles — supply area + wire reach (consultant add-on on feature PR)
 

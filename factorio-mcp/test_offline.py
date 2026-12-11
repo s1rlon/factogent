@@ -1417,6 +1417,14 @@ class TestServer(unittest.TestCase):
         self.assertIn("selection_box", orient_lua)
         self.assertIn("left_top", orient_lua)
         self.assertIn("right_bottom", orient_lua)
+        # Cardinal-only box rotate (#550 review): 16-way / non-cardinal must not
+        # nil-index; mirroring intentionally not applied to observe boxes.
+        self.assertIn("CARDINAL_SET", orient_lua)
+        self.assertIn("function is_cardinal", orient_lua)
+        self.assertIn("is_cardinal(direction_name)", orient_lua)
+        self.assertIn("16-way", orient_lua)
+        self.assertIn("Mirroring is not applied", orient_lua)
+        self.assertIn("non-cardinal", orient_lua)
         self.assertIn("fluidbox_prototypes", orient_lua)
         self.assertIn("fluid_ports_by_direction", orient_lua)
         self.assertIn("inserter_pickup_position", orient_lua)
@@ -1773,6 +1781,11 @@ class TestServer(unittest.TestCase):
         self.assertIn("row.orientation", detail_lua)
         self.assertIn("row.collision_box", detail_lua)
         self.assertIn("row.selection_box", detail_lua)
+        self.assertIn("cardinal live direction", detail_lua)
+        self.assertIn("mirroring not applied", detail_lua)
+        # Docs: observe boxes are cardinal-only + mirroring caveat.
+        self.assertIn("cardinal", docs_api)
+        self.assertIn("mirroring not applied", docs_api.lower())
         self.assertIn("fluidboxes", detail_lua)
         self.assertIn("get_fluid_box_pipe_connections", detail_lua)
         self.assertIn("target_position", detail_lua)

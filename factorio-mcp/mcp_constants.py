@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.43"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.44"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -322,7 +322,8 @@ TOOLS: list[dict[str, Any]] = [
             "live direction+mirroring; drop_position/pickup_position ports; "
             "fluidboxes (nested box→connections; optional filter/flow_direction/"
             "target_position abut tile); tile_width/tile_height; collision_box/"
-            "selection_box; catalog orientation (fluid_ports_by_direction, inserter, "
+            "selection_box (rotated for cardinal direction only; mirroring not applied); "
+            "catalog orientation (fluid_ports_by_direction, inserter, "
             "belt, electric_pole) matching get_item placeables) and resource patches. Same "
             "offset/limit applied independently to both lists; page until has_more and "
             "resource_has_more are false (nothing silently dropped). Tallies live on "
