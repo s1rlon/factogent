@@ -32,3 +32,6 @@ jobs:
 
       - name: critic offline suites
         run: python3 -m unittest discover -s critic -v
+
+      - name: run-monitor offline suites
+        run: python3 -m unittest discover -s run-monitor -v
