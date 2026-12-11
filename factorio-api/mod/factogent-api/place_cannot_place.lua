@@ -9,13 +9,15 @@ local place_cannot_place = {}
 
 local ERR_MAX = 120
 
--- Occupied exclusions: non-blockers for manual place / vacuum / ghosts / corpses.
+-- Occupied exclusions: non-blockers for manual place / vacuum / ghosts / corpses /
+-- ground resource patches (buildings may sit on ore; #655).
 local OCCUPIED_SKIP_TYPES = {
   character = true,
   ["item-entity"] = true,
   ["entity-ghost"] = true,
   ["tile-ghost"] = true,
   corpse = true,
+  resource = true,
 }
 
 local function tile_name_flags(name)

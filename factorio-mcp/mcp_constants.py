@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.58"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.59"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -405,6 +405,8 @@ TOOLS: list[dict[str, Any]] = [
             "'cannot place: character on footprint' / "
             "'cannot place: occupied by <name>' / "
             "'cannot place: water|cliff|terrain' / bare 'cannot place'. "
+            "Occupied skips character / item-on-ground / ghosts / corpses / "
+            "resource (ore patches); living trees, rocks, machines count. "
             f"Requires the tile within character build_distance "
             f"(vanilla {CHARACTER_BUILD_DISTANCE}); otherwise out of "
             "range — compose move first (stand off the footprint). No teleport."

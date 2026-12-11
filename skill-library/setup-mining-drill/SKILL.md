@@ -33,7 +33,7 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
    - **Belt** — clears/moves ore off the tile. Belts have **no** MCP `fuel`/`input`/`output`; do **not** `take` / `get_entity_inventory` the belt.
    - **Chest** — ore enters chest inventory; `take` / `get_entity_inventory` with `output` on the chest.
    - **Furnace** — ore enters furnace **`input`**; furnace put/take uses **`fuel` / `input` / `output`** (compose **`smelt-in-stone-furnace`**). Never `insert` into furnace `output`.
-   Without a cover, hand-`mine` **adjacent uncovered ore**, or **`move`** next to **`drop_position` piles** and call **`pickup_items`** — **never** the tiles under the drill footprint (`tile_width`×`tile_height`). Piles → **`pickup_items`** (not `mine` / not `take`), unless you are **`place`**ing a cover **on** that drop pile (successful place vacuums the covered pad). Sync **`blocked by entity`** means a pile/resource sits under a covering building (not only drills) — re-`observe`; **`move`** into ≈1 tile and **`pickup_items`** (do not invent mining under cover). Furnace aimed at **`drop_position` with the drill still present** often **`cannot place`** from **footprint overlap**, not from the ore pile.
+   Without a cover, hand-`mine` **adjacent uncovered ore**, or **`move`** next to **`drop_position` piles** and call **`pickup_items`** — **never** the tiles under the drill footprint (`tile_width`×`tile_height`). Piles → **`pickup_items`** (not `mine` / not `take`), unless you are **`place`**ing a cover **on** that drop pile (successful place vacuums the covered pad). Sync **`blocked by entity`** means a pile/resource sits under a covering building (not only drills) — re-`observe`; **`move`** into ≈1 tile and **`pickup_items`** (do not invent mining under cover). Furnace aimed at **`drop_position` with the drill still present** often **`cannot place`** from **footprint overlap**, not from the ore pile. Drill/furnace place **on the ore patch** is expected; a false **`occupied by *-ore`** is a tool bug (not “clear the ore first”).
 
 ## Errors
 
@@ -44,6 +44,7 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
 | `no inventory` on drill `input`/`output` | Expected (esp. burner) — cover `drop_position` with belt/chest/furnace, or `mine` adjacent ore / **`pickup_items`** at `drop_position` piles (not under the drill) |
 | `no entity` on `take` at a ground pile | Expected — piles are not machine inventories; use **`pickup_items`** |
 | `blocked by entity (…)` | Pile/resource under a covering building — re-`observe`; **`move`** + **`pickup_items`**, or intentional machine pickup via **`pickup-placed-entities`** |
+| `cannot place: occupied by *-ore` | Tool bug / mislabel — ore under the pad is **not** a real occupied blocker; re-check character / machines / trees, do **not** mine the patch to “clear” place |
 | `no inventory` on a **belt** | Expected — belts are not MCP inventory machines; use chest `output` or furnace `input`/`output` to read or take |
 | drill fueled/powered but only ~1 ore / no flow | Drop tile blocked — clear the ground pile or cover `drop_position` with belt/chest/furnace |
 | electric drill placed but idle | No electricity — connect power (do not invent power tools in this skill) |
