@@ -87,6 +87,7 @@ Canonical staging bodies:
 - [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → ingest as `decisions/offshore-pump-place-validity.md` (engine-backed MCP `place_preview` / green-box place preview; #369; product rename from `can_place` #472).
 - [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → ingest as `decisions/tree-mine-duration.md` (mine default/floor 10s tree-safe; quiet deplete; stumps not remine targets; prototype name guard #390 / #474).
 - [`staging-mine-pile-under-machine.md`](staging-mine-pile-under-machine.md) → ingest as `decisions/mine-pile-under-machine.md` (mine cover-reject for pile/resource under buildings + observe pile `stack`; #575).
+- [`staging-ground-item-pickup.md`](staging-ground-item-pickup.md) → ingest as `decisions/ground-item-pickup.md` (F-like character-centered `pickup_items`; supersedes #319 “no separate pickup” for loose piles; #582).
 - [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → ingest as `decisions/move-goal-validation-polish.md` (tight sync move accept + `arrived`; #387/#389).
 
 ### PM detect / backport checklist
