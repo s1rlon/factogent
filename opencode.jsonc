@@ -6,7 +6,9 @@
   // coordinator can smoke MCP/mod versions (#335). Only the `qa` agent
   // re-allows full factorio_* (last match wins). Completion play stays the
   // human primary harness under player/opencode.jsonc.
-  "skills": ["skill-library"],
+  // `skill-library` backs root-launched `qa` play skills; `pm/skills` holds
+  // coordinator-only skills (never attached to player/ or qa/ opencode.jsonc).
+  "skills": ["skill-library", "pm/skills"],
   "mcp": {
     "servers": {
       "factorio": {

@@ -89,6 +89,14 @@ Out-of-band after cloud docs land: ingest staging such as [`docs/staging-cloud-h
 8. **Talk to the consultant** one question at a time; do not block on them for work agents can do. They merge and veto; you do not merge.
 9. **Unblock** routine execution without waiting for permission — within ground rules.
 
+### Coordinator skills (`pm/skills/`)
+
+Coordinator-only runbook skills live under `pm/skills/` (wired in root [`../opencode.jsonc`](../opencode.jsonc) only — never `player/` or `qa/`):
+
+| Skill | When to load |
+|---|---|
+| [`start-factorio-session`](skills/start-factorio-session/SKILL.md) | Starting a QA **`milestone-run`** or a **live-observe (join-and-watch)** Factorio session — defines what services to start (Factorio server / LAN Compose, `run-monitor/serve.py`, `FACTOGENT_TRACE_LOG=1` / `FACTOGENT_ANNOUNCE=1`), version-pin checks, and worker dispatch. |
+
 ### Duplicate / board hygiene Issues
 
 When filing or triaging GitHub Issues:

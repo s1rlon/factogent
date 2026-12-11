@@ -14,6 +14,9 @@ permissions:
   - action: skill
     resource: "*"
     effect: allow
+  - action: skill
+    resource: "start-factorio-session"
+    effect: deny
   - action: read
     resource: "qa/*"
     effect: allow
