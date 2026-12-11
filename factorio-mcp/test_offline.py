@@ -187,13 +187,28 @@ class TestServer(unittest.TestCase):
             self.assertFalse(nearest_schema.get("additionalProperties", True))
             self.assertEqual(
                 set(nearest_schema["properties"].keys()),
-                {"x", "y", "name", "type", "resource_name", "max_radius", "surface"},
+                {
+                    "x",
+                    "y",
+                    "name",
+                    "type",
+                    "resource_name",
+                    "tile",
+                    "water",
+                    "max_radius",
+                    "surface",
+                },
             )
             # Tree find tip: type=tree, not name=tree (no entity named tree).
             self.assertIn(
                 "type=tree",
                 tool_map["find_nearest"]["description"],
             )
+            # Water/tile: water=true or tile= — not type=water (#570).
+            self.assertIn("water=true", tool_map["find_nearest"]["description"])
+            self.assertIn("type=water", tool_map["find_nearest"]["description"])
+            self.assertEqual(nearest_schema["properties"]["water"]["type"], "boolean")
+            self.assertIn("tile", nearest_schema["properties"])
             self.assertIn(
                 "no entity named tree",
                 nearest_schema["properties"]["name"]["description"],
@@ -1315,6 +1330,11 @@ class TestServer(unittest.TestCase):
         self.assertIn("charted_chunks_searched", nearest_lua)
         self.assertIn('util.err_result("bad arguments")', nearest_lua)
         self.assertIn("resource_name", nearest_lua)
+        self.assertIn("tile = true", nearest_lua)
+        self.assertIn("water = true", nearest_lua)
+        self.assertIn("find_tiles_filtered", nearest_lua)
+        self.assertIn('kind = "tile"', nearest_lua)
+        self.assertIn('string.find(name, "water", 1, true)', nearest_lua)
         self.assertIn("Miss: omit hit", nearest_lua)
         self.assertNotIn("is_chunk_visible", nearest_lua)
         self.assertNotIn("force = args.force", nearest_lua)
@@ -1332,10 +1352,16 @@ class TestServer(unittest.TestCase):
         self.assertIn("find_nearest", mod.ACTION_TOOLS)
         self.assertIn("find_nearest", mod.SERVER_INSTRUCTIONS)
         self.assertNotIn("find_nearest", mcp_announce.ANNOUNCE_TOOLS)
-        # Required-filter plumbing: reject when none of name/type/resource_name.
+        # Required-filter plumbing: reject when none of name/type/resource_name/tile/water.
         self.assertIn("search_entities", nearest_lua)
         self.assertIn("search_resources", nearest_lua)
-        self.assertIn("not search_entities and not search_resources", nearest_lua)
+        self.assertIn("search_tiles", nearest_lua)
+        self.assertIn(
+            "not search_entities and not search_resources and not search_tiles",
+            nearest_lua,
+        )
+        # water=true only — false rejected.
+        self.assertIn("args.water ~= true", nearest_lua)
 
     def test_place_preview_lua_contract(self) -> None:
         """Static guard: place_preview charted-only single+scan + manual build_check (#369/#468)."""

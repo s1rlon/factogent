@@ -1,4 +1,4 @@
--- Charted-only nearest entity/resource (#367 / #468).
+-- Charted-only nearest entity/resource/tile (#367 / #468 / #570).
 -- Force player explored predicate (engine chart + orphan vision bookkeeping).
 
 local util = require("util")
@@ -18,6 +18,8 @@ local ALLOWED = {
   name = true,
   type = true,
   resource_name = true,
+  tile = true,
+  water = true,
 }
 
 local function reject_unknown(args)
@@ -168,6 +170,51 @@ local function consider_entity(ent, force, surface, ox, oy, max_r2, best)
   return best
 end
 
+local function tile_matches(name, want_water, tile_set)
+  if type(name) ~= "string" then
+    return false
+  end
+  if want_water and string.find(name, "water", 1, true) then
+    return true
+  end
+  if tile_set ~= nil and tile_set[name] == true then
+    return true
+  end
+  return false
+end
+
+local function consider_tile(tile, force, surface, ox, oy, max_r2, best)
+  if not tile then
+    return best
+  end
+  local pos = tile.position
+  if not pos then
+    return best
+  end
+  -- Tile center for distance parity with entity positions.
+  local cx, cy = pos.x + 0.5, pos.y + 0.5
+  local center = { x = cx, y = cy }
+  if not position_chunk_charted(force, surface, center) then
+    return best
+  end
+  local d2 = dist2(ox, oy, cx, cy)
+  if d2 > max_r2 then
+    return best
+  end
+  local cand = {
+    kind = "tile",
+    name = tile.name,
+    position = center,
+    distance = math.sqrt(d2),
+    _d2 = d2,
+    _unit = nil,
+  }
+  if better_than(cand, best) then
+    return cand
+  end
+  return best
+end
+
 local function seen_key(ent)
   local un = ent.unit_number
   if un ~= nil then
@@ -175,6 +222,10 @@ local function seen_key(ent)
   end
   local p = ent.position
   return "p:" .. ent.name .. ":" .. tostring(p.x) .. ":" .. tostring(p.y)
+end
+
+local function tile_seen_key(name, pos)
+  return "t:" .. name .. ":" .. tostring(pos.x) .. ":" .. tostring(pos.y)
 end
 
 function find_nearest.run(args)
@@ -210,9 +261,24 @@ function find_nearest.run(args)
   end
   local resource_name_list = resource_name_list_or_err
 
+  local tile_set, tile_list_or_err = normalize_string_filter(args.tile)
+  if tile_list_or_err == "bad arguments" then
+    return util.err_result("bad arguments")
+  end
+  local tile_list = tile_list_or_err
+
+  local want_water = false
+  if args.water ~= nil then
+    if args.water ~= true then
+      return util.err_result("bad arguments")
+    end
+    want_water = true
+  end
+
   local search_entities = name_list ~= nil or type_list ~= nil
   local search_resources = resource_name_list ~= nil
-  if not search_entities and not search_resources then
+  local search_tiles = want_water or tile_list ~= nil
+  if not search_entities and not search_resources and not search_tiles then
     return util.err_result("bad arguments")
   end
 
@@ -277,6 +343,25 @@ function find_nearest.run(args)
         end
       end
     end
+
+    if search_tiles then
+      -- Prefer engine name filter when exact tile= only (no water substring path).
+      local tile_query = { area = area }
+      if tile_list ~= nil and not want_water then
+        tile_query.name = filter_list_to_query(tile_list)
+      end
+      for _, tile in pairs(surface.find_tiles_filtered(tile_query) or {}) do
+        local tname = tile.name
+        if tile_matches(tname, want_water, tile_set) then
+          local tpos = tile.position
+          local key = tile_seen_key(tname, tpos)
+          if not seen[key] then
+            seen[key] = true
+            best = consider_tile(tile, force, surface, x, y, max_r2, best)
+          end
+        end
+      end
+    end
   end
 
   for ring = 0, max_ring do
@@ -309,10 +394,13 @@ function find_nearest.run(args)
     payload.hit = {
       kind = best.kind,
       name = best.name,
-      type = best.type,
       position = best.position,
       distance = best.distance,
     }
+    -- Tile hits omit type / unit_number / amount (stable omit).
+    if best.type ~= nil then
+      payload.hit.type = best.type
+    end
     if best.amount ~= nil then
       payload.hit.amount = best.amount
     end
