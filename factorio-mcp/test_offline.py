@@ -704,13 +704,18 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("chart_starting_area", tick_lua)
         self.assertIn("maybe_chart_vision", tick_lua)
         self.assertIn("agent.chart_vision", tick_lua)
-        # Headless FoW: bookkeep before force.chart so tools work with 0 players (#468).
+        # Generate-with-FoW (#604) + headless bookkeep before force.chart (#468).
+        self.assertIn("function agent.ensure_chunks_generated", agent_lua)
+        self.assertIn("request_to_generate_chunks", agent_lua)
+        self.assertIn("force_generate_chunk_requests", agent_lua)
         chart_fn = agent_lua.find("function agent.chart_vision")
         chart_end = agent_lua.find("function agent.maybe_chart_vision", chart_fn)
         chart_body = agent_lua[chart_fn:chart_end]
+        ensure_idx = chart_body.find("ensure_chunks_generated")
         mark_idx = chart_body.find("mark_vision_chunks_explored")
         force_chart_idx = chart_body.find("force.chart")
-        self.assertGreater(mark_idx, 0)
+        self.assertGreater(ensure_idx, 0)
+        self.assertGreater(mark_idx, ensure_idx)
         self.assertGreater(force_chart_idx, mark_idx)
         start_fn = agent_lua.find("function agent.chart_starting_area")
         start_end = agent_lua.find("function agent.chart_vision", start_fn)
@@ -1939,10 +1944,25 @@ class TestServer(unittest.TestCase):
         self.assertIn("find_non_colliding_position", move_lua)
         self.assertIn("move.VALIDATE_STAND_RADIUS,", move_lua)
         self.assertIn("is_chunk_generated", move_lua)
+        self.assertIn("move.VALIDATE_GENERATE_CHUNK_RADIUS = 0", move_lua)
+        self.assertIn("agent.ensure_chunks_generated", move_lua)
         self.assertIn("tile_blocks_player", move_lua)
         self.assertIn("surface.get_tile(goal.x, goal.y)", move_lua)
         self.assertIn('util.err_result("invalid destination")', move_lua)
         self.assertIn("move.validate_goal(surface, goal, character)", move_lua)
+        # Ensure before hard reject on ungenerated (#604) — no prison-only gate.
+        validate_fn = move_lua.find("function move.validate_goal")
+        validate_end = move_lua.find("function move.request_walk", validate_fn)
+        validate_body = move_lua[validate_fn:validate_end]
+        ensure_call = validate_body.find("agent.ensure_chunks_generated")
+        first_is_gen = validate_body.find("is_chunk_generated")
+        self.assertGreater(first_is_gen, 0)
+        self.assertGreater(ensure_call, first_is_gen)
+        # Must not return false solely on the first is_chunk_generated check.
+        early_reject = validate_body[
+            first_is_gen : ensure_call
+        ]
+        self.assertNotIn("return false", early_reject)
         # Validate before cancel; already-there before begin_walk in move.run.
         validate_idx = move_lua.find('util.err_result("invalid destination")')
         cancel_idx = move_lua.find("move.cancel_jobs(character)", validate_idx)
@@ -1965,16 +1985,23 @@ class TestServer(unittest.TestCase):
         self.assertIn("arrived", docs_api)
         self.assertIn("VALIDATE_STAND_RADIUS", docs_api)
         self.assertIn("ALREADY_THERE_RADIUS", docs_api)
+        self.assertIn("ensure_chunks_generated", docs_api)
+        self.assertIn("generate-with-FoW", docs_api)
         self.assertIn("unreachable", docs_api)
         self.assertIn("stuck", docs_api)
         self.assertIn("invalid destination", readme)
         self.assertIn("arrived", readme)
+        self.assertIn("generate-with-FoW", readme)
         self.assertIn("staging-move-goal-validation-polish.md", memory)
         self.assertIn("decisions/move-goal-validation-polish.md", memory)
+        self.assertIn("staging-move-chunk-frontier-fow.md", memory)
+        self.assertIn("decisions/move-chunk-frontier-fow.md", memory)
         move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
         self.assertIn("invalid destination", move_tool["description"])
         self.assertIn("arrived", move_tool["description"])
         self.assertIn("unreachable", move_tool["description"])
+        self.assertIn("FoW", move_tool["description"])
+        self.assertNotIn("ungenerated/occupied", move_tool["description"])
 
     def test_tree_mine_duration_contract(self) -> None:
         """Static guard (#390 / #474): default 10s, tree floor, quiet deplete, name error."""

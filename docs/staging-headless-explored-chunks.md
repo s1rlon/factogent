@@ -21,3 +21,4 @@ Cloud-staged Decision/Why/Consequences for PM backport into ai-memory `decisions
 - Minimap FoW paint remains observer-dependent; API Done criterion for tools is `is_chunk_explored`, not minimap pixels.
 - Live fixtures must not assert raw `is_chunk_charted` under headless; prefer tool payloads / vision footprint.
 - `#472` rename of product `can_place` → `place_preview` stays separate (product naming); does not replace this bugfix.
+- **Generate vs explored ([#604](https://github.com/s1rlon/factogent/issues/604)):** materializing chunks for the vision/move frontier does **not** by itself mark them explored — bookkeeping still follows the same vision AABB / starting chart. See [`staging-move-chunk-frontier-fow.md`](staging-move-chunk-frontier-fow.md).

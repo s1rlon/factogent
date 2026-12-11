@@ -65,10 +65,16 @@ function move.finish_arrived(character, goal)
   })
 end
 
--- Sync standable check before pathing (#321 / #387 / #389). Fail closed on
--- ungenerated chunks, exact tiles that block the player (water/cliff/void), and
--- goals with no character footprint within VALIDATE_STAND_RADIUS (entity-blocked).
--- character may be nil; when present, already-within tight radius covers self-collision.
+-- Goal-neighborhood generate radius (chunks) before stand probes (#604).
+-- Binding 0–1; 0 = goal chunk only (stand radius ≪ one chunk).
+move.VALIDATE_GENERATE_CHUNK_RADIUS = 0
+
+-- Sync standable check before pathing (#321 / #387 / #389 / #604). Fail closed
+-- on exact tiles that block the player (water/cliff/void), goals with no
+-- character footprint within VALIDATE_STAND_RADIUS (entity-blocked), and rare
+-- post-ensure generation failure. FoW-driven generate replaces the old
+-- hard prison on pre-ensure is_chunk_generated. character may be nil; when
+-- present, already-within tight radius covers self-collision.
 function move.validate_goal(surface, goal, character)
   if type(goal) ~= "table" or type(goal.x) ~= "number" or type(goal.y) ~= "number" then
     return false
@@ -79,7 +85,10 @@ function move.validate_goal(surface, goal, character)
 
   local chunk = { x = math.floor(goal.x / 32), y = math.floor(goal.y / 32) }
   if not surface.is_chunk_generated(chunk) then
-    return false
+    agent.ensure_chunks_generated(surface, goal, move.VALIDATE_GENERATE_CHUNK_RADIUS)
+    if not surface.is_chunk_generated(chunk) then
+      return false
+    end
   end
 
   local tile = surface.get_tile(goal.x, goal.y)

@@ -281,8 +281,57 @@ function agent.chart_starting_area(character, force)
   end
 end
 
--- Ongoing orphan vision → force.chart vanilla 5×5 chunk reveal + explored mark.
--- Soft-fail; never blocks writes. Separate from chart-tag first-place pad (#366).
+-- Request + force-generate a chunk neighborhood around position (radius in chunks).
+-- Soft-fail; skips work when every chunk in the footprint already exists (#604).
+-- Does not mark explored — callers keep #468 bookkeeping on the same AABB.
+function agent.ensure_chunks_generated(surface, position, chunk_radius)
+  if not surface or not surface.valid or type(position) ~= "table" then
+    return false
+  end
+  if type(position.x) ~= "number" or type(position.y) ~= "number" then
+    return false
+  end
+  local r = chunk_radius
+  if type(r) ~= "number" or r < 0 then
+    r = 0
+  end
+  local cx = math.floor(position.x / CHUNK_SIZE)
+  local cy = math.floor(position.y / CHUNK_SIZE)
+  local need = false
+  for dx = -r, r do
+    for dy = -r, r do
+      if not surface.is_chunk_generated({ x = cx + dx, y = cy + dy }) then
+        need = true
+        break
+      end
+    end
+    if need then
+      break
+    end
+  end
+  if not need then
+    return true
+  end
+  local ok, err = pcall(function()
+    surface.request_to_generate_chunks(position, r)
+    surface.force_generate_chunk_requests()
+  end)
+  if not ok then
+    util.flog(
+      "ensure chunks soft-fail tick="
+        .. tostring(game.tick)
+        .. " err="
+        .. tostring(err)
+    )
+    return false
+  end
+  return surface.is_chunk_generated({ x = cx, y = cy })
+end
+
+-- Ongoing orphan vision → generate + force.chart vanilla 5×5 chunk reveal +
+-- explored mark. Soft-fail; never blocks writes. Separate from chart-tag
+-- first-place pad (#366). Generate-with-FoW (#604) so headless orphan expands
+-- the engine generation frontier like a connected character clearing fog.
 function agent.chart_vision(character, force)
   if not character or not character.valid or not force then
     return
@@ -300,6 +349,8 @@ function agent.chart_vision(character, force)
   local top = (cy - r) * CHUNK_SIZE
   local right = (cx + r + 1) * CHUNK_SIZE
   local bottom = (cy + r + 1) * CHUNK_SIZE
+  -- Same 5×5 footprint: materialize chunks before chart/bookkeep (#604).
+  agent.ensure_chunks_generated(surface, pos, r)
   -- Always bookkeep explored first so charted-only tools work headless even
   -- when the engine leaves is_chunk_charted false (#468).
   agent.mark_vision_chunks_explored(surface, cx, cy)
