@@ -1,6 +1,8 @@
 -- Time-gated mining_state; optional nested move delegates to shared walk; never teleports.
 -- Duration unit: seconds (default 10 tree-safe, max 30). No amount= loot knob.
+-- Trees: caller duration below default is raised to MINE_DURATION_DEFAULT (#474).
 -- Stump corpses (*-stump) are not minable — remine after a fell is expected no resource.
+-- Mid-job deplete/fell clears the job without last_error (success, not thrash).
 
 local util = require("util")
 local agent = require("agent")
@@ -241,6 +243,12 @@ function mine.run(args)
   local target = mine.find_mine_target(surface, x, y, name_filter)
   if not target then
     return util.err_result("no resource")
+  end
+
+  -- Tree-safe floor: explicit short duration still mid-fells into *-stump (#474).
+  if target.type == "tree" and duration < util.MINE_DURATION_DEFAULT then
+    duration = util.MINE_DURATION_DEFAULT
+    duration_ticks = math.max(1, math.floor(duration * 60 + 0.5))
   end
 
   local tname = target.name

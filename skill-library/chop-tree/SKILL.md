@@ -29,7 +29,7 @@ Vanilla trees typically **fall in a few seconds**, leave loot in character main,
 3. Tile afterward: either **empty** or a `*-stump` **`type=corpse`** — not a second wood source.
 4. Success SoT is **`get_inventory` wood went up** (and the living prototype is gone). Do **not** wait out all 10s, and do **not** remine the same spot hoping for more.
 
-**`duration` guidance:** default **10** is a **safe one-call budget** so one gated `mine` finishes a common tree without mid-fell. It is **not** “trees take 10 seconds.” Prefer **omit `duration`**. Explicit short `duration` can mid-fell into an unminable stump (#390).
+**`duration` guidance:** default **10** is a **safe one-call budget** so one gated `mine` finishes a common tree without mid-fell. It is **not** “trees take 10 seconds.” Prefer **omit `duration`**. Explicit short `duration` on a living tree is **floored to 10** (#474) so `duration:1` cannot mid-fell into an unminable stump.
 
 ### Prototype variance (do not thrash on deltas)
 
@@ -53,7 +53,7 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 5. **Poll** **`get_state.agent.mining`** until mining clears (typically a few seconds). Then **`get_inventory`** — confirm wood increased.
 6. **Stop on that tile.** If `observe` shows `*-stump` (`type=corpse`) or the living name is gone, pick **another living** tree for more wood. Sync `no resource` on remine is **expected**, not a broken tool.
 
-**Do not** treat post-fell quiet stop — or tip `last_error=no resource` after wood already landed — as “chop failed.” Re-check inventory first (#390 / #474).
+**Do not** treat post-fell quiet stop as “chop failed” — deplete clears the job **without** `last_error` (#474). Re-check inventory first.
 
 ## Errors
 
@@ -63,7 +63,7 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 | `unknown entity (use prototype…)` | Pass live tree prototype from observe — not type `tree`; also common when remine invents a non-existent `*-stump` name |
 | `no resource` right after wood gained / living tree gone | **Success path done** — do not remine stump or same coords; chop a **new** living tree |
 | `no resource` on `*-stump` | Expected — stumps are not trees; leave them |
-| empty wood delta after settle | Wrong target, cancelled mid-mine, or out of range — re-`observe` a living tree; omit short `duration` |
+| empty wood delta after settle | Wrong target, cancelled mid-mine, or out of range — re-`observe` a living tree; omit `duration` (short values floor to 10 on trees) |
 | `invalid destination` / walk errors | Fix stand tile via **`inspect_terrain`** / **`move`**; then mine |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
