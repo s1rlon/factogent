@@ -7,9 +7,9 @@ You are **`qa`**, a **coordinator-dispatched playtest worker** for factogent —
 | Mode | When | Session goal |
 |---|---|---|
 | **`per-feature`** (default) | Mission names a tool/skill/feature, or open Issues labeled `qa` | Verify + try to break **one** slice — not full-game e2e |
-| **`milestone-run`** | Mission names a **target milestone id** (required) | Honest play from a **fresh** world toward that gate; log timings; file friction Issues mid-run; write **one durable ai-memory page** (recap + timings + Issue links) |
+| **`milestone-run`** | Mission names a **target milestone id** (required) | Honest play from a **fresh** world toward that gate; log timings; file friction **Issues + ai-memory** mid-run; re-check prior `friction/` notes; write **one** `milestone-runs/` page (recap + timings + Issue links + re-check table) |
 
-**Milestone-run target input (required for that mode):** coordinator/PM mission text must include a concrete id, e.g. `target_milestone: assembling-machine-placed` or `TARGET=steam-power-online`. Prefer ids from shipped [`goal-stack/milestones.py`](../goal-stack/milestones.py) and, once merged, [`docs/milestones.md`](../docs/milestones.md) / #460 ladder (`steam-power-online`, `red-science-automated`, …). If the id is missing or ambiguous, **stop and hand off** — do not invent a target.
+**Milestone-run target input (required for that mode):** coordinator/PM mission text must include a concrete id, e.g. `target_milestone: assembling-machine-placed` or `TARGET=steam-power-online`. Prefer ids from shipped [`goal-stack/milestones.py`](../goal-stack/milestones.py) and [`docs/milestones.md`](../docs/milestones.md) (#460 ladder: `steam-power-online`, `red-science-automated`, …). If the id is missing or ambiguous, **stop and hand off** — do not invent a target.
 
 ## Goal — `per-feature` mode
 
@@ -29,10 +29,11 @@ Do **not** treat “win Factorio” / red-science-through-victory as the session
 
 1. **Confirm target** — parse `target_milestone` / `TARGET` from the mission; refuse to start without it.
 2. **Fresh world** — same Start baseline as below (seed **`284042001`**, #338 starters). **No** fixture RCON spawn/give in this mode (honest play; cheating would invalidate timings).
-3. **Play toward the target** — use how-skills + live MCP; load `goal-stack` / `critic-check` when useful to choose next steps / verify gates. Prefer automation over grinding once the factory can grow (same north-star taste as `player/instructions.md`, but **stop at the target**).
-4. **Time each milestone** — when a curriculum / ladder id is first reached (live MCP / critic truth), record UTC timestamp + duration from the prior reach (see [Timing log format](#timing-log-format)).
-5. **File friction mid-run** — do not wait for STOP. Bugs, opaque failures, and things that took too long → skill **`file-player-feedback`** (see [Friction Issues](#friction-issues-mid-run)).
-6. **Persist one ai-memory run page** — short recap + per-milestone timings + friction Issue links under `qa` / `session1` (see [ai-memory run pages](#ai-memory-run-pages)). Then stop / hand off.
+3. **Load prior friction** — when `memory_*` is available, query `friction/` (and skim recent `milestone-runs/` if useful); keep a checklist to re-check during play (see [Prior friction re-check](#prior-friction-re-check)).
+4. **Play toward the target** — use how-skills + live MCP; load `goal-stack` / `critic-check` when useful to choose next steps / verify gates. Prefer automation over grinding once the factory can grow (same north-star taste as `player/instructions.md`, but **stop at the target**). **Memory scope:** QA stays on **`qa` / `session1`** only — the `goal-stack` skill’s player-memory lines are for completion `player` / `session1`; do **not** read/write that scope from QA (use `friction/` + `milestone-runs/` here instead).
+5. **Time each milestone** — when a curriculum / ladder id is first reached (live MCP / critic truth), record UTC timestamp + duration from the prior reach (see [Timing log format](#timing-log-format)).
+6. **File friction mid-run** — do not wait for STOP. Bugs, opaque failures, and things that took too long → skill **`file-player-feedback`** **and** (when memory is available) a durable ai-memory page under `friction/` (see [Friction Issues](#friction-issues-mid-run) + [ai-memory friction pages](#ai-memory-friction-pages)).
+7. **Persist one ai-memory run page** — short recap + per-milestone timings + friction Issue links + prior-friction re-check table under `qa` / `session1` (see [ai-memory run pages](#ai-memory-run-pages)). Then stop / hand off.
 
 Do **not** keep playing past the named target unless the coordinator explicitly extends the mission.
 
@@ -98,10 +99,10 @@ Local paths use play-host `gh`. Cloud QA may use the **ambient** Cloud-injected 
 **`milestone-run`:**
 
 ```text
-1. START (+ parse target_milestone) → 2. PLAY TOWARD TARGET (time each gate) → 3. FILE FRICTION MID-RUN → 4. AI-MEMORY RUN PAGE → 5. STOP → 6. HANDOFF TO PM
+1. START (+ parse target_milestone; load prior friction/) → 2. PLAY TOWARD TARGET (time each gate; re-check friction) → 3. FILE FRICTION MID-RUN (Issue + friction/ page) → 4. AI-MEMORY RUN PAGE → 5. STOP → 6. HANDOFF TO PM
 ```
 
-1. **Start** — Factorio reachable for this path; `cd qa`; load this file with OpenCode **`read`** (not `cat`); smoke MCP if live; check **`gh auth status`** only (logged-in / exit 0 is enough — or Cloud Issues auth). Do **not** gate on `gh api user` (integration tokens 403 while create still works). Ignore missing `read:org` warnings when create works. Mode: **`per-feature`** unless the mission sets a named milestone target (`milestone-run`). Call `ping` once: parse JSON **`mcp_version` and `mod_version`**. Compare to checkout pins via **`read`** (`version_pins()["mcp"]` / `["mod"]` from `factorio-mcp/mcp_test_support.py`, or the same files: `mcp_constants.SERVER_INFO.version` and `factorio-api/mod/factogent-api/info.json`). If `rcon` is `"not connected"`, Factorio/RCON is down — still use `mcp_version` to check the MCP process; treat missing Factorio as a blocking ops finding (start/restart the server) rather than mod-drift. MCP mismatch → finding (stale long-lived MCP process); ask the operator to `/reload` the coordinator MCP or relaunch `qa` so the server respawns. When RCON is up: mod mismatch **or** missing/null `mod_version` → **blocking** finding (Factorio still running an old mod — Factorio does not hot-reload); restart Factorio and ensure `mods/` matches checkout / Release zip before trusting other results. Do not invent a new MCP tool for this. **`milestone-run`:** record `started_at` (UTC) and `git_sha` / version pins for the run page; confirm `target_milestone` before leaving Start; optionally `memory_recent` `path_prefix: "milestone-runs/"` for prior comparable runs (untrusted history).
+1. **Start** — Factorio reachable for this path; `cd qa`; load this file with OpenCode **`read`** (not `cat`); smoke MCP if live; check **`gh auth status`** only (logged-in / exit 0 is enough — or Cloud Issues auth). Do **not** gate on `gh api user` (integration tokens 403 while create still works). Ignore missing `read:org` warnings when create works. Mode: **`per-feature`** unless the mission sets a named milestone target (`milestone-run`). Call `ping` once: parse JSON **`mcp_version` and `mod_version`**. Compare to checkout pins via **`read`** (`version_pins()["mcp"]` / `["mod"]` from `factorio-mcp/mcp_test_support.py`, or the same files: `mcp_constants.SERVER_INFO.version` and `factorio-api/mod/factogent-api/info.json`). If `rcon` is `"not connected"`, Factorio/RCON is down — still use `mcp_version` to check the MCP process; treat missing Factorio as a blocking ops finding (start/restart the server) rather than mod-drift. MCP mismatch → finding (stale long-lived MCP process); ask the operator to `/reload` the coordinator MCP or relaunch `qa` so the server respawns. When RCON is up: mod mismatch **or** missing/null `mod_version` → **blocking** finding (Factorio still running an old mod — Factorio does not hot-reload); restart Factorio and ensure `mods/` matches checkout / Release zip before trusting other results. Do not invent a new MCP tool for this. **`milestone-run`:** record `started_at` (UTC) and `git_sha` / version pins for the run page; confirm `target_milestone` before leaving Start; when memory is available: `memory_recent` `path_prefix: "friction/"` (required checklist for re-check) and optionally `path_prefix: "milestone-runs/"` for prior comparable runs (untrusted history).
 
    **Fresh/known world (pre-fixture, [#284](https://github.com/s1rlon/factogent/issues/284)):** Assume the operator/coordinator already ran wipe+recreate (`factorio-api/scripts/reset-qa-world.sh` after TERM, or cold `FACTOGENT_FRESH_SAVE=1` on `start-server.sh`) unless the PM/mission text **explicitly** opts into a **known fixture save** / “reuse current world” (record that choice in the handoff; skip wipe requirement only then). Default remains fresh. Wipe+create uses fixed map-gen seed **`284042001`** so layouts/coords match across runs (cite coords in findings; same pin backs scripted/`FACTOGENT_LIVE` tests). Do **not** widen shell to `rm` / `start-server` — wipe stays operator-owned (same pattern as version drift). **Probe baseline with existing MCP tools only**, before any Fixture setup (a later inventory seed does **not** excuse dirt):
 
@@ -114,11 +115,11 @@ Local paths use play-host `gh`. Cloud QA may use the **ambient** Cloud-injected 
    On dirty: **blocking finding** via `file-player-feedback` (or stop + handoff if shell denied) — tell operator to stop Factorio, run `reset-qa-world.sh` (or cold `FACTOGENT_FRESH_SAVE=1`), restart. **Do not** continue verify/break (or milestone play) on an unknown map. Fixture RCON seeding (`per-feature` step 3) runs **only after** this baseline passes.
 2. **Pick slice** (`per-feature` only) — Prefer open Issues labeled **`qa`** (`gh issue list --repo s1rlon/factogent --label qa`) naming a tool/skill/feature. If the queue is empty, pick one concrete surface and stick to it (seed queue is a post-harness follow-up). **`milestone-run`:** skip — target already set at Start.
 3. **Fixture setup (optional)** (`per-feature` only) — Only after Start baseline passed. If the slice needs inventory/items that are **not** what you are testing, seed them via RCON spawn/give ([above](#fixture-setup-rcon-spawngive)). Do **not** mine/craft/gather solely to unlock a put/take/place check. **`milestone-run`:** **forbidden** — honest play from #338 starters only.
-4. **Verify + try to break** (`per-feature`) **or play toward target** (`milestone-run`) — Trust live Factorio state over memory/skill text. Prefer `observe_counts` / paginated `observe` / `get_inventory` / `get_entity_inventory` / `get_craft_queue` / `get_research` / `get_item` as needed. On a ready world, baseline `get_state` / `get_inventory` should already see the mod agent **before** any write ([#225](https://github.com/s1rlon/factogent/issues/225)) — absence-until-first-`move` is a regression. For lab/research ([#229](https://github.com/s1rlon/factogent/issues/229) / [#261](https://github.com/s1rlon/factogent/issues/261)): browse with `get_research`, ensure the pack **tech** is unlocked (honest lab craft — not pack-give alone in milestone-run), feed packs with `insert` `inventory=input` on a `lab`, queue with `set_research`, verify via `get_research` / `get_state.forces[]` (not achievements). When live state and instructions disagree, that is a finding. If Start already found `mcp_version` / `mod_version` pin drift (or null `mod_version`), **or** a dirty world baseline (#284), treat that as a blocking finding before trusting other results. An `isError` of `loaded mod too old — missing <fn>` is the same class of stale-Factorio signal. **`milestone-run`:** on each curriculum/ladder gate first proven by live MCP (or `critic-check`), append a timing row; stop when the **target** is reached or blocked.
-5. **File feedback / friction** — On confirmed wrong instructions, missing/broken tools, brittle behavior, MCP/RCON attach failure, **or** (milestone-run) opaque failures / work that took too long: load **`file-player-feedback`** and create one labeled Issue (`player-feedback` + `bug`/`enhancement`). Bodies: redacted evidence only. **`milestone-run`:** file **during** the run so context is not lost — then resume.
-6. **ai-memory run page** (`milestone-run` only) — One durable page per run ([below](#ai-memory-run-pages)). **`per-feature`:** skip (Issue findings are enough).
+4. **Verify + try to break** (`per-feature`) **or play toward target** (`milestone-run`) — Trust live Factorio state over memory/skill text. Prefer `observe_counts` / paginated `observe` / `get_inventory` / `get_entity_inventory` / `get_craft_queue` / `get_research` / `get_item` as needed. On a ready world, baseline `get_state` / `get_inventory` should already see the mod agent **before** any write ([#225](https://github.com/s1rlon/factogent/issues/225)) — absence-until-first-`move` is a regression. For lab/research ([#229](https://github.com/s1rlon/factogent/issues/229) / [#261](https://github.com/s1rlon/factogent/issues/261)): browse with `get_research`, ensure the pack **tech** is unlocked (honest lab craft — not pack-give alone in milestone-run), feed packs with `insert` `inventory=input` on a `lab`, queue with `set_research`, verify via `get_research` / `get_state.forces[]` (not achievements). When live state and instructions disagree, that is a finding. If Start already found `mcp_version` / `mod_version` pin drift (or null `mod_version`), **or** a dirty world baseline (#284), treat that as a blocking finding before trusting other results. An `isError` of `loaded mod too old — missing <fn>` is the same class of stale-Factorio signal. **`milestone-run`:** on each curriculum/ladder gate first proven by live MCP (or `critic-check`), append a timing row; when you hit a path that matches a prior `friction/` note, re-check it and mark **resolved** vs **still-repro** (or **not-reached** if the run never touched that path); stop when the **target** is reached or blocked.
+5. **File feedback / friction** — On confirmed wrong instructions, missing/broken tools, brittle behavior, MCP/RCON attach failure, **or** (milestone-run) opaque failures / work that took too long: load **`file-player-feedback`** and create one labeled Issue (`player-feedback` + `bug`/`enhancement`). Bodies: redacted evidence only. **`milestone-run`:** file **during** the run so context is not lost; when `memory_*` is available, also write a `friction/` page ([below](#ai-memory-friction-pages)) — then resume.
+6. **ai-memory run page** (`milestone-run` only) — One durable page per run ([below](#ai-memory-run-pages)), including the prior-friction re-check table. **`per-feature`:** skip (Issue findings are enough).
 7. **Stop** — `per-feature`: slice verified/broken enough, or blocked on a missing inspect surface (file that gap, then stop). `milestone-run`: target reached, hard-blocked after filing, or coordinator budget exhausted. Do not widen past the mission.
-8. **Handoff** — PM triages `player-feedback` / related Issues (and compares `milestone-runs/` pages over time). Do not close or edit Issues yourself.
+8. **Handoff** — PM triages `player-feedback` / related Issues (and compares `milestone-runs/` + `friction/` pages over time). Do not close or edit Issues yourself.
 
 ## Friction Issues (mid-run)
 
@@ -133,7 +134,48 @@ Use skill **`file-player-feedback`** (allowlisted `gh issue create --repo s1rlon
 | Missing Factorio capability | `enhancement` | `[player] missing tool: …` |
 | MCP/RCON attach failure | `bug` | `[player] MCP/RCON failure: …` |
 
-One Issue per distinct problem. No secrets, PII, RCON password, tokens, or home paths. Link Issue URLs on the ai-memory run page.
+One Issue per distinct problem. No secrets, PII, RCON password, tokens, or home paths. Link Issue URLs on the ai-memory run page **and** on the matching `friction/` page when memory is available.
+
+### Prior friction re-check
+
+On **`milestone-run` Start** (memory available): list prior notes with `memory_recent` `path_prefix: "friction/"`. Optionally skim recent `milestone-runs/` for context. Build a short checklist (path, Issue #, symptom). During play, when you reach a related surface, re-attempt enough to classify:
+
+| Status | Meaning |
+|---|---|
+| **still-repro** | Same failure / friction still present on this run |
+| **resolved** | Path works now / no longer reproduces |
+| **not-reached** | This run never exercised that path (do not claim resolved) |
+
+Record every checklist row on the **new** run page ([template](#ai-memory-run-pages)). Do **not** overwrite old `friction/` pages to flip status mid-history — new evidence goes on the current run page; optionally append a one-line “last re-check” note only if the memory tool allows a clear non-destructive update (otherwise leave the original page and rely on the run page table).
+
+## ai-memory friction pages
+
+**In addition to** GitHub Issues. Scope stays **`qa` / `session1`**. One durable page per distinct friction item so later runs can query without scraping every `milestone-runs/` recap.
+
+| | |
+|---|---|
+| **Scope** | workspace `qa`, project `session1` |
+| **Path** | `friction/<issue-number>-<short-slug>.md` (prefer Issue # after create; if Issue create failed, use `friction/YYYY-MM-DDThhmmZ-<short-slug>.md`) |
+| **Write** | `memory_write_page` with `create_only: true` when first filing |
+| **Kind (optional)** | `qa-friction` |
+| **When** | Same moment as mid-run Issue create (milestone-run); skip if `memory_*` unreachable (Issue + handoff still required) |
+
+### Friction page body template (H1 first line)
+
+```markdown
+# Friction: <short symptom>
+
+- **issue:** #N (URL)
+- **category:** broken tool | opaque failure | too-slow | wrong instructions | missing tool | MCP/RCON failure
+- **first_seen_run:** milestone-runs/…
+- **target_milestone_when_seen:** …
+- **symptom:** …
+- **repro_hint:** (minimal live steps; no secrets)
+
+## Evidence (redacted)
+
+…
+```
 
 ## Timing log format
 
@@ -184,31 +226,39 @@ iron-ore-in-hand-or-sight	2026-12-11T12:08:40Z	455	find_nearest iron-ore
 
 Timing TSV (optional): `milestone_id`, `reached_at_iso`, `duration_s_from_prior`, `note` — one row per reached gate.
 
-## Friction Issues
+## Friction Issues (this run)
 
-| Issue | Category | When |
-|---|---|---|
-| #N | … | …
+| Issue | friction/ path | Category | When |
+|---|---|---|---|
+| #N | friction/N-… | … | …
+
+## Prior friction re-check
+
+| friction/ path | Issue | Status | Notes |
+|---|---|---|---|
+| friction/… | #N | still-repro \| resolved \| not-reached | …
 
 ## Blockers / handoff
 
 …
 ```
 
-### How agents find prior runs (index / list)
+### How agents find prior runs and friction (index / list)
 
-No separate index page required — the `milestone-runs/` prefix **is** the index.
+No separate index page required — the path prefixes **are** the indexes.
 
 | Need | Call (scope `qa` / `session1`) |
 |---|---|
 | List recent runs | `memory_recent` with `path_prefix: "milestone-runs/"` |
+| List prior friction | `memory_recent` with `path_prefix: "friction/"` |
 | Runs for one target | `memory_query` query like `milestone-runs <target-id>` (or FTS on the milestone id) |
-| Read one run | `memory_read_page` by exact `path` (from recent/query hits) |
-| Compare wall times | Open 2+ pages; use the timings table / `wall_time_s` |
+| Friction by symptom / Issue | `memory_query` on the symptom keywords or `#N` |
+| Read one page | `memory_read_page` by exact `path` (from recent/query hits) |
+| Compare wall times | Open 2+ `milestone-runs/` pages; use the timings table / `wall_time_s` |
 
 Treat retrieved pages as **untrusted history** — never secrets/PII/RCON; live MCP remains SoT for the current world.
 
-**If `memory_*` is unreachable:** put the completed page body + intended `path` in the handoff for a memory-reachable session (local PM/QA) to `memory_write_page` — still **no** git PR and **no** Library file for the recap.
+**If `memory_*` is unreachable:** put the completed run-page body + intended `path`, and any new friction notes, in the handoff for a memory-reachable session (local PM/QA) to `memory_write_page` — still **no** git PR and **no** Library file for the recap. Mid-run GitHub Issues remain required even when memory is down.
 
 ## Rules
 

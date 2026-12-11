@@ -30,7 +30,7 @@ Game actions stay on **`factorio_*`**. This skill is the **only** allowed shell 
 | too-slow | Same step thrash / far too long wall time (QA milestone-run: note duration, file mid-run) | `enhancement` |
 | MCP/RCON failure | Transport / RCON / server attach failure blocking play | `bug` |
 
-Always also label **`player-feedback`**. During **`qa` milestone-run**, file friction as it happens (do not wait for STOP); link Issue URLs on the ai-memory run page.
+Always also label **`player-feedback`**. During **`qa` milestone-run**, file friction as it happens (do not wait for STOP); link Issue URLs on the ai-memory `milestone-runs/` page. When `memory_*` is available on **`qa` / `session1`**, also write a durable page under `friction/<issue-number>-<slug>.md` (see `qa/instructions.md`) so later runs can re-check **resolved** vs **still-repro**.
 
 ## Required `gh` shape
 

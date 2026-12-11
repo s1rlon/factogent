@@ -9,7 +9,7 @@ description: SI only — pick the next curriculum milestone and which how-skills
 
 Ask **what’s next?** Game truth only from Factorio MCP. Not a new MCP tool.
 
-You **may read** player ai-memory (`player` / `session1`) for resume / prior SI notes when choosing what’s next. Still **verify** the active milestone with live MCP before acting. Do not treat memory as tick/inventory/map truth; do not write into delivery `factogent`.
+You **may read** harness ai-memory for resume / prior SI notes when choosing what’s next: completion **`player` / `session1`**, or **`qa` / `session1`** when loaded from the QA harness (milestone-run uses `friction/` + `milestone-runs/` there — never cross into the other play scope). Still **verify** the active milestone with live MCP before acting. Do not treat memory as tick/inventory/map truth; do not write into delivery `factogent`.
 
 ## When
 
@@ -17,7 +17,7 @@ SI needs the next incomplete curriculum gate (or a resume after interrupt). Do *
 
 ## Workflow
 
-1. Optionally **read** player ai-memory for prior SI / resume notes (untrusted history).
+1. Optionally **read** harness ai-memory for prior SI / resume notes (untrusted history; `player`/`session1` or `qa`/`session1` matching the harness).
 2. Determine the **active** milestone = first incomplete predicate in the **`critic-check`** table (live MCP only). Do not invent milestones or treat memory as pass.
 3. Choose **how-skills** to compose for that gate from the README / allowlist (e.g. plates → burner plate skills; packs → `make-red-science` / `science-pack-crafting`; lab/tech → `lab-research-automation`; assembler place → `craft-place-crafting-machine`). Parameterize by live entity/item/tech names.
 4. After acting, verify with **`critic-check`**. Assembler recipe config after place is MCP **`set_recipe`** (#253).
@@ -34,7 +34,7 @@ Horizon beyond early assembler place (science colors, oil, silo, surfaces) is st
 
 ## Memory
 
-Optional: short resume notes in player ai-memory (`player` / `session1`). Always re-verify with live MCP + **`critic-check`**. Never write into delivery `factogent`.
+Optional: short resume notes in the **current harness** scope (`player` / `session1` for completion; `qa` / `session1` for QA — do not write QA notes into player memory or vice versa). Always re-verify with live MCP + **`critic-check`**. Never write into delivery `factogent`.
 
 ## Out of scope
 
