@@ -22,3 +22,4 @@ Cloud-staged Decision/Why/Consequences for PM backport into ai-memory `decisions
 - `#66` remains complementary (filter god-view entity peeks); this slice produces chart, it does not replace the observe filter.
 - Continuous vision chart region steps when the orphan crosses chunk boundaries (vanilla chunk-centering), not a smooth tile disk.
 - Do **not** “fix” water-find friction by raising continuous radius to a permanent ±200 — that gutted this pin; use the named starting-chart layer instead.
+- **Generate-with-FoW ([#604](https://github.com/s1rlon/factogent/issues/604)):** the same 5×5 vision footprint also `request_to_generate_chunks` + `force_generate_chunk_requests` so headless exploration is not imprisoned in the initial gen pad — see [`staging-move-chunk-frontier-fow.md`](staging-move-chunk-frontier-fow.md). Chart/explored honesty unchanged.

@@ -987,19 +987,15 @@ class TestLive(unittest.TestCase):
             session.close()
 
     def test_move_rejects_invalid_destination_sync(self) -> None:
-        """#321: ungenerated/far goal → sync invalid destination; nearby land → moving."""
+        """#321/#604: water/cliff sync invalid; nearby land → moving.
+
+        Far coords are no longer a sync prison (#604 generate-with-FoW). Water/
+        cliff sync reject lives in test_move_goal_validation_polish.
+        Live adjacency past initial gen pad (~±224) is the #604 gate.
+        """
         session = McpSession()
         try:
             session.initialize()
-            # Ungenerated / out-of-map style goal (fail closed; seed 284042001 worlds).
-            bad = session.request(
-                "tools/call",
-                {"name": "move", "arguments": {"x": 100000.0, "y": 100000.0}},
-            )["result"]
-            self.assertTrue(bad.get("isError"), bad)
-            self.assertEqual(bad["content"][0]["text"], "invalid destination")
-            print("[live] move far goal → invalid destination")
-
             good = session.request(
                 "tools/call",
                 {"name": "move", "arguments": {"x": 4.0, "y": 0.0}},

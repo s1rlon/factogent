@@ -92,6 +92,7 @@ Canonical staging bodies:
 - [`staging-place-vacuum-ground-piles.md`](staging-place-vacuum-ground-piles.md) → ingest as `decisions/place-vacuum-ground-piles.md` (successful `place` vacuums footprint `item-on-ground` into character main; #598; preview stays placeability-only).
 - [`staging-observe-belt-contents.md`](staging-observe-belt-contents.md) → ingest as `decisions/observe-belt-contents.md` (observe `belt_contents` per-lane/total via `get_transport_line`; Option A; #583).
 - [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → ingest as `decisions/move-goal-validation-polish.md` (tight sync move accept + `arrived`; #387/#389).
+- [`staging-move-chunk-frontier-fow.md`](staging-move-chunk-frontier-fow.md) → ingest as `decisions/move-chunk-frontier-fow.md` (generate-with-FoW on vision + move frontier ensure; amends #321 ungenerated prison; #604).
 
 ### PM detect / backport checklist
 
@@ -252,5 +253,6 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for engine-backed `place_preview` / offshore-pump place validity (#369): [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → `decisions/offshore-pump-place-validity.md`
 - Staging for tree-safe mine default duration (#390): [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → `decisions/tree-mine-duration.md`
 - Staging for move goal validation polish (#387/#389): [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → `decisions/move-goal-validation-polish.md`
+- Staging for move/vision generate frontier with FoW (#604): [`staging-move-chunk-frontier-fow.md`](staging-move-chunk-frontier-fow.md) → `decisions/move-chunk-frontier-fow.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`
 - Staging for capability-gated play milestone ladder (#459): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) → `decisions/play-milestone-ladder.md`

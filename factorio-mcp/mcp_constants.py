@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.51"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.52"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -980,9 +980,11 @@ TOOLS: list[dict[str, Any]] = [
         "name": "move",
         "description": (
             "Walk the agent character to (x, y) via pathfinder + walking_state "
-            "(AAI-style; no teleport). Rejects invalid destinations sync "
-            "(water/cliff/void/ungenerated/occupied exact goals → invalid destination) "
-            "before pathing. Already within ~1 tile → sync status=arrived (no path). "
+            "(AAI-style; no teleport). Ensures goal-chunk generation with FoW "
+            "frontier expand (#604); rejects invalid destinations sync "
+            "(water/cliff/void/occupied exact goals → invalid destination; rare "
+            "post-ensure gen failure) before pathing. Already within ~1 tile → "
+            "sync status=arrived (no path). "
             "Else status=moving; poll get_state.agent.position / moving / last_error "
             "(unreachable/stuck async after accept). "
             f"Vanilla running_speed {CHARACTER_RUNNING_SPEED_TILES_PER_TICK} "

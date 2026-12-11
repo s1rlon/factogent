@@ -100,14 +100,14 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 ### Terrain (walk / water / cliffs)
 
 1. Prefer **`inspect_terrain`** `x,y` (optional `radius`, `surface`) for tile names, **`walkable`/`blocked`**, and cheap **`flags.water` / `flags.cliff`**. Do **not** probe **`move`** as the primary water/cliff oracle.
-2. **`move`** validates the **exact goal tile** (chunk generated + player-standable in a tight radius). Bad goals → sync **`invalid destination`** (no path started). Prefer terrain inspect, then pick a standable neighbor.
+2. **`move`** validates the **exact goal tile** (ensures the goal chunk is generated with FoW frontier expand, then player-standable in a tight radius). Bad goals → sync **`invalid destination`** (water/cliff/blocked — no path started). Does **not** hard-wall at the initial gen pad (~±224). Prefer terrain inspect, then pick a standable neighbor.
 3. Poll **`get_state.agent.position`** / `moving` / `last_error` until settled after a valid **`move`**. Use the **≈9 tiles/s** thumb above only to avoid absurd waits — never skip polling; path tiles / exos change the real rate.
 
 ### Charting / fog of war
 
 1. The world is **practically unbounded**, but **fog of war / charted area only reveals what has been explored**. Uncharted fog is not a map of distant ore, water, or build sites — do not invent terrain beyond the charted set.
 2. **What reveals chart** (how Factorio lifts fog; not goals):
-   - **Walk vision** — orphan Clanker continuous reveal: roughly a **5×5 chunk** window (**160×160** tiles) centered on the character’s current chunk as it exists/moves — approximate vanilla character vision, **not** camera zoom or radar hacks. Farther fog needs **`move`** (or other reveal below).
+   - **Walk vision** — orphan Clanker continuous reveal: roughly a **5×5 chunk** window (**160×160** tiles) centered on the character’s current chunk as it exists/moves — **charts and generates** that footprint as FoW expands (like a character; frontier grows with walk). Approximate vanilla character vision, **not** camera zoom or radar hacks. Farther fog needs **`move`** (or other reveal below).
    - **Starting chart** — once per save, freeplay-style **±200** tile reveal around spawn at orphan bootstrap/ensure; **separate** from ongoing walk vision (not a permanent ±200 walk box; does not replace the 5×5 continuous window).
    - **Radars (later)** — placed/powered **`radar`** entities chart additional force area once unlocked/built; early play relies on walk (+ starting chart), not radar coverage.
 3. **Charted-only tools** (empty/`ok` when fogged — not a peek): **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**. Uncharted → explore with **`move`** to extend continuous charting; do not invent ore, water, or green boxes beyond fog. Far fog beyond the starting pad still needs **`move`**.
@@ -126,7 +126,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 
 | MCP / mod text | What to do |
 |---|---|
-| `invalid destination` | Goal tile blocked / water / ungenerated — **`inspect_terrain`**, pick another standable tile; do not keep probing `move` |
+| `invalid destination` | Goal tile blocked / water / cliff — **`inspect_terrain`**, pick another standable tile; do not keep probing `move` |
 | `cannot place` | Footprint blocked, character standing on the pad, wrong coast/land, or fogged site — step off the footprint; re-`observe` / **`place_preview`** / **`inspect_terrain`**; never invent clearance or NW-corner aims |
 | `out of range` | **`move`** within the right distance (**≈2.7** for resource `mine`; **≈10** for place / tree / building / interact) — still **outside** a place footprint; retry. Place path uses **`build_distance`** — see **`ghost-placement`** |
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and the character body — gather items, move closer but **off** the pad; re-read snapped place/`observe` position after a successful place |
