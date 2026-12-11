@@ -23,7 +23,8 @@ local function walk_has_progress(walk, character)
 end
 
 function tick.register()
-  -- AAI-style walk: request_path + walking_state (no teleport; no AAI mod dependency).
+  -- AAI-style walk: request_path + walking_state (no travel teleport; no AAI mod).
+  -- Path-start ≤2-tile micro-unstick lives in move.request_walk (#626).
   script.on_event(defines.events.on_script_path_request_finished, function(event)
     if storage.agent_path_request_id == nil or event.id ~= storage.agent_path_request_id then
       return
