@@ -16,7 +16,7 @@ Every agent session for a named role **must load that role’s contract first** 
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan + skill gate; full-project skills coherence when assigned; GitHub Issues + `Plan signoff` | PR review; merge; implement |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | `implementor` | Code a **SIGNOFF**’d plan; keep PR small; update docs + planned skills with behavior | Write the plan; review own PR; merge |
 | **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | `reviewer` | Pre-merge PR diff + Verdict; play-touching PRs check **Player skills** landed (or N/A / plan follow-up) | Merge; implement fixes in-session |
-| **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Per-feature adversarial playtest (verify + break); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
+| **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Playtest: **`per-feature`** (verify + break) or **`milestone-run`** (named gate; friction Issues + `qa`/`session1` `friction/` + one `milestone-runs/` page); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
 | **Player** | [`../player/instructions.md`](../player/instructions.md) | — (human **primary** harness) | Local completion play via `player/opencode.jsonc` | Delivery-loop role; Cloud play |
 
 Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. PM is not the default stand-in for those roles. **`qa`** is coordinator-dispatched like other subagents; only **`player`** is the human primary play harness.
@@ -88,9 +88,13 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 1. [`../qa/instructions.md`](../qa/instructions.md)
 2. Allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc); how-to [`../qa/README.md`](../qa/README.md)
-3. Open Issues labeled `qa` / the PM’s named slice under test
+3. Mission mode: open Issues labeled `qa` / named slice (**`per-feature`**), **or** required `target_milestone` / `TARGET` (**`milestone-run`**)
 
-**Done when:** slice verified + stressed; findings filed (or clean handoff); stop. **No merge.** Prefer `cd qa` for memory pin `qa` / `session1`.
+**Done when:**
+- **`per-feature`:** slice verified + stressed; findings filed (or clean handoff); stop.
+- **`milestone-run`:** target reached or hard-blocked; mid-run friction Issues filed; when memory available, new `friction/` notes written and prior `friction/` re-checked (**resolved** / **still-repro** / **not-reached**) on **one** new `milestone-runs/` page; stop.
+
+**No merge.** Prefer `cd qa` for memory pin `qa` / `session1`.
 
 ### Player (human primary)
 

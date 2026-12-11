@@ -13,7 +13,7 @@ Not a peer primary of completion `player/` and not a second human play agent. Th
 | Goal | Complete Factorio | Per-feature verify+break **or** named-milestone run (stop at target) |
 | Instructions | `player/instructions.md` | `qa/instructions.md` |
 | OpenCode | Human **primary** harness (`default_agent: player`) | Root-registered **`qa` subagent**; cwd `opencode.jsonc` remains allowlist SoT / secondary entrypoint |
-| Memory pin | `player` / `session1` | `qa` / `session1` (milestone-run pages under `milestone-runs/`) |
+| Memory pin | `player` / `session1` | `qa` / `session1` (`milestone-runs/` + `friction/`) |
 | Cloud Factorio | **Forbidden** | **Ready** on [`.cursor/environment.json`](../.cursor/environment.json) (in-VM RCON only) |
 
 `qa/opencode.jsonc` is the reviewable allowlist SoT; Grok/Cloud/root-subagent paths must not exceed it. Root `.opencode/agents/qa.md` mirrors that allowlist for coordinator dispatch (`mode: subagent`). Cwd `mode: "primary"` here is only a **secondary** `cd qa && opencode` entrypoint — **not** a peer product agent to `player`.
@@ -22,9 +22,9 @@ Not a peer primary of completion `player/` and not a second human play agent. Th
 
 | File | Role |
 |---|---|
-| `instructions.md` | Client-neutral per-feature adversarial playtest prompt |
+| `instructions.md` | Client-neutral playtest contract (`per-feature` + `milestone-run`) |
 | `opencode.jsonc` | OpenCode: Factorio MCP + `skill-library`; sole agent `qa` |
-| `.ai-memory.toml` | Nearest-marker pin: workspace `qa` / project `session1` |
+| `.ai-memory.toml` | Nearest-marker pin: workspace `qa` / project `session1` (`milestone-runs/`, `friction/`) |
 
 ## RCON / MCP
 
@@ -54,9 +54,9 @@ python3 ../factorio-api/rcon_client.py '/silent-command <minimal Lua insert into
 | Mode | Mission input | Workflow (`instructions.md`) |
 |---|---|---|
 | **`per-feature`** (default) | Name a tool/skill/feature, or empty → pick from Issues labeled **`qa`** | START → PICK SLICE → FIXTURE (optional) → VERIFY + BREAK → FILE FEEDBACK → STOP → HANDOFF |
-| **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from `goal-stack` / `docs/milestones.md` | START → PLAY TO TARGET (time gates) → FILE FRICTION MID-RUN → **one** `memory_write_page` under `milestone-runs/` → STOP → HANDOFF |
+| **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from `goal-stack` / `docs/milestones.md` | START (load prior `friction/`) → PLAY TO TARGET (time gates; re-check friction) → FILE FRICTION MID-RUN (Issue + `friction/` page) → **one** `milestone-runs/` page → STOP → HANDOFF |
 
-Feedback / friction via skill **`file-player-feedback`** (#184) — allowlisted `gh issue create --repo s1rlon/factogent`. Milestone-run recaps live in **ai-memory** (`qa` / `session1`, path prefix `milestone-runs/`), **not** git and **not** Project Library. List prior runs: `memory_recent` with `path_prefix: "milestone-runs/"`.
+Feedback / friction via skill **`file-player-feedback`** (#184) — allowlisted `gh issue create --repo s1rlon/factogent`. When ai-memory is available, also write durable notes under **`friction/`** and re-check them on later runs. Milestone-run recaps live in **ai-memory** (`qa` / `session1`, prefixes `milestone-runs/` and `friction/`), **not** git and **not** Project Library. List: `memory_recent` with `path_prefix: "milestone-runs/"` or `"friction/"`.
 
 ### Start a milestone-run (example)
 
@@ -111,7 +111,7 @@ Env SoT: [`.cursor/environment.json`](../.cursor/environment.json). Ops: [`docs/
 3. Background in-VM Factorio; wait for localhost RCON.
 4. `cd qa`; load `instructions.md`; attach Factorio MCP to **localhost RCON only**. Start probes research / player machines / #338 project starters and fail-closes on dirt.
 5. Ambient Cloud Issues credential OK for create/list/view on `s1rlon/factogent` (env `GH_TOKEN` and/or cursor token; Start = `gh auth status` only, not `gh api user`) — no PR/merge; secrets inject at boot only ([#351](https://github.com/s1rlon/factogent/issues/351)).
-6. **`milestone-run`:** pass `target_milestone` in the mission; ensure `memory_*` can write `qa` / `session1` `milestone-runs/…` (if memory unreachable, hand off the page body — do not git-commit the recap).
+6. **`milestone-run`:** pass `target_milestone` in the mission; ensure `memory_*` can write `qa` / `session1` `milestone-runs/…` and `friction/…` (if memory unreachable, hand off page bodies — do not git-commit the recap; still file GitHub Issues mid-run).
 
 ## Check
 
