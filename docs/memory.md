@@ -236,3 +236,4 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for tree-safe mine default duration (#390): [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → `decisions/tree-mine-duration.md`
 - Staging for move goal validation polish (#387/#389): [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → `decisions/move-goal-validation-polish.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`
+- Staging for capability-gated play milestone ladder (#459): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) → `decisions/play-milestone-ladder.md`

@@ -16,7 +16,7 @@ Live-state milestone checks over Factorio MCP JSON. Pure functions → `{ok, che
 | `assembling-machine-held` | ≥1 `assembling-machine-1` via `get_inventory` (#290) |
 | `assembling-machine-placed` | player-force `assembling-machine-1` via observe / observe_counts (#290) |
 
-`evaluate_milestone(id, state=…, inventory=…, observe=…, research=…)`. Player: OpenCode skill **`critic-check`**. Smokes: `factorio-mcp/smoke_goal_critic.py`, `factorio-mcp/smoke_red_science.py`, `factorio-mcp/smoke_lab_research.py`, `factorio-mcp/smoke_assembler_place.py`. Recipe config / belt-assembler factory checks stay out of scope (#253+).
+`evaluate_milestone(id, state=…, inventory=…, observe=…, research=…)`. Player: OpenCode skill **`critic-check`**. Smokes: `factorio-mcp/smoke_goal_critic.py`, `factorio-mcp/smoke_red_science.py`, `factorio-mcp/smoke_lab_research.py`, `factorio-mcp/smoke_assembler_place.py`. Planned post-assembler automation predicates (starting with steam power → automated red science) are tracked in [`docs/milestones.md`](../docs/milestones.md) and [#459](https://github.com/s1rlon/factogent/issues/459).
 
 ```bash
 python3 -m unittest discover -s critic -v
