@@ -75,6 +75,7 @@ Canonical staging bodies:
 - [`staging-ping-exposes-loaded-mod-version.md`](staging-ping-exposes-loaded-mod-version.md) → ingest as `decisions/ping-exposes-loaded-mod-version.md` (`ping.mod_version` + missing-remote map #266; complements #224 `mcp_version`).
 - [`staging-qa-fresh-known-world-at-start.md`](staging-qa-fresh-known-world-at-start.md) → ingest as `decisions/qa-fresh-known-world-at-start.md` (QA Start fresh disposable save + fail-closed baseline #284).
 - [`staging-mcp-chat-tool.md`](staging-mcp-chat-tool.md) → ingest as `decisions/mcp-chat-tool.md` (intentional MCP `chat` / `[Clanker]` outbox #293 vs #262 announce).
+- [`staging-mcp-rotate-flip-orientation.md`](staging-mcp-rotate-flip-orientation.md) → ingest as `decisions/mcp-rotate-flip-orientation.md` (MCP `rotate`/`flip` post-place orientation #501; folds #254).
 - [`staging-mine-nil-unit-number.md`](staging-mine-nil-unit-number.md) → ingest as `decisions/mine-nil-unit-number.md` (mine tick identity for nil `unit_number`; piles/trees via existing `mine` #319).
 - [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → ingest as `decisions/orphan-fow-inspect-terrain.md` (orphan vision `force.chart` + charted-only `inspect_terrain` #366/#358; unblocked #367 after #376).
 - [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → ingest as `decisions/headless-explored-chunks.md` (vision bookkeeping + `is_chunk_explored` when engine chart scan skips 0-player forces #468).
@@ -239,6 +240,7 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for observe ports + footprint (#363/#354): [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → `decisions/observe-entity-ports-footprint.md`
 - Staging for observe fluidbox `target_position` (#491): [`staging-observe-fluidbox-target-position.md`](staging-observe-fluidbox-target-position.md) → `decisions/observe-fluidbox-target-position.md`
 - Staging for observe fluidbox `filter` / `flow_direction` / nested shape (#500): [`staging-observe-fluidbox-filter-flow.md`](staging-observe-fluidbox-filter-flow.md) → `decisions/observe-fluidbox-filter-flow.md`
+- Staging for MCP rotate/flip orientation (#501): [`staging-mcp-rotate-flip-orientation.md`](staging-mcp-rotate-flip-orientation.md) → `decisions/mcp-rotate-flip-orientation.md`
 - Staging for engine-backed `place_preview` / offshore-pump place validity (#369): [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → `decisions/offshore-pump-place-validity.md`
 - Staging for tree-safe mine default duration (#390): [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → `decisions/tree-mine-duration.md`
 - Staging for move goal validation polish (#387/#389): [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → `decisions/move-goal-validation-polish.md`

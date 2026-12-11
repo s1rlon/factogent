@@ -80,7 +80,7 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 | `place_preview` green but `place` fails | Preview ignores inventory and reach — gather items and move closer |
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
-| ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position`; re-place (no rotate write yet) |
+| ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position`; MCP **`rotate`** / **`flip`** then re-`observe` (prefer over re-place) |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
 

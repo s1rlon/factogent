@@ -47,4 +47,4 @@ Optional: note failed place tiles in player ai-memory (`player` / `session1`). A
 
 ## Out of scope
 
-Recipe set/clear (use MCP **`set_recipe`** after place — furnaces stay `insert`-only), rotate (#254), ground pickup, belt/inserter factory lines, module slots. Parameterized miner skill is `setup-mining-drill` ([#182](https://github.com/s1rlon/factogent/issues/182)); smelt/plates consolidation remains deferred on that Issue.
+Recipe set/clear (use MCP **`set_recipe`** after place — furnaces stay `insert`-only), post-place **`rotate`** / **`flip`** via MCP, ground pickup, belt/inserter factory lines, module slots. Parameterized miner skill is `setup-mining-drill` ([#182](https://github.com/s1rlon/factogent/issues/182)); smelt/plates consolidation remains deferred on that Issue.

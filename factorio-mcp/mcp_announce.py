@@ -26,6 +26,8 @@ ANNOUNCE_TOOLS = frozenset(
         "take",
         "set_research",
         "set_recipe",
+        "rotate",
+        "flip",
     }
 )
 

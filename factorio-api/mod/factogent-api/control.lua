@@ -16,6 +16,7 @@ local inventory = require("inventory")
 local entity_inventory = require("entity_inventory")
 local research = require("research")
 local set_recipe = require("set_recipe")
+local rotate_flip = require("rotate_flip")
 local inspect_terrain = require("inspect_terrain")
 local find_nearest = require("find_nearest")
 local place_preview = require("place_preview")
@@ -230,6 +231,24 @@ local function register_interface()
       local ok, result = pcall(set_recipe.run, args or {})
       if not ok then
         util.flog("set_recipe pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    rotate = function(args)
+      local ok, result = pcall(rotate_flip.rotate, args or {})
+      if not ok then
+        util.flog("rotate pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    flip = function(args)
+      local ok, result = pcall(rotate_flip.flip, args or {})
+      if not ok then
+        util.flog("flip pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

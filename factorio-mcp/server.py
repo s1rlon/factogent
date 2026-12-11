@@ -3,7 +3,7 @@
 
 Tools: ping, get_state, get_inventory, get_entity_inventory, observe_counts, observe,
 inspect_terrain, find_nearest, place_preview, place, insert, take, mine, craft, get_research,
-get_item, set_research, set_recipe, move, get_craft_queue, chat.
+get_item, set_research, set_recipe, rotate, flip, move, get_craft_queue, chat.
 """
 
 from __future__ import annotations

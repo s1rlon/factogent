@@ -3348,6 +3348,158 @@ class TestLive(unittest.TestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_rotate_flip_orientation(self) -> None:
+        """Live rotate absolute/relative + flip; silent no-op → cannot rotate (#501)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            both = session.request(
+                "tools/call",
+                {
+                    "name": "rotate",
+                    "arguments": {"x": 0, "y": 0, "direction": "east", "reverse": False},
+                },
+            )["result"]
+            self.assertTrue(both.get("isError", False), both)
+            self.assertEqual(both["content"][0]["text"], "bad arguments")
+
+            flip_both = session.request(
+                "tools/call",
+                {
+                    "name": "flip",
+                    "arguments": {"x": 0, "y": 0, "mirroring": True, "horizontal": True},
+                },
+            )["result"]
+            self.assertTrue(flip_both.get("isError", False), flip_both)
+            self.assertEqual(flip_both["content"][0]["text"], "bad arguments")
+
+            self.assertGreaterEqual(_insert_main_items("transport-belt", 1), 1)
+            ox, oy = 14.0, 14.0
+            place = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "transport-belt",
+                        "x": ox,
+                        "y": oy,
+                        "direction": "north",
+                    },
+                },
+            )["result"]
+            if place.get("isError", False):
+                self.skipTest(f"could not place transport-belt for rotate gate: {place}")
+            obj = json.loads(place["content"][0]["text"])
+            self.assertTrue(obj["ok"], obj)
+            px, py = float(obj["position"]["x"]), float(obj["position"]["y"])
+            placed.append(("transport-belt", px, py))
+
+            for want in ("east", "south", "west", "north"):
+                rot = session.request(
+                    "tools/call",
+                    {
+                        "name": "rotate",
+                        "arguments": {
+                            "x": px,
+                            "y": py,
+                            "name": "transport-belt",
+                            "direction": want,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(rot.get("isError", False), rot)
+                body = json.loads(rot["content"][0]["text"])
+                self.assertTrue(body["ok"], body)
+                self.assertEqual(body["direction"], want)
+                self.assertIn("mirroring", body)
+
+            before = session.request(
+                "tools/call",
+                {
+                    "name": "rotate",
+                    "arguments": {"x": px, "y": py, "name": "transport-belt"},
+                },
+            )["result"]
+            self.assertFalse(before.get("isError", False), before)
+            stepped = json.loads(before["content"][0]["text"])
+            self.assertTrue(stepped["ok"], stepped)
+            self.assertEqual(stepped["direction"], "east")
+
+            flip = session.request(
+                "tools/call",
+                {
+                    "name": "flip",
+                    "arguments": {
+                        "x": px,
+                        "y": py,
+                        "name": "transport-belt",
+                        "mirroring": True,
+                    },
+                },
+            )["result"]
+            if flip.get("isError", False):
+                self.assertEqual(flip["content"][0]["text"], "cannot flip")
+            else:
+                fbody = json.loads(flip["content"][0]["text"])
+                self.assertTrue(fbody["ok"], fbody)
+                self.assertIs(fbody["mirroring"], True)
+
+            # Square furnace often silently ignores direction writes.
+            self.assertGreaterEqual(_insert_main_items("stone-furnace", 1), 1)
+            fplace = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": 18.0, "y": 14.0},
+                },
+            )["result"]
+            if not fplace.get("isError", False):
+                fobj = json.loads(fplace["content"][0]["text"])
+                fx, fy = float(fobj["position"]["x"]), float(fobj["position"]["y"])
+                placed.append(("stone-furnace", fx, fy))
+                silent = session.request(
+                    "tools/call",
+                    {
+                        "name": "rotate",
+                        "arguments": {
+                            "x": fx,
+                            "y": fy,
+                            "name": "stone-furnace",
+                            "direction": "east",
+                        },
+                    },
+                )["result"]
+                if silent.get("isError", False):
+                    self.assertEqual(silent["content"][0]["text"], "cannot rotate")
+                else:
+                    # Idempotent success only if engine already reports east.
+                    sbody = json.loads(silent["content"][0]["text"])
+                    self.assertEqual(sbody.get("direction"), "east")
+
+            print(f"[live] rotate/flip belt=({px},{py}) ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
     def test_get_item_catalog(self) -> None:
         """Live get_item: craft cost, place_cost, locked unlock_path, unknown item (#258/#271)."""
         session = McpSession()
@@ -3631,7 +3783,7 @@ class TestLive(unittest.TestCase):
                 (ni["drop_position"]["x"], ni["drop_position"]["y"]),
                 (ei["drop_position"]["x"], ei["drop_position"]["y"]),
             )
-            # Flip writes remain #254 — live assert field presence / false only.
+            # Place path does not set mirroring; field still present as false.
             self.assertIs(ni.get("mirroring"), False)
             print("[live] observe ports + footprint ok")
         finally:
