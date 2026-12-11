@@ -29,6 +29,7 @@
         { "action": "memory_*", "resource": "*", "effect": "allow" },
         { "action": "skill", "resource": "setup-mining-drill", "effect": "allow" },
         { "action": "skill", "resource": "chop-tree", "effect": "allow" },
+        { "action": "skill", "resource": "pickup-placed-entities", "effect": "allow" },
         { "action": "skill", "resource": "coordinates-and-terrain", "effect": "allow" },
         { "action": "skill", "resource": "smelt-in-stone-furnace", "effect": "allow" },
         { "action": "skill", "resource": "burner-iron-plates", "effect": "allow" },

@@ -68,7 +68,7 @@ Until those exist: place the correct role chest, move items with inserters / `in
 | `missing items` | Craft/gather the named logistic chest; never invent |
 | `cannot place` | Clear footprint / pick another tile; re-`observe`; optional **`place_preview`** |
 | `no inventory` / `cannot insert` | Wrong entity or full chest — re-`observe`; chests use `output` only |
-| placed wrong role | Entity `name` is the role — mine/re-place the intended logistic chest; do not invent a role-change tool |
+| placed wrong role | Entity `name` is the role — **`mine`**/re-place the intended logistic chest (expected pickup — **`pickup-placed-entities`**); do not invent a role-change tool |
 | no robot deliveries | Expected without network MCP — use inserters/`insert`/`take`; do not invent bot dispatch |
 
 No Lua, shell, or raw RCON. No strategy / “what to build next” text. Inserter handoffs stay in `inserter-mechanics`; belts in `belt-lanes-and-splitters`.
