@@ -51,13 +51,25 @@
         { "action": "read", "resource": "../factorio-api/mod/factogent-api/info.json", "effect": "allow" },
         { "action": "shell", "resource": "gh auth status *", "effect": "allow" },
         { "action": "shell", "resource": "gh --version *", "effect": "allow" },
+        // file-player-feedback (#184): prefer create_issue.py — heredoc/$(cat)/\\
+        // continuations hit OpenCode deny-* via the shell scanner.
+        { "action": "shell", "resource": "python3 skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 ../skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create * --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create --repo=s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create * --repo=s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create -R s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create * -R s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label qa *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --label qa --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent * --label qa *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list -R s1rlon/factogent --label qa *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --label qa -R s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view * --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue view * -R s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue view -R s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "python3 ../factorio-api/rcon_client.py *", "effect": "allow" }
       ]
     }

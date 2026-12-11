@@ -62,7 +62,12 @@
         { "action": "skill", "resource": "goal-stack", "effect": "allow" },
         { "action": "skill", "resource": "critic-check", "effect": "allow" },
         { "action": "skill", "resource": "file-player-feedback", "effect": "allow" },
-        { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" }
+        // #184: prefer create_issue.py — OpenCode deny-* rejects heredoc/$(cat)/\\
+        { "action": "shell", "resource": "python3 ../skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create --repo=s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue create -R s1rlon/factogent *", "effect": "allow" }
       ]
     }
   }

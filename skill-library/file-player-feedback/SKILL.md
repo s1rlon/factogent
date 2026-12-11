@@ -7,7 +7,7 @@ description: How to file a labeled GitHub Issue on s1rlon/factogent when play/QA
 
 Open **one** labeled Issue on `s1rlon/factogent` when play (or QA verify) is blocked by clearly wrong instructions or a missing / broken / failing Factorio tool path. Create-only — then resume. Not every hiccup or retryable `ok=false`.
 
-Game actions stay on **`factorio_*`**. This skill is the **only** allowed shell path for filing: `gh issue create --repo s1rlon/factogent …`. No GitHub MCP.
+Game actions stay on **`factorio_*`**. This skill is the **only** allowed shell path for filing. No GitHub MCP.
 
 ## Auth (by harness)
 
@@ -32,29 +32,27 @@ Game actions stay on **`factorio_*`**. This skill is the **only** allowed shell 
 
 Always also label **`player-feedback`**. During **`qa` milestone-run**, file friction as it happens (do not wait for STOP); link Issue URLs on the ai-memory `milestone-runs/` page. When `memory_*` is available on **`qa` / `session1`**, also write a durable page under `friction/<issue-number>-<slug>.md` (see `qa/instructions.md`) so later runs can re-check **resolved** vs **still-repro**.
 
-## Required `gh` shape
+## Required create shape (OpenCode)
 
-No pipes, no `&&`, no other binaries. Prefer a single `--body` string (avoids nested shell). Heredoc is fine if the OpenCode shell scanner accepts it.
+Under OpenCode deny-`*`, the shell **scanner** rejects heredoc, `$(cat …)`, backslash line-continuations, and other compound forms (`permission.rejected: shell`). Use **one** of these — **single argv line**, no pipes, no `&&`, no other binaries:
+
+**Preferred (wrapper — hard-codes repo + `player-feedback`):**
 
 ```bash
-gh issue create --repo s1rlon/factogent \
-  --label player-feedback \
-  --label <bug|enhancement> \
-  --title "[player] <category>: <short>" \
-  --body "## Category
-<wrong instructions | missing tool | broken tool | MCP/RCON failure>
-
-## What I was doing
-…
-
-## What went wrong
-…
-
-## Evidence (redacted)
-tool names, ok/error strings, skill IDs — no secrets, no PII, no RCON password, no home paths, no tokens"
+python3 skill-library/file-player-feedback/create_issue.py --label <bug|enhancement> --title "[player] <category>: <short>" --body "## Category\n…\n\n## What I was doing\n…\n\n## What went wrong\n…\n\n## Evidence (redacted)\ntool names, ok/error — no secrets/PII/RCON/home paths/tokens"
 ```
 
-Optional fallback if `--body` quoting fails: `--body-file /tmp/factogent-player-feedback-XXXX.md` (fixed `/tmp/factogent-player-feedback-*` pattern) still only as flags on the same `gh issue create --repo s1rlon/factogent …` command — do not allow broad `cat`/`rm`/`bash`.
+From `qa/` or `player/` cwd use `python3 ../skill-library/file-player-feedback/create_issue.py …` (same flags).
+
+**Direct `gh` (also allowlisted when the prefix matches):**
+
+```bash
+gh issue create --repo s1rlon/factogent --label player-feedback --label <bug|enhancement> --title "[player] <category>: <short>" --body "## Category\n…\n\n## What I was doing\n…\n\n## What went wrong\n…\n\n## Evidence (redacted)\n…"
+```
+
+`--repo=s1rlon/factogent` or `-R s1rlon/factogent` are also allowed on QA. Still **never** omit the repo.
+
+**Denied under OpenCode (even if Cloud Cursor Shell accepts them):** multiline `\` continuations; `--body "$(cat <<'EOF' …)"` / any `$(…)`; `GH_TOKEN="$(scripts/gh-app-token)" gh …`; bare `gh issue create` without `--repo`/`-R` `s1rlon/factogent`.
 
 ## Hard rules
 
