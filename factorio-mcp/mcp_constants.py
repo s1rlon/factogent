@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.56"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.57"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -83,10 +83,12 @@ SERVER_INSTRUCTIONS = (
     "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog; "
     "cliffs are entities — flags.cliff + capped cliffs sample under FoW, not tile-name "
     "alone). "
-    "Find the nearest explored entity/resource with find_nearest (vision/chart explored; "
-    "empty hit when none in explored area — not a god-view / observe substitute; "
-    "trees: filter type=tree — there is no entity named tree; cliffs: type=cliff, not "
-    "name=cliff / force=player). "
+    "Find the nearest explored entity/resource/tile with find_nearest (vision/chart "
+    "explored; empty hit when none in explored area — not a god-view / observe "
+    "substitute; trees: filter type=tree — there is no entity named tree; cliffs: "
+    "type=cliff, not name=cliff / force=player; water tiles: water=true or tile= — "
+    "not type=water; nearest water tile ≠ offshore-pump green — compose "
+    "inspect_terrain / place_preview). "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
     "multi-site scan; engine can_place_entity, explored-only; single-point may include "
     "optional reason when placeable:false; compose inspect_terrain → "
@@ -881,16 +883,23 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "find_nearest",
         "description": (
-            "Return the nearest matching entity and/or resource from (x, y) that "
-            "force player has explored (engine charted or orphan vision) within "
+            "Return the nearest matching entity, resource, and/or tile from (x, y) "
+            "that force player has explored (engine charted or orphan vision) within "
             "max_radius (default 256, hard max 1024). Requires at least one of "
-            "name / type / resource_name. Unified nearest across requested filters. "
-            "Trees: use type=tree (many prototypes; no entity named tree — name=tree "
-            "misses). Cliffs: use type=cliff (many cliff-* prototypes; usually neutral "
-            "— omit force or do not force=player; name=cliff misses). Unexplored "
-            "chunks never contribute hits. No match in explored area → ok with hit "
-            "omitted (stable empty/none), not an error. Compact hit only — not a full "
-            "observe page. Distinct from observe (≤64 local) and "
+            "name / type / resource_name / tile / water. Unified nearest across "
+            "requested filters. Trees: use type=tree (many prototypes; no entity "
+            "named tree — name=tree misses). Cliffs: use type=cliff (many cliff-* "
+            "prototypes; usually neutral — omit force or do not force=player; "
+            "name=cliff misses). Water / tile composition: use water=true (tile "
+            "names containing 'water', same heuristic as inspect_terrain "
+            "flags.water) or tile= exact prototype (e.g. water, deepwater) — do "
+            "NOT use type=water (type stays entity-type and will miss). Tile hits "
+            "have kind=tile (omit type/unit_number/amount). Nearest water tile ≠ "
+            "offshore-pump green — compose local inspect_terrain / place_preview "
+            "offshore-pump for the land edge. Unexplored chunks never contribute "
+            "hits. No match in explored area → ok with hit omitted (stable "
+            "empty/none), not an error. Compact hit only — not a full observe "
+            "page. Distinct from observe (≤64 local) and "
             "world-state.nearest_resource (in-box over one observe payload)."
         ),
         "inputSchema": {
@@ -911,12 +920,28 @@ TOOLS: list[dict[str, Any]] = [
                     "description": (
                         "Entity type filter (string or short array). "
                         "Use type=tree for any living tree; type=cliff for cliffs "
-                        "(usually neutral — do not force=player)."
+                        "(usually neutral — do not force=player). "
+                        "Not water tiles — use water=true or tile=."
                     ),
                 },
                 "resource_name": {
                     **_STRING_OR_STRING_ARRAY,
                     "description": "Resource name filter (string or short array).",
+                },
+                "tile": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": (
+                        "Exact tile prototype name filter (string or short array), "
+                        "e.g. water, deepwater. Charted tiles only."
+                    ),
+                },
+                "water": {
+                    "type": "boolean",
+                    "description": (
+                        "When true, match charted tiles whose name contains "
+                        "'water' (same heuristic as inspect_terrain flags.water). "
+                        "Omit when unused; false is rejected."
+                    ),
                 },
                 "max_radius": {
                     "type": "number",

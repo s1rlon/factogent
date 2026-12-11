@@ -26,7 +26,9 @@ Need Nauvis coast water for an offshore pump, a `crude-oil` patch, wood from tre
 
 Nauvis has **standing water** and **coast edges**. An `offshore-pump` places on the **water–land edge** (intake facing water), **not** “anywhere on open water” and **not** on dry inland tiles. Do **not** invent intake offset tables — use the engine preview via **`place_preview`**.
 
-**Place procedure SoT:** full `inspect_terrain` → `place_preview` cardinals → `move`/`place` offshore-pump + steam island lives in **`power-poles-and-steam`**. This skill only states the Nauvis water/coast **fact** and cross-links — do not restate the place workflow here. Pipe runs → **`fluid-pipe-networks`**.
+**Find water how:** from live position, **`find_nearest`** with **`water=true`** (charted-only; omit `hit` → explore/chart more, retry). Do **not** invent water coords and do **not** use entity **`type=water`**. Local refine + pump greens stay in the place procedure below.
+
+**Place procedure SoT:** full `find_nearest(water)` → `inspect_terrain` → `place_preview` cardinals → `move`/`place` offshore-pump + steam island lives in **`power-poles-and-steam`**. This skill only states the Nauvis water/coast **fact** and cross-links — do not restate the place workflow here. Pipe runs → **`fluid-pipe-networks`**.
 
 ### Oil patches
 
@@ -61,6 +63,7 @@ Nauvis has cliff bands as map entities. Shared cliff-entity mechanics (filters, 
 | MCP / mod text | What to do |
 |---|---|
 | empty `inspect_terrain` charted tallies | Uncharted — explore/`move` to chart; retry |
+| `find_nearest` `water=true` omits `hit` | No charted water in radius — explore farther; never invent coords; do not use `type=water` |
 | `place_preview` empty / not placeable | Wrong coast/facing/fog — re-`inspect_terrain`, widen cardinals scan, or explore (full place SoT: **`power-poles-and-steam`**) |
 | `cannot place` on `offshore-pump` | Not a valid water-edge tile/facing — re-preview; never “place on open water” by guess |
 | `find_nearest` / observe no `crude-oil` | Chart farther; never invent patches |

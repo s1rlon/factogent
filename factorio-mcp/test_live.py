@@ -1803,6 +1803,101 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_find_nearest_water_charted(self) -> None:
+        """#570: water=true / tile= → kind=tile; fog empty; not type=water magic.
+
+        Live gate seed: ``284042001``. Starting chart / orphan vision should expose
+        coast water near spawn (known deepwater around (-64,-57) on this seed).
+        """
+        session = McpSession()
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(move.get("isError"), move)
+
+            # water=false → bad arguments (true-only).
+            bad_false = session.request(
+                "tools/call",
+                {
+                    "name": "find_nearest",
+                    "arguments": {"x": 0, "y": 0, "water": False},
+                },
+            )["result"]
+            self.assertTrue(bad_false.get("isError"), bad_false)
+
+            # Far fog control: no charted chunks → omit hit.
+            fog = session.request(
+                "tools/call",
+                {
+                    "name": "find_nearest",
+                    "arguments": {
+                        "x": 50000.0,
+                        "y": 50000.0,
+                        "water": True,
+                        "max_radius": 64,
+                    },
+                },
+            )["result"]
+            self.assertFalse(fog.get("isError"), fog)
+            fog_obj = json.loads(fog["content"][0]["text"])
+            self.assertTrue(fog_obj.get("ok"))
+            self.assertNotIn("hit", fog_obj)
+            self.assertEqual(int(fog_obj.get("charted_chunks_searched") or 0), 0)
+            print("[live] find_nearest water far fog → empty hit")
+
+            hit = session.request(
+                "tools/call",
+                {
+                    "name": "find_nearest",
+                    "arguments": {
+                        "x": 0,
+                        "y": 0,
+                        "water": True,
+                        "max_radius": 256,
+                    },
+                },
+            )["result"]
+            self.assertFalse(hit.get("isError"), hit)
+            hit_obj = json.loads(hit["content"][0]["text"])
+            self.assertTrue(hit_obj.get("ok"))
+            if "hit" in hit_obj:
+                self.assertEqual(hit_obj["hit"].get("kind"), "tile")
+                self.assertIn("water", str(hit_obj["hit"].get("name") or ""))
+                self.assertNotIn("type", hit_obj["hit"])
+                self.assertNotIn("unit_number", hit_obj["hit"])
+                self.assertGreater(int(hit_obj.get("charted_chunks_searched") or 0), 0)
+                print(
+                    f"[live] find_nearest water=true hit@{hit_obj['hit']['position']} "
+                    f"name={hit_obj['hit'].get('name')} dist={hit_obj['hit'].get('distance')}"
+                )
+            else:
+                print("[live] find_nearest water=true: no charted water in ±256 (skip hit)")
+
+            # type=water stays entity-type (not tile magic) — expect miss or non-tile.
+            typed = session.request(
+                "tools/call",
+                {
+                    "name": "find_nearest",
+                    "arguments": {
+                        "x": 0,
+                        "y": 0,
+                        "type": "water",
+                        "max_radius": 64,
+                    },
+                },
+            )["result"]
+            self.assertFalse(typed.get("isError"), typed)
+            typed_obj = json.loads(typed["content"][0]["text"])
+            self.assertTrue(typed_obj.get("ok"))
+            if "hit" in typed_obj:
+                self.assertNotEqual(typed_obj["hit"].get("kind"), "tile")
+            print("[live] find_nearest type=water is not tile magic OK")
+        finally:
+            session.close()
+
     def test_place_preview_charted_only(self) -> None:
         """#369: place_preview charted-only; offshore-pump cardinals; fog single-point.
 
