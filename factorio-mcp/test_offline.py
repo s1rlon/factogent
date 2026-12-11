@@ -2008,23 +2008,42 @@ class TestServer(unittest.TestCase):
         self.assertIn("belt_contents", skill_inserter)
 
     def test_move_destination_validation_contract(self) -> None:
-        """Static guard (#321/#387/#389): tight sync accept + arrived before path."""
+        """Static guard (#321/#387/#389/#508/#633): tight sync accept + 1-tile floor."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
         mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         memory = (ROOT / "docs" / "memory.md").read_text(encoding="utf-8")
+        player = (ROOT / "player" / "instructions.md").read_text(encoding="utf-8")
+        qa = (ROOT / "qa" / "instructions.md").read_text(encoding="utf-8")
+        skill = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
         mod = load_server()
 
         # Mod/MCP version equality lives in test_offline_version_pins (#240).
         self.assertIn("function move.validate_goal", move_lua)
-        self.assertIn("move.PATH_GOAL_RADIUS = 1.5", move_lua)
+        self.assertIn("move.PATH_GOAL_RADIUS = 0.5", move_lua)
+        self.assertNotIn("move.PATH_GOAL_RADIUS = 1.5", move_lua)
         self.assertIn("move.VALIDATE_STAND_RADIUS = 0.5", move_lua)
         self.assertIn("move.ALREADY_THERE_RADIUS = 1.0", move_lua)
         self.assertIn("function move.is_already_there", move_lua)
         self.assertIn("function move.finish_arrived", move_lua)
         self.assertIn('status = "arrived"', move_lua)
+        self.assertIn('reason = "already_there"', move_lua)
+        # Strict < already-there (exactly 1.0 must path) — not ≤.
+        already_fn = move_lua.find("function move.is_already_there")
+        already_end = move_lua.find("function move.finish_arrived", already_fn)
+        already_body = move_lua[already_fn:already_end]
+        self.assertIn(
+            ") < (move.ALREADY_THERE_RADIUS * move.ALREADY_THERE_RADIUS)",
+            already_body,
+        )
+        self.assertNotIn(
+            ") <= (move.ALREADY_THERE_RADIUS * move.ALREADY_THERE_RADIUS)",
+            already_body,
+        )
         self.assertIn("find_non_colliding_position", move_lua)
         self.assertIn("move.VALIDATE_STAND_RADIUS,", move_lua)
         self.assertIn("is_chunk_generated", move_lua)
@@ -2067,22 +2086,38 @@ class TestServer(unittest.TestCase):
         # Docs + MCP tool prose list sync arrived + invalid destination vs async.
         self.assertIn("invalid destination", docs_api)
         self.assertIn("arrived", docs_api)
+        self.assertIn("already_there", docs_api)
         self.assertIn("VALIDATE_STAND_RADIUS", docs_api)
         self.assertIn("ALREADY_THERE_RADIUS", docs_api)
+        self.assertIn("PATH_GOAL_RADIUS` = 0.5", docs_api)
         self.assertIn("ensure_chunks_generated", docs_api)
         self.assertIn("generate-with-FoW", docs_api)
         self.assertIn("unreachable", docs_api)
         self.assertIn("stuck", docs_api)
         self.assertIn("invalid destination", readme)
         self.assertIn("arrived", readme)
+        self.assertIn("already_there", readme)
+        self.assertIn("PATH_GOAL_RADIUS=0.5", readme)
         self.assertIn("generate-with-FoW", readme)
         self.assertIn("staging-move-goal-validation-polish.md", memory)
         self.assertIn("decisions/move-goal-validation-polish.md", memory)
         self.assertIn("staging-move-chunk-frontier-fow.md", memory)
         self.assertIn("decisions/move-chunk-frontier-fow.md", memory)
+        self.assertIn("staging-move-short-floor.md", memory)
+        self.assertIn("decisions/move-short-floor.md", memory)
+        self.assertIn("1-tile floor", player)
+        self.assertIn("already_there", player)
+        self.assertIn("PATH_GOAL_RADIUS=0.5", player)
+        self.assertIn("already_there", qa)
+        self.assertIn("PATH_GOAL_RADIUS=0.5", qa)
+        self.assertIn("1-tile floor", skill)
+        self.assertIn("already_there", skill)
+        self.assertIn("PATH_GOAL_RADIUS=0.5", skill)
         move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
         self.assertIn("invalid destination", move_tool["description"])
         self.assertIn("arrived", move_tool["description"])
+        self.assertIn("already_there", move_tool["description"])
+        self.assertIn("PATH_GOAL_RADIUS=0.5", move_tool["description"])
         self.assertIn("unreachable", move_tool["description"])
         self.assertIn("FoW", move_tool["description"])
         self.assertNotIn("ungenerated/occupied", move_tool["description"])

@@ -6,11 +6,12 @@ local agent = require("agent")
 
 local move = {}
 
--- Path arrival / request_path radius only (#321 / #387) — not sync validate.
-move.PATH_GOAL_RADIUS = 1.5
--- Sync standable probe (#387 / #389) — ≪ PATH_GOAL_RADIUS; near WALK_WAYPOINT_EPS.
+-- Path arrival / request_path radius only (#321 / #508 / #633) — not sync validate.
+-- Must stay strictly < 1.0 so a 1.0-tile goal cannot be "already within radius".
+move.PATH_GOAL_RADIUS = 0.5
+-- Sync standable probe (#387 / #389) — near WALK_WAYPOINT_EPS / PATH_GOAL_RADIUS.
 move.VALIDATE_STAND_RADIUS = 0.5
--- Sync already-there short-circuit (#389) — ≤1.0 QA silent no-ops; not full path radius.
+-- Sync already-there short-circuit (#389 / #508): strict < 1.0 (exactly 1.0 must path).
 move.ALREADY_THERE_RADIUS = 1.0
 -- Mid-walk cancel recovery (#626): nearest stand within this radius (not travel).
 move.PATH_START_UNSTICK_RADIUS = 2.0
@@ -57,12 +58,22 @@ function move.is_already_there(character, goal)
   end
   local dx = character.position.x - goal.x
   local dy = character.position.y - goal.y
-  return (dx * dx + dy * dy) <= (move.ALREADY_THERE_RADIUS * move.ALREADY_THERE_RADIUS)
+  -- Strict < so distance == ALREADY_THERE_RADIUS (1.0) still paths (#508).
+  return (dx * dx + dy * dy) < (move.ALREADY_THERE_RADIUS * move.ALREADY_THERE_RADIUS)
 end
 
 function move.finish_arrived(character, goal)
+  local distance = nil
+  if character and character.valid and type(goal) == "table"
+    and type(goal.x) == "number" and type(goal.y) == "number" then
+    local dx = character.position.x - goal.x
+    local dy = character.position.y - goal.y
+    distance = math.sqrt(dx * dx + dy * dy)
+  end
   return util.ok_result({
     status = "arrived",
+    reason = "already_there",
+    distance = distance,
     move = goal,
     inventory = agent.inventory_summary(character),
     moving = agent.moving_snippet(),
