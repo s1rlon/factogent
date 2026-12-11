@@ -1,0 +1,132 @@
+# Plan: Automatic milestone selection, world-reset detection, and persistent milestone timing history (`run-monitor/`)
+
+**GitHub issue:** [#515](https://github.com/s1rlon/factogent/issues/515)  
+**After merge tip at plan author:** [#507](https://github.com/s1rlon/factogent/pull/507) @ `092f9c9` on `main`  
+**Builds on:** [#483](https://github.com/s1rlon/factogent/issues/483) (`run-monitor/` shipped in `#496`)
+
+(No `**Status:**` line — lifecycle is Issue Status + `parallel` + auditor signoff.)
+
+## Queue / parallel note
+
+- Keep label **`parallel`** on `#515` (and set Issue Status **`Todo`** while awaiting auditor signoff). Do **not** displace any play-loop critical-path `active-plan` slice.
+- Scoped strictly inside `run-monitor/` — zero overlap with `factorio-mcp/`, `factorio-api/`, `goal-stack/`, `critic/`, `world-state/`, `qa/`, `player/`, or `skill-library/`.
+
+## Goal
+
+Upgrade [`run-monitor/`](../../run-monitor/) so operators can launch `python3 run-monitor/serve.py` once with **zero `--target` flags** and get automatic full-ladder milestone tracking, automatic new-run rollover when Factorio's world resets, durable local persistence of every milestone hit time (both wall clock and Factorio game tick/time) that survives monitor restarts, and a browser **Run History** view with click-to-focus visual target and one-click Timing TSV copy. **Agents do not merge.**
+
+## Persistent store contract (`run-monitor/history.py`)
+
+- **Default path:** `<repo-root>/.cache/run-monitor-history.json` (gitignored under `.cache/`; overridable via `--store <path>`; disableable via `--no-store`).
+- **Write discipline:** atomic sibling temp-file write + `os.replace`, auto-creating parent directory when needed. Persist on every newly hit milestone, on initial run creation (once first connected poll arrives), and on world-reset archival. Catch `OSError` / `json.JSONDecodeError` cleanly, emit a path-free warning to `stderr`, and never crash polling or HTTP serving.
+- **Schema (`schema_version: 1`):**
+  ```json
+  {
+    "schema_version": 1,
+    "active_run": {
+      "run_id": "2026-12-11T10:42:00Z",
+      "started_at": "2026-12-11T10:42:00Z",
+      "started_epoch": 1796985720.0,
+      "updated_at": "2026-12-11T10:47:15Z",
+      "ended_at": null,
+      "target": null,
+      "mcp_version": "0.3.33",
+      "mod_version": "0.3.39",
+      "max_tick": 18900,
+      "last_reach_epoch": 1796986035.0,
+      "milestones": {
+        "agent-alive": {
+          "id": "agent-alive",
+          "reached_at": "2026-12-11T10:42:03Z",
+          "duration_s": 3.0,
+          "elapsed_s": 3.0,
+          "tick": 180,
+          "game_time_s": 3.0
+        }
+      }
+    },
+    "runs": []
+  }
+  ```
+- **Retention:** newest-first `runs` list capped at `MAX_HISTORY_RUNS = 50` archived runs.
+- **Privacy / hygiene:** never persist RCON host/port/password or local filesystem paths in the store file, `/api/snapshot`, or `/api/history`.
+
+## Automatic milestone selection & run lifecycle semantics
+
+1. **Zero-flag automatic mode (`--target` optional):**
+   - Running `python3 run-monitor/serve.py` with no `--target` evaluates the full shipped ladder from `goal-stack/milestones.py`, automatically focuses the first unreached milestone (`active_milestone_id`), and advances automatically as each gate passes.
+   - Explicit `--target <id>` remains supported for backwards compatibility and CLI-pinned runs.
+2. **Restart resume vs. world-reset rollover (deterministic on `tick`):**
+   - On the first connected poll with a non-null integer `tick`:
+     - If a persisted `active_run` exists and `tick >= active_run.max_tick` (same world): hydrate `run_id`, `started_at`/`started_epoch`, `last_reach_epoch`, `max_tick`, and all persisted `milestones` entries into `RunState` **before** recording newly passing milestones, so restarting `serve.py` mid-run preserves exact earlier hit timestamps and game ticks.
+     - If a persisted `active_run` exists and `tick < active_run.max_tick` (fresh world after `reset-qa-world.sh` / new save): archive the prior `active_run` into `runs` (setting `ended_at` to its `updated_at`), and begin a fresh `active_run` at `ts_now` / `tick`.
+   - During steady-state polling, if a connected poll observes `tick is not None` and `self._max_tick is not None` and `tick < self._max_tick`:
+     - Archive the current run (preserving all reached milestones), clear milestone records and stall fingerprint, reset `started_at` and `last_reach_at` to `ts_now`, and start a fresh `active_run` automatically.
+   - Ignore `tick is None` for reset comparison so transient/missing fields never trigger spurious rollovers.
+3. **Client-side visual target focus (zero write endpoints):**
+   - In `run-monitor/index.html`, clicking any milestone row sets/clears a browser-local visual target (`localStorage`, defaulting to `Auto — full ladder` unless CLI `--target` is pinned).
+   - Scopes the header progress bar (`reached / N`) and target highlight visually in the browser while keeping the server 100% read-only (`GET`/`HEAD` only).
+
+## In scope
+
+- **`run-monitor/history.py`** (new domain module):
+  - `RunHistoryStore` with `load()`, `save_active(...)`, `archive_active(...)`, `list_runs()`, atomic write (`os.replace`), `MAX_HISTORY_RUNS = 50`, and safe fallback on missing/corrupt/unwritable paths.
+  - Pure helper `format_timing_tsv(run_record)` (matching `qa/instructions.md` Timing TSV columns: `milestone_id\treached_at_iso\tduration_s_from_prior\tnote`).
+- **`run-monitor/state.py`**:
+  - Integrate optional `history: RunHistoryStore | None = None`.
+  - Record `reached_tick` (`tick`) and `game_time_s` (`round(tick / 60.0, 1)` when `tick is not None`, else `None`) on every newly hit milestone.
+  - Implement restart-resume hydration and live world-reset rollover (`tick < max_tick`).
+  - Expose `run_id`, `max_tick`, `history_count`, `store_enabled`, and per-milestone `tick` / `game_time_s` in `/api/snapshot` (no filesystem paths), plus `history_snapshot()` for `GET /api/history`.
+- **`run-monitor/serve.py`**:
+  - Add `--store <path>` (default `<repo-root>/.cache/run-monitor-history.json`) and `--no-store` CLI flags.
+  - Add read-only `GET`/`HEAD /api/history` endpoint returning sanitized `{active_run, runs, store_enabled}` JSON (keep `405` on mutating methods).
+- **`run-monitor/index.html`**:
+  - Show both wall hit time (`reached_at` / `+split`) and game time (`game_time_s` / `tick`) on each reached milestone.
+  - Add click-to-focus visual target toggle on milestone rows (+ "Auto" reset pill) backed by `localStorage`.
+  - Add a **Run History** panel/drawer reading `/api/history` with run selector, milestone hit-time table, and a one-click **Copy Timing TSV** button (all DOM updates via `textContent`/`createElement`, zero `innerHTML`).
+- **`run-monitor/test_history.py`** (new dedicated offline unittest file — avoids bloating `test_run_monitor.py`):
+  - Atomic save/load round-trip, retention cap (`MAX_HISTORY_RUNS`), corrupt/missing/unwritable store resilience.
+  - Restart resume (`tick >= max_tick`) preserves original `reached_at` / `duration_s` / `tick` / `game_time_s`.
+  - World-reset rollover (`tick < max_tick`) archives prior run and resets live milestone state cleanly.
+  - `tick is None` never triggers false rollover.
+  - `GET /api/history` (and `HEAD`, `405` on `POST`) returns sanitized data with zero host paths or secrets.
+  - `format_timing_tsv` output check.
+- **`run-monitor/README.md`**:
+  - Update Quickstart (lead with zero-flag `python3 run-monitor/serve.py`), CLI flags (`--store`, `--no-store`), automatic world-reset rollover, restart resume, `GET /api/history`, and Run History UI.
+- **Module shape:** new `run-monitor/history.py` + `run-monitor/test_history.py` keep Python modules cleanly split by domain (no kitchen-sink megafile); Offline CI already discovers `run-monitor/`.
+
+## Out of scope
+
+- Any mutating HTTP endpoints (`POST`/`PUT`/`DELETE`) or server-side target switching.
+- Writing run history to ai-memory or git-committed files (`.cache/` local disposable JSON only).
+- Changes to `factorio-mcp/`, `factorio-api/`, `goal-stack/`, `critic/`, `qa/`, `player/`, or `skill-library/`.
+- Merging (agents do not merge).
+
+## Player skills
+
+- **N/A** — human-only local monitor persistence and UI. Adds no MCP tools, modifies no game/mod behavior, and is completely invisible to `player/` and `qa/` agents.
+
+## Steps
+
+1. Wait for auditor **`Plan signoff: SIGNOFF`** on `#515`.
+2. Create `run-monitor/history.py` implementing `RunHistoryStore` (atomic JSON persistence, retention cap, error resilience, `format_timing_tsv`).
+3. Update `run-monitor/state.py` to record `tick` / `game_time_s`, hydrate on restart resume, roll over on world reset (`tick < max_tick`), and expose `history_snapshot()`.
+4. Update `run-monitor/serve.py` with `--store` / `--no-store` flags and read-only `GET`/`HEAD /api/history`.
+5. Update `run-monitor/index.html` with wall + game hit times, click-to-focus client-side visual target, and the Run History panel + Copy Timing TSV button (`node --check` on inline JS).
+6. Add `run-monitor/test_history.py` and update `run-monitor/README.md`.
+7. Open a `feat(run-monitor):` PR referencing `#515`, this plan, and the auditor signoff Issue; verify Offline CI green; different-agent review; consultant merges.
+
+## Done when
+
+- [ ] Auditor **`Plan signoff: SIGNOFF`** recorded for `#515`.
+- [ ] `python3 run-monitor/serve.py` (no `--target`) automatically tracks the full ladder and persists every milestone hit (`reached_at`, `duration_s`, `elapsed_s`, `tick`, `game_time_s`) atomically to `.cache/run-monitor-history.json`.
+- [ ] Restarting `serve.py` on the same world preserves prior hit times; resetting Factorio's world (`tick` drop) automatically archives the previous run and starts a fresh run.
+- [ ] `GET /api/history` and `/api/snapshot` remain strictly read-only (`405` on mutating methods) and expose zero RCON credentials or host filesystem paths.
+- [ ] UI renders wall + game hit times, click-to-focus visual target, and Run History + Copy Timing TSV using safe DOM builders (no `innerHTML`).
+- [ ] Offline CI green (`.github/workflows/ci.yml`, including `run-monitor` suite); `node --check` passes on inline JS; agents do not merge.
+
+## Risks / open questions
+
+- **Reloading an older save with a lower tick:** a strict `tick < max_tick` drop treats any backward tick jump (including loading an earlier save) as a new run and archives the prior one — desirable for fresh QA runs (`reset-qa-world.sh` starts near tick `0`) and non-destructive since the prior run stays in `runs`.
+- **Two runs starting on the exact same second:** suffix `run_id` deterministically if a collision ever occurs in tests or fast resets.
+- **Line budget:** Python changes (`history.py`, `state.py`, `serve.py`, `test_history.py`) stay compact and cleanly split; UI additions in `index.html` should stay focused and readable.
