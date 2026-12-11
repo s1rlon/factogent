@@ -35,7 +35,7 @@ Need concrete tiles/items or engine intermediates already chosen by the caller (
    - **Items** — **`insert`** into `inventory=input` (or compose **`inserter-mechanics`** / belts / chests). Never `insert` into crafter `output` (`cannot insert`).
    - **Fluids** — **`water`** (concrete) and **`lubricant`** (electric-engine) move only through **pipes** into live **`observe`** `fluidboxes[]` ports. There is **no** MCP fluid `insert`/`take`. Compose **`fluid-pipe-networks`** (and coast water / chem lubricant producers from sibling skills). Confirm fluid **`name`/`amount`** from live boxes — empty omit means empty, not “assume water.”
 7. **Poll** — **`get_entity_inventory`** / **`observe`** `status` / **`observe_counts`** until `output` holds the product. Assemblers are real-time; do not assume same-tick craft. Bound the wait; if idle, check power, recipe, item input, and fluidboxes.
-8. **`take`** the product from `output` into character main (or leave continuous inserter take to feed skills).
+8. **`take`** the product from `output` into character main — omit `count` to take all available (capped at 1000) — or leave continuous inserter take to feed skills.
 
 Do **not** mint per-item tip skills (`concrete-*`, `engine-unit-*`, `electric-engine-*`) or planet-prefixed twins. Hazard / refined concrete variants use the same `recipe=` parameter pattern when unlocked — do not spawn sibling skill IDs.
 

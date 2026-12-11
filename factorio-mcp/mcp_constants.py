@@ -41,6 +41,8 @@ SERVER_INSTRUCTIONS = (
     "character inventory contents matter. "
     "Use insert/take/get_entity_inventory for reachable machines (burner drill fuel only; "
     "stone furnace fuel+input+output; lab input via lab_input; chests as output). "
+    "insert count defaults to 1; omit take count to empty that item from the inventory "
+    "(capped at 1000). "
     "Configure assembling-machine recipes with set_recipe (omit/empty recipe clears); "
     "smelt furnaces with insert (auto-recipe); compose move when out of range. "
     "Crafter output is take-only — insert into furnace/assembler/silo output returns "
@@ -125,7 +127,7 @@ _ITEM_FILTER_ENUM = (
     "hand-craftable",
 )
 
-_ENTITY_INV_WRITE_PROPERTIES: dict[str, Any] = {
+_ENTITY_INV_WRITE_BASE: dict[str, Any] = {
     "x": {"type": "number", "description": "Target entity x coordinate."},
     "y": {"type": "number", "description": "Target entity y coordinate."},
     "item": {"type": "string", "description": "Item prototype name to move."},
@@ -134,12 +136,6 @@ _ENTITY_INV_WRITE_PROPERTIES: dict[str, Any] = {
         "description": "Machine inventory key: fuel, input, or output.",
         "enum": ["fuel", "input", "output"],
     },
-    "count": {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 1000,
-        "description": "Items to move (default 1, max 1000).",
-    },
     "name": {
         "type": "string",
         "description": "Optional entity prototype name filter.",
@@ -147,6 +143,29 @@ _ENTITY_INV_WRITE_PROPERTIES: dict[str, Any] = {
     "surface": {
         "type": "string",
         "description": "Surface name (default nauvis).",
+    },
+}
+
+_ENTITY_INV_INSERT_PROPERTIES: dict[str, Any] = {
+    **_ENTITY_INV_WRITE_BASE,
+    "count": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "description": "Items to move (default 1, max 1000).",
+    },
+}
+
+_ENTITY_INV_TAKE_PROPERTIES: dict[str, Any] = {
+    **_ENTITY_INV_WRITE_BASE,
+    "count": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "description": (
+            "Items to move (max 1000). Omit to take all available of that item "
+            "in the targeted machine inventory (capped at 1000)."
+        ),
     },
 }
 
@@ -358,11 +377,12 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Move items from the agent character main inventory into a reachable "
             "player-force machine inventory (fuel / input / output). "
+            "Optional count defaults to 1 (max 1000). "
             "Compose move first when out of range. No teleport; no free items."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": dict(_ENTITY_INV_WRITE_PROPERTIES),
+            "properties": dict(_ENTITY_INV_INSERT_PROPERTIES),
             "required": ["x", "y", "item", "inventory"],
             "additionalProperties": False,
         },
@@ -372,13 +392,15 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Move items from a reachable player-force machine inventory "
             "(fuel / input / output) into the agent character main inventory. "
+            "Optional count: omit to take all available of that item in the "
+            "inventory (capped at 1000); explicit count is all-or-nothing. "
             "Machine inventories only — ground piles / resources / trees use mine, "
             "not take (aiming at a pile returns no entity). "
             "Compose move first when out of range. No teleport."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": dict(_ENTITY_INV_WRITE_PROPERTIES),
+            "properties": dict(_ENTITY_INV_TAKE_PROPERTIES),
             "required": ["x", "y", "item", "inventory"],
             "additionalProperties": False,
         },

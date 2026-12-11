@@ -30,7 +30,7 @@ Need a furnace placed or powered, or need `steel-plate` from held / available `i
    - **Electric** (`electric-furnace`) — needs electricity; **no** fuel `insert`. Compose skill **`power-poles-and-steam`** (steam island + poles) so the furnace shares a live electric network with a generator. Do **not** duplicate steam/pole place steps here; do **not** invent free power.
 7. **Load input** — **`insert`** `item=iron-plate`, `inventory=input` (for steel). Furnaces auto-pick the smelting recipe from input — there is **no** furnace **`set_recipe`**. Never `insert` into furnace `output` — crafter output is take-only (`cannot insert`).
 8. **Poll** — **`get_entity_inventory`** (and optionally **`observe_counts`**) until `output` has `steel-plate`. Furnaces are real-time; do not assume same-tick products. Bound the wait; if empty after a long poll, check fuel/power/input and reload.
-9. **`take`** `steel-plate` from `output` into character main.
+9. **`take`** `steel-plate` from `output` into character main — omit `count` to take all available plates (capped at 1000).
 
 Cross-link early iron/copper plate loops to `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates`. Cross-link electric power to **`power-poles-and-steam`** only — no nested steam tutorial in this skill.
 
