@@ -6,13 +6,15 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.48"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.49"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
 CHARACTER_BUILD_DISTANCE = 10
 CHARACTER_REACH_DISTANCE = 10
 CHARACTER_RESOURCE_REACH_DISTANCE = 2.7
+# F-like ground pickup radius (character prototype item_pickup_distance).
+CHARACTER_ITEM_PICKUP_DISTANCE = 1.0
 # running_speed tiles/tick; at 60 UPS ≈ 9 tiles/s (positions quantize to 1/256).
 CHARACTER_RUNNING_SPEED_TILES_PER_TICK = 0.15
 CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS = 9.0
@@ -40,8 +42,8 @@ SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, inspect_terrain, find_nearest, "
     "place_preview, get_craft_queue, get_research, get_item) and "
-    "write (place, insert, take, mine, craft, set_research, set_recipe, rotate, flip, "
-    "move, chat) on "
+    "write (place, insert, take, mine, pickup_items, craft, set_research, set_recipe, "
+    "rotate, flip, move, chat) on "
     "the visible mod-managed agent character. "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
     "(status/answers for co-present humans; never secrets/PII/RCON). "
@@ -86,9 +88,11 @@ SERVER_INSTRUCTIONS = (
     "multi-site scan; engine can_place_entity, explored-only; compose inspect_terrain → "
     "place_preview → move/place — green ≠ items+reach; inserter station wagon preview "
     "is not pump multi-site greens). "
-    "Drills dump ore at drop_position — take from a collector chest/belt or hand-mine "
-    "piles/resources/trees with mine (nil unit_number tick re-resolve); never take from "
-    "drill output or aim take at ground piles. Prefer these over raw RCON. "
+    "Drills dump ore at drop_position — take from a collector chest/belt, clear ground "
+    "piles with pickup_items (character-centered item_pickup_distance "
+    f"≈{CHARACTER_ITEM_PICKUP_DISTANCE:g}; compose move first), or hand-mine "
+    "resources/trees/buildings with mine (nil unit_number tick re-resolve); never take "
+    "from drill output or aim take at ground piles. Prefer these over raw RCON. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters. "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
@@ -128,6 +132,7 @@ ACTION_TOOLS = frozenset(
         "insert",
         "take",
         "mine",
+        "pickup_items",
         "craft",
         "get_research",
         "get_item",
@@ -439,9 +444,9 @@ TOOLS: list[dict[str, Any]] = [
             "(fuel / input / output) into the agent character main inventory. "
             "Optional count: omit to take all available of that item in the "
             "inventory (capped at 1000); explicit count is all-or-nothing. "
-            "Machine inventories only — ground piles / resources / trees use mine, "
-            "not take (aiming at a pile returns no entity). "
-            "Compose move first when out of range. No teleport."
+            "Machine inventories only — ground piles use pickup_items (preferred) "
+            "or mine; resources / trees use mine — not take (aiming at a pile "
+            "returns no entity). Compose move first when out of range. No teleport."
         ),
         "inputSchema": {
             "type": "object",
@@ -456,9 +461,10 @@ TOOLS: list[dict[str, Any]] = [
             "Time-gated progressive mining_state of one real entity at (x, y) — "
             "resources, trees, item-on-ground piles, and placed minable buildings "
             "(belts, inserters, poles, pipes, machines, …; loot → character main). "
-            "Mining a placed entity is expected pickup/deconstruct when "
-            "rearranging — no separate pickup tool. Pile/resource whose position "
-            "sits inside another player-force building collision → sync "
+            "Prefer pickup_items for loose ground piles (F-like, character-centered). "
+            "Mining a placed entity is expected building pickup/deconstruct when "
+            "rearranging — no separate building-deconstruct tool. Pile/resource whose "
+            "position sits inside another player-force building collision → sync "
             "'blocked by entity (<name>)' (do not start mining); intentional "
             "pickup uses name=<building prototype> or an aim that selects the "
             "building. duration is seconds "
@@ -517,6 +523,30 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "pickup_items",
+        "description": (
+            "Sync F-like collect of loose item-on-ground / item-entity piles near "
+            "the agent character (vanilla item_pickup_distance "
+            f"≈{CHARACTER_ITEM_PICKUP_DISTANCE:g} tile; live prototype when readable). "
+            "No (x,y) aim, no duration, no mining_state — inserts into character "
+            "main; inventory-full leaves remainder on the ground. Empty area → ok "
+            "with empty picked. Buildings / resources / trees are untouched "
+            "(use mine for those). Compose move first so the character stands "
+            "within ≈1 tile of the piles. remaining = still-present pile count "
+            "in the same radius after the call."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
             "additionalProperties": False,
         },
     },
