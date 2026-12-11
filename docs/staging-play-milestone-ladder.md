@@ -2,7 +2,7 @@
 
 **Status:** staging for local/PM ingest (cloud-originated).  
 **Target path:** `decisions/play-milestone-ladder.md` in workspace `default` / project `factogent`.  
-**Related:** [#459](https://github.com/s1rlon/factogent/issues/459), [#461](https://github.com/s1rlon/factogent/issues/461), [#462](https://github.com/s1rlon/factogent/issues/462), [#464](https://github.com/s1rlon/factogent/issues/464), [#509](https://github.com/s1rlon/factogent/issues/509), [#510](https://github.com/s1rlon/factogent/issues/510), [#511](https://github.com/s1rlon/factogent/issues/511), [#512](https://github.com/s1rlon/factogent/issues/512), [#463](https://github.com/s1rlon/factogent/issues/463), [`docs/milestones.md`](milestones.md), [#451](https://github.com/s1rlon/factogent/issues/451).  
+**Related:** [#459](https://github.com/s1rlon/factogent/issues/459), [#461](https://github.com/s1rlon/factogent/issues/461), [#462](https://github.com/s1rlon/factogent/issues/462), [#464](https://github.com/s1rlon/factogent/issues/464), [#514](https://github.com/s1rlon/factogent/issues/514), [#509](https://github.com/s1rlon/factogent/issues/509), [#510](https://github.com/s1rlon/factogent/issues/510), [#511](https://github.com/s1rlon/factogent/issues/511), [#512](https://github.com/s1rlon/factogent/issues/512), [#463](https://github.com/s1rlon/factogent/issues/463), [`docs/milestones.md`](milestones.md), [#451](https://github.com/s1rlon/factogent/issues/451).  
 **Procedures:** [`memory.md`](memory.md) § Harnesses / Staging convention.
 
 When a local/PM session can reach ai-memory MCP, create that page with the body below (H1 title included). This file may then be marked ingested or removed in a follow-up docs PR if it would only duplicate the memory page.

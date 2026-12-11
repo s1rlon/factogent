@@ -72,6 +72,13 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 | `rocket-silo-active` | Powered `rocket-silo` fed with `processing-unit`, `low-density-structure`, and `rocket-fuel` | Deep late-Nauvis supply chain integration | Uses existing `place` / `insert` / `observe` / `get_entity_inventory` (see `skill-library/rocket-silo-and-launch`) |
 | `space-science-online` | First rocket launch + working space platform producing `space-science-pack` | Orbital logistics and platform construction | Predicate reads existing live MCP (`get_state.surface_count`, `observe`, `get_entity_inventory`, `get_research`); write MCP verbs for rocket/starter-pack launch, cargo-landing-pad requests, and remote platform build stay future MCP slices |
 
+### Tier 4b — Late-Nauvis science (required before Aquilo)
+
+| Milestone ID | Target | What it proves | Dependencies / MCP notes |
+|---|---|---|---|
+| `production-science-automated` | Automated purple science (`electric-furnace` + `productivity-module` + `rail` → `production-science-pack`) | High-throughput late-Nauvis manufacturing & module/rail sub-lines | Verifiable with existing live MCP (`observe`, `get_entity_inventory`, `get_research`); exact recipe assert once [#505](https://github.com/s1rlon/factogent/issues/505) exposes `recipe` |
+| `utility-science-automated` | Automated yellow science (`processing-unit` + `flying-robot-frame` + `low-density-structure` → `utility-science-pack`) | High-tech Nauvis supply chains needed for logistic network & `planet-discovery-aquilo` | Verifiable with existing live MCP (`observe`, `get_entity_inventory`, `get_research`); exact recipe assert once [#505](https://github.com/s1rlon/factogent/issues/505) exposes `recipe` |
+
 ### Tier 5 — Post-Nauvis planets & Space Age endgame (north star)
 
 Each post-Nauvis planet follows a three-gate progression: **Planet Crafter → Planet End Resource → Planet Science Pack** (all gated on multi-surface topology [#193](https://github.com/s1rlon/factogent/issues/193) and interplanetary platform transport MCP; Aquilo also needs tile/ice-platform placement MCP).
@@ -94,6 +101,7 @@ To keep every feature PR small and reviewable (≪ 500 lines net; [`workflow.md`
 | **Slice 2** | `logistic-science-automated`, `steel-smelting-online` | [#461](https://github.com/s1rlon/factogent/issues/461) · [`plans/461-green-science-and-steel.md`](plans/461-green-science-and-steel.md) |
 | **Slice 3** | `chemical-science-automated`, `defense-automated` (#97), `robotics-online` (#96) | [#462](https://github.com/s1rlon/factogent/issues/462) · [`plans/462-midgame-nauvis-milestones.md`](plans/462-midgame-nauvis-milestones.md) |
 | **Slice 4** | `rocket-silo-active`, `space-science-online` | [#464](https://github.com/s1rlon/factogent/issues/464) · [`plans/464-nauvis-exit-milestones.md`](plans/464-nauvis-exit-milestones.md) |
+| **Slice 4b (Late-Nauvis)** | `production-science-automated`, `utility-science-automated` | [#514](https://github.com/s1rlon/factogent/issues/514) · [`plans/514-production-and-utility-science.md`](plans/514-production-and-utility-science.md) |
 | **Slice 5a (Vulcanus)** | `vulcanus-foundry-online`, `vulcanus-tungsten-online`, `metallurgic-science-automated` | [#509](https://github.com/s1rlon/factogent/issues/509) · [`plans/509-vulcanus-milestones.md`](plans/509-vulcanus-milestones.md) |
 | **Slice 5b (Fulgora)** | `fulgora-em-plant-online`, `fulgora-superconductor-online`, `electromagnetic-science-automated` | [#510](https://github.com/s1rlon/factogent/issues/510) · [`plans/510-fulgora-milestones.md`](plans/510-fulgora-milestones.md) |
 | **Slice 5c (Gleba)** | `gleba-biochamber-online`, `gleba-carbon-fiber-online`, `agricultural-science-automated` | [#511](https://github.com/s1rlon/factogent/issues/511) · [`plans/511-gleba-milestones.md`](plans/511-gleba-milestones.md) |

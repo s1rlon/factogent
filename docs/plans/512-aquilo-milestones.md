@@ -1,7 +1,7 @@
 # Plan: Tier 5d Aquilo play milestones (cryogenic plant, quantum processor, cryogenic science)
 
 **GitHub issue:** [#512](https://github.com/s1rlon/factogent/issues/512)  
-**Prerequisite:** Inner-planet Slices 5a–5c ([#509](https://github.com/s1rlon/factogent/issues/509), [#510](https://github.com/s1rlon/factogent/issues/510), [#511](https://github.com/s1rlon/factogent/issues/511)), multi-surface player topology ([#193](https://github.com/s1rlon/factogent/issues/193)), interplanetary platform transport MCP, and tile/ice-platform placement MCP (Aquilo insulation). Full ladder: [`docs/milestones.md`](../milestones.md).
+**Prerequisite:** Late-Nauvis purple/yellow science ([#514](https://github.com/s1rlon/factogent/issues/514)) and inner-planet Slices 5a–5c ([#509](https://github.com/s1rlon/factogent/issues/509), [#510](https://github.com/s1rlon/factogent/issues/510), [#511](https://github.com/s1rlon/factogent/issues/511)), multi-surface player topology ([#193](https://github.com/s1rlon/factogent/issues/193)), interplanetary platform transport MCP, and tile/ice-platform placement MCP (Aquilo insulation). Full ladder: [`docs/milestones.md`](../milestones.md).
 
 (No `**Status:**` line — lifecycle is Issue Status + `active-plan` + auditor signoff.)
 
