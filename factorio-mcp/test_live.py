@@ -516,6 +516,25 @@ def _fixture_item_on_ground(x: float, y: float, item: str, count: int) -> None:
     assert "ok" in out, f"fixture pile failed: {out!r}"
 
 
+def _fixture_belt_line_items(
+    x: float, y: float, line_index: int, item: str, count: int
+) -> None:
+    """Test-only: put items onto one transport line of a nearby belt (#583)."""
+    lua = (
+        f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local e=surf.find_entities_filtered{{name='transport-belt',"
+        f"position={{x={x},y={y}}},radius=0.6}}[1];"
+        f"if not (e and e.valid) then rcon.print('no-belt'); return end;"
+        f"local line=e.get_transport_line({int(line_index)});"
+        f"if not line then rcon.print('no-line'); return end;"
+        f"line.clear();"
+        f"local ok=line.insert_at_back({{name='{item}',count={int(count)}}});"
+        f"rcon.print(ok and 'ok' or 'fail')"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"fixture belt line failed: {out!r}"
+
+
 def _count_named_nearby(name: str, x: float, y: float, radius: float = 1.5) -> int:
     """Test-only: count entities named `name` near (x,y)."""
     lua = (
@@ -4276,6 +4295,139 @@ class TestLive(unittest.TestCase):
                     _destroy_nearby(name, x, y)
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] pickup teardown warn: {exc}")
+            session.close()
+
+    def test_observe_belt_contents_lanes(self) -> None:
+        """#583 Option A: observe belt_contents per-lane + total from transport lines."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(12):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            self.assertGreater(_insert_main_items("transport-belt", 2), 0)
+
+            belt_pos = None
+            for ox, oy in ((6.5, 0.5), (8.5, 2.5), (-6.5, 0.5), (0.5, 6.5)):
+                session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": ox - 2.0, "y": oy}},
+                )
+                for _ in range(16):
+                    time.sleep(0.3)
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = (
+                        json.loads(state["result"]["content"][0]["text"]).get("agent")
+                        or {}
+                    )
+                    if not agent.get("moving"):
+                        break
+                place = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": "transport-belt",
+                            "x": ox,
+                            "y": oy,
+                            "direction": "east",
+                        },
+                    },
+                )["result"]
+                if not place.get("isError", False):
+                    obj = json.loads(place["content"][0]["text"])
+                    belt_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("transport-belt", belt_pos[0], belt_pos[1]))
+                    break
+
+            if belt_pos is None:
+                self.skipTest("could not place transport-belt (map-tolerant)")
+
+            bx, by = belt_pos
+            # Line 1 = left; seed iron-ore on left only.
+            _fixture_belt_line_items(bx, by, 1, "iron-ore", 2)
+
+            observe = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": bx,
+                        "y": by,
+                        "radius": 4,
+                        "name": "transport-belt",
+                    },
+                },
+            )["result"]
+            self.assertFalse(observe.get("isError", False), observe)
+            body = json.loads(observe["content"][0]["text"])
+            belts = [
+                e
+                for e in (body.get("entities") or [])
+                if e.get("name") == "transport-belt"
+                and abs(float(e["position"]["x"]) - bx) < 0.2
+                and abs(float(e["position"]["y"]) - by) < 0.2
+            ]
+            self.assertTrue(belts, body)
+            bc = belts[0].get("belt_contents")
+            self.assertIsInstance(bc, dict, belts[0])
+            lanes = bc.get("lanes") or []
+            self.assertEqual(len(lanes), 2, bc)
+            sides = {lane.get("side") for lane in lanes}
+            self.assertEqual(sides, {"left", "right"}, bc)
+            left = next(lane for lane in lanes if lane.get("side") == "left")
+            right = next(lane for lane in lanes if lane.get("side") == "right")
+            left_items = left.get("items") or []
+            self.assertTrue(
+                any(
+                    it.get("name") == "iron-ore" and int(it.get("count") or 0) >= 1
+                    for it in left_items
+                ),
+                left,
+            )
+            self.assertEqual(right.get("items") or [], [], right)
+            total = bc.get("total") or []
+            self.assertTrue(
+                any(
+                    it.get("name") == "iron-ore" and int(it.get("count") or 0) >= 1
+                    for it in total
+                ),
+                total,
+            )
+
+            # Measured max for transport-belt should be 2.
+            max_idx = _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local e=surf.find_entities_filtered{{name='transport-belt',"
+                f"position={{x={bx},y={by}}},radius=0.6}}[1];"
+                f"rcon.print(tostring(e and e.get_max_transport_line_index() or -1))"
+            )
+            self.assertEqual(int(max_idx.strip()), 2, max_idx)
+            print("[live] observe belt_contents lanes ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] belt_contents teardown warn: {exc}")
             session.close()
 
 

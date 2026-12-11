@@ -1790,6 +1790,51 @@ class TestServer(unittest.TestCase):
         self.assertIn("assembler", skill_pickup.lower())
         self.assertIn("blocked by entity", skill_drill)
 
+    def test_observe_belt_contents_contract(self) -> None:
+        """Static guard (#583): belt_contents enrichment + skill honesty."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        detail_lua = (mod_dir / "observe_entity_detail.lua").read_text(encoding="utf-8")
+        counts_lua = (mod_dir / "observe_counts.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        skill_belts = (
+            ROOT / "skill-library" / "belt-lanes-and-splitters" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_feed = (
+            ROOT / "skill-library" / "machine-to-machine-feed" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_inserter = (
+            ROOT / "skill-library" / "inserter-mechanics" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("get_max_transport_line_index", detail_lua)
+        self.assertIn("get_transport_line", detail_lua)
+        self.assertIn("get_contents", detail_lua)
+        self.assertIn("belt_contents", detail_lua)
+        self.assertIn("defines.transport_line", detail_lua)
+        self.assertIn("left_underground", detail_lua)
+        self.assertIn("secondary_left", detail_lua)
+        # observe_counts must stay free of belt item tallies (Option E OOS).
+        self.assertNotIn("belt_contents", counts_lua)
+        self.assertNotIn("get_transport_line", counts_lua)
+
+        self.assertIn("belt_contents", docs_api)
+        self.assertIn("#583", docs_api)
+        self.assertIn("belt_contents", readme)
+
+        observe_tool = next(t for t in mod.TOOLS if t["name"] == "observe")
+        self.assertIn("belt_contents", observe_tool["description"])
+        self.assertIn("get_transport_line", observe_tool["description"])
+
+        self.assertIn("belt_contents", skill_belts)
+        self.assertNotIn("verify with **`observe`** (items on the belt)", skill_belts)
+        self.assertNotIn("use observe for items-on-belt", skill_belts)
+        self.assertIn("belt_contents", skill_feed)
+        self.assertNotIn("observe-only belt flow", skill_feed)
+        self.assertNotIn("plus **`observe`** items on belts", skill_feed)
+        self.assertIn("belt_contents", skill_inserter)
+
     def test_move_destination_validation_contract(self) -> None:
         """Static guard (#321/#387/#389): tight sync accept + arrived before path."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"

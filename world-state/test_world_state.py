@@ -9,6 +9,9 @@ from typing import Any
 from collect import collect_observe
 from find import nearest_resource, richest_resource, resources_by_name
 from models import (
+    BeltContentsRef,
+    BeltLaneItemRef,
+    BeltLaneRef,
     EntityRef,
     ItemStackRef,
     FluidBoxConnectionRef,
@@ -353,6 +356,87 @@ class ParseTests(unittest.TestCase):
                 "position": {"x": 0.0, "y": 0.0},
                 "ghost": False,
                 "stack": {"name": "iron-plate"},
+            }
+        ]
+        bad["matched"] = 1
+        bad["returned"] = 1
+        with self.assertRaises(WorldStateError):
+            observation_from_result(bad)
+
+    def test_parse_belt_contents_optional(self) -> None:
+        """Optional #583 belt_contents on belt-family observe rows."""
+        payload = _canned_observe(with_resources=False)
+        payload["entities"] = [
+            {
+                "name": "transport-belt",
+                "type": "transport-belt",
+                "position": {"x": 5.5, "y": 0.5},
+                "ghost": False,
+                "direction": "east",
+                "belt_contents": {
+                    "lanes": [
+                        {
+                            "index": 1,
+                            "side": "left",
+                            "items": [{"name": "iron-ore", "count": 3}],
+                        },
+                        {"index": 2, "side": "right", "items": []},
+                    ],
+                    "total": [{"name": "iron-ore", "count": 3}],
+                },
+            }
+        ]
+        payload["matched"] = 1
+        payload["returned"] = 1
+        obs = observation_from_result(payload)
+        row = obs.entities[0]
+        self.assertIsInstance(row.belt_contents, BeltContentsRef)
+        assert row.belt_contents is not None
+        self.assertEqual(len(row.belt_contents.lanes), 2)
+        left = row.belt_contents.lanes[0]
+        self.assertIsInstance(left, BeltLaneRef)
+        self.assertEqual(left.index, 1)
+        self.assertEqual(left.side, "left")
+        self.assertEqual(left.items, (BeltLaneItemRef(name="iron-ore", count=3),))
+        self.assertEqual(row.belt_contents.lanes[1].items, ())
+        self.assertEqual(
+            row.belt_contents.total,
+            (BeltLaneItemRef(name="iron-ore", count=3),),
+        )
+        # Empty belt still has the field with empty items/total.
+        payload["entities"][0]["belt_contents"] = {
+            "lanes": [
+                {"index": 1, "side": "left", "items": []},
+                {"index": 2, "side": "right", "items": []},
+            ],
+            "total": [],
+        }
+        empty = observation_from_result(payload).entities[0].belt_contents
+        assert empty is not None
+        self.assertEqual(empty.total, ())
+        self.assertEqual(empty.lanes[0].items, ())
+        # Legacy non-belt rows omit the field.
+        legacy = _canned_observe(with_resources=False)
+        legacy["entities"] = [
+            {
+                "name": "stone-furnace",
+                "type": "furnace",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+            }
+        ]
+        legacy["matched"] = 1
+        legacy["returned"] = 1
+        self.assertIsNone(observation_from_result(legacy).entities[0].belt_contents)
+        # Invalid belt_contents rejected.
+        bad = _canned_observe(with_resources=False)
+        bad["entities"] = [
+            {
+                "name": "transport-belt",
+                "type": "transport-belt",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+                "belt_contents": {"lanes": []},
             }
         ]
         bad["matched"] = 1

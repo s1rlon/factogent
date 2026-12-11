@@ -12,7 +12,7 @@ Keep items moving **between machines** (and optional **chests** / **belts**) wit
 | Skill | Role here |
 |---|---|
 | `inserter-mechanics` | Place/fuel/verify inserters; pickup→drop facing; insertion limits |
-| `belt-lanes-and-splitters` | Place belts/splitters; two lanes; observe-only belt flow |
+| `belt-lanes-and-splitters` | Place belts/splitters; two lanes; observe `belt_contents` for belt flow |
 | (chests in this skill) | Buffer / inventory endpoints — MCP `output` key |
 
 **Parameters** (caller supplies; this skill does not pick goals):
@@ -34,12 +34,12 @@ Need **continuous** solid-item handoff from a producer (or buffer) into a consum
 2. **`get_item` / `get_inventory`** — unlock and stock chosen `inserter_name` (and optional `belt_name` / `chest_name`). Craft/gather first; never invent. Re-`get_research` if locked.
 3. **Pick a handoff shape** (mechanics only — caller chooses which; this skill does not rank layouts):
    - **Direct inserter** — place one inserter so observe `pickup_position` hits the source inventory face and `drop_position` hits the destination. Follow **`inserter-mechanics`** for place/`direction`/burner fuel/verify.
-   - **Belt path** — source → inserter onto belt → belt run (optional splitter) → inserter into destination. Follow **`belt-lanes-and-splitters`** for place + lane/splitter rules. Belts have **no** MCP `fuel`/`input`/`output` — do **not** `take` / `get_entity_inventory` belts; read flow with **`observe`** / **`observe_counts`**.
+   - **Belt path** — source → inserter onto belt → belt run (optional splitter) → inserter into destination. Follow **`belt-lanes-and-splitters`** for place + lane/splitter rules. Belts have **no** MCP `fuel`/`input`/`output` — do **not** `take` / `get_entity_inventory` belts; read flow via observe **`belt_contents`**.
    - **Chest buffer** — source → inserter → chest → inserter → destination (or drill/`drop_position` into a chest cover, then inserter out). Chests are inventory machines: **`insert`/`take`/`get_entity_inventory`** use inventory key **`output`** (chests accept `insert` into `output`; crafter `output` stays take-only).
 4. **Place order** — clear tiles with **`observe`**; **`move`** within build distance; place chest/belt tiles first when they define the path, then inserters whose pickup/drop must land on those tiles. Confirm every entity with **`observe`**. Wrong inserter facing → MCP **`rotate`** / **`flip`** then re-`observe` pickup/drop — prefer over re-place.
 5. **Power / fuel** — electric inserters and electric machines need a live electric network (compose power skills when placing generators/poles). Burner inserters: fuel via **`inserter-mechanics`**. Do **not** invent free power.
-6. **Verify continuous flow** — poll **`get_entity_inventory`** on chests (`output`) and machines (`input`/`output`/`fuel` as appropriate) plus **`observe`** items on belts. Flow is continuous when items leave the source and arrive at the destination **without** character `take`/`insert` shuttling. Character inventory tools remain fine for **bootstrap** (first fuel, first seed items) and for reading — not for the steady handoff path.
-7. **Stalls** — if items stop: destination at **insertion limit** / full (see `inserter-mechanics`), wrong pickup/drop tiles, belt lane empty on the inserter’s side, destination unpowered / no recipe / wrong item, or chest full. Re-`observe` and adjust place; do not invent filter/priority GUI tools (splitter filters stay GUI-only today).
+6. **Verify continuous flow** — poll **`get_entity_inventory`** on chests (`output`) and machines (`input`/`output`/`fuel` as appropriate) plus observe **`belt_contents`** on belt-family rows. Flow is continuous when items leave the source and arrive at the destination **without** character `take`/`insert` shuttling. Character inventory tools remain fine for **bootstrap** (first fuel, first seed items) and for reading — not for the steady handoff path.
+7. **Stalls** — if items stop: destination at **insertion limit** / full (see `inserter-mechanics`), wrong pickup/drop tiles, belt lane empty on the inserter’s side (check **`belt_contents.lanes`**), destination unpowered / no recipe / wrong item, or chest full. Re-`observe` and adjust place; do not invent filter/priority GUI tools (splitter filters stay GUI-only today).
 
 Do **not** mint per-machine or per-planet feed skill IDs (`assembler-feed-*`, `nauvis-belt-feed`, …). Surface-agnostic: same procedure on any planet/platform; unique surface properties live in `*-unique-properties` skills.
 
@@ -50,7 +50,7 @@ Do **not** mint per-machine or per-planet feed skill IDs (`assembler-feed-*`, `n
 | `out of range` | **`move`** closer; retry place/insert |
 | `missing items` | Craft/gather named inserter/belt/chest; never invent |
 | `cannot place` | Clear footprint / pick another tile; re-`observe` |
-| `no inventory` on a **belt** | Expected — use observe for items-on-belt; use chest `output` for inventory reads |
+| `no inventory` / `no entity` on a **belt** | Expected — not an inventory machine; read observe **`belt_contents`**; use chest `output` for inventory reads |
 | `no inventory` / `cannot insert` | Wrong entity/key, full slot, or crafter `output` insert (take-only) — chests use `output`; machines use real `input`/`output`/`fuel` |
 | placed but no continuous flow | Missed pickup/drop, lane side, insertion limit, no power/fuel, or still hand-carrying — re-`observe` and fix the machine path |
 

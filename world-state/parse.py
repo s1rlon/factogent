@@ -6,6 +6,9 @@ import json
 from typing import Any
 
 from models import (
+    BeltContentsRef,
+    BeltLaneItemRef,
+    BeltLaneRef,
     BoundingBoxRef,
     EntityRef,
     FluidBoxConnectionRef,
@@ -233,6 +236,10 @@ def _parse_entity(obj: Any) -> EntityRef:
     if "stack" in data and data.get("stack") is not None:
         stack = _parse_item_stack(data.get("stack"))
 
+    belt_contents = None
+    if "belt_contents" in data and data.get("belt_contents") is not None:
+        belt_contents = _parse_belt_contents(data.get("belt_contents"))
+
     return EntityRef(
         name=name,
         position=_parse_position(data.get("position"), "position"),
@@ -254,7 +261,63 @@ def _parse_entity(obj: Any) -> EntityRef:
         orientation=orientation,
         move_speed=move_speed,
         stack=stack,
+        belt_contents=belt_contents,
     )
+
+
+def _parse_belt_lane_item(obj: Any, path: str) -> BeltLaneItemRef:
+    data = _require_dict(obj, path)
+    name = data.get("name")
+    if not isinstance(name, str) or not name:
+        raise WorldStateError(f"missing or invalid field: {path}.name")
+    count = data.get("count")
+    if not isinstance(count, (int, float)) or isinstance(count, bool):
+        raise WorldStateError(f"missing or invalid field: {path}.count")
+    count_i = int(count)
+    if count_i != count or count_i < 0:
+        raise WorldStateError(f"missing or invalid field: {path}.count")
+    return BeltLaneItemRef(name=name, count=count_i)
+
+
+def _parse_belt_lane(obj: Any) -> BeltLaneRef:
+    data = _require_dict(obj, "belt_contents.lanes[]")
+    index = data.get("index")
+    if not isinstance(index, (int, float)) or isinstance(index, bool):
+        raise WorldStateError("missing or invalid field: belt_contents.lanes[].index")
+    index_i = int(index)
+    if index_i != index or index_i < 1:
+        raise WorldStateError("missing or invalid field: belt_contents.lanes[].index")
+    side = data.get("side")
+    if not isinstance(side, str) or not side:
+        raise WorldStateError("missing or invalid field: belt_contents.lanes[].side")
+    raw_items = data.get("items")
+    if raw_items is None:
+        raise WorldStateError("missing or invalid field: belt_contents.lanes[].items")
+    items_list = _normalize_list(raw_items, "belt_contents.lanes[].items")
+    items = tuple(
+        _parse_belt_lane_item(item, "belt_contents.lanes[].items[]")
+        for item in items_list
+    )
+    return BeltLaneRef(index=index_i, side=side, items=items)
+
+
+def _parse_belt_contents(obj: Any) -> BeltContentsRef:
+    data = _require_dict(obj, "belt_contents")
+    raw_lanes = data.get("lanes")
+    if raw_lanes is None:
+        raise WorldStateError("missing or invalid field: belt_contents.lanes")
+    lanes = tuple(
+        _parse_belt_lane(item)
+        for item in _normalize_list(raw_lanes, "belt_contents.lanes")
+    )
+    raw_total = data.get("total")
+    if raw_total is None:
+        raise WorldStateError("missing or invalid field: belt_contents.total")
+    total = tuple(
+        _parse_belt_lane_item(item, "belt_contents.total[]")
+        for item in _normalize_list(raw_total, "belt_contents.total")
+    )
+    return BeltContentsRef(lanes=lanes, total=total)
 
 
 def _parse_item_stack(obj: Any) -> ItemStackRef:
