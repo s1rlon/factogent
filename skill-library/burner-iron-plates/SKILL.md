@@ -28,9 +28,9 @@ Or inline the same MCP sequences below. Game actions still only `factorio_*`.
 1. **`get_inventory`** — note drill, furnace, fuel, `iron-ore`, `iron-plate`.
 2. **Ore source (prefer machine + collector):**
    - Load **`setup-mining-drill`** with `entity=burner-mining-drill` and `resource_name=iron-ore` (or inline: `observe` → `move` → `place` drill → `insert` fuel).
-   - Orient the drill so `drop_position` hits a **belt** or **chest** when practical; then `take` / read from a **chest** cover — **never** `take` ore from drill `output` (drills have none) and do **not** treat a furnace input face as the drop cover.
+   - Burner drills dump at the **output port** (`drop_position`): onto the **ground**, or into a cover (**chest**, **furnace**, **belt**). Orient so that port hits the cover when practical. **Never** `take` ore from drill `output` (drills have none). Chest cover → `take` / read chest `output`; furnace cover → ore lands in furnace **`input`** (furnace put/take = **`fuel` / `input` / `output`**).
    - **Fallback (no cover):** `mine` **adjacent uncovered** iron-ore; for piles at the drill **`drop_position`**, **`move`** next to them and **`pickup_items`**. **Never** hand-mine the tiles under the drill. Piles → **`pickup_items`**, not `mine` / not `take`.
-3. **Smelt:** load **`smelt-in-stone-furnace`** (or inline place/fuel/insert ore → poll → `take` `iron-plate` from furnace `output`).
+3. **Smelt:** load **`smelt-in-stone-furnace`** (or inline place/fuel/`insert` ore into furnace `input` → poll → `take` `iron-plate` from furnace `output`). If the drill already dumps into the furnace, fuel it and skip hand-loading ore.
 4. Confirm plates with **`get_inventory`** (full character read) — not the capped `get_state` snippet alone.
 
 Fuel v0: starter **`wood`**, then mined **`coal`** (more wood → **`chop-tree`**). Do not invent ore or plates.
@@ -41,7 +41,7 @@ Fuel v0: starter **`wood`**, then mined **`coal`** (more wood → **`chop-tree`*
 |---|---|
 | `out of range` | **`move`** closer; retry |
 | `missing items` | Gather/craft; never invent |
-| `no inventory` on drill `output` | Expected — use collector cover or hand-mine adjacent / drop piles |
+| `no inventory` on drill `output` | Expected — use collector (chest/furnace/belt) or hand-mine adjacent / drop piles |
 | `cannot insert` | Re-observe slots; fix fuel/input keys |
 | no iron on map | Stop — never fake ore |
 

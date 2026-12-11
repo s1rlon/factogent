@@ -21,8 +21,8 @@ Need copper for crafting or red science. Compose `setup-mining-drill` (`entity=b
 ## Workflow
 
 1. **`get_inventory`** — note drill/furnace/fuel/`copper-ore`/`copper-plate`.
-2. Ore: `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=copper-ore`) **or** hand-`mine` (`observe` + `mine` + poll). Prefer a **belt** or **chest** at the drill `drop_position`; `take` from a **chest** cover — **never** `take` from drill `output` (absent) and do **not** use a furnace input face as cover. **No cover:** `mine` adjacent uncovered copper-ore; **`drop_position` piles** → **`move`** + **`pickup_items`** — never under the drill; piles → **`pickup_items`**, not `mine` / not `take`.
-3. Smelt via `smelt-in-stone-furnace`; confirm with **`get_inventory`**.
+2. Ore: `setup-mining-drill` (`entity=burner-mining-drill`, `resource_name=copper-ore`) **or** hand-`mine` (`observe` + `mine` + poll). Burner drills dump at the **output port** (`drop_position`): onto the **ground**, or into a cover (**chest**, **furnace**, **belt**). Prefer aiming that port at a cover; **never** `take` from drill `output` (absent). Chest → `take` / read `output`; furnace → ore in **`input`** (put/take **`fuel` / `input` / `output`**). **No cover:** `mine` adjacent uncovered copper-ore; **`drop_position` piles** → **`move`** + **`pickup_items`** — never under the drill; piles → **`pickup_items`**, not `mine` / not `take`.
+3. Smelt via `smelt-in-stone-furnace` (furnace already getting dump ore → fuel only, then `take` plates from `output`); confirm with **`get_inventory`**.
 
 ## Errors
 
@@ -30,7 +30,7 @@ Need copper for crafting or red science. Compose `setup-mining-drill` (`entity=b
 |---|---|
 | `out of range` | **`move`** closer; retry |
 | `missing items` | Gather/craft; never invent |
-| `no inventory` on drill `output` | Expected — collector or hand-mine |
+| `no inventory` on drill `output` | Expected — collector (chest/furnace/belt) or hand-mine |
 | no copper on map | Stop — never fake ore |
 
 ## Memory
