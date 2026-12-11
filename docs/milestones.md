@@ -72,13 +72,24 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 | `rocket-silo-active` | Powered `rocket-silo` fed with `processing-unit`, `low-density-structure`, and `rocket-fuel` | Deep late-Nauvis supply chain integration | Uses existing `place` / `insert` / `observe` / `get_entity_inventory` (see `skill-library/rocket-silo-and-launch`) |
 | `space-science-online` | First rocket launch + working space platform producing `space-science-pack` | Orbital logistics and platform construction | Predicate reads existing live MCP (`get_state.surface_count`, `observe`, `get_entity_inventory`, `get_research`); write MCP verbs for rocket/starter-pack launch, cargo-landing-pad requests, and remote platform build stay future MCP slices |
 
-### Tier 5 — Space Age endgame (north star)
+### Tier 4b — Late-Nauvis science (required before Aquilo)
 
 | Milestone ID | Target | What it proves | Dependencies / MCP notes |
 |---|---|---|---|
-| `inner-planets-exporting` | Self-sustaining outposts on Vulcanus, Fulgora, and Gleba exporting unique science packs back to Nauvis | Multi-surface orchestration + planet-specific mechanics (lava/foundries, lightning/scrap recycling, spoilage/nutrients) | Gated on multi-surface player topology ([#193](https://github.com/s1rlon/factogent/issues/193)) and space-platform transport MCP |
-| `cryogenic-science-online` | Aquilo outpost with heat-pipe anti-freeze layout + interplanetary supply chain | Thermal layout constraints and cross-surface logistics | Gated on tile/ice-platform placement MCP + multi-surface |
-| `victory` | Endgame space platform reaching the Solar System Edge | End-to-end autonomous Space Age completion | Verified from live game state (never achievements) |
+| `production-science-automated` | Automated purple science (`electric-furnace` + `productivity-module` + `rail` → `production-science-pack`) | High-throughput late-Nauvis manufacturing & module/rail sub-lines | Verifiable with existing live MCP (`observe`, `get_entity_inventory`, `get_research`); exact recipe assert once [#505](https://github.com/s1rlon/factogent/issues/505) exposes `recipe` |
+| `utility-science-automated` | Automated yellow science (`processing-unit` + `flying-robot-frame` + `low-density-structure` → `utility-science-pack`) | High-tech Nauvis supply chains needed for logistic network & `planet-discovery-aquilo` | Verifiable with existing live MCP (`observe`, `get_entity_inventory`, `get_research`); exact recipe assert once [#505](https://github.com/s1rlon/factogent/issues/505) exposes `recipe` |
+
+### Tier 5 — Post-Nauvis planets & Space Age endgame (north star)
+
+Each post-Nauvis planet follows a three-gate progression: **Planet Crafter → Planet End Resource → Planet Science Pack** (all gated on multi-surface topology [#193](https://github.com/s1rlon/factogent/issues/193) and interplanetary platform transport MCP; Aquilo also needs tile/ice-platform placement MCP).
+
+| Planet / Stage | 1. Planet Crafter | 2. Planet End Resource | 3. Planet Science Pack / Endgame |
+|---|---|---|---|
+| **5a — Vulcanus** | `vulcanus-foundry-online` (`foundry` + lava `offshore-pump`) | `vulcanus-tungsten-online` (`big-mining-drill` → `tungsten-plate` or `tungsten-carbide`) | `metallurgic-science-automated` (`metallurgic-science-pack`) |
+| **5b — Fulgora** | `fulgora-em-plant-online` (`electromagnetic-plant` + `recycler` + lightning attractor) | `fulgora-superconductor-online` (`superconductor` or `supercapacitor` in machine/chest output; `holmium-plate` diagnostic-only) | `electromagnetic-science-automated` (`electromagnetic-science-pack`) |
+| **5c — Gleba** | `gleba-biochamber-online` (nutrient-fueled `biochamber` + `agricultural-tower`) | `gleba-carbon-fiber-online` (`carbon-fiber` in machine/chest output; `bioflux` diagnostic-only) | `agricultural-science-automated` (`agricultural-science-pack`) |
+| **5d — Aquilo** | `aquilo-cryogenic-plant-online` (thawed `cryogenic-plant` + heat source + `heat-pipe`) | `aquilo-quantum-processor-online` (`quantum-processor` in machine/chest output; `lithium-plate` diagnostic-only — proves 4-planet logistics) | `cryogenic-science-automated` (`cryogenic-science-pack`) |
+| **5e — Endgame** | `fusion-power-online` (`fusion-reactor` + `fusion-generator`) | *(optional post-edge: promethium)* | `victory` (Solar System Edge — live game-state win, never achievements) |
 
 ## Delivery slice breakdown
 
@@ -90,7 +101,12 @@ To keep every feature PR small and reviewable (≪ 500 lines net; [`workflow.md`
 | **Slice 2** | `logistic-science-automated`, `steel-smelting-online` | [#461](https://github.com/s1rlon/factogent/issues/461) · [`plans/461-green-science-and-steel.md`](plans/461-green-science-and-steel.md) |
 | **Slice 3** | `chemical-science-automated`, `defense-automated` (#97), `robotics-online` (#96) | [#462](https://github.com/s1rlon/factogent/issues/462) · [`plans/462-midgame-nauvis-milestones.md`](plans/462-midgame-nauvis-milestones.md) |
 | **Slice 4** | `rocket-silo-active`, `space-science-online` | [#464](https://github.com/s1rlon/factogent/issues/464) · [`plans/464-nauvis-exit-milestones.md`](plans/464-nauvis-exit-milestones.md) |
-| **Slice 5** | `inner-planets-exporting` (#193), `cryogenic-science-online`, `victory` | [#463](https://github.com/s1rlon/factogent/issues/463) · [`plans/463-space-age-endgame-milestones.md`](plans/463-space-age-endgame-milestones.md) |
+| **Slice 4b (Late-Nauvis)** | `production-science-automated`, `utility-science-automated` | [#514](https://github.com/s1rlon/factogent/issues/514) · [`plans/514-production-and-utility-science.md`](plans/514-production-and-utility-science.md) |
+| **Slice 5a (Vulcanus)** | `vulcanus-foundry-online`, `vulcanus-tungsten-online`, `metallurgic-science-automated` | [#509](https://github.com/s1rlon/factogent/issues/509) · [`plans/509-vulcanus-milestones.md`](plans/509-vulcanus-milestones.md) |
+| **Slice 5b (Fulgora)** | `fulgora-em-plant-online`, `fulgora-superconductor-online`, `electromagnetic-science-automated` | [#510](https://github.com/s1rlon/factogent/issues/510) · [`plans/510-fulgora-milestones.md`](plans/510-fulgora-milestones.md) |
+| **Slice 5c (Gleba)** | `gleba-biochamber-online`, `gleba-carbon-fiber-online`, `agricultural-science-automated` | [#511](https://github.com/s1rlon/factogent/issues/511) · [`plans/511-gleba-milestones.md`](plans/511-gleba-milestones.md) |
+| **Slice 5d (Aquilo)** | `aquilo-cryogenic-plant-online`, `aquilo-quantum-processor-online`, `cryogenic-science-automated` | [#512](https://github.com/s1rlon/factogent/issues/512) · [`plans/512-aquilo-milestones.md`](plans/512-aquilo-milestones.md) |
+| **Slice 5e (Endgame)** | `fusion-power-online`, `victory` | [#463](https://github.com/s1rlon/factogent/issues/463) · [`plans/463-space-age-endgame-milestones.md`](plans/463-space-age-endgame-milestones.md) |
 
 ## Related docs
 

@@ -1,52 +1,52 @@
-# Plan: Tier 5 Space Age endgame play milestones (inner planets, Aquilo, victory)
+# Plan: Tier 5e Space Age endgame play milestones (fusion power and victory)
 
 **GitHub issue:** [#463](https://github.com/s1rlon/factogent/issues/463)  
-**Prerequisite:** [#464](https://github.com/s1rlon/factogent/issues/464) (`space-science-online`) merged on `main`, plus multi-surface player topology ([#193](https://github.com/s1rlon/factogent/issues/193)), interplanetary space-platform transport MCP verbs, and tile/ice-platform placement MCP (Aquilo). Full ladder: [`docs/milestones.md`](../milestones.md).
+**Prerequisite:** Per-planet Slices 5a–5d ([#509](https://github.com/s1rlon/factogent/issues/509) Vulcanus, [#510](https://github.com/s1rlon/factogent/issues/510) Fulgora, [#511](https://github.com/s1rlon/factogent/issues/511) Gleba, [#512](https://github.com/s1rlon/factogent/issues/512) Aquilo), multi-surface player topology ([#193](https://github.com/s1rlon/factogent/issues/193)), interplanetary space-platform transport MCP, and a live victory/location field on `get_state`. Full ladder: [`docs/milestones.md`](../milestones.md).
 
 (No `**Status:**` line — lifecycle is Issue Status + `active-plan` + auditor signoff.)
 
 ## Goal
 
-Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) after Nauvis exit through the **Space Age north star**: **`inner-planets-exporting`** (Vulcanus, Fulgora, and Gleba exporting their unique science packs to Nauvis), **`cryogenic-science-online`** (Aquilo thermal outpost exporting cryogenic science), and **`victory`** (endgame space platform reaching the Solar System Edge — verified strictly from live game state, never achievements). **Agents do not merge.**
+Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) after Aquilo (`cryogenic-science-automated`) through final **Space Age completion**: **`fusion-power-online`** (`fusion-reactor` + `fusion-generator` operating for endgame platform power) and **`victory`** (endgame space platform reaching the Solar System Edge — verified strictly from live game state, never achievements). **Agents do not merge.**
 
 ## In scope
 
-- Append `inner-planets-exporting`, `cryogenic-science-online`, and `victory` to `goal-stack/milestones.py` (append-only; consider splitting per planet if live verification warrants one milestone per inner planet when `#193` lands).
-- Add a focused `critic/space_age.py` module (wired into `critic/predicates.py`):
-  - **`inner-planets-exporting`:** live surface-scoped `observe` / `get_entity_inventory` / `get_research` evidence that `metallurgic-science-pack` (Vulcanus), `electromagnetic-science-pack` (Fulgora), and `agricultural-science-pack` (Gleba) are produced/delivered and consumed on Nauvis labs.
-  - **`cryogenic-science-online`:** live Aquilo surface entities (heating tower / heat pipes + cryogenic production) plus `cryogenic-science-pack` delivery/research progress via `get_research` / `get_entity_inventory`.
+- Append `fusion-power-online` and `victory` to `goal-stack/milestones.py` (append-only).
+- Add a focused `critic/endgame.py` module (wired into `critic/predicates.py`):
+  - **`fusion-power-online`:** player-force non-ghost `fusion-reactor` (`status != "no_fuel"`, `working` or non-empty `fluidboxes` / `fusion-power-cell` fuel) + player-force non-ghost `fusion-generator` (`working` or non-empty `fluidboxes`).
   - **`victory`:** live game-state win signal from Factorio MCP (space platform location / Solar System Edge arrival or force victory flag exposed by `get_state` — **never** achievements).
-- Offline positive + negative fixture tests in `goal-stack/` and `critic/`.
+- Offline positive + anti-cheat negative fixture tests in `goal-stack/`, `critic/`, and `factorio-mcp/test_smoke_goal_critic.py`.
 - Update `goal-stack/README.md`, `critic/README.md`, `docs/architecture.md`, and `docs/milestones.md`.
-- **Why one PR:** pure Python curriculum + `critic/space_age.py` + tests + docs; expected ≪ 400 lines net.
+- **Why one PR:** pure Python curriculum + `critic/endgame.py` + tests + docs; expected ≪ 300 lines net.
 
 ## Out of scope
 
-- Multi-surface agent architecture (`#193`), interplanetary platform navigation MCP, and Aquilo tile-placement MCP (prerequisite slices).
+- Per-planet milestones (split into #509 Vulcanus, #510 Fulgora, #511 Gleba, #512 Aquilo).
+- Multi-surface agent architecture (`#193`), interplanetary platform navigation MCP, and adding the live win-state field to `get_state` (prerequisite MCP slices).
 - Using Factorio achievements for win detection (forbidden by `AGENTS.md` / `docs/architecture.md`).
 - Merging (agents do not merge).
 
 ## Player skills
 
-- **Mechanical how-skills:** `N/A` for this curriculum/critic PR — surface-unique how-skills (`vulcanus-unique-properties`, `fulgora-unique-properties`, `gleba-unique-properties`, `aquilo-unique-properties`, `space-platform-basics`) are already shipped under `skill-library/`. Prerequisite MCP PRs update those skills when tile-place / multi-surface / platform-routing verbs land.
-- **How-only boundary ([#451](https://github.com/s1rlon/factogent/issues/451)):** keep `skill-library/` strictly mechanical-only.
+- **Mechanical how-skills:** `N/A` for this curriculum/critic PR — `space-platform-basics` and planet-unique skills are already shipped; prerequisite MCP PRs update how-skills when platform-routing verbs land.
+- **SI `critic-check` (required):** add `fusion-power-online` and `victory` verification rows to `skill-library/critic-check/SKILL.md` (and refresh `skill-library/goal-stack/SKILL.md` pointer).
 
 ## Steps
 
-1. Wait until `#464`, `#193`, and interplanetary/victory MCP state fields land on `main`; revise predicate payload keys here if schemas change, then obtain auditor **`Plan signoff: SIGNOFF`**.
-2. Append Tier 5 milestones to `goal-stack/milestones.py` and implement live-MCP predicates in `critic/space_age.py` + wire `critic/predicates.py`.
-3. Add offline positive + negative fixture tests (including rejecting missing surfaces, unheated Aquilo failures, and achievement-only signals).
-4. Update READMEs, `docs/architecture.md`, and `docs/milestones.md`; verify Offline CI green.
-5. Open a small `feat(goal-stack):` PR referencing `#463`; different-agent review; consultant merges.
+1. Wait until `#509`–`#512`, `#193`, and the live win-state field on `get_state` land on `main`; freeze the exact `victory` key here if needed, then obtain auditor **`Plan signoff: SIGNOFF`**.
+2. Append `fusion-power-online` and `victory` to `goal-stack/milestones.py` + tests.
+3. Implement live-MCP predicates in `critic/endgame.py`, wire `critic/predicates.py` / `critic/__init__.py`, and add positive + negative tests (including rejecting dry/unfueled reactors and achievement-only signals).
+4. Update SI `critic-check` / `goal-stack`, `test_smoke_goal_critic.py`, READMEs, `docs/architecture.md`, and `docs/milestones.md`.
+5. Run all Offline CI suites and open a small `feat(goal-stack):` PR referencing `#463`; different-agent review; consultant merges.
 
 ## Done when
 
-- [ ] `#464`, `#193`, and required Space Age MCP reads are on `main`, and auditor **`Plan signoff: SIGNOFF`** is recorded for `#463`.
+- [ ] `#509`–`#512`, `#193`, and required live win-state MCP read are on `main`, and auditor **`Plan signoff: SIGNOFF`** is recorded for `#463`.
 - [ ] `goal-stack/` reaches `victory` (Solar System Edge) without renumbering prior milestones.
-- [ ] `critic/space_age.py` verifies all Tier 5 milestones from live MCP JSON only — never achievements.
-- [ ] Offline CI green; `#451` how-only rule preserved; PR ≪ 500 lines net; agents do not merge.
+- [ ] `critic/endgame.py` verifies both milestones from live MCP JSON only — never achievements.
+- [ ] SI `critic-check` updated; how-skills untouched; Offline CI green; PR ≪ 500 lines net; agents do not merge.
 
 ## Risks / open questions
 
-- **Granularity of inner planets:** when `#193` lands, we may choose to split `inner-planets-exporting` into three milestones (`vulcanus-science-online`, `fulgora-science-online`, `gleba-science-online`) before auditor `SIGNOFF` so live QA can verify each planet independently.
 - **Live win-state field:** `get_state` does not yet expose Space Age platform location / Solar System Edge arrival; add that read-only field in a prerequisite MCP slice before implementing `victory`.
+- **Optional post-victory bonus:** `promethium-science-pack` (post-edge infinite research) is intentionally excluded from `victory` and can be added later as an optional bonus milestone if desired.

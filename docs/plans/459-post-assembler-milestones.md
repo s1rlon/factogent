@@ -110,7 +110,7 @@ Full 5-tier progression lives in [`docs/milestones.md`](../milestones.md):
 1. **Slice 2 ([#461](https://github.com/s1rlon/factogent/issues/461)):** `logistic-science-automated` + `steel-smelting-online` ([`461-green-science-and-steel.md`](461-green-science-and-steel.md)).
 2. **Slice 3 ([#462](https://github.com/s1rlon/factogent/issues/462)):** `chemical-science-automated`, `defense-automated` (after `#97`), `robotics-online` (after `#96`) ([`462-midgame-nauvis-milestones.md`](462-midgame-nauvis-milestones.md)).
 3. **Slice 4 ([#464](https://github.com/s1rlon/factogent/issues/464)):** `rocket-silo-active` + `space-science-online` ([`464-nauvis-exit-milestones.md`](464-nauvis-exit-milestones.md)).
-4. **Slice 5 ([#463](https://github.com/s1rlon/factogent/issues/463)):** `inner-planets-exporting` (after `#193`), `cryogenic-science-online`, `victory` ([`463-space-age-endgame-milestones.md`](463-space-age-endgame-milestones.md)).
+4. **Slice 4b & Slices 5a–5e:** originally sketched under `#463` as `inner-planets-exporting` → `cryogenic-science-online` → `victory`; expanded into Late-Nauvis purple/yellow science ([#514](https://github.com/s1rlon/factogent/issues/514)) and per-planet Slices 5a–5e ([#509](https://github.com/s1rlon/factogent/issues/509)–[#512](https://github.com/s1rlon/factogent/issues/512), [#463](https://github.com/s1rlon/factogent/issues/463)) in [`docs/milestones.md`](../milestones.md).
 5. **Diagnostics & hygiene:** `#136` (machine status/recipe fields in `observe`), `#381` (fluid temperature in `observe`).
 
 ## Risks / open questions
