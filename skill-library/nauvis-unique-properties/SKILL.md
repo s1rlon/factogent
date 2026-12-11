@@ -48,7 +48,7 @@ Nauvis forests and cliff bands are ordinary map entities/tiles.
 
 1. **Find trees** with **`type=tree`** on **`observe`** / **`observe_counts`** / **`find_nearest`** — not **`name=tree`** (no such entity; many prototypes like `tree-01`, `dry-hairy-tree`). After a hit, pass that concrete **`name`** to **`mine`**. Do **not** filter **`mine`** with type id `tree` (sync `unknown entity`). Full chop SoT: **`chop-tree`**.
 2. Compose **`chop-tree`** (or inline its MCP sequence) for wood — omit `duration` (gate/floor **10**s); fell stops quietly; verify wood via **`get_inventory`**. Stumps / empty tiles after a fell are **not** remine targets.
-3. Trees are **not** cliffs and **not** water — clearing wood does not remove cliff collision.
+3. Trees are **not** cliffs and **not** water — clearing wood does not remove cliff collision. Living trees still **block character stands**: do not `move` onto tree centers (sync `invalid destination`); stand beside — full how: **`chop-tree`** / **`coordinates-and-terrain`**.
 
 #### Cliffs / walkability
 
@@ -67,7 +67,7 @@ Nauvis has cliff bands as map entities. Shared cliff-entity mechanics (filters, 
 | `place_preview` empty / not placeable | Wrong coast/facing/fog — re-`inspect_terrain`, widen cardinals scan, or explore (full place SoT: **`power-poles-and-steam`**) |
 | `cannot place` on `offshore-pump` | Not a valid water-edge tile/facing — re-preview; never “place on open water” by guess |
 | `find_nearest` / observe no `crude-oil` | Chart farther; never invent patches |
-| `invalid destination` | Water/cliff/void — re-`inspect_terrain`; new goal |
+| `invalid destination` | Water/cliff/void **or** tree/rock center — re-`inspect_terrain` + `observe`; stand beside trees (`chop-tree`); new goal |
 | empty find/observe with `name=cliff` or `force=player` | Use **`type=cliff`** and omit force — see **`coordinates-and-terrain`** |
 | empty find/observe with `name=tree` | Use **`type=tree`** (or a live prototype `name`) — full chop SoT: **`chop-tree`** |
 | `unknown entity (use prototype…)` on `mine` | Pass live tree prototype from observe/`find_nearest`, not type id `tree` (full chop SoT: **`chop-tree`**) |
