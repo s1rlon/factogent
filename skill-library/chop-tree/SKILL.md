@@ -74,4 +74,4 @@ Optional: note a failed mid-fell duration or stump thrash in player ai-memory (`
 
 ## Out of scope
 
-Ore / ground-pile `mine` loops (`setup-mining-drill`). Nauvis-only coast/cliff facts (`nauvis-unique-properties` — cross-link only). Strategy / how much wood to stockpile.
+Ore / ground-pile `mine` loops (`setup-mining-drill`). Mining **placed** buildings / belts / poles / pipes to rearrange (`pickup-placed-entities` — same MCP `mine`, different target). Nauvis-only coast/cliff facts (`nauvis-unique-properties` — cross-link only). Strategy / how much wood to stockpile.

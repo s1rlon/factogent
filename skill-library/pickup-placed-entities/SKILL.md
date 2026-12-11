@@ -1,0 +1,67 @@
+---
+name: pickup-placed-entities
+description: How to pick up / deconstruct placed entities via Factorio MCP mine — machines, belts, inserters, poles, pipes, chests, …; no separate pickup tool; mine then re-place when rearranging; surface-agnostic.
+---
+
+# Pickup placed entities
+
+**`mine`** on a **placed, minable building** is the expected **pickup / deconstruct** path — same as vanilla hand-mining a machine. There is **no** separate pickup or deconstruct MCP. Returning the place-result item (and often fuel / machine contents) to character main, then **`place`** again, is how you rearrange a factory. That success is **not a bug**.
+
+Shared mechanic — surface-agnostic. Act only through Factorio MCP (`factorio_*`).
+
+**Parameters** (caller supplies; this skill does not pick goals):
+
+| Param | Meaning |
+|---|---|
+| `name` | Live placed entity **prototype** from **`observe`** (`transport-belt`, `inserter`, `small-electric-pole`, `pipe`, `assembling-machine-1`, `burner-mining-drill`, …). |
+| `x`, `y` | Aim near the entity body **`position`** (prefer live observe coords; see **`coordinates-and-terrain`**). |
+
+## When
+
+Need to clear a tile, move a belt/inserter/pole/pipe run, fix a wrong placement, or recover a machine into inventory before rebuilding. Facing-only mistakes → prefer MCP **`rotate`** / **`flip`** then re-`observe` (do not mine just to turn). Wrong tile / rearrange / clear a blocker → **mine → re-place**.
+
+## Workflow
+
+### What `mine` covers here
+
+1. **Anything you placed that Factorio will hand-mine** — including **belts** (and underground / splitters), **inserters**, **electric poles**, **pipes** / pipe-to-ground / pumps, chests, furnaces, drills, assemblers, boilers, engines, walls/gates/turrets, logistic chests, … — not only “big machines.”
+2. Progressive **`mining_state`** returns the **place-result item** to character **main** (burner fuel and some machine contents often come back too — verify with **`get_inventory`** / live observe; do not invent loot tables).
+3. **Not** this skill: living **trees** → **`chop-tree`**; **resources** / **item-on-ground** ore piles → miner / plate skills (`setup-mining-drill`, …). Same MCP verb, different targets.
+
+### MCP sequence (one entity)
+
+1. **`observe`** the entity — confirm `name`, `position`, footprint. Prefer aiming the body center, not an adjacent ore tile under a covering machine.
+2. **`get_inventory`** — note counts for the place-result item (and fuel if relevant) so you can verify the pickup.
+3. **`move`** within reach; poll **`get_state.agent.position`** / `moving` until settled.
+4. **`mine`** at the entity coords with optional **`name=<prototype>`** so find prefers that building. Omit short tree-style duration rituals — a placed building usually finishes quickly under the default gate; poll **`get_state.agent.mining`** until clear.
+5. **`get_inventory`** — confirm the item (and expected contents) returned. **`observe`** — entity gone from that tile.
+6. **Re-`place`** at the new tile when rearranging (compose the matching place skill: belts → `belt-lanes-and-splitters`, inserters → `inserter-mechanics`, poles/steam → `power-poles-and-steam`, pipes → `fluid-pipe-networks`, assemblers → `craft-place-crafting-machine`, …). Clearance / `.5` centers → **`coordinates-and-terrain`**.
+
+### Intentional vs accidental
+
+| Intent | Expected |
+|---|---|
+| Mine a belt / inserter / pole / pipe / machine you mean to move | Pickup — item in inventory; re-place |
+| Mine ore / piles **under** a drill footprint | Engine often selects the **covering machine** instead — accidental deconstruct. Hand-mine **adjacent uncovered** ore or **`drop_position`** piles only (`setup-mining-drill`) |
+
+Do **not** file “mine destroyed my building” as a tool bug when you aimed a placed entity (or its footprint) on purpose or via under-building ore aim.
+
+## Errors
+
+| MCP / mod text | What to do |
+|---|---|
+| `out of range` | **`move`** closer; retry |
+| `no resource` | Wrong aim / already gone / unminable remnant — re-`observe`; do not invent a pickup tool |
+| `unknown entity (use prototype…)` | Pass the live prototype from observe — not a type id |
+| inventory gained the building unexpectedly while “mining ore” | Under-footprint selection — stop; re-place the machine; mine uncovered tiles / drop piles only |
+| `cannot place` after pickup | Footprint still blocked or wrong tile — **`coordinates-and-terrain`** / **`place_preview`**; leftover tree **stumps** are buildable (`chop-tree`) |
+
+No Lua, shell, or raw RCON. No goals / next milestones.
+
+## Memory
+
+Optional: note a bad rearrange tile in player ai-memory (`player` / `session1`). Always re-`observe` / re-`get_inventory` live — never store entity presence as truth. Never write into delivery `factogent`.
+
+## Out of scope
+
+Tree fell (`chop-tree`). Ore / ground-pile mining loops (`setup-mining-drill`). Fast-replace when MCP gains it (`fast-replace` stub). Strategy / which buildings to tear down.

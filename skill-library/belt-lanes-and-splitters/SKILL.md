@@ -23,7 +23,7 @@ Need item transport on belts, or a splitter to merge / divide flows, and must re
 1. **`get_item`** `name=<name>` — unlock / craft / place cost. Match splitter tier to adjoining belt speed when possible (slower splitter bottlenecks a faster belt). Never invent unlocks.
 2. **`get_inventory`** — ensure enough of `name`. Craft/gather first.
 3. **Clear path** — **`observe`** tiles; **`move`** within build distance. Confirm `tile_width`/`tile_height` via **`get_item`** (belts are usually 1×1; splitters differ — do not invent).
-4. **`place`** each segment with **`direction`** (`north` / `east` / `south` / `west`, … — Factorio 2.1 MCP enum). Confirm entities with **`observe`**.
+4. **`place`** each segment with **`direction`** (`north` / `east` / `south` / `west`, … — Factorio 2.1 MCP enum). Confirm entities with **`observe`**. Wrong segment / rearrange path → **`mine`** the belt/underground/splitter (expected pickup — **`pickup-placed-entities`**), then re-`place`; no separate deconstruct tool.
 5. **Two lanes** — every belt has a **left** and **right** lane relative to travel direction. Items stay on the lane they occupy. Inserters drop onto one lane depending on which side of the belt they stand on — verify with **`observe`** (items on the belt), not assumptions.
 6. **Splitters** — a splitter takes up to two inputs and feeds up to two outputs, roughly even when both outputs can accept items; if one output backs up, flow continues on the other. **Lane preservation:** an item on the right lane stays on the right through the splitter (same for left). Priority and item-filter controls are **GUI-only** today — do **not** invent MCP filter/priority tools; verify behavior by placing and **`observe`**-ing item sides/outputs.
 7. **Inventory rule** — belts (and splitters as belt-family transport) have **no** MCP `fuel`/`input`/`output`. Do **not** `take` / `get_entity_inventory` them (same rule as `setup-mining-drill`). Read flow only via **`observe`** / **`observe_counts`**. Use a **chest** when you need inventory insert/take.
@@ -36,7 +36,7 @@ Do **not** mint per-tier tip skill IDs (`transport-belt-*`, `fast-transport-belt
 |---|---|
 | `out of range` | **`move`** closer; retry place |
 | `missing items` | Craft/gather the named belt/splitter; never invent |
-| `cannot place` | Clear footprint / pick another tile; re-`observe` |
+| `cannot place` | Clear footprint / pick another tile; re-`observe`; mine blocking belts you own if rearranging (`pickup-placed-entities`) |
 | `no inventory` on belt/splitter | Expected — use observe for items-on-belt; use chest `output` for inventory reads |
 | items only on one lane / one output | Side of inserter, upstream lane mix, or backed-up splitter output — re-`observe` and adjust place side / second output |
 

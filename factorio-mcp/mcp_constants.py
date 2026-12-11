@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.39"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.40"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -419,20 +419,22 @@ TOOLS: list[dict[str, Any]] = [
         "name": "mine",
         "description": (
             "Time-gated progressive mining_state of one real entity at (x, y) — "
-            "resources, trees, and item-on-ground piles (loot → character main). "
-            "duration is seconds (default 10 = tree-safe one-call gate, not a "
-            "10s wall-clock ritual; trees usually fell in a few seconds; max 30); "
-            "trees floor short explicit duration to 10. Poll get_state; after a "
-            "fell mining stops quietly (no last_error) — verify wood via "
-            "get_inventory; do not remine *-stump (expected no resource; pick "
-            "another living tree). Optional name must be a real entity prototype "
-            "(not type id like tree). Mid-job identity prefers unit_number when "
-            "set; else name + near last position (nil unit_number on Factorio 2.1 "
+            "resources, trees, item-on-ground piles, and placed minable buildings "
+            "(belts, inserters, poles, pipes, machines, …; loot → character main). "
+            "Mining a placed entity is expected pickup/deconstruct when "
+            "rearranging — no separate pickup tool. duration is seconds "
+            "(default 10 = tree-safe one-call gate, not a 10s wall-clock ritual; "
+            "trees usually fell in a few seconds; max 30); trees floor short "
+            "explicit duration to 10. Poll get_state; after a fell mining stops "
+            "quietly (no last_error) — verify wood via get_inventory; do not "
+            "remine *-stump (expected no resource; pick another living tree). "
+            "Optional name must be a real entity prototype (not type id like "
+            "tree). Mid-job identity prefers unit_number when set; else name + "
+            "near last position (nil unit_number on Factorio 2.1 "
             "resources/trees/piles). Optional move {x,y} is a shim over shared "
             "walk then mines if in range (prefer standalone move for explore; "
             "same sync invalid destination check). No teleport; no amount/loot "
-            "count; no separate pickup tool. Find coords with observe → "
-            "world-state first."
+            "count. Find coords with observe → world-state first."
         ),
         "inputSchema": {
             "type": "object",

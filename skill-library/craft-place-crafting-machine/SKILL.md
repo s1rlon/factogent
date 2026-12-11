@@ -25,7 +25,7 @@ You already need a crafting-machine item or entity on the map (caller chose `nam
 2. **`get_inventory`** — prefer **leaf** ingredients for the unlocked recipe (compose plate skills as needed). Engine **`allow_intermediates`** autocrafts gears/circuits/cables — see **`hand-craft`**. Never invent.
 3. **`craft`** `recipe=<name>` → poll **`get_craft_queue`** / **`get_inventory`** until ≥1 held.
 4. **Clear footprint** — compose **`coordinates-and-terrain`**: read live **`tile_width`/`tile_height`**; clear that rectangle around the planned **entity center** (not an NW-corner guess). **`observe`** / **`move`** within build distance but **stand outside** the pad. Avoid **living** trees, rocks, water, and existing machines. After **`chop-tree`**, a leftover `*-stump` **`type=corpse`** is **buildable** — it does **not** block **`place`** / **`place_preview`**; do not remine or relocate just to clear a stump.
-5. **`place`** `name=<name>` with **`x,y` = entity-center aim** (assembler-1 is odd 3×3 → prefer `.5`; `place_preview` `valid[]` integers are pre-snap). Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count); trust returned/`observe` **`position`** + `tile_*` for the real snapped center and occupied tiles.
+5. **`place`** `name=<name>` with **`x,y` = entity-center aim** (assembler-1 is odd 3×3 → prefer `.5`; `place_preview` `valid[]` integers are pre-snap). Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count); trust returned/`observe` **`position`** + `tile_*` for the real snapped center and occupied tiles. Wrong center / need to rearrange → **`mine`** the placed machine (expected pickup — item returns to main; **`pickup-placed-entities`**), then re-`place`; there is no separate deconstruct MCP.
 
 Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.g. `assembling-machine-held` / `assembling-machine-placed` when `name=assembling-machine-1`).
 
@@ -47,4 +47,4 @@ Optional: note failed place tiles in player ai-memory (`player` / `session1`). A
 
 ## Out of scope
 
-Recipe set/clear (use MCP **`set_recipe`** after place — furnaces stay `insert`-only), post-place **`rotate`** / **`flip`** via MCP, ground pickup, belt/inserter factory lines, module slots. Parameterized miner skill is `setup-mining-drill` ([#182](https://github.com/s1rlon/factogent/issues/182)); smelt/plates consolidation remains deferred on that Issue.
+Recipe set/clear (use MCP **`set_recipe`** after place — furnaces stay `insert`-only), post-place **`rotate`** / **`flip`** via MCP, ore/pile `mine` loops, belt/inserter factory lines, module slots. Placed-entity pickup/deconstruct SoT is **`pickup-placed-entities`**. Parameterized miner skill is `setup-mining-drill` ([#182](https://github.com/s1rlon/factogent/issues/182)); smelt/plates consolidation remains deferred on that Issue.
