@@ -1,6 +1,6 @@
 ---
 name: chop-tree
-description: How to chop living trees for wood via Factorio MCP — few-second fell, optional stump corpse, inventory wood check; duration is a one-call gate not a 10s ritual; surface-agnostic.
+description: How to chop living trees for wood via Factorio MCP — few-second fell, optional stump corpse (buildable / does not block place), inventory wood check; duration is a one-call gate not a 10s ritual; surface-agnostic.
 ---
 
 # Chop tree
@@ -26,7 +26,7 @@ Vanilla trees typically **fall in a few seconds**, leave loot in character main,
 
 1. Living `tree-…` / `*-hairy-tree` → **`mine`** starts (`ok` + `status=mining`).
 2. Within ~**1–3s** wall-clock the tree depletes → wood lands → mining clears (often **before** the 10s gate ends).
-3. Tile afterward: either **empty** or a `*-stump` **`type=corpse`** — not a second wood source.
+3. Tile afterward: either **empty** or a `*-stump` **`type=corpse`** — not a second wood source. That stump **does not block `place`** — you can build on the same tile (confirm with **`place_preview`** / **`place`**; do not treat stump as a living tree or a blocked footprint).
 4. Success SoT is **`get_inventory` wood went up** (and the living prototype is gone). Do **not** wait out all 10s, and do **not** remine the same spot hoping for more.
 
 **`duration` guidance:** default **10** is a **safe one-call budget** so one gated `mine` finishes a common tree without mid-fell. It is **not** “trees take 10 seconds.” Prefer **omit `duration`**. Explicit short `duration` on a living tree is **floored to 10** (#474) so `duration:1` cannot mid-fell into an unminable stump.
@@ -51,7 +51,7 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 3. **`move`** within reach; poll **`get_state.agent.position`** / `moving` until settled. (Optional nested `mine.move` when already targeting one tree.)
 4. **`mine`** at the tree coords with the live prototype — **omit `duration`**. Sync reply is prompt: `ok` + `status=mining` (and usually `duration_ticks=600` as the gate). Do **not** cancel mid-job with a new `move`/`mine` (cancel can leave a stump).
 5. **Poll** **`get_state.agent.mining`** until mining clears (typically a few seconds). Then **`get_inventory`** — confirm wood increased.
-6. **Stop on that tile.** If `observe` shows `*-stump` (`type=corpse`) or the living name is gone, pick **another living** tree for more wood. Sync `no resource` on remine is **expected**, not a broken tool.
+6. **Stop on that tile.** If `observe` shows `*-stump` (`type=corpse`) or the living name is gone, pick **another living** tree for more wood. Sync `no resource` on remine is **expected**, not a broken tool. A leftover stump is fine to **`place`** over — compose place skills; do not chop again just to “clear” it.
 
 **Do not** treat post-fell quiet stop as “chop failed” — deplete clears the job **without** `last_error` (#474). Re-check inventory first.
 
@@ -62,7 +62,7 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 | `out of range` | **`move`** closer; retry |
 | `unknown entity (use prototype…)` | Pass live tree prototype from observe — not type `tree`; also common when remine invents a non-existent `*-stump` name |
 | `no resource` right after wood gained / living tree gone | **Success path done** — do not remine stump or same coords; chop a **new** living tree |
-| `no resource` on `*-stump` | Expected — stumps are not trees; leave them |
+| `no resource` on `*-stump` | Expected — stumps are not trees; leave them (they are **buildable** corpses, not blockers) |
 | empty wood delta after settle | Wrong target, cancelled mid-mine, or out of range — re-`observe` a living tree; omit `duration` (short values floor to 10 on trees) |
 | `invalid destination` / walk errors | Fix stand tile via **`inspect_terrain`** / **`move`**; then mine |
 
