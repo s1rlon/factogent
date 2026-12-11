@@ -22,7 +22,7 @@ Need red science packs in character inventory and the pack recipe may still be l
 
 1. **`get_inventory`** — need enough `iron-plate` + `copper-plate` for unlock crafts and the pack (prefer full inventory). Never invent.
 2. Missing iron → `burner-iron-plates`; missing copper → `burner-copper-plates`. Smelting enough plates also advances early `research_trigger` techs (`steam-power`, `electronics`).
-3. **`craft`** `automation-science-pack`. Prefer **plates-only** once unlocked — the engine autocrafts `iron-gear-wheel` intermediates (`allow_intermediates`). Do **not** treat `iron-stick` as an early probe (it stays locked mid-game).
+3. **`craft`** `automation-science-pack`. Prefer **plates-only** once unlocked — the engine autocrafts `iron-gear-wheel` intermediates (`allow_intermediates`; general hand-craft how → **`hand-craft`**). Do **not** treat `iron-stick` as an early probe (it stays locked mid-game).
 4. If craft returns **`recipe locked`**: after `electronics`, craft `copper-cable` → `electronic-circuit` → gears / `transport-belt` as needed → craft a **`lab` item** (holding the item fires the pack tech trigger). Then retry pack craft. Poll **`get_craft_queue`** / **`get_inventory`**.
 5. Confirm pack in main via **`get_inventory`**.
 
