@@ -25,13 +25,14 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
 1. **`get_inventory`** — confirm the chosen `entity` in character main. For **`burner-mining-drill`**, also need fuel (`wood` and/or `coal`); if fuel is missing, **`mine`** coal after finding it with **`observe`** (`resource_name: "coal"`). For **`electric-mining-drill`**, confirm a powered network reaches the tile (or note that the drill will sit dark until powered). Do not invent items.
 2. **Find the patch** — **`observe`** with `resource_name` for the target ore; page until `has_more` / `resource_has_more` are false (or use world-state helpers over observe JSON). Prefer **`observe_counts`** only for tallies. Never invent ore.
 3. **`move`** near the patch (stand just short of the tile). Hand-`mine` on the **resource** needs **resource reach ≈2.7** (shorter than place/interact **≈10** — **`coordinates-and-terrain`**). Poll **`get_state.agent.position`** / `moving` until settled.
-4. **`place`** the chosen `entity` at the patch with **`x,y` = entity-center aim** (compose **`coordinates-and-terrain`**; burner drill is **even 2×2** — prefer integer center, **not** NW corner / **not** assembler 3×3) and a Factorio 2.1 **`direction`**. Confirm footprint via **`get_item`** `tile_width`/`tile_height` and after place read live **`observe`** snapped `position` / `direction` / `mirroring` / **`drop_position`** — aim that dump tile at a planned **belt** or **chest**. On `missing items`, gather/craft — do not free-place. Do **not** treat a furnace input face as the drop cover; do **not** invent dump offsets from facing alone.
+4. **`place`** the chosen `entity` at the patch with **`x,y` = entity-center aim** (compose **`coordinates-and-terrain`**; burner drill is **even 2×2** — prefer integer center, **not** NW corner / **not** assembler 3×3) and a Factorio 2.1 **`direction`**. Confirm footprint via **`get_item`** `tile_width`/`tile_height` and after place read live **`observe`** snapped `position` / `direction` / `mirroring` / **`drop_position`** — aim that **output port** at a planned collector (**belt**, **chest**, or **furnace** input face). On `missing items`, gather/craft — do not free-place. Do **not** invent dump offsets from facing alone.
 5. **Power the drill:**
    - **Burner** — **`insert`** fuel (`item`: `wood` or `coal`, `inventory`: `fuel`). Omit `count` dumps all held fuel (≤1000); pass explicit `count` when sharing across drills/furnaces. Prefer coal when wood is scarce. Then **`get_entity_inventory`** at the drill — confirm `fuel` has items. Burner drills have **no** `input`/`output` inventories (`no inventory` on those slots is expected).
    - **Electric** — ensure electricity reaches the drill (existing poles/network). No fuel `insert`. Without power the drill does not mine.
-6. Mined ore **dumps onto the ground** at the live observe **`drop_position`**. The drill **stalls after ~1 item** on that tile until the pile is cleared. Expected covers are **belt** or **chest** (not a furnace). Post-drop MCP verbs differ:
+6. Mining drills put resources at the **output port** (live observe **`drop_position`**): onto the **ground**, or into a covering entity at that tile (**chest**, **furnace**, **belt**, …). Drills have **no** MCP `output` inventory — never `take` / `insert` drill `output`. Without a cover, ore **dumps onto the ground**; the drill **stalls after ~1 item** until the pile is cleared. Post-drop MCP verbs differ by cover:
    - **Belt** — clears/moves ore off the tile. Belts have **no** MCP `fuel`/`input`/`output`; do **not** `take` / `get_entity_inventory` the belt.
    - **Chest** — ore enters chest inventory; `take` / `get_entity_inventory` with `output` on the chest.
+   - **Furnace** — ore enters furnace **`input`**; furnace put/take uses **`fuel` / `input` / `output`** (compose **`smelt-in-stone-furnace`**). Never `insert` into furnace `output`.
    Without a cover, hand-`mine` **adjacent uncovered ore**, or **`move`** next to **`drop_position` piles** and call **`pickup_items`** — **never** the tiles under the drill footprint (`tile_width`×`tile_height`). Piles → **`pickup_items`** (not `mine` / not `take`). Sync **`blocked by entity`** means a pile/resource sits under a covering building (not only drills) — re-`observe`; **`move`** into ≈1 tile and **`pickup_items`** (do not invent mining under cover).
 
 ## Errors
@@ -40,11 +41,11 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
 |---|---|
 | `out of range` | **`move`** closer (ore **`mine` ≈2.7**; place/insert ≈10); retry |
 | `missing items` | Mine/craft/gather the named item; never invent |
-| `no inventory` on drill `input`/`output` | Expected (esp. burner) — cover `drop_position` with belt/chest, or `mine` adjacent ore / **`pickup_items`** at `drop_position` piles (not under the drill) |
+| `no inventory` on drill `input`/`output` | Expected (esp. burner) — cover `drop_position` with belt/chest/furnace, or `mine` adjacent ore / **`pickup_items`** at `drop_position` piles (not under the drill) |
 | `no entity` on `take` at a ground pile | Expected — piles are not machine inventories; use **`pickup_items`** |
 | `blocked by entity (…)` | Pile/resource under a covering building — re-`observe`; **`move`** + **`pickup_items`**, or intentional machine pickup via **`pickup-placed-entities`** |
-| `no inventory` on a **belt** | Expected — belts are not MCP inventory machines; use chest `output` to read or take |
-| drill fueled/powered but only ~1 ore / no flow | Drop tile blocked — clear the ground pile or cover `drop_position` with belt/chest |
+| `no inventory` on a **belt** | Expected — belts are not MCP inventory machines; use chest `output` or furnace `input`/`output` to read or take |
+| drill fueled/powered but only ~1 ore / no flow | Drop tile blocked — clear the ground pile or cover `drop_position` with belt/chest/furnace |
 | electric drill placed but idle | No electricity — connect power (do not invent power tools in this skill) |
 | `no inventory` / `cannot insert` (fuel) | Wrong entity, electric drill, or full fuel slot — re-`observe`, pick another tile, or free fuel first |
 | `no entity` | Re-find with **`observe`**; do not assume coords |

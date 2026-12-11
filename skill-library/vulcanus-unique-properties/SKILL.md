@@ -42,7 +42,7 @@ Character is on **Vulcanus** (or procedures that only apply under Vulcanus surfa
 
 10. **`tungsten-ore`** patches require a **`big-mining-drill`** — ordinary burner/electric drills cannot mine it. Confirm with **`get_item`** / live place+observe (idle / no ore if wrong drill).
 11. Compose **`setup-mining-drill`** with `entity=big-mining-drill` and `resource_name=tungsten-ore` (electric power dependency stays that skill’s note). Confirm footprint via **`get_item`** `tile_width`/`tile_height` — big drills are larger than electric drills; do not invent 3×3-for-everything.
-12. Cover live **`drop_position`** with belt/chest (same dump/stall rules as other drills). Crafting **`big-mining-drill`** / **`foundry`** items is Vulcanus-pressure-gated — if **`craft`** / recipe is locked off-surface, that is expected; do not invent free crafts.
+12. Cover live **`drop_position`** (output port) with belt/chest/furnace (same dump/stall rules as other drills — ground dump without a cover). Crafting **`big-mining-drill`** / **`foundry`** items is Vulcanus-pressure-gated — if **`craft`** / recipe is locked off-surface, that is expected; do not invent free crafts.
 
 ### Foundry metallurgy
 

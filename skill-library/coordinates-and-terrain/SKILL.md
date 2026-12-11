@@ -91,7 +91,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 ### `drop_position` vs entity `position`
 
 1. Entity **`position`** is the body’s grid center (after snap). It is **not** automatically the ore dump, inserter handoff, or pipe abut.
-2. Mining drills: live **`drop_position`** from **`observe`** is where ore hits the ground / collector. Orient / place so that port lands on the intended tile; verify after place — do **not** invent offsets from facing alone (`direction` + `mirroring` together).
+2. Mining drills: live **`drop_position`** from **`observe`** is the **output port** — ore hits the **ground** or a covering collector (**chest**, **furnace**, **belt**, …). Orient / place so that port lands on the intended tile; verify after place — do **not** invent offsets from facing alone (`direction` + `mirroring` together).
 3. Inserters: live **`pickup_position` → `drop_position`** is the from→to handoff. Confirm with **`observe`** after **`place`**.
 4. Fluids: connection **`position`** is often **inside** the footprint; place pipes on **`target_position`** (abut) when present — compose `fluid-pipe-networks` / `power-poles-and-steam`.
 5. Ground piles and drill stalls: prefer **`pickup_items`** at the **drop** tile (compose **`move`** into ≈1); hand-`mine` adjacent uncovered resource only when needed. Before **`mine`** on a ground pile: read pile **`stack: {name, count}`** from **`observe`**; if pile **`position`** falls inside a nearby machine’s absolute collision → sync **`blocked by entity (<name>)`** — do **not** mine; **`move`** into ≈1 tile and **`pickup_items`**, or intentionally pick up the machine via **`pickup-placed-entities`** (`name=<machine>`).
