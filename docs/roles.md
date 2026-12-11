@@ -92,7 +92,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 **Done when:**
 - **`per-feature`:** slice verified + stressed; findings filed (or clean handoff); stop. Fixture RCON spawn/give allowed for preconditions only.
-- **`milestone-run`:** target **critic-passed** (`critic-check` / live predicates) or hard-blocked; mid-run friction Issues filed; when memory available, new `friction/` notes written and prior `friction/` re-checked (**resolved** / **still-repro** / **not-reached**) on **one** new `milestone-runs/` page; stop. Do **not** claim a milestone done without a critic pass. RCON is **verify-only** (read/probe gaps) — do **not** change world state with RCON.
+- **`milestone-run`:** target **critic-passed** (must **load** SI **`critic-check`** and satisfy its **Pass** predicates; fail closed on unknown id) or hard-blocked; mid-run friction Issues filed; when memory available, new `friction/` notes written and prior `friction/` re-checked (**resolved** / **still-repro** / **not-reached**) on **one** new `milestone-runs/` page; stop. Do **not** write timing “Reached? yes” or `outcome: reached` without that Pass. RCON is **verify-only** (read/probe gaps) — do **not** change world state with RCON.
 
 **No merge.** Prefer `cd qa` for memory pin `qa` / `session1`.
 
