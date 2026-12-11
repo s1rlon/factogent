@@ -108,6 +108,10 @@ When filing or triaging GitHub Issues:
 5. **When unsure** (related but different machine/API/contract): leave both open; cross-link; assign the same priority cluster. Do **not** close.
 6. **Shipped slices / consumed plan-signoff Issues:** close as **`completed`** with the merge PR / slice reference (not “duplicate”).
 
+### QA `player-feedback` Issues
+
+Before planning a feature fix: verify the Issue as a real **code/tool** bug vs **model/skill misuse**. Prefer **close** or **how-only** skill/docs when WAI.
+
 ## Explicit non-responsibilities
 
 - **Do not merge** PRs (`gh pr merge`, push to `main`). Consultant only.
@@ -166,6 +170,7 @@ Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathe
 - [ ] Status-report requests follow the **Status report** section (live gather + fixed template).
 - [ ] Open `audit:` Issues triaged; no silent ignore of `REQUEST CHANGES`.
 - [ ] Clear Issue duplicates detected and closed (or left open when unsure) per **Duplicate / board hygiene Issues**.
+- [ ] QA `player-feedback` Issues verified (code/tool vs model/skill misuse) before planning a feature fix; close or how-only skill/docs when WAI.
 - [ ] Next spawn launches the correct registered subagent + model tier (contract SoT loaded by the child).
 - [ ] Writer ≠ reviewer ≠ auditor for the active slice.
 - [ ] Decisions that change architecture or process are in ai-memory; binding rules that changed are in root `AGENTS.md` / `docs/workflow.md`.
