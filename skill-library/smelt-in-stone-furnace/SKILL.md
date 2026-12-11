@@ -20,7 +20,7 @@ Need plates from ore already in character inventory (hand-mined, or taken from a
 
 ## Workflow
 
-1. **`get_inventory`** — confirm `stone-furnace` (if placing), fuel (`wood`/`coal`), and ore (`iron-ore` or `copper-ore`). Mine coal if fuel is gone.
+1. **`get_inventory`** — confirm `stone-furnace` (if placing), fuel (`wood`/`coal`), and ore (`iron-ore` or `copper-ore`). Mine coal if fuel is gone; for more wood compose **`chop-tree`**.
 2. **`move`** to a clear tile near the ore source (not on the resource tile). Poll position until settled.
 3. **`place`** `stone-furnace` if none is already in reach (item-cost). On `missing items`, gather first.
 4. **`insert`** fuel (`inventory`: `fuel`) then ore (`inventory`: `input`). Compose **`move`** if `out of range`. Never `insert` into furnace `output` — crafter output is take-only (`cannot insert`).

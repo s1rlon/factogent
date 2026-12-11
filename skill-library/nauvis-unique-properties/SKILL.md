@@ -1,13 +1,13 @@
 ---
 name: nauvis-unique-properties
-description: How Nauvis-only planet facts work via Factorio MCP — water/coast for offshore pumps, crude-oil patches, trees and cliffs; cross-link power-poles-and-steam, fluid-pipe-networks, setup-mining-drill / oil-processing-basics.
+description: How Nauvis-only planet facts work via Factorio MCP — water/coast for offshore pumps, crude-oil patches, trees and cliffs; cross-link chop-tree, power-poles-and-steam, fluid-pipe-networks, setup-mining-drill / oil-processing-basics.
 ---
 
 # Nauvis unique properties
 
 **Surface-unique** how-skill for **Nauvis** planetary facts that other surfaces do not share the same way (#375 / #417). Act only through Factorio MCP (`factorio_*`). Confirm surface with live **`get_state`** / tool `surface` args (default `nauvis`) — do not invent which planet you are on.
 
-**Not in this skill:** shared belts, inserters, assemblers, pipes-as-graph, steam-island build order, ore-drill loops, or oil/chem recipes. Those stay surface-agnostic — compose `belt-lanes-and-splitters`, `inserter-mechanics`, `craft-place-crafting-machine`, `fluid-pipe-networks` (#405), `power-poles-and-steam` (#403), `setup-mining-drill`, `oil-processing-basics` (#407). Do **not** mint `nauvis-belt` / per-tree-id tip skills (#182).
+**Not in this skill:** shared belts, inserters, assemblers, pipes-as-graph, steam-island build order, ore-drill loops, tree-chop procedure, or oil/chem recipes. Those stay surface-agnostic — compose `belt-lanes-and-splitters`, `inserter-mechanics`, `craft-place-crafting-machine`, `fluid-pipe-networks` (#405), `power-poles-and-steam` (#403), `setup-mining-drill`, `chop-tree`, `oil-processing-basics` (#407). Do **not** mint `nauvis-belt` / per-tree-id tip skills (#182).
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
@@ -42,10 +42,11 @@ Nauvis forests and cliff bands are ordinary map entities/tiles.
 
 #### Trees (wood)
 
+**Chop procedure SoT:** surface-agnostic **`chop-tree`** (few-second fell → optional stump → verify wood via **`get_inventory`**; default 10s is a one-call **gate**, not a ritual). This skill only states Nauvis forests as a planet fact — do not restate the full chop workflow here.
+
 1. **`observe`** / **`observe_counts`** — tree entity names appear as live prototypes (e.g. `tree-01` …). Prefer **`name`** from observe; do **not** filter **`mine`** with type id `tree` (sync `unknown entity` — use a concrete prototype).
-2. **`move`** within reach; poll **`get_state.agent.position`** / `moving`.
-3. **`mine`** at the tree — default **`duration`** is tree-safe (**10**s). Explicit short duration can mid-fell a living tree into an unminable `*-stump` **corpse** — remine the living tree (or another tree), **not** the stump name (`no resource` on stumps is expected). Poll **`get_state.agent.mining`**. Loot → character main; no separate pickup tool; never invent wood counts.
-4. Trees are **not** cliffs and **not** water — clearing wood does not remove cliff collision.
+2. Compose **`chop-tree`** (or inline its MCP sequence) for wood. Stumps / empty tiles after a fell are **not** remine targets.
+3. Trees are **not** cliffs and **not** water — clearing wood does not remove cliff collision.
 
 #### Cliffs / walkability
 
@@ -61,8 +62,8 @@ Nauvis forests and cliff bands are ordinary map entities/tiles.
 | `cannot place` on `offshore-pump` | Not a valid water-edge tile/facing — re-preview; never “place on open water” by guess |
 | `find_nearest` / observe no `crude-oil` | Chart farther; never invent patches |
 | `invalid destination` | Water/cliff/void — re-`inspect_terrain`; new goal |
-| `unknown entity (use prototype…)` on `mine` | Pass live tree prototype from observe, not type `tree` |
-| `no resource` after short tree `mine` | Likely stump — remine living tree; do not mine stump names |
+| `unknown entity (use prototype…)` on `mine` | Pass live tree prototype from observe, not type `tree` (full chop SoT: **`chop-tree`**) |
+| `no resource` after tree fell / on stump | Expected — pick another living tree; see **`chop-tree`** |
 | `out of range` / `missing items` | **`move`** closer; craft/gather real items — never invent |
 
 No Lua, shell, or raw RCON. No goals / next steps / strategy. No shared-mechanic clones.

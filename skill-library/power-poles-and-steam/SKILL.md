@@ -20,7 +20,7 @@ Need electricity from steam (or to extend an existing steam network with poles).
 
 ## Workflow
 
-1. **`get_inventory`** / **`get_item`** — ensure craft/place stock for `offshore-pump`, `boiler`, `steam-engine`, `pipe` (and/or `pipe-to-ground`), chosen `pole`, plus boiler fuel (`coal` / `wood`). Confirm footprints with **`get_item`** `tile_width`/`tile_height` — do **not** invent sizes. Re-`get_research` if locked. Never invent items.
+1. **`get_inventory`** / **`get_item`** — ensure craft/place stock for `offshore-pump`, `boiler`, `steam-engine`, `pipe` (and/or `pipe-to-ground`), chosen `pole`, plus boiler fuel (`coal` / `wood`). Confirm footprints with **`get_item`** `tile_width`/`tile_height` — do **not** invent sizes. Re-`get_research` if locked. Never invent items. Missing wood → compose **`chop-tree`** (omit mine `duration`; do not remine stumps).
 
 2. **Find water (coast)** — **`inspect_terrain`** near the planned site (`x`,`y`, optional `radius`). Use charted `flags.water` / sample / walkable vs blocked tallies to locate a **water edge**. Prefer this over probing **`move`**. Uncharted fog returns empty tallies (`ok`) — explore / chart more; do not invent water. Optional: **`observe`** / **`find_nearest`** for context, but water tiles come from terrain.
 

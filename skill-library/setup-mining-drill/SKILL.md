@@ -13,7 +13,7 @@ Place one mining drill on a **real** ore patch and power it (fuel or electricity
 |---|---|
 | `entity` | Drill item/entity to `place` — at least `burner-mining-drill` or `electric-mining-drill`. Unknown later types: same place/power pattern; do not invent items |
 | `resource_name` | Ore/patch filter for `observe` — e.g. `iron-ore`, `copper-ore`, `coal`, `stone` |
-| Fuel (burner only) | `insert` into `fuel` — `wood` / `coal`; mine coal when missing |
+| Fuel (burner only) | `insert` into `fuel` — `wood` / `coal`; mine coal when missing; more wood → **`chop-tree`** |
 | Power (electric only) | Drill needs electricity to run. This skill does **not** place a power grid — state the dependency; compose existing `place` / `observe` if poles/network already exist; do not fake power |
 
 ## When

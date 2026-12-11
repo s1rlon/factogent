@@ -383,11 +383,13 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Time-gated progressive mining_state of one real entity at (x, y) — "
             "resources, trees, and item-on-ground piles (loot → character main). "
-            "duration is seconds (default 10 tree-safe, max 30); poll get_state. "
-            "Short duration can leave an unminable *-stump corpse — remine the "
-            "living tree (or a new tree), not the stump. Optional name must be a "
-            "real entity prototype (not type id like tree). "
-            "Mid-job identity prefers unit_number when set; else name + near last "
+            "duration is seconds (default 10 = tree-safe one-call gate, not a "
+            "10s wall-clock ritual; trees usually fell in a few seconds; max 30); "
+            "poll get_state then verify wood via get_inventory. Short duration can "
+            "leave an unminable *-stump corpse — after a fell, remine is expected "
+            "no resource (pick another living tree, not the stump). Optional name "
+            "must be a real entity prototype (not type id like tree). Mid-job "
+            "identity prefers unit_number when set; else name + near last "
             "position (nil unit_number on Factorio 2.1 resources/trees/piles). "
             "Optional move {x,y} is a shim over shared walk then mines if in range "
             "(prefer standalone move for explore; same sync invalid destination check). "
@@ -413,7 +415,8 @@ TOOLS: list[dict[str, Any]] = [
                 "duration": {
                     "type": "number",
                     "description": (
-                        "Mine duration in seconds (default 10 tree-safe, max 30)."
+                        "Mine duration in seconds (default 10 = one-call tree-safe "
+                        "gate, not wall-clock fell time; max 30)."
                     ),
                 },
                 "move": {

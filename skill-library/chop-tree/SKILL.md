@@ -1,0 +1,75 @@
+---
+name: chop-tree
+description: How to chop living trees for wood via Factorio MCP mine — few-second fell, optional stump corpse, inventory wood check; duration is a one-call gate not a 10s ritual; surface-agnostic.
+---
+
+# Chop tree
+
+Hand-chop a **living** tree into **wood** with Factorio MCP `mine`. Shared mechanic — surface-agnostic (Nauvis forests are common; same verbs anywhere trees exist). Compose this skill when you need fuel wood, chests, or poles — not for ore patches (`setup-mining-drill`).
+
+**Parameters** (caller supplies; this skill does not pick goals):
+
+| Param | Meaning |
+|---|---|
+| Tree prototype | Live entity **name** from **`observe`** (e.g. `tree-05`, `dry-hairy-tree`) — never type id `tree`. |
+| Count / fuel need | How much wood you need is the caller’s choice; this skill only teaches one fell cycle. |
+
+## When
+
+Need wood from trees (boiler/drill/inserter fuel, `wooden-chest`, poles, …). Starter inventory already has **wood×1** — chop when that is gone or thin.
+
+## Expected flow (not a 10s ritual)
+
+Vanilla trees typically **fall in a few seconds**, leave loot in character main, and often leave a remnant:
+
+1. Living `tree-…` / `*-hairy-tree` → **`mine`** starts (`ok` + `status=mining`).
+2. Within ~**1–3s** wall-clock the tree depletes → wood lands → mining clears (often **before** the 10s gate ends).
+3. Tile afterward: either **empty** or a `*-stump` **`type=corpse`** — not a second wood source.
+4. Success SoT is **`get_inventory` wood went up** (and the living prototype is gone). Do **not** wait out all 10s, and do **not** remine the same spot hoping for more.
+
+**`duration` guidance:** default **10** is a **safe one-call budget** so one gated `mine` finishes a common tree without mid-fell. It is **not** “trees take 10 seconds.” Prefer **omit `duration`**. Explicit short `duration` can mid-fell into an unminable stump (#390).
+
+### Prototype variance (do not thrash on deltas)
+
+Trees are **not** identical. Wood yield and stump leftover **vary by prototype** — never assume a fixed `+N` wood or that a stump must appear.
+
+Illustrative play examples (shape, not a loot table):
+
+| Kind (examples) | After a full fell | Rough wood shape |
+|---|---|---|
+| Dry / dead hairy trees | Often **no stump** (tile empty; some have **no** `*-stump` prototype) | Small gain (e.g. about **+2**) |
+| Common `tree-NN` (e.g. `tree-05`) | Often `tree-NN-stump` **`type=corpse`** | Larger gain (e.g. about **+8**) |
+
+Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful chop**. Remining the same tile because the delta “looked small” causes `no resource` thrash.
+
+## Workflow
+
+1. **`get_inventory`** — note current `wood`.
+2. **Find a living tree** — **`observe`** / **`observe_counts`** / **`find_nearest`** with live prototypes (`type=tree` for search is OK; **`mine` `name` must be the prototype**). Skip names ending in `-stump`.
+3. **`move`** within reach; poll **`get_state.agent.position`** / `moving` until settled. (Optional nested `mine.move` when already targeting one tree.)
+4. **`mine`** at the tree coords with the live prototype — **omit `duration`**. Sync reply is prompt: `ok` + `status=mining` (and usually `duration_ticks=600` as the gate). Do **not** cancel mid-job with a new `move`/`mine` (cancel can leave a stump).
+5. **Poll** **`get_state.agent.mining`** until mining clears (typically a few seconds). Then **`get_inventory`** — confirm wood increased.
+6. **Stop on that tile.** If `observe` shows `*-stump` (`type=corpse`) or the living name is gone, pick **another living** tree for more wood. Sync `no resource` on remine is **expected**, not a broken tool.
+
+**Do not** treat post-fell quiet stop — or tip `last_error=no resource` after wood already landed — as “chop failed.” Re-check inventory first (#390 / #474).
+
+## Errors
+
+| MCP / mod text | What to do |
+|---|---|
+| `out of range` | **`move`** closer; retry |
+| `unknown entity (use prototype…)` | Pass live tree prototype from observe — not type `tree`; also common when remine invents a non-existent `*-stump` name |
+| `no resource` right after wood gained / living tree gone | **Success path done** — do not remine stump or same coords; chop a **new** living tree |
+| `no resource` on `*-stump` | Expected — stumps are not trees; leave them |
+| empty wood delta after settle | Wrong target, cancelled mid-mine, or out of range — re-`observe` a living tree; omit short `duration` |
+| `invalid destination` / walk errors | Fix stand tile via **`inspect_terrain`** / **`move`**; then mine |
+
+No Lua, shell, or raw RCON. No goals / next milestones.
+
+## Memory
+
+Optional: note a failed mid-fell duration or stump thrash in player ai-memory (`player` / `session1`). Always re-`observe` / re-`get_inventory` live — never store wood counts or stump coords as truth. Never write into delivery `factogent`.
+
+## Out of scope
+
+Ore / ground-pile `mine` loops (`setup-mining-drill`). Nauvis-only coast/cliff facts (`nauvis-unique-properties` — cross-link only). Strategy / how much wood to stockpile.

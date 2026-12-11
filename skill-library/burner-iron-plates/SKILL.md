@@ -33,7 +33,7 @@ Or inline the same MCP sequences below. Game actions still only `factorio_*`.
 3. **Smelt:** load **`smelt-in-stone-furnace`** (or inline place/fuel/insert ore → poll → `take` `iron-plate` from furnace `output`).
 4. Confirm plates with **`get_inventory`** (full character read) — not the capped `get_state` snippet alone.
 
-Fuel v0: starter **`wood`**, then mined **`coal`**. Do not invent ore or plates.
+Fuel v0: starter **`wood`**, then mined **`coal`** (more wood → **`chop-tree`**). Do not invent ore or plates.
 
 ## Errors
 
