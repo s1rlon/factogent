@@ -42,7 +42,7 @@ Need space-platform **how** (create/expand/process asteroids / craft space scien
 
 4. **Foundation tiles** — `space-platform-foundation` is a **tile** item. MCP **`place`** only `create_entity`s named **entities** (`unknown entity` for tiles). There is **no** tile-place / ghost-place / remote-view tool today. Vanilla platforms are edited in **remote view** via **ghosts** auto-built from the hub — also **not** MCP. Document the gap; **do not invent** `place` of foundation or ghost verbs.
 5. **Hub inventory / logistic requests / schedule / travel mode** — hub GUI only. No MCP `set_logistic_request`, schedule, or thruster-throttle tools. Do not invent them.
-6. **Reads that still help** — if a platform surface is already known/charted: **`observe`** / **`observe_counts`** / **`find_nearest`** / **`inspect_terrain`** / **`place_preview`** with `surface=<platform>` to learn hub position, foundation extent, ghosts (`ghost`/`ghost_name`), and edge placeability. Empty/uncharted → explore or defer (#193), not invent map.
+6. **Reads that still help** — if a platform surface is already known/charted: **`observe`** / **`observe_counts`** / **`find_nearest`** / **`inspect_terrain`** / **`place_preview`** with `surface=<platform>` to learn hub position, foundation extent, ghosts (`ghost`/`ghost_name`), and edge placeability. Remote **`get_entity_inventory`** works on a charted platform/planet even when Clanker is **not** on that surface (a same-surface character gate would always block ships); **`insert`/`take`** still need presence + reach on the entity’s surface. Empty/uncharted → explore or defer (#193), not invent map.
 
 ### C. Collectors, crushers, space science (when entity place is possible)
 

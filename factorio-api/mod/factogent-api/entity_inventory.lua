@@ -1,4 +1,6 @@
--- Machine inventory insert / take / read for reachable player-force entities.
+-- Machine inventory insert / take / read for player-force entities.
+-- Writes (insert/take): hand-reach on the entity's surface.
+-- Read (get): FoW/charted only (#559) — no reach; character may be other-surface.
 -- Keys: fuel / input / output only (module inventory is out of scope — #163).
 
 local util = require("util")
@@ -157,6 +159,7 @@ local function parse_explicit_count(args)
   return count, nil
 end
 
+-- Write path: character on entity surface + can_reach_entity.
 local function resolve_character_and_entity(args, spawn)
   local parsed, perr = parse_xy_name_surface(args)
   if perr then
@@ -202,6 +205,46 @@ local function resolve_character_and_entity(args, spawn)
 
   return {
     character = character,
+    entity = entity,
+  }, nil
+end
+
+-- Read path (#559): FoW/charted is the only gate. Never spawn; no reach;
+-- character surface may differ (spaceships / other planets).
+local function resolve_charted_entity(args)
+  local parsed, perr = parse_xy_name_surface(args)
+  if perr then
+    return nil, perr
+  end
+
+  local force, ferr = util.resolve_force("player")
+  if ferr then
+    return nil, ferr
+  end
+
+  local entity = entity_inventory.find_entity_target(
+    parsed.surface,
+    parsed.x,
+    parsed.y,
+    parsed.name_filter
+  )
+  if not entity then
+    return nil, "no entity"
+  end
+
+  if entity.force ~= force then
+    return nil, "wrong force"
+  end
+
+  local chunk = {
+    x = math.floor(entity.position.x / 32),
+    y = math.floor(entity.position.y / 32),
+  }
+  if not agent.is_chunk_explored(force, parsed.surface, chunk) then
+    return nil, "uncharted"
+  end
+
+  return {
     entity = entity,
   }, nil
 end
@@ -379,7 +422,7 @@ function entity_inventory.take(args)
 end
 
 function entity_inventory.get(args)
-  local ctx, rerr = resolve_character_and_entity(args, false)
+  local ctx, rerr = resolve_charted_entity(args)
   if rerr then
     return util.err_result(rerr)
   end

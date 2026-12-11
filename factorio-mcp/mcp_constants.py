@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.59"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.60"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -54,12 +54,13 @@ SERVER_INSTRUCTIONS = (
     "path tiles / exoskeleton modify speed — do not treat 0.15 as tiles/s. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
     "character inventory contents matter. "
-    "Use insert/take/get_entity_inventory for reachable machines (burner drill fuel only; "
+    "Use insert/take for hand-reach machines; get_entity_inventory reads charted "
+    "(non-FoW) machines at map range including other surfaces (burner drill fuel only; "
     "stone furnace fuel+input+output; lab input via lab_input; chests as output). "
     "omit insert count to dump all held of that item into the machine; omit take "
     "count to empty that item from the inventory (both capped at 1000). "
     "Configure assembling-machine recipes with set_recipe (omit/empty recipe clears); "
-    "smelt furnaces with insert (auto-recipe); compose move when out of range "
+    "smelt furnaces with insert (auto-recipe); compose move when out of range for writes "
     f"(vanilla character: place build_distance={CHARACTER_BUILD_DISTANCE}, "
     f"interact reach={CHARACTER_REACH_DISTANCE}, resource mine "
     f"≈{CHARACTER_RESOURCE_REACH_DISTANCE}). "
@@ -314,10 +315,11 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_entity_inventory",
         "description": (
-            "Read fuel/input/output inventories on a reachable player-force machine "
-            "nearest (x, y). Omits nil inventories (burner drill: fuel only — no input/"
-            "output; ore dumps at drop_position). Does not spawn the character; compose "
-            "move first when out of range. Module slots are out of scope."
+            "Read fuel/input/output inventories on a charted (non-FoW) player-force "
+            "machine nearest (x, y) — map-range / cross-surface OK; deny uncharted. "
+            "Omits nil inventories (burner drill: fuel only — no input/output; ore dumps "
+            "at drop_position). Does not spawn; no hand-reach. Insert/take still need "
+            "reach on the entity surface. Module slots are out of scope."
         ),
         "inputSchema": {
             "type": "object",

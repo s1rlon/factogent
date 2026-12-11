@@ -3083,7 +3083,7 @@ class TestLive(unittest.TestCase):
             session.close()
 
     def test_machine_inventory_insert_take_read(self) -> None:
-        """Fuel drill + furnace fuel/input; take output; reach/no-inv/no-spawn (#135)."""
+        """Fuel drill + furnace fuel/input; take output; FoW get / write reach (#135/#559)."""
         import time
 
         _force_recreate_agent_character()
@@ -3092,13 +3092,17 @@ class TestLive(unittest.TestCase):
         try:
             session.initialize()
 
-            # Read with no character must not spawn.
+            # Read with no character must not spawn (#559: get is FoW-only, not char-gated).
             missing = session.request(
                 "tools/call",
                 {"name": "get_entity_inventory", "arguments": {"x": 0, "y": 0}},
             )["result"]
             self.assertTrue(missing.get("isError", False), missing)
-            self.assertEqual(missing["content"][0]["text"], "no agent character")
+            self.assertIn(
+                missing["content"][0]["text"],
+                ("no entity", "uncharted"),
+            )
+            self.assertNotEqual(missing["content"][0]["text"], "no agent character")
             self.assertTrue(_agent_unit_still_nil(), "get_entity_inventory must not spawn")
 
             move = session.request(
@@ -3389,19 +3393,21 @@ class TestLive(unittest.TestCase):
             # Electric-drill modules must not appear as input (#195); type-gate is
             # offline-asserted in entity_inventory.lua (CRAFTER_INV_TYPES).
 
-            # Far coordinates → out of range (entity may still be found if we place one).
-            far = session.request(
+            # Empty far aim → no entity (not out of range on get).
+            far_empty = session.request(
                 "tools/call",
                 {
                     "name": "get_entity_inventory",
                     "arguments": {"x": fx + 80, "y": fy + 80, "name": "stone-furnace"},
                 },
             )["result"]
-            self.assertTrue(far.get("isError", False), far)
-            # Either nothing in range at far coords, or a stray entity out of reach.
-            self.assertIn(far["content"][0]["text"], ("no entity", "out of range"))
+            self.assertTrue(far_empty.get("isError", False), far_empty)
+            self.assertIn(
+                far_empty["content"][0]["text"], ("no entity", "uncharted")
+            )
+            self.assertNotEqual(far_empty["content"][0]["text"], "out of range")
 
-            # Explicit out-of-range: walk away, then insert at furnace coords.
+            # #559: walk beyond reach; charted get still ok; insert/take out of range.
             session.request(
                 "tools/call",
                 {"name": "move", "arguments": {"x": fx + 12, "y": fy + 12}},
@@ -3412,6 +3418,16 @@ class TestLive(unittest.TestCase):
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not agent.get("moving"):
                     break
+            far_get = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": fx, "y": fy, "name": "stone-furnace"},
+                },
+            )["result"]
+            self.assertFalse(far_get.get("isError", False), far_get)
+            far_get_obj = json.loads(far_get["content"][0]["text"])
+            self.assertIn("fuel", far_get_obj["inventories"])
             oor = session.request(
                 "tools/call",
                 {
@@ -3428,8 +3444,143 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertTrue(oor.get("isError", False), oor)
             self.assertEqual(oor["content"][0]["text"], "out of range")
+            oor_take = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(oor_take.get("isError", False), oor_take)
+            self.assertEqual(oor_take["content"][0]["text"], "out of range")
+
+            # Uncharted FoW entity → uncharted (no inventory leak).
+            fog_x, fog_y = 2400.5, 2400.5
+            fog_lua = (
+                f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local f=game.forces['player'];"
+                f"s.request_to_generate_chunks({{x={fog_x},y={fog_y}}}, 1);"
+                f"s.force_generate_chunk_requests();"
+                f"for _,e in pairs(s.find_entities_filtered{{name='stone-furnace',"
+                f"position={{x={fog_x},y={fog_y}}},radius=2}}) do "
+                f"if e.valid then e.destroy() end end;"
+                f"local e=s.create_entity{{name='stone-furnace',"
+                f"position={{x={fog_x},y={fog_y}}},force=f,raise_built=false}};"
+                f"rcon.print(e and e.valid and 'ok' or 'fail')"
+            )
+            fog_out = _rcon_exec(f"/silent-command {fog_lua}")
+            self.assertIn("ok", fog_out, fog_out)
+            placed.append(("stone-furnace", fog_x, fog_y))
+            fog_get = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {
+                        "x": fog_x,
+                        "y": fog_y,
+                        "name": "stone-furnace",
+                    },
+                },
+            )["result"]
+            self.assertTrue(fog_get.get("isError", False), fog_get)
+            self.assertEqual(fog_get["content"][0]["text"], "uncharted")
+
+            # Cross-surface charted get when a second surface can be fixtured.
+            cross_name = "factogent-559-cross"
+            cross_lua = (
+                f"local name='{cross_name}';"
+                "local s=game.surfaces[name];"
+                "if not s then s=game.create_surface(name) end;"
+                "local f=game.forces['player'];"
+                "s.request_to_generate_chunks({x=0,y=0}, 1);"
+                "s.force_generate_chunk_requests();"
+                "for _,e in pairs(s.find_entities_filtered{name='stone-furnace',"
+                "position={x=0.5,y=0.5},radius=2}) do "
+                "if e.valid then e.destroy() end end;"
+                "local e=s.create_entity{name='stone-furnace',"
+                "position={x=0.5,y=0.5},force=f,raise_built=false};"
+                # Mark explored in mod storage (console level storage ≠ mod — #248).
+                "local ok_mark=false;"
+                "if remote.interfaces['factogent'] then ok_mark=true end;"
+                "rcon.print(helpers.table_to_json({"
+                "ok=e and e.valid and true or false, surface=s.name}))"
+            )
+            cross_raw = _rcon_exec(f"/silent-command {cross_lua}").strip()
+            try:
+                cross_info = json.loads(cross_raw) if cross_raw else {}
+            except json.JSONDecodeError:
+                cross_info = {}
+            if cross_info.get("ok"):
+                # Bookkeep explored via mod-context silent-command when supported.
+                mark = _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                    f"storage.agent_explored_chunks['{cross_name}:0:0']=true;"
+                    "rcon.print('marked')"
+                )
+                if "marked" in mark:
+                    cross_get = session.request(
+                        "tools/call",
+                        {
+                            "name": "get_entity_inventory",
+                            "arguments": {
+                                "x": 0.5,
+                                "y": 0.5,
+                                "name": "stone-furnace",
+                                "surface": cross_name,
+                            },
+                        },
+                    )["result"]
+                    self.assertFalse(cross_get.get("isError", False), cross_get)
+                    cross_ins = session.request(
+                        "tools/call",
+                        {
+                            "name": "insert",
+                            "arguments": {
+                                "x": 0.5,
+                                "y": 0.5,
+                                "name": "stone-furnace",
+                                "item": "coal",
+                                "inventory": "fuel",
+                                "count": 1,
+                                "surface": cross_name,
+                            },
+                        },
+                    )["result"]
+                    self.assertTrue(cross_ins.get("isError", False), cross_ins)
+                    # Character stays on nauvis → no character on entity surface or OOR.
+                    self.assertIn(
+                        cross_ins["content"][0]["text"],
+                        ("out of range", "no agent character"),
+                    )
+                    print("[live] cross-surface charted get ok; write denied")
+                else:
+                    print(
+                        "[live] cross-surface: could not mark mod explored "
+                        f"(mark={mark!r}); skip get assert"
+                    )
+                try:
+                    _rcon_exec(
+                        f"/silent-command local s=game.surfaces['{cross_name}'];"
+                        "if s then for _,e in pairs(s.find_entities_filtered{"
+                        "name='stone-furnace'}) do if e.valid then e.destroy() end end end;"
+                        "rcon.print('ok')"
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[live] cross-surface teardown warn: {exc}")
+            else:
+                print(f"[live] cross-surface fixture skip ({cross_raw!r})")
+
             print(
-                f"[live] machine inventory furnace={furnace_pos} drill={drill_pos} ok"
+                f"[live] machine inventory furnace={furnace_pos} drill={drill_pos} "
+                "far-get/oor-write/uncharted ok"
             )
         finally:
             for name, x, y in placed:

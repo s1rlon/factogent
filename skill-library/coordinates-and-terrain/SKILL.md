@@ -31,16 +31,18 @@ Orphan Clanker is a vanilla **`character`** prototype. Hand actions fail with **
 | **`mine`** resources (ore / coal / stone / …), trees, rocks | `can_reach_entity` → **`resource_reach_distance`** | **≈2.7** |
 | **`mine`** item-on-ground piles, placed buildings | `can_reach_entity` → **`reach_distance`** | **10** |
 | **`pickup_items`** (loose ground piles) | Character-centered **`item_pickup_distance`** (no aim; stand next to piles) | **≈1** |
-| **`insert`** / **`take`** / **`get_entity_inventory`** / **`set_recipe`** / **`rotate`** / **`flip`** | `can_reach_entity` → **`reach_distance`** | **10** |
+| **`insert`** / **`take`** / **`set_recipe`** / **`rotate`** / **`flip`** | `can_reach_entity` → **`reach_distance`** on the **entity’s surface** | **10** |
+| **`get_entity_inventory`** | **FoW-only** — `agent.is_chunk_explored` (charted chunk); **no** hand-reach; **cross-surface OK** | map range (deny **`uncharted`**) |
 
 Notes:
 
 1. **Ore / trees / rocks are short-reach.** Standing ~5–8 tiles from a patch or trunk is fine for **`place`** / **`set_recipe`**, but **`mine`** on `iron-ore` / living trees / rocks still needs **≈2.7** to the collision box — walk next to the tile/trunk (compose **`chop-tree`** for fells).
 2. **Ground piles prefer `pickup_items`.** Compose **`move`** so the character is within **≈1** tile (`item_pickup_distance`), then call **`pickup_items`** — do **not** treat mine’s building/pile **`reach_distance` 10** as the F-pickup radius. Prefer this over aiming **`mine`** at piles.
-3. **Aim radius ≠ reach.** Tools that resolve “nearest within ≤1 tile” of `(x,y)` (`mine`, `insert`, `take`, `get_entity_inventory`, `set_recipe`, `rotate`/`flip`) use that box only to **pick** the entity — you must still be within the reach row above.
-4. **`place_preview`** does **not** enforce `build_distance` — green ≠ in range.
-5. Multi-tile machines: `can_reach_entity` uses the entity body; stand beside the footprint edge, not necessarily within N of the center alone. For **`place`**, distance is to the **center aim**.
-6. Do **not** invent armor/research reach bonuses — if live play differs, re-check with **`move`** + retry; these numbers are the unmodded baseline.
+3. **Aim radius ≠ reach (writes).** Tools that resolve “nearest within ≤1 tile” of `(x,y)` (`mine`, `insert`, `take`, `set_recipe`, `rotate`/`flip`) use that box only to **pick** the entity — writes must still be within the reach row above on that surface. **`get_entity_inventory`** uses the same aim box but only needs the entity’s chunk **charted**.
+4. **Remote read vs walk-to write.** Poll fuel/buffers with **`get_entity_inventory`** when charted (any surface); **`insert`** / **`take`** still need **`move`** into ≈10 on the **entity’s surface**. Do **not** treat get fails as “always move closer” or “must be on that planet.”
+5. **`place_preview`** does **not** enforce `build_distance` — green ≠ in range.
+6. Multi-tile machines: `can_reach_entity` uses the entity body; stand beside the footprint edge, not necessarily within N of the center alone. For **`place`**, distance is to the **center aim**.
+7. Do **not** invent armor/research reach bonuses — if live play differs, re-check with **`move`** + retry; these numbers are the unmodded baseline.
 
 ### Character move speed
 
@@ -112,8 +114,8 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 2. **What reveals chart** (how Factorio lifts fog; not goals):
    - **Walk vision** — orphan Clanker continuous reveal: roughly a **5×5 chunk** window (**160×160** tiles) centered on the character’s current chunk as it exists/moves — **charts and generates** that footprint as FoW expands (like a character; frontier grows with walk). Approximate vanilla character vision, **not** camera zoom or radar hacks. Farther fog needs **`move`** (or other reveal below).
    - **Starting chart** — once per save, freeplay-style **±200** tile reveal around spawn at orphan bootstrap/ensure; **separate** from ongoing walk vision (not a permanent ±200 walk box; does not replace the 5×5 continuous window).
-   - **Radars (later)** — placed/powered **`radar`** entities chart additional force area once unlocked/built; early play relies on walk (+ starting chart), not radar coverage.
-3. **Charted-only tools** (empty/`ok` when fogged — not a peek): **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**. Uncharted → explore with **`move`** to extend continuous charting; do not invent ore, water, or green boxes beyond fog. Far fog beyond the starting pad still needs **`move`**.
+   - **Radars / roboports (later)** — placed/powered **`radar`** and **`roboport`** entities chart additional force area once unlocked/built (usual FoW clearers beyond walk vision); early play relies on walk (+ starting chart), not radar coverage.
+3. **Charted-only tools** (empty/`ok` / deny when fogged — not a peek): **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**, **`get_entity_inventory`** (deny **`uncharted`**). Uncharted → explore with **`move`** or clear fog with radar/roboport; do not invent ore, water, green boxes, or machine inventories beyond fog. Far fog beyond the starting pad still needs **`move`** (or radar).
 4. **`observe` / `observe_counts`** may still return entities in uncharted chunks (**god-view** until [#66](https://github.com/s1rlon/factogent/issues/66)). Prefer charted tools + exploration for “what have I actually seen”; do not treat fogged observe hits as explored ground truth for planning terrain.
 5. Chunks are **32×32** tiles. Minimap paint for human observers can lag headless chart bookkeeping — tool Done uses explored/chart bookkeeping, not spectator pixels.
 
@@ -122,7 +124,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 1. **Read** — `get_state` (agent position / surface) → `get_item` footprint → `inspect_terrain` / `place_preview` (charted) → `observe` for live entities/ports.
 2. **Move** — standable charted goal **≥1** away when displacement is the intent → `move` → poll position (≈9 tiles/s base; path/exo modifiers above). Sub-1 aims may sync `arrived`/`already_there` with no motion.
 3. **Place** — stand off the footprint, within **build distance ≈10** → `place` with **center** aim (odd prefer `.5`, even prefer integer) → re-`observe` snapped `position`, `direction`/`mirroring`, ports, footprint tiles from that center. Successful **`place`** vacuums loose piles inside the new footprint into **main**; use **`pickup_items`** for piles outside the stamp or leftovers.
-4. **Mine / interact** — resources / trees / rocks within **≈2.7**; piles / buildings / `set_recipe` / insert-take within **≈10** (table above).
+4. **Mine / interact** — resources / trees / rocks within **≈2.7**; piles / buildings / `set_recipe` / insert-take within **≈10** (table above). Poll machines with remote **`get_entity_inventory`** when charted.
 5. Cross-link machine procedures (`setup-mining-drill`, `inserter-mechanics`, `power-poles-and-steam`, …) without restating their full loops here.
 
 ## Errors
@@ -135,7 +137,8 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 | `cannot place: occupied by <name>` | Living tree / rock / machine / belt / pole / pipe (etc.) overlaps — re-`observe`; **`mine`** owned blockers or re-aim clear tiles. **Not** ground ore / `type=resource` — ore under a pad is normal; do **not** mine the patch to clear a place fail |
 | `cannot place: water` / `cliff` / `terrain` | Bad land / coast — **`inspect_terrain`** + re-aim; do not blind-probe |
 | `cannot place` (bare) | Unclassified engine reject (fluid-mix, offshore wrong-edge, …) — re-`observe` / **`place_preview`**; never invent clearance or NW-corner aims |
-| `out of range` | **`move`** within the right distance (**≈2.7** for resource / tree / rock `mine`; **≈10** for place / pile / building / interact) — still **outside** a place footprint; retry. Place path uses **`build_distance`** — see **`ghost-placement`** |
+| `out of range` | **`move`** within the right distance (**≈2.7** for resource / tree / rock `mine`; **≈10** for place / pile / building / insert-take / `set_recipe` / rotate) — still **outside** a place footprint; retry. Place path uses **`build_distance`** — see **`ghost-placement`**. Not the right fix for fogged **`get_entity_inventory`**. |
+| `uncharted` | **`get_entity_inventory`** target chunk is FoW — explore with **`move`**, or clear fog with powered **radar** / **roboport** / vision first; do **not** assume “move closer” or “hop to that planet” will help a fogged read |
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and the character body — gather items, move closer but **off** the pad; re-read snapped place/`observe` position after a successful place |
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `flags.cliff=false` / omitted `cliffs` | No charted cliff entities in radius — not a pocket-escape signal; re-inspect after exploring cliff bands |
@@ -152,4 +155,4 @@ Optional: note a bad tile or fog edge in player ai-memory (`player` / `session1`
 
 ## Out of scope
 
-Goals / where to expand next (SI / `goal-stack`). Full machine loops (miner, inserter, steam, belts, …). Construction-ghost vs place_preview deep dive (**`ghost-placement`**). Surface-unique tile meanings beyond shared geometry. Implementing observe FoW filter (#66). Radar craft/place loops (name the reveal layer only). Armor equip / exo MCP (none yet). Per-entity mining duration / loot. Exact diagonal quantize math beyond the ≈9 tiles/s thumb.
+Goals / where to expand next (SI / `goal-stack`). Full machine loops (miner, inserter, steam, belts, …). Construction-ghost vs place_preview deep dive (**`ghost-placement`**). Surface-unique tile meanings beyond shared geometry. Implementing observe FoW filter (#66). Radar/roboport craft/place loops (name them as FoW clearers only). Armor equip / exo MCP (none yet). Per-entity mining duration / loot. Exact diagonal quantize math beyond the ≈9 tiles/s thumb.
