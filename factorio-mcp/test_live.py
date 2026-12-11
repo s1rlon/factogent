@@ -1116,6 +1116,154 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_move_mid_walk_retarget_unstick(self) -> None:
+        """#626: mid-walk retarget must not permanently brick pathing.
+
+        Live gate seed: ``284042001``. Start a multi-tile walk, retarget mid-path,
+        then confirm a charted short hop (or retrace) can still change position —
+        not only sub-1-tile sync ``arrived``.
+        """
+        import time
+
+        session = McpSession()
+        try:
+            session.initialize()
+
+            def _agent() -> dict:
+                st = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                self.assertFalse(st["result"].get("isError"), st)
+                return json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
+
+            def _wait_settled(max_loops: int = 40) -> dict:
+                cur = _agent()
+                for _ in range(max_loops):
+                    if not cur.get("moving"):
+                        return cur
+                    time.sleep(0.4)
+                    cur = _agent()
+                return cur
+
+            # Warm near spawn so chart/vision exists.
+            warm = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 8.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(warm.get("isError"), warm)
+            start = _wait_settled()
+            pos0 = start.get("position") or {}
+            x0 = float(pos0.get("x", 0))
+            y0 = float(pos0.get("y", 0))
+            print(f"[live] mid-walk gate start pos=({x0},{y0})")
+
+            # Multi-tile walk east, then retarget mid-walk to a different goal.
+            far = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": x0 + 40.0, "y": y0}},
+            )["result"]
+            self.assertFalse(far.get("isError"), far)
+            far_payload = json.loads(far["content"][0]["text"])
+            self.assertEqual(far_payload.get("status"), "moving")
+
+            progressed = False
+            mid_pos = pos0
+            for _ in range(30):
+                time.sleep(0.35)
+                mid = _agent()
+                mid_pos = mid.get("position") or mid_pos
+                if abs(float(mid_pos.get("x", 0)) - x0) > 2.0:
+                    progressed = True
+                    break
+            self.assertTrue(progressed, "never left start before mid-walk retarget")
+            print(f"[live] mid-walk retarget from ({mid_pos.get('x')},{mid_pos.get('y')})")
+
+            retarget = session.request(
+                "tools/call",
+                {
+                    "name": "move",
+                    "arguments": {
+                        "x": float(mid_pos.get("x", x0)) - 15.0,
+                        "y": float(mid_pos.get("y", y0)),
+                    },
+                },
+            )["result"]
+            self.assertFalse(retarget.get("isError"), retarget)
+            retarget_payload = json.loads(retarget["content"][0]["text"])
+            self.assertIn(retarget_payload.get("status"), ("moving", "arrived"))
+
+            after = _wait_settled(max_loops=50)
+            after_pos = after.get("position") or {}
+            # May arrive, fail once with unreachable, or still settle — but must not
+            # leave every later pathing move dead.
+            print(
+                f"[live] after retarget pos=({after_pos.get('x')},{after_pos.get('y')}) "
+                f"last_error={after.get('last_error')!r}"
+            )
+
+            # Charted short same-side hop: must path (position changes) — not brick.
+            hop_x = float(after_pos.get("x", x0)) + 5.0
+            hop_y = float(after_pos.get("y", y0))
+            hop = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": hop_x, "y": hop_y}},
+            )["result"]
+            if hop.get("isError"):
+                # Sync invalid destination (local water/cliff) — try opposite side.
+                hop_x = float(after_pos.get("x", x0)) - 5.0
+                hop = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": hop_x, "y": hop_y}},
+                )["result"]
+            self.assertFalse(hop.get("isError"), hop)
+            hop_payload = json.loads(hop["content"][0]["text"])
+            self.assertIn(hop_payload.get("status"), ("moving", "arrived"))
+
+            hop_moved = hop_payload.get("status") == "arrived"
+            for _ in range(30):
+                time.sleep(0.4)
+                cur = _agent()
+                cpos = cur.get("position") or {}
+                if abs(float(cpos.get("x", 0)) - float(after_pos.get("x", 0))) > 0.3:
+                    hop_moved = True
+                if not cur.get("moving"):
+                    # Permanent brick: accept then immediate unreachable, zero motion.
+                    if cur.get("last_error") == "unreachable" and not hop_moved:
+                        self.fail(
+                            "post-retarget pathing move bricked "
+                            f"(unreachable with zero displacement from {after_pos})"
+                        )
+                    break
+            self.assertTrue(
+                hop_moved,
+                "post-retarget charted hop made no progress (permanent brick)",
+            )
+            print("[live] mid-walk retarget → later hop progressed (not bricked)")
+
+            # Controls: water still sync-invalid; short already-there still arrived.
+            water = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": -64.0, "y": -57.0}},
+            )["result"]
+            self.assertTrue(water.get("isError"), water)
+            self.assertEqual(water["content"][0]["text"], "invalid destination")
+            cur_pos = (_agent().get("position") or after_pos)
+            short = session.request(
+                "tools/call",
+                {
+                    "name": "move",
+                    "arguments": {
+                        "x": float(cur_pos.get("x", 0)) + 0.5,
+                        "y": float(cur_pos.get("y", 0)),
+                    },
+                },
+            )["result"]
+            self.assertFalse(short.get("isError"), short)
+            self.assertEqual(
+                json.loads(short["content"][0]["text"]).get("status"), "arrived"
+            )
+            print("[live] controls: water invalid + short arrived OK")
+        finally:
+            session.close()
+
     def test_inspect_terrain_charted_only(self) -> None:
         """#358/#366/#591: charted terrain; fog outside ±200; water after starting chart.
 

@@ -1,4 +1,5 @@
--- AAI-style path + walking_state (no teleport). Shared by factogent.move and mine.
+-- AAI-style path + walking_state. Shared by factogent.move and mine.
+-- Travel is walk-only; ≤2-tile micro-teleport is cancel path-start recovery only (#626).
 
 local util = require("util")
 local agent = require("agent")
@@ -11,6 +12,9 @@ move.PATH_GOAL_RADIUS = 1.5
 move.VALIDATE_STAND_RADIUS = 0.5
 -- Sync already-there short-circuit (#389) — ≤1.0 QA silent no-ops; not full path radius.
 move.ALREADY_THERE_RADIUS = 1.0
+-- Mid-walk cancel recovery (#626): nearest stand within this radius (not travel).
+move.PATH_START_UNSTICK_RADIUS = 2.0
+move.PATH_START_UNSTICK_PRECISION = 0.25
 
 function move.stop_walking(character)
   if character and character.valid then
@@ -119,8 +123,87 @@ function move.validate_goal(surface, goal, character)
   return false
 end
 
+-- True when the live position is a usable path origin (tile + non-self collisions).
+function move.path_start_is_clear(character, surface)
+  if not character or not character.valid or not surface or not surface.valid then
+    return false
+  end
+  local pos = character.position
+  local tile = surface.get_tile(pos.x, pos.y)
+  if move.tile_blocks_player(tile) then
+    return false
+  end
+  local ok_box, area = pcall(function()
+    return character.bounding_box
+  end)
+  if not ok_box or not area then
+    return false
+  end
+  local ents = surface.find_entities_filtered({ area = area }) or {}
+  for _, ent in pairs(ents) do
+    if ent and ent.valid and ent ~= character then
+      local mask = ent.prototype and ent.prototype.collision_mask
+      local layers = mask and mask.layers
+      if layers and (layers.player or layers.train or layers.is_object) then
+        return false
+      end
+    end
+  end
+  return true
+end
+
+-- Ensure pathfinder start is standable before request_path (#626).
+-- Micro teleport ≤ PATH_START_UNSTICK_RADIUS only — never travel / goal warp.
+-- Idempotent no-op when already clear. Returns false when no stand in radius.
+function move.ensure_pathable_start(character, surface)
+  if not character or not character.valid or not surface or not surface.valid then
+    return false
+  end
+  if move.path_start_is_clear(character, surface) then
+    return true
+  end
+  local origin = { x = character.position.x, y = character.position.y }
+  local stand = surface.find_non_colliding_position(
+    "character",
+    origin,
+    move.PATH_START_UNSTICK_RADIUS,
+    move.PATH_START_UNSTICK_PRECISION
+  )
+  if not stand then
+    util.flog(
+      "path-start unstick: no stand within "
+        .. tostring(move.PATH_START_UNSTICK_RADIUS)
+        .. " at "
+        .. tostring(origin.x)
+        .. ","
+        .. tostring(origin.y)
+    )
+    return false
+  end
+  local dx = stand.x - origin.x
+  local dy = stand.y - origin.y
+  local r = move.PATH_START_UNSTICK_RADIUS
+  if (dx * dx + dy * dy) > (r * r) + 0.01 then
+    return false
+  end
+  if not character.teleport(stand) then
+    util.flog("path-start unstick: teleport failed")
+    return false
+  end
+  storage.agent_character_position = { x = character.position.x, y = character.position.y }
+  util.flog(
+    "path-start unstick teleported to "
+      .. tostring(character.position.x)
+      .. ","
+      .. tostring(character.position.y)
+  )
+  return true
+end
+
 -- Factorio 2.1 request_path needs an origin-centered box table + entity_to_ignore.
 function move.request_walk(character, surface, force, goal)
+  -- Shared pre-request_path ensure: begin_walk + PATH_TRY_AGAIN + mine.move (#626).
+  move.ensure_pathable_start(character, surface)
   local box = character.prototype.collision_box
   return surface.request_path({
     bounding_box = {

@@ -2074,6 +2074,55 @@ class TestServer(unittest.TestCase):
         self.assertIn("FoW", move_tool["description"])
         self.assertNotIn("ungenerated/occupied", move_tool["description"])
 
+    def test_move_mid_walk_retarget_unstick_contract(self) -> None:
+        """Static guard (#626): path-start ensure before request_path; ≤2-tile only."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
+        mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        memory = (ROOT / "docs" / "memory.md").read_text(encoding="utf-8")
+        skill = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("function move.ensure_pathable_start", move_lua)
+        self.assertIn("function move.path_start_is_clear", move_lua)
+        self.assertIn("move.PATH_START_UNSTICK_RADIUS = 2.0", move_lua)
+        self.assertIn("move.PATH_START_UNSTICK_PRECISION = 0.25", move_lua)
+        # Ensure runs inside request_walk before surface.request_path.
+        req_fn = move_lua.find("function move.request_walk")
+        req_end = move_lua.find("function move.begin_walk", req_fn)
+        req_body = move_lua[req_fn:req_end]
+        ensure_idx = req_body.find("move.ensure_pathable_start")
+        path_idx = req_body.find("surface.request_path")
+        self.assertGreater(ensure_idx, 0)
+        self.assertGreater(path_idx, ensure_idx)
+        # Micro teleport only inside ensure_pathable_start (not travel/goal warp).
+        ensure_fn = move_lua.find("function move.ensure_pathable_start")
+        ensure_end = move_lua.find("function move.request_walk", ensure_fn)
+        ensure_body = move_lua[ensure_fn:ensure_end]
+        self.assertIn("character.teleport(stand)", ensure_body)
+        self.assertEqual(move_lua.count("character.teleport("), 1)
+        self.assertNotIn("character.teleport(goal)", move_lua)
+        # begin_walk → request_walk; PATH_TRY_AGAIN + mine.move share request_walk.
+        self.assertIn("move.request_walk(character, surface, force, goal)", move_lua)
+        self.assertIn("move.request_walk(", tick_lua)
+        self.assertIn("storage.agent_pending_move", tick_lua)
+        self.assertIn("move.begin_walk(character, surface, force, walk_goal)", mine_lua)
+        # Docs / skill / MCP / staging for PM backport.
+        self.assertIn("ensure_pathable_start", docs_api)
+        self.assertIn("PATH_START_UNSTICK_RADIUS", docs_api)
+        self.assertIn("micro-unstick", docs_api)
+        self.assertIn("staging-move-mid-walk-retarget.md", memory)
+        self.assertIn("decisions/move-mid-walk-retarget.md", memory)
+        self.assertIn("micro-unstick", skill)
+        self.assertIn("mid-walk", skill)
+        move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
+        self.assertIn("micro-unstick", move_tool["description"])
+        self.assertIn("pathable start", move_tool["description"])
+
     def test_tree_mine_duration_contract(self) -> None:
         """Static guard (#390 / #474): default 10s, tree floor, quiet deplete, name error."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"

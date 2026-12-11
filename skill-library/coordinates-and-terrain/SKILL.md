@@ -44,7 +44,7 @@ Notes:
 
 ### Character move speed
 
-`move` drives the vanilla character with per-tick **`walking_state`** (pathfind + walk; **no teleport**). factogent does **not** apply a custom speed multiplier.
+`move` drives the vanilla character with per-tick **`walking_state`** (pathfind + walk; **no travel teleport**). Mid-walk retarget is supported: after cancel the mod ensures a pathable start (≤2-tile **micro-unstick**, not travel). factogent does **not** apply a custom speed multiplier.
 
 | Fact | Value / rule |
 |---|---|
@@ -100,7 +100,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 ### Terrain (walk / water / cliffs)
 
 1. Prefer **`inspect_terrain`** `x,y` (optional `radius`, `surface`) for tile names, **`walkable`/`blocked`**, and cheap **`flags.water` / `flags.cliff`**. Do **not** probe **`move`** as the primary water/cliff oracle.
-2. **`move`** validates the **exact goal tile** (ensures the goal chunk is generated with FoW frontier expand, then player-standable in a tight radius). Bad goals → sync **`invalid destination`** (water/cliff/blocked — no path started). Does **not** hard-wall at the initial gen pad (~±224). Prefer terrain inspect, then pick a standable neighbor.
+2. **`move`** validates the **exact goal tile** (ensures the goal chunk is generated with FoW frontier expand, then player-standable in a tight radius). Bad goals → sync **`invalid destination`** (water/cliff/blocked — no path started). Does **not** hard-wall at the initial gen pad (~±224). Prefer terrain inspect, then pick a standable neighbor. Re-issuing **`move`** mid-walk cancels the in-flight path, micro-unsticks the start if needed, then re-paths — do **not** treat cancel as a permanent brick.
 3. Poll **`get_state.agent.position`** / `moving` / `last_error` until settled after a valid **`move`**. Use the **≈9 tiles/s** thumb above only to avoid absurd waits — never skip polling; path tiles / exos change the real rate.
 
 ### Charting / fog of war
@@ -134,7 +134,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 | `out of range` | **`move`** within the right distance (**≈2.7** for resource `mine`; **≈10** for place / tree / building / interact) — still **outside** a place footprint; retry. Place path uses **`build_distance`** — see **`ghost-placement`** |
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and the character body — gather items, move closer but **off** the pad; re-read snapped place/`observe` position after a successful place |
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
-| `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
+| `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another **standable charted** goal and re-issue **`move`** (should not stay bricked after mid-walk retarget); keep polling `last_error` |
 | ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position` / fluidboxes; MCP **`rotate`** / **`flip`** then re-`observe` when the engine allows (prefer over re-place). Before the next place, read **`get_item` → `orientation`** (`fluid_ports_by_direction` / `inserter` / `belt`) so `place.direction` is chosen correctly — some entities (e.g. steam-engine) cannot reorient after place |
 | `blocked by entity (…)` | Pile/resource sits under a covering player-force building — re-`observe`; **`move`** into ≈1 tile and **`pickup_items`**, or intentionally mine the machine via **`pickup-placed-entities`** (`name=<machine>`) |
 
