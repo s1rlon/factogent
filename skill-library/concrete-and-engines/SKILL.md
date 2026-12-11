@@ -9,7 +9,7 @@ Craft **`concrete`**, **`engine-unit`**, and **`electric-engine-unit`** in a pow
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `recipe` | Product / recipe id — confirm live via **`get_item`**: at least `concrete`, `engine-unit`, `electric-engine-unit` (same set_recipe + feed pattern for later variants; do not invent items). |
 | `assembler` | Crafting-machine entity to place/configure — confirm live via **`get_item`** (`assembling-machine-1`, `assembling-machine-2`, …). Match machine tier to the recipe’s live craft **category**. |

@@ -1,6 +1,6 @@
 ---
 name: file-player-feedback
-description: File a labeled GitHub Issue on s1rlon/factogent when play/QA instructions are wrong or Factorio tools are missing/broken (allowlisted gh issue create).
+description: How to file a labeled GitHub Issue on s1rlon/factogent when play/QA instructions are wrong or Factorio tools are missing/broken (allowlisted gh issue create).
 ---
 
 # File player feedback (v0)

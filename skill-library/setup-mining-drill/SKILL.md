@@ -1,15 +1,13 @@
 ---
 name: setup-mining-drill
-description: Place a mining drill on a real ore patch (burner or electric) using Factorio MCP tools (observe, move, place, insert, get_entity_inventory). Parameters entity, resource_name; fuel when burner.
+description: How to place a mining drill on a real ore patch (burner or electric) via Factorio MCP — observe/move/place/insert/get_entity_inventory; parameters entity, resource_name; fuel when burner.
 ---
 
 # Setup mining drill
 
 Place one mining drill on a **real** ore patch and power it (fuel or electricity). Act only through Factorio MCP tools (`factorio_*` in OpenCode).
 
-## Parameters
-
-Callers / the model supply these (not an MCP schema):
+**Parameters** (caller supplies; this skill does not pick goals):
 
 | Param | Meaning |
 |---|---|
@@ -50,8 +48,12 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
 | `no inventory` / `cannot insert` (fuel) | Wrong entity, electric drill, or full fuel slot — re-`observe`, pick another tile, or free fuel first |
 | `no entity` | Re-find with **`observe`**; do not assume coords |
 
-No Lua, shell, or raw RCON. Module slots are out of scope (#163). Power-pole / grid tutorial is out of scope for this skill.
+No Lua, shell, or raw RCON.
 
 ## Memory
 
 Optional: persist a short lesson / failed approach in player ai-memory (`player` / `session1`) when useful. Always **re-observe live** before place/mine/insert/take — never treat stored inventory counts or coords as truth. Never write into delivery `factogent`.
+
+## Out of scope
+
+Power-pole / steam grid tutorial (`power-poles-and-steam`). Module slots (#163). Goals / next milestones.

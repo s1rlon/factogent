@@ -17,7 +17,7 @@ Keep items moving **between machines** (and optional **chests** / **belts**) wit
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `source` / `destination` | Live machine (or chest) positions from **`observe`** — furnaces, assemblers, drills (drop cover), labs, … |
 | `inserter_name` | Inserter id — confirm via **`get_item`** (`burner-inserter`, `inserter`, `long-handed-inserter`, `fast-inserter`, …). |

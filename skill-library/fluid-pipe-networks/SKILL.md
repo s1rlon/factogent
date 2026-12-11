@@ -9,7 +9,7 @@ Place and connect **pipes**, **pipe-to-ground**, and **pumps** so fluids move be
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Pipe / underground / pump item id — confirm live via **`get_item`** (`pipe`, `pipe-to-ground`, `pump`, …). |
 | path | Tile sequence and facing from live **`observe`** (and machine `fluidboxes[]` port positions). |
@@ -50,3 +50,7 @@ No Lua, shell, or raw RCON. Do not invent MCP fluid write tools. Oil/chem recipe
 ## Memory
 
 Optional: note a failed underground span or pump facing in player ai-memory (`player` / `session1`). Always re-`observe` live fluidboxes before trusting stored fluid names or amounts. Never write into delivery `factogent`.
+
+## Out of scope
+
+Steam island / offshore-pump coast place (`power-poles-and-steam`). Oil recipes (`oil-processing-basics` / `advanced-crafting-intermediates`). Goals / next milestones.

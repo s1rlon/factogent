@@ -9,7 +9,7 @@ description: How Vulcanus-only Factorio facts work via MCP — lava offshore pum
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `surface` | Pass **`vulcanus`** on MCP reads/writes that accept `surface` when the character is not on the tool default. Confirm live via **`get_state`** (surface name / character location) — never invent which planet you are on. |
 | entity / recipe / resource ids | Confirm live via **`get_item`** / **`get_research`** / **`observe`** (`foundry`, `big-mining-drill`, `offshore-pump`, `chemical-plant`, `calcite`, `tungsten-ore`, `acid-neutralisation`, `steam-condensation`, `molten-iron-from-lava`, …). |
@@ -82,3 +82,7 @@ No Lua, shell, or raw RCON. Do not invent MCP fluid writes, demolisher APIs, or 
 ## Memory
 
 Optional: note a failed lava-shore facing or acid/steam pipe mistake in player ai-memory (`player` / `session1`). Always re-`observe` live fluidboxes and surface before trusting stored coords or fluid names. Never write into delivery `factogent`.
+
+## Out of scope
+
+Shared belts/inserters/pipes/steam/lab (other skills). Other planets’ unique skills. Goals / next steps / strategy. Invented fluid-write or demolisher MCP tools.

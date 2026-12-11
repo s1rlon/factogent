@@ -1,25 +1,27 @@
 ---
 name: oil-processing-basics
-description: How to place pumpjack → oil-refinery → chemical-plant fluid/item chains via Factorio MCP — parameterized by entity and recipe name; surface-agnostic; no nauvis-oil skill ID.
+description: How to place pumpjack → oil-refinery chains and solid-fuel-from-oil recipes via Factorio MCP — parameterized by entity and recipe name; surface-agnostic; no nauvis-oil skill ID.
 ---
 
 # Oil processing basics
 
-Wire **crude-oil extraction** into a **refinery**, then a **chemical plant**, for mid-game fluid/item recipes (plastic, sulfur, acid, solid/rocket fuel, and similar). One parameterized how-skill (#182 / #407). Act only through Factorio MCP (`factorio_*`).
+Wire **crude-oil extraction** into an **oil-refinery**, and run **oil-fraction → solid-fuel** chem recipes when needed. One parameterized how-skill (#182 / #407). Act only through Factorio MCP (`factorio_*`).
+
+**Ownership:** this skill owns **extraction + refining** (+ solid-fuel from petroleum-gas / light-oil / heavy-oil). Mid/late **intermediates** (`plastic-bar`, `sulfur`, `sulfuric-acid`, `battery`, `lubricant`, `low-density-structure`, `processing-unit`, `rocket-fuel`) belong to **`advanced-crafting-intermediates`** — compose that skill (and oil feed from here) instead of duplicating those recipes here.
 
 **Not a surface skill.** Oil is a **resource fact** wherever patches exist — do **not** mint a `nauvis-oil` (or planet-prefixed) skill ID. Surface-unique oil quirks belong in `*-unique-properties` skills.
 
 **Parameters** (caller / SI supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
-| `entity` | Machine to craft/place — confirm live via **`get_item`**: at least `pumpjack`, `oil-refinery`, `chemical-plant` (same place/power pattern for later variants; do not invent items). |
-| `recipe` | Refinery / chem-plant recipe id for **`set_recipe`** — confirm unlock via **`get_item`** / **`get_research`**. Examples (not a curriculum): `basic-oil-processing`, `advanced-oil-processing`, `plastic-bar`, `sulfur`, `sulfuric-acid`, `solid-fuel-from-petroleum-gas` / `solid-fuel-from-light-oil` / `solid-fuel-from-heavy-oil`, `rocket-fuel`. |
+| `entity` | Machine to craft/place — confirm live via **`get_item`**: at least `pumpjack`, `oil-refinery`, and (for solid-fuel) `chemical-plant`. Same place/power pattern for later variants; do not invent items. |
+| `recipe` | Refinery / solid-fuel recipe id for **`set_recipe`** — confirm unlock via **`get_item`** / **`get_research`**. Examples (not a curriculum): `basic-oil-processing`, `advanced-oil-processing`, `solid-fuel-from-petroleum-gas`, `solid-fuel-from-light-oil`, `solid-fuel-from-heavy-oil`. |
 | `resource_name` | For pumpjacks: crude patch filter for **`observe`** / **`find_nearest`** — typically `crude-oil`. Never invent a patch. |
 
 ## When
 
-You already need oil extraction, refining, or chem-plant conversion of oil products (caller chose `entity` / `recipe`). Compose pipe how from **`fluid-pipe-networks`** when that skill is loaded; otherwise place `pipe` / `pipe-to-ground` / `pump` with the same observe rules below. Power poles / steam → **`power-poles-and-steam`** when available.
+You already need oil extraction, refining, or solid-fuel from oil fractions (caller chose `entity` / `recipe`). For plastic/sulfur/acid/battery/lubricant/LDS/PU/rocket-fuel → **`advanced-crafting-intermediates`** (compose this skill for crude → refinery feed). Pipe how → **`fluid-pipe-networks`**. Power → **`power-poles-and-steam`**.
 
 ## Workflow
 
@@ -36,10 +38,10 @@ You already need oil extraction, refining, or chem-plant conversion of oil produ
    - **`set_recipe`** `recipe=<recipe>` at the refinery coords (optional `name=oil-refinery`). Oil-refinery is an **`assembling-machine`** — MCP **`set_recipe`** applies. Furnace-style auto-recipe does **not**.
    - Pipe **crude-oil** (and **water** when the chosen recipe needs it) into the matching **`fluidboxes`** ports from live **`observe`** (`production_type` + world `position`). Pipe **petroleum-gas** / **light-oil** / **heavy-oil** outputs onward. Do **not** invent port offsets from facing alone.
    - Power the refinery (electric). Verify `status` / fluidboxes with **`observe`** / **`observe_counts`**.
-5. **Chemical plant** — when `entity=chemical-plant`:
-   - **`place`** → **`set_recipe`** `recipe=<recipe>` (assembling-machine; same MCP as assemblers/refineries).
-   - **Fluids** (petroleum-gas, water, light-oil, sulfuric-acid, …) move only through **pipes** into `fluidboxes` — never via `insert`/`take`.
-   - **Items** (coal, iron-plate, sulfur, solid-fuel, …) use machine **`input`** / **`output`**: **`insert`** ingredients, **`take`** / **`get_entity_inventory`** products, or compose **`inserter-mechanics`** / belts / chests for continuous feed. Do **not** `insert` into crafter `output`.
+5. **Solid-fuel from oil fractions** — when `entity=chemical-plant` and `recipe` is a `solid-fuel-from-*` id:
+   - **`place`** → **`set_recipe`** (assembling-machine; same MCP as refineries).
+   - Pipe the matching oil fraction into live `fluidboxes`; **`take`** / **`get_entity_inventory`** `solid-fuel` from `output` (or compose inserters). Do **not** `insert` fluids; do **not** `insert` into crafter `output`.
+   - Other chem/assembler intermediates → **`advanced-crafting-intermediates`** (do not expand this step into plastic/sulfur/acid/rocket-fuel how).
 6. **Verify** — poll **`observe`** fluidboxes + machine `status`, and **`get_entity_inventory`** for item products. Prefer **`observe_counts`** for tallies. Never treat stored coords or amounts as truth.
 
 Do **not** mint per-recipe or per-entity sibling skills (`plastic-bar-*`, `sulfur-chem-*`, `nauvis-oil`, …).
@@ -52,13 +54,13 @@ Do **not** mint per-recipe or per-entity sibling skills (`plastic-bar-*`, `sulfu
 | `missing items` | Craft/gather the named machine, pipe, or ingredient; never invent |
 | `cannot place` / blocked footprint | Clear tiles / pick another spot on (or near) the patch; re-`observe` / `can_place` |
 | `recipe locked` / `unknown recipe` | Re-`get_research` / `get_item`; research or pick a different unlocked `recipe` |
-| `not assembling-machine` | Aim `set_recipe` at oil-refinery / chemical-plant / assembler — not pumpjack, pipe, or furnace |
+| `not assembling-machine` | Aim `set_recipe` at oil-refinery / chemical-plant — not pumpjack, pipe, or furnace |
 | `no inventory` on pumpjack item slots | Expected for crude fluid — use pipes + `observe` fluidboxes |
 | `no inventory` / `cannot insert` for a fluid | Expected — fluids are not MCP inventory; pipe them |
 | `no entity` | Re-find with **`observe`** / **`find_nearest`**; do not assume coords |
 | placed but idle / `no_input_fluid` / no products | Missing power, wrong/missing pipe to the live fluidbox port, wrong `recipe`, or backed-up output — re-`observe` fluidboxes and `status` |
 
-No Lua, shell, or raw RCON. No inventing fluid-insert MCP tools, barrel automations, or GUI-only recipe filters. Module slots OOS (#163). Continuous pipe graphs → prefer skill **`fluid-pipe-networks`** when present. Science-pack assembly from sulfur/plastic → **`science-pack-crafting`** when present (compose; do not duplicate here).
+No Lua, shell, or raw RCON. No inventing fluid-insert MCP tools, barrel automations, or GUI-only recipe filters. Module slots OOS (#163). Continuous pipe graphs → prefer skill **`fluid-pipe-networks`** when present.
 
 ## Memory
 
@@ -66,4 +68,4 @@ Optional: note a failed pipe facing or dry fluidbox in player ai-memory (`player
 
 ## Out of scope
 
-Goals / next milestones / which science to unlock next. Planet-unique oil properties. Coal liquefaction deep dives beyond choosing `recipe` when unlocked. Barrel fill/empty as a separate logistics skill. New MCP tools.
+Goals / next milestones / which science to unlock next. Plastic / sulfur / sulfuric-acid / battery / lubricant / LDS / processing-unit / rocket-fuel how (**`advanced-crafting-intermediates`**). Planet-unique oil properties. Coal liquefaction deep dives beyond choosing `recipe` when unlocked. Barrel fill/empty as a separate logistics skill. New MCP tools.

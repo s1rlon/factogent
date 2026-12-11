@@ -9,7 +9,7 @@ Place **walls** / **gates** and **turrets**, then feed **ammo** so automated def
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Wall / gate / turret item id — confirm live via **`get_item`** (`stone-wall`, `gate`, `gun-turret`, …). |
 | `ammo` | Ammo item id for the turret type — confirm live via **`get_item`** (e.g. `firearm-magazine` for `gun-turret`). |
@@ -54,3 +54,7 @@ No Lua, shell, or raw RCON. No character combat MCP. Laser/flamethrower/artiller
 ## Memory
 
 Optional: note a failed wall tile or inserter facing in player ai-memory (`player` / `session1`). Always re-`observe` live before place/feed — never trust stored coords or ammo counts. Never write into delivery `factogent`.
+
+## Out of scope
+
+Goals / base layout strategy. Invented turret-ammo MCP keys. Per-tier tip skill IDs.

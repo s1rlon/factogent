@@ -9,7 +9,7 @@ Gleba-only mechanics: **spoilable items / nutrients**, **biochamber**, **agricul
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | spoilable / nutrient `name` | Item id — confirm live via **`get_item`** (`nutrients`, `yumako`, `jellynut`, `spoilage`, …). |
 | machine `name` | Entity id — `biochamber`, `agricultural-tower`, `heating-tower` (confirm via **`get_item`**). |
@@ -21,7 +21,9 @@ Shared place/feed/pipe/power compose stays in surface-agnostic skills (`craft-pl
 
 On Gleba (or using Gleba-unlocked entities) and need how for spoil/nutrient fuel, biochamber operation, tower planting/harvest, or heating-tower → heat → power — not Nauvis steam clones.
 
-## Spoilables and nutrients
+## Workflow
+
+### Spoilables and nutrients
 
 1. **Confirm items** — **`get_item`** for each spoilable / `nutrients` / `spoilage`. Re-`get_research` if locked. Never invent spoil times or unlock paths.
 2. **Spoilage is real time** — spoilable stacks transform into their spoil product (often `spoilage`; some eggs/bacteria differ) while sitting in inventory, belts, chests, machine slots, or inserter hands. Belts have **no** MCP inventory — watch flow with **`observe`** / **`observe_counts`** only.
@@ -31,7 +33,7 @@ On Gleba (or using Gleba-unlocked entities) and need how for spoil/nutrient fuel
 
 Do **not** mint per-fruit or per-spoilable tip skill IDs.
 
-## Biochamber
+### Biochamber
 
 Nutrient-powered crafting machine with built-in productivity; does **not** use the electric network for crafting energy.
 
@@ -43,7 +45,7 @@ Nutrient-powered crafting machine with built-in productivity; does **not** use t
 6. **Verify** — **`observe`** / **`observe_counts`** for `status`; poll fuel + input/output. Inactive chambers use no fuel energy but nutrients in the fuel slot **keep spoiling** — avoid parking large nutrient buffers in idle fuel.
 7. **Trash / spoiled slots** — when inputs/outputs spoil, machines may hold spoil products in trash-like slots that block crafting if full. Unfiltered output inserters can pull them; **inserter filters / fuel-slot quality filters are GUI-only** — do **not** invent MCP filter tools. Clear blockage with **`take`** / inserter handoff when inventories resolve.
 
-## Agricultural tower
+### Agricultural tower
 
 Auto-plants and harvests in-range sectors when given suitable **seeds** and soil.
 
@@ -57,7 +59,7 @@ Auto-plants and harvests in-range sectors when given suitable **seeds** and soil
 
 Seed return rates and productivity math stay live prototype/recipe facts via **`get_item`** / biochamber processing — do **not** hardcode tip-tier percentages as strategy.
 
-## Heating tower (power notes)
+### Heating tower (power notes)
 
 Burns burnable items (including biological leftovers) into **heat** at high efficiency; unlocked on Gleba. Not a boiler clone.
 
@@ -86,3 +88,7 @@ No Lua, shell, or raw RCON. Module slots OOS (#163). No strategy / “what next�
 ## Memory
 
 Optional: note a failed soil patch or fuel-spoil stall in player ai-memory (`player` / `session1`). Always re-`observe` / re-read inventories live — never trust stored spoil timers or heat. Never write into delivery `factogent`.
+
+## Out of scope
+
+Shared belts/inserters/pipes/poles (other skills). Per-fruit tip skill IDs. Goals / next steps / strategy. Invented spoil-% or soil-map MCP tools.

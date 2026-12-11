@@ -1,11 +1,18 @@
 ---
 name: burner-iron-plates
-description: Early iron-plate loop — set up a burner drill on iron-ore, smelt in a stone furnace, and take iron-plate using existing Factorio MCP tools (or sibling skills).
+description: How to produce early iron-plate via Factorio MCP — burner drill on iron-ore, smelt in stone furnace, take plates (or sibling skills).
 ---
 
 # Burner iron plates
 
 Produce early **`iron-plate`** with the burner drill → furnace path. Prefer machines; fall back to hand-`mine` for ore when the drill is not ready.
+
+**Parameters** (caller supplies; this skill does not pick goals):
+
+| Param | Meaning |
+|---|---|
+| ore | `iron-ore` (confirm live). |
+| product | `iron-plate`. |
 
 ## When
 
@@ -30,12 +37,18 @@ Fuel v0: starter **`wood`**, then mined **`coal`**. Do not invent ore or plates.
 
 ## Errors
 
-Same as sibling skills: `out of range` → `move`; `missing items` → gather; `no inventory` on drill `output` → expected (collector or hand-mine); `cannot insert` → re-observe and fix slots. Never fake resources.
+| MCP / mod text | What to do |
+|---|---|
+| `out of range` | **`move`** closer; retry |
+| `missing items` | Gather/craft; never invent |
+| `no inventory` on drill `output` | Expected — use collector cover or hand-mine adjacent / drop piles |
+| `cannot insert` | Re-observe slots; fix fuel/input keys |
+| no iron on map | Stop — never fake ore |
 
 ## Memory
 
 Optional: persist lessons / failed approaches in player ai-memory (`player` / `session1`) when useful. Always re-`get_inventory` / re-observe before the next place/mine/insert/take — never treat stored counts as truth. Never write into delivery `factogent`.
 
-## Out of scope here
+## Out of scope
 
 Module inventory (#163) and unbounded “produce N plates forever” daemons — stop after one successful plate take (or a clear bounded failure). Red packs: compose `make-red-science`.

@@ -1,6 +1,6 @@
 ---
 name: fulgora-unique-properties
-description: Fulgora-only how — night lightning rods/collectors, scrap recycling, holmium/electromagnetic path, oilsand islands — via Factorio MCP; no shared-mechanic clones.
+description: How to handle Fulgora-only night lightning rods/collectors, scrap recycling, holmium/electromagnetic path, and oilsand islands via Factorio MCP — no shared-mechanic clones.
 ---
 
 # Fulgora unique properties
@@ -11,7 +11,7 @@ Do **not** clone shared mechanics here. Belts / inserters / pipes / drills / ass
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `surface` | Live surface id — confirm agent is on Fulgora before acting (`fulgora`). |
 | attractor `name` | `lightning-rod` or `lightning-collector` — confirm via **`get_item`**. |
@@ -71,10 +71,10 @@ Character is on (or about to act on) **Fulgora**, and the missing how is lightni
 | attractors placed but buildings damaged at night | Coverage gap — add rods/collectors from live reach; re-`observe` `health_ratio` |
 | craft of rod/collector/EM plant fails off Fulgora | Magnetic-field / planet craft lock — craft on Fulgora |
 
-## Out of scope
-
-Shared belts/inserters/pipes/steam/lab feed (other skills). Space platforms (#422). Other planets’ unique skills. Strategy / “what to build next.” Lua, shell, raw RCON. Inventing lightning-GUI, fluid-insert, or recycle MCP tools.
-
 ## Memory
 
 Optional: note a failed island edge tile or recycle stall in player ai-memory (`player` / `session1`). Always re-`observe` / re-`inspect_terrain` live — never trust stored scrap amounts, fluid names, or lightning coverage. Never write into delivery `factogent`.
+
+## Out of scope
+
+Shared belts/inserters/pipes/steam/lab feed (other skills). Space platforms (#422). Other planets’ unique skills. Strategy / “what to build next.” Lua, shell, raw RCON. Inventing lightning-GUI, fluid-insert, or recycle MCP tools.

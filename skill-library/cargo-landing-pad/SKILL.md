@@ -9,7 +9,7 @@ Place and verify a **`cargo-landing-pad`** — the surface hub that receives car
 
 **Parameters** (caller / SI supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Fixed placeable id **`cargo-landing-pad`** — confirm live via **`get_item`** (unlock, craft cost, `place_result`, **`tile_width`×`tile_height`**). Never invent footprint. |
 | surface | Live surface from **`get_state`** / place args — same procedure on any planet surface. |
@@ -27,11 +27,11 @@ Need a cargo landing pad entity on the current surface so rocket / platform logi
 5. **`place`** `name=cargo-landing-pad` at the chosen tile (compose **`can_place`** → **`move`** → **`place`**). Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / wrong force do not count); read `tile_*` / position from the observe row.
 6. **Unload how (MCP-honest)** — inserters can **pull items out** of the pad toward belts/chests; they **cannot insert into** the pad. Place inserters with skill **`inserter-mechanics`** and verify flow with **`observe`**. Do **not** invent pad → character inventory dumps.
 
-## Logistic requests (MCP gap — deferred)
+### Logistic requests (MCP gap — deferred)
 
 Space Age pads request items from platforms in orbit via the **logistic-request GUI**. There is **no** Factorio MCP tool today to set / clear landing-pad logistic requests (no `set_logistic_request` / equivalent on the allowlisted `factorio_*` surface). **Do not invent** request writes, GUI clicks, or fake MCP verbs. Document the gap and stop: place + observe (+ inserter unload) only until a real MCP verb ships. Optional later: `logistic-chest-roles` / follow-up Issues — not this skill.
 
-## Inventory reads (MCP honesty)
+### Inventory reads (MCP honesty)
 
 Machine inventory helpers gate chest-like types (`container` / `logistic-container` / …). Entity type **`cargo-landing-pad`** is **not** in that gate today, so **`get_entity_inventory`** / **`take`** / **`insert`** aimed at the pad may return **`no inventory`**. Treat that as an MCP gap — verify presence with **`observe`**; unload with inserters; do **not** invent inventory keys (`cargo_landing_pad_main`, …) or bypass tools.
 
@@ -51,3 +51,7 @@ No Lua, shell, raw RCON, or invented MCP. No strategy / “what to research next
 ## Memory
 
 Optional: note a failed place tile or “pad already present on this surface” in player ai-memory (`player` / `session1`). Always re-read live MCP before acting — never store inventory/map as truth. Never write into delivery `factogent`.
+
+## Out of scope
+
+Logistic-request GUI writes (MCP gap). Rocket silo launch (`rocket-silo-and-launch`). Goals / next milestones. Per-planet pad twins.

@@ -9,7 +9,7 @@ Place and fuel **inserters** so they move items between entities. One parameteri
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Inserter item / entity id — confirm live via **`get_item`** (`burner-inserter`, `inserter`, `long-handed-inserter`, `fast-inserter`, …). |
 | source / target | Live positions from **`observe`** (machine, chest, or belt tiles). |
@@ -47,3 +47,7 @@ No Lua, shell, or raw RCON. Module slots OOS (#163). Lab-to-lab pack shuttles de
 ## Memory
 
 Optional: note a failed facing/tile in player ai-memory (`player` / `session1`). Always re-`observe` live before place/insert — never trust stored coords or counts. Never write into delivery `factogent`.
+
+## Out of scope
+
+Belt how (`belt-lanes-and-splitters`). Goals / next milestones. Per-tier tip skill IDs.

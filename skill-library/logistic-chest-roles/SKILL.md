@@ -9,7 +9,7 @@ Place **logistic chests** and verify which role each entity name implements. One
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Logistic chest item / entity id — confirm live via **`get_item`** (`passive-provider-chest`, `storage-chest`, `requester-chest`, `buffer-chest`, `active-provider-chest`). |
 | tile | Clear place tile from live **`observe`**. |
@@ -20,7 +20,9 @@ Ordinary `wooden-chest` / `iron-chest` / `steel-chest` are **not** logistic role
 
 Need a logistic-container that participates in a robot logistics network by **role** (provide / store / request / buffer / active-empty), and must place + verify the correct entity via live MCP.
 
-## Roles (by entity `name`)
+## Workflow
+
+### Roles (by entity `name`)
 
 Role is the **placed entity name**, not a post-place GUI mode. Confirm with **`observe`** `name` (+ `type` when present, typically `logistic-container`).
 
@@ -34,7 +36,7 @@ Role is the **placed entity name**, not a post-place GUI mode. Confirm with **`o
 
 Do **not** mint per-chest tip skill IDs (`passive-provider-chest-*`, planet-prefixed twins, …).
 
-## Workflow
+### Place and verify
 
 1. **`get_item`** `name=<name>` — unlock path, craft/place cost, `tile_width`/`tile_height`. Re-`get_research` if locked. Never invent unlocks or footprints.
 2. **`get_inventory`** — ensure ≥1 of `name`. Craft/gather first; never invent items.
@@ -43,7 +45,7 @@ Do **not** mint per-chest tip skill IDs (`passive-provider-chest-*`, planet-pref
 5. **Inventory** — logistic chests use MCP key **`output`** like other chests: **`insert`** / **`take`** / **`get_entity_inventory`**. Verify contents with those tools + **`observe`** / **`observe_counts`**. Do **not** invent slot filters or request counts.
 6. **Role check** — treat behavior as a consequence of the entity `name` above. Without robots / network coverage, chests still hold items via inserters/`insert` — do **not** invent robot deliveries.
 
-## Gaps (defer until MCP verbs)
+### Gaps (defer until MCP verbs)
 
 Document only — do **not** invent tools or GUI clicks:
 
@@ -74,3 +76,7 @@ No Lua, shell, or raw RCON. No strategy / “what to build next” text. Inserte
 ## Memory
 
 Optional: note a wrong-role place in player ai-memory (`player` / `session1`). Always re-`observe` live `name` before trusting a stored role. Never write into delivery `factogent`.
+
+## Out of scope
+
+Robot network / personal logistics (deferred). Goals / next milestones. Per-chest tip skill IDs.

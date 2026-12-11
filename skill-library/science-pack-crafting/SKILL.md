@@ -9,7 +9,7 @@ Craft **science packs in machines** (assemblers) with Factorio MCP. One paramete
 
 **Parameters** (caller / SI supplies; this skill does not pick goals):
 
-| Arg | Meaning |
+| Param | Meaning |
 |---|---|
 | `name` | Pack **recipe / item** id — confirm live via **`get_item`**. Common vanilla examples (not a curriculum): `automation-science-pack` (red, including **in an assembler**), `logistic-science-pack` (green), `chemical-science-pack` (blue). Later packs reuse the same procedure with a different `name`. |
 | assembler | Placed assembling-machine entity (any tier that accepts the pack recipe) — place via **`craft-place-crafting-machine`** (`name=assembling-machine-1` / `-2` / …). |
