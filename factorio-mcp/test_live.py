@@ -4165,6 +4165,119 @@ class TestLive(unittest.TestCase):
                     print(f"[live] pile teardown warn: {exc}")
             session.close()
 
+    def test_pickup_items_ground_piles(self) -> None:
+        """Live #582: character-centered F pickup; multi-pile; buildings untouched."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+            pos = agent.get("position") or {}
+            cx, cy = float(pos["x"]), float(pos["y"])
+
+            empty = session.request(
+                "tools/call", {"name": "pickup_items", "arguments": {}}
+            )["result"]
+            self.assertFalse(empty.get("isError", False), empty)
+            empty_body = json.loads(empty["content"][0]["text"])
+            self.assertTrue(empty_body.get("ok"), empty_body)
+            self.assertEqual(empty_body.get("picked"), [])
+            self.assertEqual(empty_body.get("remaining"), 0)
+            self.assertAlmostEqual(float(empty_body.get("radius") or 0), 1.0, places=3)
+
+            # Spill two nearby piles + one far pile; place a furnace that must stay.
+            lua = (
+                f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local force=game.forces['player'];"
+                f"local cx={cx}; local cy={cy};"
+                "surf.spill_item_stack({position={x=cx+0.4,y=cy},stack={name='iron-ore',count=7},"
+                "enable_looted=false,force=force,allow_belts=false});"
+                "surf.spill_item_stack({position={x=cx,y=cy+0.4},stack={name='copper-plate',count=3},"
+                "enable_looted=false,force=force,allow_belts=false});"
+                "surf.spill_item_stack({position={x=cx+8,y=cy},stack={name='coal',count=5},"
+                "enable_looted=false,force=force,allow_belts=false});"
+                "local f=surf.create_entity{name='stone-furnace',position={cx+2,cy+2},"
+                "force=force,raise_built=false};"
+                "rcon.print(f and f.valid and 'ok' or 'fail')"
+            )
+            raw = _rcon_exec(f"/silent-command {lua}")
+            self.assertIn("ok", raw, raw)
+            placed.append(("stone-furnace", cx + 2, cy + 2))
+
+            before = _rcon_main_item_counts(["iron-ore", "copper-plate", "coal"])
+            iron_before = int(before.get("per", {}).get("iron-ore") or 0)
+            copper_before = int(before.get("per", {}).get("copper-plate") or 0)
+            coal_before = int(before.get("per", {}).get("coal") or 0)
+
+            pick = session.request(
+                "tools/call", {"name": "pickup_items", "arguments": {}}
+            )["result"]
+            self.assertFalse(pick.get("isError", False), pick)
+            body = json.loads(pick["content"][0]["text"])
+            self.assertTrue(body.get("ok"), body)
+            picked = {row["name"]: int(row["count"]) for row in body.get("picked") or []}
+            self.assertEqual(picked.get("iron-ore"), 7)
+            self.assertEqual(picked.get("copper-plate"), 3)
+            self.assertNotIn("coal", picked)
+            self.assertEqual(int(body.get("remaining") or -1), 0)
+            self.assertAlmostEqual(float(body.get("radius") or 0), 1.0, places=3)
+
+            after = _rcon_main_item_counts(["iron-ore", "copper-plate", "coal"])
+            self.assertEqual(
+                int(after.get("per", {}).get("iron-ore") or 0), iron_before + 7
+            )
+            self.assertEqual(
+                int(after.get("per", {}).get("copper-plate") or 0), copper_before + 3
+            )
+            self.assertEqual(int(after.get("per", {}).get("coal") or 0), coal_before)
+
+            # Far coal still on ground; furnace still present.
+            left = _rcon_exec(
+                "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local n=0; for _,e in pairs(surf.find_entities_filtered{type='item-entity'}) do "
+                "if e.valid and e.stack and e.stack.valid_for_read and e.stack.name=='coal' then "
+                "n=n+e.stack.count end end; rcon.print(tostring(n))"
+            )
+            self.assertGreaterEqual(int(left.strip()), 5, left)
+            furnace_n = _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local n=0; for _,e in pairs(surf.find_entities_filtered{{name='stone-furnace',"
+                f"area={{{{ {cx+1},{cy+1} }},{{ {cx+3},{cy+3} }}}}}}) do "
+                "if e.valid then n=n+1 end end; rcon.print(tostring(n))"
+            )
+            self.assertGreaterEqual(int(furnace_n.strip()), 1, furnace_n)
+            print("[live] pickup_items multi-pile + building untouched ok")
+        finally:
+            try:
+                _rcon_exec(
+                    "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "for _,e in pairs(surf.find_entities_filtered{type='item-entity'}) do "
+                    "if e.valid then e.destroy() end end; rcon.print('ok')"
+                )
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] pile teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] pickup teardown warn: {exc}")
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()

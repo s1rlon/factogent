@@ -10,6 +10,7 @@ local observe_counts = require("observe_counts")
 local place = require("place")
 local move = require("move")
 local mine = require("mine")
+local pickup_items = require("pickup_items")
 local craft = require("craft")
 local craft_queue = require("craft_queue")
 local inventory = require("inventory")
@@ -141,6 +142,15 @@ local function register_interface()
       local ok, result = pcall(mine.run, args or {})
       if not ok then
         util.flog("mine pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    pickup_items = function(args)
+      local ok, result = pcall(pickup_items.run, args or {})
+      if not ok then
+        util.flog("pickup_items pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

@@ -1,11 +1,11 @@
 ---
 name: pickup-placed-entities
-description: How to pick up / deconstruct placed entities via Factorio MCP mine — machines, belts, inserters, poles, pipes, chests, …; no separate pickup tool; mine then re-place when rearranging; surface-agnostic.
+description: How to pick up / deconstruct placed entities via Factorio MCP mine — machines, belts, inserters, poles, pipes, chests, …; no separate building-deconstruct tool; ground piles use pickup_items; mine then re-place when rearranging; surface-agnostic.
 ---
 
 # Pickup placed entities
 
-**`mine`** on a **placed, minable building** is the expected **pickup / deconstruct** path — same as vanilla hand-mining a machine. There is **no** separate pickup or deconstruct MCP. Returning the place-result item (and often fuel / machine contents) to character main, then **`place`** again, is how you rearrange a factory. That success is **not a bug**.
+**`mine`** on a **placed, minable building** is the expected **building pickup / deconstruct** path — same as vanilla hand-mining a machine. There is **no** separate building-deconstruct MCP. Returning the place-result item (and often fuel / machine contents) to character main, then **`place`** again, is how you rearrange a factory. That success is **not a bug**. **Loose ground piles** → **`pickup_items`** (not this skill).
 
 Shared mechanic — surface-agnostic. Act only through Factorio MCP (`factorio_*`).
 
@@ -26,7 +26,7 @@ Need to clear a tile, move a belt/inserter/pole/pipe run, fix a wrong placement,
 
 1. **Anything you placed that Factorio will hand-mine** — including **belts** (and underground / splitters), **inserters**, **electric poles**, **pipes** / pipe-to-ground / pumps, chests, furnaces, drills, assemblers, boilers, engines, walls/gates/turrets, logistic chests, … — not only “big machines.”
 2. Progressive **`mining_state`** returns the **place-result item** to character **main** (burner fuel and some machine contents often come back too — verify with **`get_inventory`** / live observe; do not invent loot tables).
-3. **Not** this skill: living **trees** → **`chop-tree`**; **resources** / **item-on-ground** ore piles → miner / plate skills (`setup-mining-drill`, …). Same MCP verb, different targets.
+3. **Not** this skill: living **trees** → **`chop-tree`**; **item-on-ground** piles → **`pickup_items`** (compose `move` into ≈1 tile); **resources** → miner / plate skills (`setup-mining-drill`, …).
 
 ### MCP sequence (one entity)
 
@@ -42,19 +42,19 @@ Need to clear a tile, move a belt/inserter/pole/pipe run, fix a wrong placement,
 | Intent | Expected |
 |---|---|
 | Mine a belt / inserter / pole / pipe / machine you mean to move | Pickup — item in inventory; re-place. Prefer **`name=<machine>`** / body aim |
-| Mine ore / piles **under** a drill **or assembler / other machine** footprint | Accidental deconstruct risk. After #575, sync **`blocked by entity (<name>)`** when find is the pile/resource under a covering building — do **not** mine. Hand-mine **adjacent uncovered** ore / piles only, or intentionally pick up the machine with **`name=<machine>`** |
+| Mine ore / piles **under** a drill **or assembler / other machine** footprint | Accidental deconstruct risk. Sync **`blocked by entity (<name>)`** when find is the pile/resource under a covering building — do **not** mine. Clear piles with **`pickup_items`** after **`move`** into ≈1 tile; hand-mine **adjacent uncovered** ore only; or intentionally pick up the machine with **`name=<machine>`** |
 
-Do **not** file “mine destroyed my building” as a tool bug when you aimed a placed entity (or its footprint) on purpose. Do **not** invent a second pickup tool when cover-reject fires.
+Do **not** file “mine destroyed my building” as a tool bug when you aimed a placed entity (or its footprint) on purpose. Do **not** invent mining under cover to clear piles — walk in range and **`pickup_items`**.
 
 ## Errors
 
 | MCP / mod text | What to do |
 |---|---|
 | `out of range` | **`move`** within ≈10 tiles; retry |
-| `no resource` | Wrong aim / already gone / unminable remnant — re-`observe`; do not invent a pickup tool |
+| `no resource` | Wrong aim / already gone / unminable remnant — re-`observe`; ground piles → **`pickup_items`**, not a second building tool |
+| `blocked by entity` | Pile/resource under a covering building — do not remine; **`move`** next to the pile and **`pickup_items`** |
 | `unknown entity (use prototype…)` | Pass the live prototype from observe — not a type id |
-| `blocked by entity (…)` | Pile/resource under a covering building — re-`observe`; clear differently or intentional pickup with machine **`name`** / body aim |
-| inventory gained the building unexpectedly while “mining ore” | Under-footprint selection (pre-cover-reject) — stop; re-place the machine; mine uncovered tiles / drop piles only |
+| inventory gained the building unexpectedly while “mining ore” | Under-footprint selection (pre-cover-reject) — stop; re-place the machine; clear drop piles with **`pickup_items`**; mine uncovered ore only |
 | `cannot place` after pickup | Footprint still blocked or wrong tile — **`coordinates-and-terrain`** / **`place_preview`**; leftover tree **stumps** are buildable (`chop-tree`) |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
@@ -65,4 +65,4 @@ Optional: note a bad rearrange tile in player ai-memory (`player` / `session1`).
 
 ## Out of scope
 
-Tree fell (`chop-tree`). Ore / ground-pile mining loops (`setup-mining-drill`). Fast-replace when MCP gains it (`fast-replace` stub). Strategy / which buildings to tear down.
+Tree fell (`chop-tree`). Ground-pile collect (`pickup_items` / `setup-mining-drill`). Fast-replace when MCP gains it (`fast-replace` stub). Strategy / which buildings to tear down.

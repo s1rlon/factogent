@@ -46,7 +46,7 @@ class TestServer(unittest.TestCase):
 
             session.notify("notifications/initialized")
             tools = session.request("tools/list")["result"]["tools"]
-            # Must be exactly eighteen tools in this order (#135 / #229 / #258 / #293 / #253).
+            # Tool order SoT (#135 / #229 / #258 / #293 / #253 / #582).
             self.assertEqual(
                 [t["name"] for t in tools],
                 [
@@ -60,6 +60,7 @@ class TestServer(unittest.TestCase):
                     "insert",
                     "take",
                     "mine",
+                    "pickup_items",
                     "craft",
                     "get_research",
                     "get_item",
@@ -122,6 +123,7 @@ class TestServer(unittest.TestCase):
                 "insert",
                 "take",
                 "mine",
+                "pickup_items",
                 "craft",
                 "set_research",
                 "set_recipe",
@@ -133,6 +135,12 @@ class TestServer(unittest.TestCase):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
                 )
+            pickup_schema = tool_map["pickup_items"]["inputSchema"]
+            self.assertFalse(pickup_schema.get("additionalProperties", True))
+            self.assertEqual(set(pickup_schema.get("properties", {}).keys()), {"surface"})
+            self.assertNotIn("required", pickup_schema)
+            self.assertNotIn("x", pickup_schema.get("properties", {}))
+            self.assertNotIn("y", pickup_schema.get("properties", {}))
             rotate_schema = tool_map["rotate"]["inputSchema"]
             self.assertEqual(rotate_schema["required"], ["x", "y"])
             self.assertFalse(rotate_schema.get("additionalProperties", True))
@@ -1602,6 +1610,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(consts.CHARACTER_BUILD_DISTANCE, 10)
         self.assertEqual(consts.CHARACTER_REACH_DISTANCE, 10)
         self.assertEqual(consts.CHARACTER_RESOURCE_REACH_DISTANCE, 2.7)
+        self.assertEqual(consts.CHARACTER_ITEM_PICKUP_DISTANCE, 1.0)
         self.assertEqual(consts.CHARACTER_RUNNING_SPEED_TILES_PER_TICK, 0.15)
         self.assertEqual(consts.CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS, 9.0)
 
@@ -1621,6 +1630,8 @@ class TestServer(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("build_distance", skill)
         self.assertIn("≈2.7", skill)
+        self.assertIn("item_pickup_distance", skill)
+        self.assertIn("pickup_items", skill)
         self.assertIn("0.15 tiles/tick", skill)
         self.assertIn("Exoskeleton", skill)
         self.assertIn("concrete / hazard concrete +40%", skill)
@@ -1632,7 +1643,8 @@ class TestServer(unittest.TestCase):
     def test_mine_nil_unit_number_re_resolve_contract(self) -> None:
         """Static guard (#319): nil unit_number jobs re-resolve by name+near position.
 
-        Covers resource / item-on-ground / tree identity (no new pickup verb).
+        Covers resource / item-on-ground / tree identity for mine mid-job.
+        Loose piles prefer pickup_items (#582); mine still accepts uncovered piles.
         """
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
@@ -1661,26 +1673,72 @@ class TestServer(unittest.TestCase):
         self.assertIn('ent.type == "tree"', inv_lua)
         self.assertIn("ground_d2", inv_lua)
 
-        # Docs + MCP tool: piles/trees via mine; no pickup MCP.
+        # Docs + MCP: mine still covers nil-identity piles; preferred path is pickup_items.
         self.assertIn("item-on-ground", docs_api)
         self.assertIn("nil", docs_api.lower())
         self.assertIn("#319", docs_api)
-        self.assertIn("Piles → `mine`", docs_api)
+        self.assertIn("Piles → `pickup_items`", docs_api)
         self.assertIn("item-on-ground", readme)
         mine_tool = next(t for t in mod.TOOLS if t["name"] == "mine")
         self.assertIn("item-on-ground", mine_tool["description"])
         self.assertIn("unit_number", mine_tool["description"])
-        self.assertIn("no separate pickup", mine_tool["description"].lower())
+        self.assertIn("pickup_items", mine_tool["description"])
+        self.assertIn("building-deconstruct", mine_tool["description"].lower())
         take_tool = next(t for t in mod.TOOLS if t["name"] == "take")
         self.assertIn("ground piles", take_tool["description"])
-        self.assertNotIn("pickup", [t["name"] for t in mod.TOOLS])
+        self.assertIn("pickup_items", [t["name"] for t in mod.TOOLS])
         self.assertNotIn("collect", [t["name"] for t in mod.TOOLS])
 
         # Skills: adjacent ore / drop_position piles — never under the drill.
         self.assertIn("never", skill_drill.lower())
         self.assertIn("under the drill", skill_drill)
         self.assertIn("drop_position", skill_drill)
-        self.assertIn("Piles → **`mine`**", skill_drill)
+        self.assertIn("Piles → **`pickup_items`**", skill_drill)
+
+    def test_pickup_items_contract(self) -> None:
+        """Static guard (#582): F-like character-centered pickup_items."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        pickup_lua = (mod_dir / "pickup_items.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        skill_coords = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_pickup = (
+            ROOT / "skill-library" / "pickup-placed-entities" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        import mcp_announce
+
+        mod = load_server()
+        consts = __import__("mcp_constants")
+
+        self.assertIn('require("pickup_items")', control_lua)
+        self.assertIn("pickup_items = function", control_lua)
+        self.assertIn("function pickup_items.run", pickup_lua)
+        self.assertIn("item_pickup_distance", pickup_lua)
+        self.assertIn('type = "item-entity"', pickup_lua)
+        self.assertIn("mining_state", pickup_lua)  # mentioned only as "no mining_state"
+        self.assertIn("no mining_state", pickup_lua)
+        self.assertNotIn("update_selected_entity", pickup_lua)
+        self.assertIn("remaining", pickup_lua)
+        self.assertIn("DEFAULT_RADIUS = 1.0", pickup_lua)
+
+        self.assertIn("pickup_items", mod.ACTION_TOOLS)
+        self.assertIn("pickup_items", mcp_announce.ANNOUNCE_TOOLS)
+        self.assertEqual(consts.CHARACTER_ITEM_PICKUP_DISTANCE, 1.0)
+        tool = next(t for t in mod.TOOLS if t["name"] == "pickup_items")
+        self.assertIn("item_pickup_distance", tool["description"])
+        self.assertIn("remaining", tool["description"])
+        self.assertNotIn("x", tool["inputSchema"].get("properties", {}))
+        self.assertIn("pickup_items", docs_api)
+        self.assertIn("#582", docs_api)
+        self.assertIn("remaining", docs_api)
+        self.assertIn("pickup_items", readme)
+        self.assertIn("pickup_items", skill_coords)
+        self.assertIn("item_pickup_distance", skill_coords)
+        self.assertIn("pickup_items", skill_pickup)
+        self.assertIn("no separate building-deconstruct", skill_pickup.lower())
 
     def test_mine_cover_reject_and_observe_stack_contract(self) -> None:
         """Static guard (#575): cover-reject + observe pile stack + skills."""
@@ -2255,6 +2313,7 @@ class TestServer(unittest.TestCase):
                 {
                     "move",
                     "mine",
+                    "pickup_items",
                     "place",
                     "craft",
                     "insert",

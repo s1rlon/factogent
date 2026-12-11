@@ -30,15 +30,17 @@ Orphan Clanker is a vanilla **`character`** prototype. Hand actions fail with **
 | **`place`** | Euclidean to place aim vs **`build_distance`** (no entity for empty-tile place) | **10** |
 | **`mine`** resources (ore / coal / stone / …) | `can_reach_entity` → **`resource_reach_distance`** | **≈2.7** |
 | **`mine`** trees, item-on-ground piles, placed buildings | `can_reach_entity` → **`reach_distance`** | **10** |
+| **`pickup_items`** (loose ground piles) | Character-centered **`item_pickup_distance`** (no aim; stand next to piles) | **≈1** |
 | **`insert`** / **`take`** / **`get_entity_inventory`** / **`set_recipe`** / **`rotate`** / **`flip`** | `can_reach_entity` → **`reach_distance`** | **10** |
 
 Notes:
 
 1. **Ore is short-reach.** Standing ~5–8 tiles from a patch is fine for **`place`** / **`set_recipe`** / tree chop, but **`mine`** on `iron-ore` (etc.) still needs **≈2.7** — walk next to the tile.
-2. **Aim radius ≠ reach.** Tools that resolve “nearest within ≤1 tile” of `(x,y)` (`mine`, `insert`, `take`, `get_entity_inventory`, `set_recipe`, `rotate`/`flip`) use that box only to **pick** the entity — you must still be within the reach row above.
-3. **`place_preview`** does **not** enforce `build_distance` — green ≠ in range.
-4. Multi-tile machines: `can_reach_entity` uses the entity body; stand beside the footprint edge, not necessarily within N of the center alone. For **`place`**, distance is to the **center aim**.
-5. Do **not** invent armor/research reach bonuses — if live play differs, re-check with **`move`** + retry; these numbers are the unmodded baseline.
+2. **Ground piles prefer `pickup_items`.** Compose **`move`** so the character is within **≈1** tile (`item_pickup_distance`), then call **`pickup_items`** — do **not** treat mine’s **`reach_distance` 10** as the F-pickup radius. Prefer this over aiming **`mine`** at piles.
+3. **Aim radius ≠ reach.** Tools that resolve “nearest within ≤1 tile” of `(x,y)` (`mine`, `insert`, `take`, `get_entity_inventory`, `set_recipe`, `rotate`/`flip`) use that box only to **pick** the entity — you must still be within the reach row above.
+4. **`place_preview`** does **not** enforce `build_distance` — green ≠ in range.
+5. Multi-tile machines: `can_reach_entity` uses the entity body; stand beside the footprint edge, not necessarily within N of the center alone. For **`place`**, distance is to the **center aim**.
+6. Do **not** invent armor/research reach bonuses — if live play differs, re-check with **`move`** + retry; these numbers are the unmodded baseline.
 
 ### Character move speed
 
@@ -92,7 +94,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 2. Mining drills: live **`drop_position`** from **`observe`** is where ore hits the ground / collector. Orient / place so that port lands on the intended tile; verify after place — do **not** invent offsets from facing alone (`direction` + `mirroring` together).
 3. Inserters: live **`pickup_position` → `drop_position`** is the from→to handoff. Confirm with **`observe`** after **`place`**.
 4. Fluids: connection **`position`** is often **inside** the footprint; place pipes on **`target_position`** (abut) when present — compose `fluid-pipe-networks` / `power-poles-and-steam`.
-5. Ground piles and drill stalls: mine / collect at the **drop** tile (or adjacent uncovered resource). Before **`mine`** on a ground pile: read pile **`stack: {name, count}`** from **`observe`**; compute whether pile **`position`** falls inside any nearby machine’s absolute collision (live center + relative **`collision_box`** / tile footprint). If yes → **do not** mine the pile (sync **`blocked by entity (<name>)`** after #575); clear differently or intentionally pick up the machine via **`pickup-placed-entities`** (`name=<machine>`).
+5. Ground piles and drill stalls: prefer **`pickup_items`** at the **drop** tile (compose **`move`** into ≈1); hand-`mine` adjacent uncovered resource only when needed. Before **`mine`** on a ground pile: read pile **`stack: {name, count}`** from **`observe`**; if pile **`position`** falls inside a nearby machine’s absolute collision → sync **`blocked by entity (<name>)`** — do **not** mine; **`move`** into ≈1 tile and **`pickup_items`**, or intentionally pick up the machine via **`pickup-placed-entities`** (`name=<machine>`).
 
 ### Terrain (walk / water / cliffs)
 
@@ -126,7 +128,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
 | ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position` / fluidboxes; MCP **`rotate`** / **`flip`** then re-`observe` when the engine allows (prefer over re-place). Before the next place, read **`get_item` → `orientation`** (`fluid_ports_by_direction` / `inserter` / `belt`) so `place.direction` is chosen correctly — some entities (e.g. steam-engine) cannot reorient after place |
-| `blocked by entity (…)` | Pile/resource sits under a covering player-force building — re-`observe`; do **not** invent a second pickup tool; clear the pile differently or intentionally mine the machine via **`pickup-placed-entities`** (`name=<machine>`) |
+| `blocked by entity (…)` | Pile/resource sits under a covering player-force building — re-`observe`; **`move`** into ≈1 tile and **`pickup_items`**, or intentionally mine the machine via **`pickup-placed-entities`** (`name=<machine>`) |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
 
