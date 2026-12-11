@@ -1,6 +1,6 @@
 ---
 name: fluid-pipe-networks
-description: How to place pipes, pipe-to-ground, and pumps and verify fluid flow via Factorio MCP observe fluidboxes — parameterized by entity name; never invent fluid; surface-agnostic pipe graph.
+description: How to place pipes, pipe-to-ground, and pumps and verify fluid flow via Factorio MCP observe fluidboxes — same-fluid multi-port I/O entities pass fluid through; never invent fluid; surface-agnostic pipe graph.
 ---
 
 # Fluid pipe networks
@@ -29,8 +29,9 @@ Need a fluid connection between machines (or across a gap with underground pipes
 5. **`place`** each segment with **`direction`** when the entity supports it (`north` / `east` / `south` / `west`, … — Factorio 2.1 MCP enum). Confirm entities with **`observe`**. Wrong pipe / rearrange graph → **`mine`** the pipe/underground/pump (expected pickup — **`pickup-placed-entities`**), then re-`place`.
 6. **Pipe-to-ground** — place a facing pair (`pipe-to-ground`) so mouths aim at each other across the gap. Max span is a live prototype fact — re-`get_item` / observe; do **not** hardcode distances per tier. Wrong facing → MCP **`rotate`** / **`flip`** then re-`observe`; out-of-range or wrong tile → mine/re-place the pair (**`pickup-placed-entities`**).
 7. **Pump** — a `pump` is **directional**: place with `direction` so flow runs from inlet toward outlet along the pipe. Use when fluid must move one way or overcome a layout that will not equalize on its own. Verify with live **`fluidboxes`** on both sides, not assumed pressure.
-8. **Verify fluid** — **`observe`** connected machines and pipes: filled boxes show fluid **`name`** + **`amount`**; empty omit them. **`observe_counts`** / machine **`status`** help spot `no_fluid` / stalled consumers, but **identity of the fluid is only from live `fluidboxes`**. Never invent fluid into a network (no MCP fluid `insert`/`take` — fluids are not `get_entity_inventory` keys).
-9. **Mixing** — one connected pipe graph carries **one** fluid. If observe shows unexpected `name`, or boxes stay empty while a producer should fill them, break the graph (gap / wrong underground pair / wrong pump facing) and rebuild from live ports. Do not assume two sources share a fluid.
+8. **Passthrough machines** — when a machine has **≥2 pipe ports for the same fluid** and those ports support **input and output** (live connection **`flow_direction`** `input-output`, or a same-`filter` / same-fluid box with both inlet and outlet connections), fluid **passes through** the entity. Examples: **`steam-engine`** (steam on both long-axis ends), **`storage-tank`** (multi-side same-fluid ports). Treat the machine as a pipe segment for that fluid: connect producer to one port and consumer (or the next engine/tank) to another — do **not** route a pipe loop around the footprint just to “reach the other side.” Confirm with live nested **`fluidboxes[]`** / **`connections[]`** (`filter`, `flow_direction`, abut **`target_position`**); never invent port layout from the entity name alone. Machines that only **consume** or only **produce** a fluid (or that separate different fluids on different boxes, e.g. boiler water vs steam) are **not** passthrough for that hop — keep distinct fluids on separate graphs.
+9. **Verify fluid** — **`observe`** connected machines and pipes: filled boxes show fluid **`name`** + **`amount`**; empty omit them. **`observe_counts`** / machine **`status`** help spot `no_fluid` / stalled consumers, but **identity of the fluid is only from live `fluidboxes`**. Never invent fluid into a network (no MCP fluid `insert`/`take` — fluids are not `get_entity_inventory` keys).
+10. **Mixing** — one connected pipe graph carries **one** fluid. If observe shows unexpected `name`, or boxes stay empty while a producer should fill them, break the graph (gap / wrong underground pair / wrong pump facing) and rebuild from live ports. Do not assume two sources share a fluid.
 
 Do **not** mint per-entity tip skill IDs (`pipe-*`, `pump-*`, planet-prefixed pipe twins). Surface-agnostic: same procedure on any planet/platform; only unique surface properties live in `*-unique-properties` skills.
 
@@ -44,6 +45,7 @@ Do **not** mint per-entity tip skill IDs (`pipe-*`, `pump-*`, planet-prefixed pi
 | empty live fluid (no `name`/`amount`) | No fluid yet — check producer, abut adjacency, underground pair, pump `direction`; box **`filter`** may still name the expected fluid when dry; never invent fluid |
 | wrong fluid `name` / unexpected `filter` | Contaminated / wrong source network — isolate and rebuild from live observe |
 | placed but no flow | Gap in pipes, underground mouths not paired/facing, pump reversed, or destination full — re-`observe` connections/`target_position` and path |
+| consumer dry while producer has fluid / next machine empty | Missing abut pipe **or** unused passthrough port — if the mid entity has ≥2 same-fluid I/O ports, connect the far port (or abut the next engine/tank) instead of wrapping pipes; re-`observe` `flow_direction` / `filter` |
 
 No Lua, shell, or raw RCON. Do not invent MCP fluid write tools. Oil/chem recipes stay in `oil-processing-basics` (#407); steam coast rules stay in `power-poles-and-steam` (#403). No strategy text.
 
