@@ -13,6 +13,11 @@ from automation import (
 )
 from entities import counts_name, entity_present, resource_counts_name, resource_present
 from inventory import capped_agent_item_count, main_item_count
+from midgame import (
+    check_chemical_science_automated,
+    check_defense_automated,
+    check_robotics_online,
+)
 from research import (
     current_research_name,
     lab_input_pack_count,
@@ -207,6 +212,9 @@ PREDICATES = {
     "red-science-automated": check_red_science_automated,
     "logistic-science-automated": check_logistic_science_automated,
     "steel-smelting-online": check_steel_smelting_online,
+    "chemical-science-automated": check_chemical_science_automated,
+    "defense-automated": check_defense_automated,
+    "robotics-online": check_robotics_online,
 }
 
 
@@ -280,6 +288,25 @@ def evaluate_milestone(
         )
     if milestone_id == "steel-smelting-online":
         return check_steel_smelting_online(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+        )
+    if milestone_id == "chemical-science-automated":
+        return check_chemical_science_automated(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+            research=research,
+            state=state,
+        )
+    if milestone_id == "defense-automated":
+        return check_defense_automated(
+            observe=observe,
+            observe_counts=observe_counts,
+        )
+    if milestone_id == "robotics-online":
+        return check_robotics_online(
             observe=observe,
             observe_counts=observe_counts,
             entity_inventories=entity_inventories,

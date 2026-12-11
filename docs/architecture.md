@@ -51,9 +51,9 @@ The agent’s body is a **mod-owned orphan `character` entity** (`surface.create
 
 **Direction after #11 (Voyager-shaped):**
 
-1. Hierarchical milestones (`goal-stack/` — curriculum through Tier 2b green science & steel / `steel-smelting-online`, #12/#13/#252/#290/#459/#461).
+1. Hierarchical milestones (`goal-stack/` — curriculum through Tier 3 mid-game Nauvis / `robotics-online`, #12/#13/#252/#290/#459/#461/#462).
 2. The player calls Factorio MCP tools and skills, not an in-process `exec` REPL.
-3. A critic checks live game state (`critic/` — live-MCP predicates through `steel-smelting-online`, #12/#13/#252/#290/#459/#461; never achievements).
+3. A critic checks live game state (`critic/` — live-MCP predicates through `robotics-online`, #12/#13/#252/#290/#459/#461/#462; never achievements).
 4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12/#13/#252/#290/#299).
 
 Classical production/tech planners come later, after the bridge and early skills work.
@@ -75,9 +75,9 @@ Classical production/tech planners come later, after the bridge and early skills
 | `factorio-api/` | RCON + Lua bridge (exists) |
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
 | `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |
-| `goal-stack/` | Milestones / curriculum through Tier 2b green science & steel / `steel-smelting-online` (#12/#13/#252/#290/#459/#461) |
+| `goal-stack/` | Milestones / curriculum through Tier 3 mid-game Nauvis / `robotics-online` (#12/#13/#252/#290/#459/#461/#462) |
 | `skill-library/` | Reusable skills (v0: OpenCode client skills for burner path #10 + red science #13 + lab research #252 + parameterized craft+place crafting-machine #290/#182 + tips→skills inserters/belts #299 + cargo-landing-pad #412/#375 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
-| `critic/` | Success checks from live MCP state through `steel-smelting-online` (#12/#13/#252/#290/#459/#461; never achievements) |
+| `critic/` | Success checks from live MCP state through `robotics-online` (#12/#13/#252/#290/#459/#461/#462; never achievements) |
 | `context/` | History clip + summarization (sized for a ~128k window) |
 
 There is no `repl/` or `agent/`, and no Node/TS harness. The in-process code-exec REPL and the hosted-model harness scaffold were dropped (consultant, 2026-12-08); why: [`plans/11-player-scaffold.md`](plans/11-player-scaffold.md#durable-why-staged-for-pm-backport).

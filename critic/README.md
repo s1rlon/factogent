@@ -20,8 +20,11 @@ Live-state milestone checks over Factorio MCP JSON. Pure functions → `{ok, che
 | `red-science-automated` | player-force configured assembling machine + belt + inserter + powered `lab` + live flow/research progress (#459) |
 | `logistic-science-automated` | player-force configured assembling machine + belt + inserter + powered `lab` + `logistic-science-pack` in assembler `output`/lab `input` or green-pack tech progress (#461) |
 | `steel-smelting-online` | player-force active `boiler` + inserter + active furnace + `steel-plate` in furnace `output` (#461) |
+| `chemical-science-automated` | player-force `pumpjack` + `oil-refinery` + `chemical-plant` (live fluid/working) + configured assembler + powered `lab` + `chemical-science-pack` flow/blue-tech (#462) |
+| `defense-automated` | player-force `stone-wall`/`gate` + automated turret (inserter-fed gun, powered laser, or fueled flamethrower) (#462) |
+| `robotics-online` | player-force powered `roboport` + `construction-robot` in world/machine/chest + configured mall assembler with inserter/logistic chest (#462) |
 
-`evaluate_milestone(id, state=…, inventory=…, observe=…, research=…)`. Player: SI skill **`critic-check`**. Automation predicates live in [`critic/automation.py`](automation.py). Smokes: `factorio-mcp/smoke_goal_critic.py`, `factorio-mcp/smoke_red_science.py`, `factorio-mcp/smoke_lab_research.py`, `factorio-mcp/smoke_assembler_place.py`. Planned Slice 3–5 predicates live in [`docs/milestones.md`](../docs/milestones.md).
+`evaluate_milestone(id, state=…, inventory=…, observe=…, research=…)`. Player: SI skill **`critic-check`**. Automation predicates live in [`critic/automation.py`](automation.py) and [`critic/midgame.py`](midgame.py). Smokes: `factorio-mcp/smoke_goal_critic.py`, `factorio-mcp/smoke_red_science.py`, `factorio-mcp/smoke_lab_research.py`, `factorio-mcp/smoke_assembler_place.py`. Planned Slice 4–5 predicates live in [`docs/milestones.md`](../docs/milestones.md).
 
 ```bash
 python3 -m unittest discover -s critic -v

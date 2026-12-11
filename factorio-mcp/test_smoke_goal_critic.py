@@ -113,7 +113,21 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                     }
                 ),
                 "observe": _observe(
-                    entities=_automated_red_science_entities(),
+                    entities=_automated_red_science_entities()
+                    + [
+                        {"name": "pumpjack", "force": "player", "status": "working"},
+                        {
+                            "name": "oil-refinery",
+                            "force": "player",
+                            "status": "working",
+                            "fluidboxes": [{"name": "petroleum-gas", "amount": 50.0}],
+                        },
+                        {"name": "chemical-plant", "force": "player", "status": "working"},
+                        {"name": "stone-wall", "force": "player"},
+                        {"name": "gun-turret", "force": "player"},
+                        {"name": "roboport", "force": "player", "status": "normal"},
+                        {"name": "construction-robot", "force": "player"},
+                    ],
                     resources=[
                         {"name": "iron-ore", "amount": 10},
                         {"name": "copper-ore", "amount": 10},
@@ -122,7 +136,12 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                 "entity_inventories": {
                     "lab": {
                         "inventories": {
-                            "input": {"items": [{"name": "logistic-science-pack", "count": 2}]}
+                            "input": {
+                                "items": [
+                                    {"name": "logistic-science-pack", "count": 2},
+                                    {"name": "chemical-science-pack", "count": 2},
+                                ]
+                            }
                         }
                     },
                     "stone-furnace": {
@@ -132,9 +151,9 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                 "research": _research_done(),
             }
         )
-        self.assertEqual(len(rows), 16)
+        self.assertEqual(len(rows), 19)
         self.assertTrue(all(r["ok"] for r in rows))
-        self.assertEqual(rows[-1]["check"], "steel-smelting-online")
+        self.assertEqual(rows[-1]["check"], "robotics-online")
 
     def test_evaluate_stops_on_first_fail(self) -> None:
         rows = smoke.evaluate_ordered({"state": {"tick": 1}, "inventory": _inventory(), "observe": _observe()})

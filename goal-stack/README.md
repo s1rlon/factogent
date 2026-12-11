@@ -1,6 +1,6 @@
 # goal-stack
 
-Curriculum through Tier 2b green science and steel smelting (`steel-smelting-online`, #461). Pure data + thin progression helpers (stdlib). No Factorio I/O.
+Curriculum through Tier 3 mid-game Nauvis (`robotics-online`, #462). Pure data + thin progression helpers (stdlib). No Factorio I/O.
 
 | ID | Meaning |
 |---|---|
@@ -20,10 +20,13 @@ Curriculum through Tier 2b green science and steel smelting (`steel-smelting-onl
 | `red-science-automated` | Player-force configured assembling machine + belt + inserter + powered `lab` + live red-science delivery or research progress (#459) |
 | `logistic-science-automated` | Player-force configured assembling machine + belt + inserter + powered `lab` + live `logistic-science-pack` delivery or green-pack tech progress (#461) |
 | `steel-smelting-online` | Player-force active `boiler` + inserter + active furnace producing `steel-plate` output (#461) |
+| `chemical-science-automated` | Player-force `pumpjack`, `oil-refinery`, `chemical-plant` (live fluid/working) + configured assembler + powered `lab` + `chemical-science-pack` flow or blue-tech progress (#462) |
+| `defense-automated` | Player-force walls/gates + automated turret (inserter-fed gun, powered laser, or fueled flamethrower) (#462) |
+| `robotics-online` | Player-force powered `roboport` + `construction-robot` in world/machine/chest + configured mall assembler with inserter or logistic chest (#462) |
 
 API: `list_milestones()`, `get_milestone(id)`, `current(progress)`, `next_after(id)`. Progress is in-process only.
 
-Player reachability: SI skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + SI skill **`critic-check`**. Shipped gate = **green science & steel smelting** (`#461`); planned Slice 3–5 progression through Nauvis exit and Space Age victory lives in [`docs/milestones.md`](../docs/milestones.md).
+Player reachability: SI skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + SI skill **`critic-check`**. Shipped gate = **mid-game Nauvis** (`#462`); planned Slice 4–5 progression through Nauvis exit and Space Age victory lives in [`docs/milestones.md`](../docs/milestones.md).
 
 ```bash
 python3 -m unittest discover -s goal-stack -v
