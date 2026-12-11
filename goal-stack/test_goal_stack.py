@@ -9,7 +9,7 @@ from milestones import MILESTONE_IDS, MILESTONES
 
 
 class TestGoalStack(unittest.TestCase):
-    def test_ordered_through_robotics_online(self) -> None:
+    def test_ordered_through_space_science_online(self) -> None:
         ids = [m.id for m in list_milestones()]
         self.assertEqual(
             ids,
@@ -33,10 +33,12 @@ class TestGoalStack(unittest.TestCase):
                 "chemical-science-automated",
                 "defense-automated",
                 "robotics-online",
+                "rocket-silo-active",
+                "space-science-online",
             ],
         )
         self.assertEqual(ids, list(MILESTONE_IDS))
-        self.assertEqual(len(MILESTONES), 19)
+        self.assertEqual(len(MILESTONES), 21)
 
     def test_current_and_next(self) -> None:
         self.assertEqual(current(None).id, "agent-alive")
@@ -58,7 +60,9 @@ class TestGoalStack(unittest.TestCase):
         self.assertEqual(next_after("steel-smelting-online").id, "chemical-science-automated")
         self.assertEqual(next_after("chemical-science-automated").id, "defense-automated")
         self.assertEqual(next_after("defense-automated").id, "robotics-online")
-        self.assertEqual(next_after("robotics-online"), None)
+        self.assertEqual(next_after("robotics-online").id, "rocket-silo-active")
+        self.assertEqual(next_after("rocket-silo-active").id, "space-science-online")
+        self.assertEqual(next_after("space-science-online"), None)
         self.assertEqual(next_after("nope"), None)
 
     def test_get_milestone(self) -> None:
@@ -104,6 +108,13 @@ class TestGoalStack(unittest.TestCase):
         robotics = get_milestone("robotics-online")
         self.assertIsNotNone(robotics)
         self.assertIn("logistic-chest-roles", robotics.burner_skills)
+        silo = get_milestone("rocket-silo-active")
+        self.assertIsNotNone(silo)
+        self.assertIn("rocket-silo-and-launch", silo.burner_skills)
+        space = get_milestone("space-science-online")
+        self.assertIsNotNone(space)
+        self.assertIn("space-platform-basics", space.burner_skills)
+        self.assertIn("get_research", space.mcp_reads)
         self.assertIsNone(get_milestone("lab-fed"))
 
 

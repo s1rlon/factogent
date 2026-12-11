@@ -14,7 +14,7 @@ Capability-gated progression targets for the **AI player** (`player/`), from boo
 
 ## Shipped today (`goal-stack` + `critic`)
 
-Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/predicates.py`](../critic/predicates.py), [`critic/automation.py`](../critic/automation.py), and [`critic/midgame.py`](../critic/midgame.py) (#12, #13, #252, #290, #459, #461, #462):
+Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/predicates.py`](../critic/predicates.py), [`critic/automation.py`](../critic/automation.py), [`critic/midgame.py`](../critic/midgame.py), and [`critic/nauvis_exit.py`](../critic/nauvis_exit.py) (#12, #13, #252, #290, #459, #461, #462, #464):
 
 | # | Milestone ID | What it proves |
 |---|---|---|
@@ -37,6 +37,8 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 | 17 | `chemical-science-automated` | `pumpjack` + `oil-refinery` + `chemical-plant` (live fluid/working) + configured assembler + powered `lab` + blue-science flow/tech (#462) |
 | 18 | `defense-automated` | Walls/gates + automated turret (inserter-fed gun, powered laser, or fueled flamethrower) (#462) |
 | 19 | `robotics-online` | Powered `roboport` + `construction-robot` in world/machine/chest + configured mall assembler with inserter/logistic chest (#462) |
+| 20 | `rocket-silo-active` | Powered `rocket-silo` working or fed rocket-part ingredients (`processing-unit` / `low-density-structure` / `rocket-fuel`) (#464) |
+| 21 | `space-science-online` | Live `space-platform-hub` or `surface_count >= 2` + `space-science-pack` in `lab`/container or white-science tech active/researched (#464) |
 
 ## Milestone ladder (Tiers 1–5)
 
@@ -63,12 +65,12 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 | `defense-automated` | Perimeter walls + turrets with automated ammo feed or power coverage | Surviving active biters with automated defenses first ([`architecture.md`](architecture.md#control-style)) | Live combat tuning stays in ([#97](https://github.com/s1rlon/factogent/issues/97)) |
 | `robotics-online` | Powered `roboport` + `construction-robot` (world/machine/chest, not hand) + basic mall | Late-game construction model (bots + blueprints from armor) | Blueprint placement mechanics stay in ([#96](https://github.com/s1rlon/factogent/issues/96)) |
 
-### Tier 4 — Nauvis exit (current phase horizon)
+### Tier 4 — Nauvis exit (current phase horizon) *(predicates shipped in #464)*
 
 | Milestone ID | Target | What it proves | Dependencies / MCP notes |
 |---|---|---|---|
-| `rocket-silo-active` | Powered `rocket-silo` fed with `processing-unit`, `low-density-structure`, and `rocket-fuel` | Deep late-Nauvis supply chain integration | Uses existing `place` / `insert` / `observe` (see `skill-library/rocket-silo-and-launch`) |
-| `space-science-online` | First rocket launch + working space platform producing `space-science-pack` | Orbital logistics and platform construction | Needs MCP verbs for rocket/starter-pack launch, cargo-landing-pad requests, and remote platform build (current GUI gaps noted in `skill-library/rocket-silo-and-launch`, `cargo-landing-pad`, `space-platform-basics`) |
+| `rocket-silo-active` | Powered `rocket-silo` fed with `processing-unit`, `low-density-structure`, and `rocket-fuel` | Deep late-Nauvis supply chain integration | Uses existing `place` / `insert` / `observe` / `get_entity_inventory` (see `skill-library/rocket-silo-and-launch`) |
+| `space-science-online` | First rocket launch + working space platform producing `space-science-pack` | Orbital logistics and platform construction | Predicate reads existing live MCP (`get_state.surface_count`, `observe`, `get_entity_inventory`, `get_research`); write MCP verbs for rocket/starter-pack launch, cargo-landing-pad requests, and remote platform build stay future MCP slices |
 
 ### Tier 5 — Space Age endgame (north star)
 

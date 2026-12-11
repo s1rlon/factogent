@@ -38,6 +38,8 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 | `chemical-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | `pumpjack` + `oil-refinery` + `chemical-plant` (live `working`/fluidbox) + configured assembler + powered `lab` + `chemical-science-pack` in assembler `output`/lab `input` or blue-pack tech active/researched |
 | `defense-automated` | `observe` / `observe_counts` | player-force `stone-wall`/`gate` + automated turret (`gun-turret` + inserter, powered `laser-turret`, or fueled/working `flamethrower-turret`) |
 | `robotics-online` | `observe` / `observe_counts` / `get_entity_inventory` | powered `roboport` + `construction-robot` in world or machine/chest `output` (not character hand) + configured mall assembler with inserter or logistic chest |
+| `rocket-silo-active` | `observe` / `get_entity_inventory` | powered player-force `rocket-silo` (`status != "no_power"`) with `status == "working"` or rocket-part ingredient (`processing-unit` / `low-density-structure` / `rocket-fuel`) in `input` |
+| `space-science-online` | `get_state` / `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | player-force `space-platform-hub` or `get_state.surface_count >= 2` + `space-science-pack` in `lab` `input` / container `output` or white-science tech active/researched |
 
 ## Errors
 

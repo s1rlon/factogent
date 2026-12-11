@@ -127,6 +127,8 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                         {"name": "gun-turret", "force": "player"},
                         {"name": "roboport", "force": "player", "status": "normal"},
                         {"name": "construction-robot", "force": "player"},
+                        {"name": "rocket-silo", "force": "player", "status": "working"},
+                        {"name": "space-platform-hub", "force": "player"},
                     ],
                     resources=[
                         {"name": "iron-ore", "amount": 10},
@@ -140,6 +142,7 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                                 "items": [
                                     {"name": "logistic-science-pack", "count": 2},
                                     {"name": "chemical-science-pack", "count": 2},
+                                    {"name": "space-science-pack", "count": 2},
                                 ]
                             }
                         }
@@ -151,9 +154,9 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                 "research": _research_done(),
             }
         )
-        self.assertEqual(len(rows), 19)
+        self.assertEqual(len(rows), 21)
         self.assertTrue(all(r["ok"] for r in rows))
-        self.assertEqual(rows[-1]["check"], "robotics-online")
+        self.assertEqual(rows[-1]["check"], "space-science-online")
 
     def test_evaluate_stops_on_first_fail(self) -> None:
         rows = smoke.evaluate_ordered({"state": {"tick": 1}, "inventory": _inventory(), "observe": _observe()})

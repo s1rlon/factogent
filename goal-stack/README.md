@@ -1,6 +1,6 @@
 # goal-stack
 
-Curriculum through Tier 3 mid-game Nauvis (`robotics-online`, #462). Pure data + thin progression helpers (stdlib). No Factorio I/O.
+Curriculum through Tier 4 Nauvis exit (`space-science-online`, #464). Pure data + thin progression helpers (stdlib). No Factorio I/O.
 
 | ID | Meaning |
 |---|---|
@@ -23,10 +23,12 @@ Curriculum through Tier 3 mid-game Nauvis (`robotics-online`, #462). Pure data +
 | `chemical-science-automated` | Player-force `pumpjack`, `oil-refinery`, `chemical-plant` (live fluid/working) + configured assembler + powered `lab` + `chemical-science-pack` flow or blue-tech progress (#462) |
 | `defense-automated` | Player-force walls/gates + automated turret (inserter-fed gun, powered laser, or fueled flamethrower) (#462) |
 | `robotics-online` | Player-force powered `roboport` + `construction-robot` in world/machine/chest + configured mall assembler with inserter or logistic chest (#462) |
+| `rocket-silo-active` | Player-force powered `rocket-silo` working or fed rocket-part ingredients (`processing-unit` / `low-density-structure` / `rocket-fuel`) (#464) |
+| `space-science-online` | Live `space-platform-hub` or `surface_count >= 2` + `space-science-pack` in `lab`/container or white-science tech active/researched (#464) |
 
 API: `list_milestones()`, `get_milestone(id)`, `current(progress)`, `next_after(id)`. Progress is in-process only.
 
-Player reachability: SI skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + SI skill **`critic-check`**. Shipped gate = **mid-game Nauvis** (`#462`); planned Slice 4–5 progression through Nauvis exit and Space Age victory lives in [`docs/milestones.md`](../docs/milestones.md).
+Player reachability: SI skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + SI skill **`critic-check`**. Shipped gate = **Nauvis exit** (`#464`); planned Slice 5 Space Age endgame progression lives in [`docs/milestones.md`](../docs/milestones.md).
 
 ```bash
 python3 -m unittest discover -s goal-stack -v
