@@ -100,6 +100,19 @@ Meaning: items travel **toward** the facing given to `place.direction` (yellow a
 
 Omit `belt` for non-belts. Splitter lane prose stays in skills; no new splitter orientation dump here.
 
+### 4b. Placeable boxes — collision / selection (consultant add-on on feature PR)
+
+When `place_result` is set, also emit prototype **`collision_box`** and **`selection_box`** as top-level row fields (peer to `tile_width`/`tile_height`, not nested under `orientation`):
+
+```json
+"collision_box": { "left_top": { "x": -0.4, "y": -0.4 }, "right_bottom": { "x": 0.4, "y": 0.4 } },
+"selection_box": { "left_top": { "x": -0.5, "y": -0.5 }, "right_bottom": { "x": 0.5, "y": 0.5 } }
+```
+
+Relative to entity center (+x east, +y south). Omit empty `{{0,0},{0,0}}`. Use for clearance / stand-off; tile footprint remains the integer tile grid SoT for multi-tile buildings.
+
+**Shared module + observe:** `placeable_orientation.lua` is the single SoT helper for **get_item** and **observe** detail rows. Observe attaches the same `orientation` blob plus `collision_box`/`selection_box` (boxes rotated to live `direction` when known) alongside existing live `direction`/`mirroring`/world fluidboxes/ports.
+
 ### 4. Electric poles — supply area + wire reach (consultant add-on on feature PR)
 
 When `place_result.type == "electric-pole"`, emit:

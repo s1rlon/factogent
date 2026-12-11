@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from models import (
+    BoundingBoxRef,
     EntityRef,
     FluidBoxConnectionRef,
     FluidBoxRef,
@@ -94,6 +95,16 @@ def _optional_nonneg_int_field(data: dict[str, Any], key: str) -> int | None:
     if key not in data or data.get(key) is None:
         return None
     return _require_nonneg_int(data, key)
+
+
+def _optional_bounding_box(data: dict[str, Any], key: str) -> BoundingBoxRef | None:
+    if key not in data or data.get(key) is None:
+        return None
+    raw = _require_dict(data.get(key), key)
+    return BoundingBoxRef(
+        left_top=_parse_position(raw.get("left_top"), f"{key}.left_top"),
+        right_bottom=_parse_position(raw.get("right_bottom"), f"{key}.right_bottom"),
+    )
 
 
 def _parse_fluidbox_connection(obj: Any) -> FluidBoxConnectionRef:
@@ -200,6 +211,16 @@ def _parse_entity(obj: Any) -> EntityRef:
     tile_width = _optional_nonneg_int_field(data, "tile_width")
     tile_height = _optional_nonneg_int_field(data, "tile_height")
 
+    collision_box = _optional_bounding_box(data, "collision_box")
+    selection_box = _optional_bounding_box(data, "selection_box")
+
+    orientation = None
+    if "orientation" in data and data.get("orientation") is not None:
+        raw_ori = data.get("orientation")
+        if not isinstance(raw_ori, dict):
+            raise WorldStateError("missing or invalid field: orientation")
+        orientation = raw_ori
+
     return EntityRef(
         name=name,
         position=_parse_position(data.get("position"), "position"),
@@ -216,6 +237,9 @@ def _parse_entity(obj: Any) -> EntityRef:
         fluidboxes=fluidboxes,
         tile_width=tile_width,
         tile_height=tile_height,
+        collision_box=collision_box,
+        selection_box=selection_box,
+        orientation=orientation,
     )
 
 

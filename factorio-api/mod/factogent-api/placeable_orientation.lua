@@ -1,6 +1,7 @@
--- Prototype orientation for get_item placeable rows (#546).
--- Relative geometry is for place.direction=north, mirroring=false.
--- fluid_ports_by_direction rotates (or uses engine positions[]) for N/E/S/W.
+-- Shared placeable display: orientation / boxes / poles (#546 / #550).
+-- Used by get_item (prototype, reference north) and observe (placed; boxes
+-- rotated to live direction). Relative geometry: +x east, +y south.
+-- fluid_ports_by_direction uses engine positions[] or deterministic rotate.
 
 local util = require("util")
 
@@ -25,6 +26,28 @@ local function map_xy(pos)
   return { x = x, y = y }
 end
 
+--- Map Lua BoundingBox → {left_top={x,y}, right_bottom={x,y}} (prototype field names).
+--- Omit empty {{0,0},{0,0}} boxes.
+function placeable_orientation.map_bounding_box(box)
+  if not box then
+    return nil
+  end
+  local lt = map_xy(box.left_top)
+  local rb = map_xy(box.right_bottom)
+  if not lt or not rb then
+    -- Short-hand array form {{x1,y1},{x2,y2}}.
+    lt = map_xy(box[1])
+    rb = map_xy(box[2])
+  end
+  if not lt or not rb then
+    return nil
+  end
+  if lt.x == 0 and lt.y == 0 and rb.x == 0 and rb.y == 0 then
+    return nil
+  end
+  return { left_top = lt, right_bottom = rb }
+end
+
 --- Rotate entity-local offset from north-facing to target cardinal (CW, +y south).
 local function rotate_offset(pos, cardinal)
   local x = pos.x
@@ -39,6 +62,67 @@ local function rotate_offset(pos, cardinal)
     return { x = y, y = -x }
   end
   return nil
+end
+
+local function rotate_box(box, cardinal)
+  if not box or not cardinal or cardinal == "north" then
+    return box
+  end
+  local corners = {
+    rotate_offset({ x = box.left_top.x, y = box.left_top.y }, cardinal),
+    rotate_offset({ x = box.right_bottom.x, y = box.left_top.y }, cardinal),
+    rotate_offset({ x = box.left_top.x, y = box.right_bottom.y }, cardinal),
+    rotate_offset({ x = box.right_bottom.x, y = box.right_bottom.y }, cardinal),
+  }
+  local min_x, max_x = corners[1].x, corners[1].x
+  local min_y, max_y = corners[1].y, corners[1].y
+  for i = 2, #corners do
+    local c = corners[i]
+    if c.x < min_x then
+      min_x = c.x
+    end
+    if c.x > max_x then
+      max_x = c.x
+    end
+    if c.y < min_y then
+      min_y = c.y
+    end
+    if c.y > max_y then
+      max_y = c.y
+    end
+  end
+  return {
+    left_top = { x = min_x, y = min_y },
+    right_bottom = { x = max_x, y = max_y },
+  }
+end
+
+--- Prototype collision_box / selection_box for placeable clearance (#550).
+--- When direction_name is a cardinal, rotate boxes from north into that facing
+--- (observe / placed rows). get_item passes nil → reference north.
+function placeable_orientation.entity_boxes(eproto, direction_name)
+  if not eproto then
+    return nil, nil
+  end
+  local collision = nil
+  local ok_c, cbox = pcall(function()
+    return eproto.collision_box
+  end)
+  if ok_c then
+    collision = placeable_orientation.map_bounding_box(cbox)
+  end
+  local selection = nil
+  local ok_s, sbox = pcall(function()
+    return eproto.selection_box
+  end)
+  if ok_s then
+    selection = placeable_orientation.map_bounding_box(sbox)
+  end
+  if type(direction_name) == "string" and direction_name ~= "" and direction_name ~= "north" then
+    collision = rotate_box(collision, direction_name)
+    selection = rotate_box(selection, direction_name)
+  end
+  return collision, selection
 end
 
 local function fluid_name_of(value)

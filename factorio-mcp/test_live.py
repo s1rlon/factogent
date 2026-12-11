@@ -3681,6 +3681,26 @@ class TestLive(unittest.TestCase):
                 self.assertNotIn("inserter", furnace_ori)
                 self.assertNotIn("belt", furnace_ori)
 
+            # Placeable boxes: collision_box / selection_box with left_top / right_bottom.
+            for box_name in ("stone-furnace", "assembling-machine-1", "transport-belt"):
+                box_res = session.request(
+                    "tools/call",
+                    {"name": "get_item", "arguments": {"name": box_name}},
+                )["result"]
+                self.assertFalse(box_res.get("isError", False), (box_name, box_res))
+                box_row = (json.loads(box_res["content"][0]["text"]).get("items") or [None])[0]
+                self.assertIsInstance(box_row, dict, box_name)
+                for key in ("collision_box", "selection_box"):
+                    box = box_row.get(key)
+                    self.assertIsInstance(box, dict, (box_name, key, box_row))
+                    for corner in ("left_top", "right_bottom"):
+                        pt = box.get(corner)
+                        self.assertIsInstance(pt, dict, (box_name, key, corner))
+                        self.assertIsInstance(pt.get("x"), (int, float), pt)
+                        self.assertIsInstance(pt.get("y"), (int, float), pt)
+                    self.assertLess(box["left_top"]["x"], box["right_bottom"]["x"], box)
+                    self.assertLess(box["left_top"]["y"], box["right_bottom"]["y"], box)
+
             print("[live] get_item catalog ok")
         finally:
             session.close()

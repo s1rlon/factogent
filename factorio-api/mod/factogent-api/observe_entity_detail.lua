@@ -1,7 +1,9 @@
 -- Orientation, ports, fluidboxes, and footprint enrichment for observe detail rows
 -- (#363 / #354). Shared filters/paging stay in observe_common.lua.
+-- Catalog orientation / boxes / poles come from placeable_orientation (#546 / #550).
 
 local util = require("util")
+local placeable_orientation = require("placeable_orientation")
 
 local observe_entity_detail = {}
 
@@ -277,6 +279,7 @@ function observe_entity_detail.enrich(row, ent, ghost)
   end
 
   -- Footprint (#354): prefer live entity dims (direction-aware); else prototype.
+  local proto = entity_prototype(ent, ghost)
   local tw, th
   local ok_tw, live_tw = pcall(function()
     return ent.tile_width
@@ -287,11 +290,29 @@ function observe_entity_detail.enrich(row, ent, ghost)
   if ok_tw and ok_th and type(live_tw) == "number" and type(live_th) == "number" then
     tw, th = live_tw, live_th
   else
-    tw, th = util.prototype_tile_size(entity_prototype(ent, ghost))
+    tw, th = util.prototype_tile_size(proto)
   end
   if tw ~= nil and th ~= nil then
     row.tile_width = tw
     row.tile_height = th
+  end
+
+  -- Same catalog fields as get_item placeables (#550): orientation + boxes.
+  -- Boxes rotated to live direction when known; orientation keeps north reference
+  -- + fluid_ports_by_direction (agent uses row.direction / live fluidboxes too).
+  if proto then
+    local orientation = placeable_orientation.build(proto)
+    if orientation ~= nil then
+      row.orientation = orientation
+    end
+    local live_dir = row.direction
+    local collision_box, selection_box = placeable_orientation.entity_boxes(proto, live_dir)
+    if collision_box ~= nil then
+      row.collision_box = collision_box
+    end
+    if selection_box ~= nil then
+      row.selection_box = selection_box
+    end
   end
 end
 

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.42"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.43"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -57,8 +57,9 @@ SERVER_INSTRUCTIONS = (
     "with set_research; poll get_state.forces[] or get_research for progress. "
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable, "
     "prefix, or exact name); each row has unlock_path + craft recipes + place_cost; "
-    "placeables may include orientation (fluid_ports_by_direction, inserter pickup/drop, "
-    "belt items_move, electric_pole supply_area/wire reach) so place.direction and pole "
+    "placeables may include collision_box/selection_box plus orientation "
+    "(fluid_ports_by_direction, inserter pickup/drop, belt items_move, electric_pole "
+    "supply_area_distance/maximum_wire_distance) so clearance, place.direction, and pole "
     "spacing can be chosen before stamp — compose "
     "get_research for tech prereqs/science_cost (not live craftable counts). "
     "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog). "
@@ -318,10 +319,11 @@ TOOLS: list[dict[str, Any]] = [
         "name": "observe",
         "description": (
             "Filtered, paginated area detail: entity rows (type/ghost/status/health; "
-            "orientation direction+mirroring; live drop_position/pickup_position ports; "
+            "live direction+mirroring; drop_position/pickup_position ports; "
             "fluidboxes (nested box→connections; optional filter/flow_direction/"
-            "target_position abut tile); "
-            "tile_width/tile_height footprint) and resource patches. Same "
+            "target_position abut tile); tile_width/tile_height; collision_box/"
+            "selection_box; catalog orientation (fluid_ports_by_direction, inserter, "
+            "belt, electric_pole) matching get_item placeables) and resource patches. Same "
             "offset/limit applied independently to both lists; page until has_more and "
             "resource_has_more are false (nothing silently dropped). Tallies live on "
             "observe_counts. Find ore here (then world-state) before mine."
@@ -560,6 +562,7 @@ TOOLS: list[dict[str, Any]] = [
             "offset/limit (default 50, max 100). Filters: unlocked, locked, "
             "placeable, hand-craftable (OR). Rows include recipes (cap 8), "
             "place_result/place_cost, tile_width/tile_height when placeable, "
+            "optional collision_box/selection_box (left_top/right_bottom), "
             "optional orientation (fluid_ports_by_direction, inserter pickup/drop, "
             "belt items_move=place_direction, electric_pole supply_area_distance/"
             "supply_area_span/maximum_wire_distance), unlock_path. "
