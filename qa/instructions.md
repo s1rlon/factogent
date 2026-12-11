@@ -114,14 +114,20 @@ instructions.md                    # when cwd is already qa/ (cwd SoT also allow
 gh auth status
 gh --version
 
-# Issues — ALWAYS --repo s1rlon/factogent
-gh issue create --repo s1rlon/factogent …     # via skill file-player-feedback
+# Issues create — prefer wrapper (single line; no heredoc / $(cat) / \\ continuations)
+python3 ../skill-library/file-player-feedback/create_issue.py --label bug --title "…" --body "…"
+python3 skill-library/file-player-feedback/create_issue.py …   # cwd repo root
+# Direct gh also OK when one line + --repo / -R / --repo= s1rlon/factogent:
+gh issue create --repo s1rlon/factogent --label player-feedback --label bug --title "…" --body "…"
+
 gh issue view <N> --repo s1rlon/factogent …
 gh issue view --repo s1rlon/factogent <N> …
+gh issue view <N> -R s1rlon/factogent …
 
-# Queue pick — MUST have BOTH --repo AND --label qa (bare list DENIES)
+# Queue pick — MUST have BOTH --repo/-R AND --label qa (bare list DENIES)
 gh issue list --repo s1rlon/factogent --label qa
 gh issue list --label qa --repo s1rlon/factogent
+gh issue list -R s1rlon/factogent --label qa
 # (extra flags OK after those; flag order for --repo/--label may vary)
 
 # RCON client (password from env/file — never paste)
@@ -132,8 +138,8 @@ python3 factorio-api/rcon_client.py '…'      # cwd repo root (wrapper only)
 | Must | Deny (examples) |
 |---|---|
 | OpenCode `read` → a **file** path matching allowlist (`qa/*`, pins, skills) | Bare `qa` / `qa/` / `Read qa` (dir only — `qa/*` does not match the directory itself); `cat`/`head` shell |
-| `gh issue list` → **`--repo s1rlon/factogent` and `--label qa`** together | `gh issue list` (bare), `gh issue list --label qa` (no `--repo`), `gh issue list --repo s1rlon/factogent` (no `--label qa`) |
-| `gh issue create` / `view` → **`--repo s1rlon/factogent`** | create/view without that `--repo`; Issue close/edit/comment; PR/merge |
+| `gh issue list` → **`--repo`/`-R` `s1rlon/factogent` and `--label qa`** together | `gh issue list` (bare), `gh issue list --label qa` (no `--repo`), `gh issue list --repo s1rlon/factogent` (no `--label qa`) |
+| Issue create → **wrapper** or **single-line** `gh` with `--repo`/`-R`/`--repo=` | Heredoc / `--body "$(cat …)"` / `\` continuations (OpenCode `permission.rejected: shell`); create without repo; Issue close/edit/comment; PR/merge |
 | `rcon_client.py` only as above | `shell *`; compound wraps like `GH_TOKEN="$(scripts/gh-app-token)" gh …` |
 
 **`per-feature`:** fixture seed via RCON ([above](#fixture-setup-rcon-spawngive)). **`milestone-run`:** verify-only read/probe ([above](#rcon-on-milestone-run-verify-only)).
@@ -177,7 +183,7 @@ Local paths use play-host `gh`. Cloud QA may use the **ambient** Cloud-injected 
 
 ## Friction Issues (mid-run)
 
-Use skill **`file-player-feedback`** (allowlisted `gh issue create --repo s1rlon/factogent …` only — same shell surface as `qa/opencode.jsonc`). Create-only; labels **`player-feedback`** + **`bug`** or **`enhancement`**.
+Use skill **`file-player-feedback`** (prefer allowlisted `python3 …/create_issue.py …`; direct single-line `gh issue create --repo s1rlon/factogent …` also OK — same shell surface as `qa/opencode.jsonc`). Create-only; labels **`player-feedback`** + **`bug`** or **`enhancement`**. Do **not** use heredoc / `$(cat)` under OpenCode.
 
 | File when | Extra label | Title hint |
 |---|---|---|

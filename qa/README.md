@@ -60,7 +60,7 @@ In **`milestone-run`** mode, RCON may be used only to **read/probe and verify ga
 | **`per-feature`** (default) | Name a tool/skill/feature, or empty → pick from Issues labeled **`qa`** | START → PICK SLICE → FIXTURE (optional) → VERIFY + BREAK → FILE FEEDBACK → STOP → HANDOFF | Fixture spawn/give OK |
 | **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from `goal-stack` / `docs/milestones.md` | START (load prior `friction/`) → PLAY TO TARGET (time gates; re-check friction) → FILE FRICTION MID-RUN (Issue + `friction/` page) → **one** `milestone-runs/` page → STOP → HANDOFF | Verify-only read/probe; **no** world changes |
 
-Feedback / friction via skill **`file-player-feedback`** (#184) — allowlisted `gh issue create --repo s1rlon/factogent`. When ai-memory is available, also write durable notes under **`friction/`** and re-check them on later runs. Milestone-run recaps live in **ai-memory** (`qa` / `session1`, prefixes `milestone-runs/` and `friction/`), **not** git and **not** Project Library. List: `memory_recent` with `path_prefix: "milestone-runs/"` or `"friction/"`.
+Feedback / friction via skill **`file-player-feedback`** (#184) — prefer allowlisted `python3 …/create_issue.py` (or single-line `gh issue create --repo s1rlon/factogent`); no OpenCode heredoc/`$(cat)`. When ai-memory is available, also write durable notes under **`friction/`** and re-check them on later runs. Milestone-run recaps live in **ai-memory** (`qa` / `session1`, prefixes `milestone-runs/` and `friction/`), **not** git and **not** Project Library. List: `memory_recent` with `path_prefix: "milestone-runs/"` or `"friction/"`.
 
 ### Start a milestone-run (example)
 
@@ -116,13 +116,14 @@ Scannable SoT lives in [`instructions.md` → Commands that work](instructions.m
 qa/instructions.md
 gh auth status
 gh --version
-gh issue create --repo s1rlon/factogent …
+python3 ../skill-library/file-player-feedback/create_issue.py --label bug --title "…" --body "…"
+gh issue create --repo s1rlon/factogent --label player-feedback --label bug --title "…" --body "…"  # one line
 gh issue view <N> --repo s1rlon/factogent …
 gh issue list --repo s1rlon/factogent --label qa   # BOTH flags required; bare list DENIES
 python3 ../factorio-api/rcon_client.py '…'         # per-feature fixture / milestone-run verify-only
 ```
 
-OpenCode `read` needs a **file** path (`qa/instructions.md` works; bare `qa` / `qa/` is denied — allowlist is `qa/*` only). `gh issue list` without **`--repo s1rlon/factogent` and `--label qa`** is denied.
+OpenCode `read` needs a **file** path (`qa/instructions.md` works; bare `qa` / `qa/` is denied — allowlist is `qa/*` only). `gh issue list` without **`--repo s1rlon/factogent` and `--label qa`** is denied. Create: no heredoc / `$(cat)` / `\` continuations under OpenCode.
 
 ### 3. Cloud Grok (common PM launch path)
 

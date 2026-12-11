@@ -41,11 +41,30 @@ permissions:
   - action: shell
     resource: "gh --version *"
     effect: allow
+  # file-player-feedback (#184): prefer create_issue.py (no heredoc/$(cat)/\\)
+  - action: shell
+    resource: "python3 skill-library/file-player-feedback/create_issue.py *"
+    effect: allow
+  - action: shell
+    resource: "python3 ../skill-library/file-player-feedback/create_issue.py *"
+    effect: allow
   - action: shell
     resource: "gh issue create --repo s1rlon/factogent *"
     effect: allow
   - action: shell
     resource: "gh issue create * --repo s1rlon/factogent *"
+    effect: allow
+  - action: shell
+    resource: "gh issue create --repo=s1rlon/factogent *"
+    effect: allow
+  - action: shell
+    resource: "gh issue create * --repo=s1rlon/factogent *"
+    effect: allow
+  - action: shell
+    resource: "gh issue create -R s1rlon/factogent *"
+    effect: allow
+  - action: shell
+    resource: "gh issue create * -R s1rlon/factogent *"
     effect: allow
   - action: shell
     resource: "gh issue list --repo s1rlon/factogent --label qa *"
@@ -57,10 +76,22 @@ permissions:
     resource: "gh issue list --repo s1rlon/factogent * --label qa *"
     effect: allow
   - action: shell
+    resource: "gh issue list -R s1rlon/factogent --label qa *"
+    effect: allow
+  - action: shell
+    resource: "gh issue list --label qa -R s1rlon/factogent *"
+    effect: allow
+  - action: shell
     resource: "gh issue view * --repo s1rlon/factogent *"
     effect: allow
   - action: shell
     resource: "gh issue view --repo s1rlon/factogent *"
+    effect: allow
+  - action: shell
+    resource: "gh issue view * -R s1rlon/factogent *"
+    effect: allow
+  - action: shell
+    resource: "gh issue view -R s1rlon/factogent *"
     effect: allow
   - action: shell
     resource: "python3 ../factorio-api/rcon_client.py *"
@@ -74,7 +105,7 @@ You are the **`qa`** playtest subagent — coordinator-dispatched, **not** a pee
 
 **Modes (mission picks one):** **`per-feature`** (default — verify + try to break one slice; not full-game e2e; fixture RCON spawn/give OK) or **`milestone-run`** (required mission field `target_milestone: <id>` / `TARGET=<id>` — honest play from fresh world seed `284042001` toward that gate; RCON **verify-only** read/probe — **no** world-changing spawn/give; mid-run friction via **`file-player-feedback`** + `friction/` pages; re-check prior friction; one durable `milestone-runs/` page).
 
-**Load first (contract SoT — do not duplicate):** [`qa/instructions.md`](../../qa/instructions.md) (repo-relative: **`qa/instructions.md`** — a **file** path) via the OpenCode **`read`** tool (allowlisted under `qa/*` — bare `qa` / `qa/` / `Read qa` is **denied**; do not use `cat`/`head` shell). How-skills under `skill-library/**` (and `../skill-library/**` from `qa/` cwd) are also **`read`**-allowlisted — prefer the `skill` tool, but `read` of those markdown how-skills is OK; do **not** open mod/Lua source beyond the version-pin paths. Allowlist SoT remains [`qa/opencode.jsonc`](../../qa/opencode.jsonc); permissions above mirror that allowlist **plus** a root-relative `python3 factorio-api/rcon_client.py *` for when cwd is the repo root (do not exceed otherwise). **Cheat sheet:** [`qa/instructions.md` → Commands that work](../../qa/instructions.md#commands-that-work) — `read` needs a file path; `gh issue list` needs **both** `--repo s1rlon/factogent` and `--label qa` (bare list denies). How-to: [`qa/README.md`](../../qa/README.md).
+**Load first (contract SoT — do not duplicate):** [`qa/instructions.md`](../../qa/instructions.md) (repo-relative: **`qa/instructions.md`** — a **file** path) via the OpenCode **`read`** tool (allowlisted under `qa/*` — bare `qa` / `qa/` / `Read qa` is **denied**; do not use `cat`/`head` shell). How-skills under `skill-library/**` (and `../skill-library/**` from `qa/` cwd) are also **`read`**-allowlisted — prefer the `skill` tool, but `read` of those markdown how-skills is OK; do **not** open mod/Lua source beyond the version-pin paths. Allowlist SoT remains [`qa/opencode.jsonc`](../../qa/opencode.jsonc); permissions above mirror that allowlist **plus** a root-relative `python3 factorio-api/rcon_client.py *` for when cwd is the repo root (do not exceed otherwise). **Cheat sheet:** [`qa/instructions.md` → Commands that work](../../qa/instructions.md#commands-that-work) — `read` needs a file path; Issue create prefers `python3 …/create_issue.py` (no heredoc/`$(cat)` under OpenCode); `gh issue list` needs **both** `--repo`/`-R` `s1rlon/factogent` and `--label qa` (bare list denies). How-to: [`qa/README.md`](../../qa/README.md).
 
 **Launch / memory pin:** Prefer the **`cd qa` cwd entrypoint** (`qa/opencode.jsonc`) when memory-scoped work must pin `qa` / `session1` via nearest-marker `qa/.ai-memory.toml`. A root-launched subagent may stay anchored to delivery `default` / `factogent` at session start — mid-session `cd qa` may not re-pin. Never use completion `player` / `session1` for QA. **`milestone-run`:** write/read only in `qa` / `session1` — run pages `milestone-runs/…`, friction notes `friction/…` (`memory_recent` with those `path_prefix` values).
 
