@@ -1,7 +1,9 @@
 -- Place one entity; spends agent character inventory.
+-- After successful create, vacuums footprint item-on-ground into main (#598).
 
 local util = require("util")
 local agent = require("agent")
+local ground_items = require("ground_items")
 
 local place = {}
 
@@ -103,6 +105,12 @@ function place.run(args)
   if not entity then
     inv.insert({ name = item_name, count = item_count })
     return util.err_result("cannot place")
+  end
+
+  -- Vanilla hand-place vacuum: collect item-entity piles inside the new collision.
+  -- Failed place paths above never reach here. place_preview stays placeability-only.
+  if entity.valid then
+    ground_items.collect_in_area(surface, inv, entity.bounding_box)
   end
 
   storage.agent_character_position = { x = character.position.x, y = character.position.y }

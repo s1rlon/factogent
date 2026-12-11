@@ -30,7 +30,7 @@ Need to know whether a construction ghost blocks place, how far you must stand, 
 
 1. **`place`** spends the place-result item from character **main** and **`create_entity`s a real building** — it does **not** stamp construction ghosts.
 2. Success → re-**`observe`** with **`ghost: false`** (or match the real `name`); `ghost: true` / `ghost_name` alone is **not** place verify.
-3. Loose **item-on-ground** piles on the footprint are usually non-blockers, but MCP **`place`** does **not** vacuum them into **main** (bare `create_entity`). Collect with **`pickup_items`** (geometry SoT → **`coordinates-and-terrain`**); do not invent place-on-pile inventory transfer.
+3. Loose **item-on-ground** piles on the footprint are usually non-blockers. On **successful** **`place`**, piles inside the new footprint vacuum into character **main** (inventory-full leaves remainder). **`place_preview`** is placeability-only (product SoT — retired MCP name `can_place` is migration-only); green ≠ vacuum. Use **`pickup_items`** for intentional F-collect / leftovers outside the stamp (geometry SoT → **`coordinates-and-terrain`**).
 4. Blueprint / bot ghost-build / import strings are **not** MCP yet ([#96](https://github.com/s1rlon/factogent/issues/96)) — do **not** invent ghost-place verbs. Hand path: craft/hold items → **`place_preview`** → **`move`** → **`place`**.
 
 ### Read boxes before place (collision)

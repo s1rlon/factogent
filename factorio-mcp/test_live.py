@@ -4447,6 +4447,191 @@ class TestLive(unittest.TestCase):
                     print(f"[live] belt_contents teardown warn: {exc}")
             session.close()
 
+    def test_place_vacuums_ground_piles(self) -> None:
+        """Live #598: successful place vacuums footprint piles; drill overlap still blocks."""
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        piles: list[tuple[float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(12):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            self.assertGreater(_insert_main_items("stone-furnace", 3), 0)
+            self.assertGreater(_insert_main_items("burner-mining-drill", 1), 0)
+
+            # Clear pad near spawn for furnace place-over-pile.
+            fx, fy = 12.0, 2.0
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx - 3.0, "y": fy}},
+            )
+            for _ in range(20):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            # Destroy blockers in the pad.
+            _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"for _,e in pairs(surf.find_entities_filtered{{area={{{{{fx-1.5},{fy-1.5}}},"
+                f"{{{fx+1.5},{fy+1.5}}}}}}}) do "
+                "if e.valid and e.name~='character' and e.type~='resource' then "
+                "e.destroy() end end; rcon.print('ok')"
+            )
+
+            # Control: clear pad place without pile.
+            clear = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(clear.get("isError", False), clear)
+            clear_body = json.loads(clear["content"][0]["text"])
+            self.assertTrue(clear_body.get("ok"), clear_body)
+            placed.append(("stone-furnace", fx, fy))
+            _destroy_nearby("stone-furnace", fx, fy)
+            placed.pop()
+
+            # Fixture pile + place → vacuum into main.
+            _fixture_item_on_ground(fx, fy, "iron-ore", 11)
+            piles.append((fx, fy))
+            before = _rcon_main_item_counts(["iron-ore"])
+            iron_before = int(before.get("per", {}).get("iron-ore") or 0)
+
+            preview = session.request(
+                "tools/call",
+                {
+                    "name": "place_preview",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(preview.get("isError", False), preview)
+            preview_body = json.loads(preview["content"][0]["text"])
+            checks = preview_body.get("checks") or []
+            self.assertTrue(
+                any(c.get("placeable") for c in checks),
+                preview_body,
+            )
+
+            place = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(place.get("isError", False), place)
+            place_body = json.loads(place["content"][0]["text"])
+            self.assertTrue(place_body.get("ok"), place_body)
+            placed.append(("stone-furnace", fx, fy))
+
+            after = _rcon_main_item_counts(["iron-ore"])
+            self.assertEqual(
+                int(after.get("per", {}).get("iron-ore") or 0),
+                iron_before + 11,
+            )
+            left = _count_named_nearby("item-on-ground", fx, fy, radius=1.2)
+            self.assertEqual(left, 0, "pile should be vacuumed when inventory had room")
+
+            # Drill footprint overlap at drop still cannot place (not a pile false-block).
+            dx, dy = 20.0, 2.0
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": dx - 3.0, "y": dy}},
+            )
+            for _ in range(20):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"for _,e in pairs(surf.find_entities_filtered{{area={{{{{dx-3},{dy-3}}},"
+                f"{{{dx+3},{dy+3}}}}}}}) do "
+                "if e.valid and e.name~='character' and e.type~='resource' then "
+                "e.destroy() end end; rcon.print('ok')"
+            )
+            drill = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "burner-mining-drill",
+                        "x": dx,
+                        "y": dy,
+                        "direction": "east",
+                    },
+                },
+            )["result"]
+            self.assertFalse(drill.get("isError", False), drill)
+            drill_body = json.loads(drill["content"][0]["text"])
+            self.assertTrue(drill_body.get("ok"), drill_body)
+            placed.append(("burner-mining-drill", dx, dy))
+            # Read live drop_position and aim furnace there while drill remains.
+            drop_raw = _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local e=surf.find_entities_filtered{{name='burner-mining-drill',"
+                f"position={{x={dx},y={dy}}},radius=1.0}}[1];"
+                "if e and e.valid and e.drop_position then "
+                "rcon.print(string.format('%.4f,%.4f',e.drop_position.x,e.drop_position.y)) "
+                "else rcon.print('fail') end"
+            )
+            self.assertNotIn("fail", drop_raw, drop_raw)
+            drop_x_s, drop_y_s = drop_raw.strip().split(",")
+            drop_x, drop_y = float(drop_x_s), float(drop_y_s)
+            blocked = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "stone-furnace",
+                        "x": drop_x,
+                        "y": drop_y,
+                    },
+                },
+            )["result"]
+            self.assertTrue(blocked.get("isError", False), blocked)
+            blocked_body = json.loads(blocked["content"][0]["text"])
+            self.assertIn("cannot place", str(blocked_body.get("error", "")).lower())
+            print("[live] place vacuum + drill-overlap control ok")
+        finally:
+            for px, py in piles:
+                try:
+                    _destroy_nearby("item-on-ground", px, py)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] pile teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place-vacuum teardown warn: {exc}")
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()
