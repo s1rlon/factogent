@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.27"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.28"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -758,10 +758,12 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Walk the agent character to (x, y) via pathfinder + walking_state "
             "(AAI-style; no teleport). Rejects invalid destinations sync "
-            "(water/cliff/ungenerated → invalid destination) before pathing; "
-            "poll get_state.agent.position / moving / last_error (unreachable/stuck async). "
+            "(water/cliff/void/ungenerated/occupied exact goals → invalid destination) "
+            "before pathing. Already within ~1 tile → sync status=arrived (no path). "
+            "Else status=moving; poll get_state.agent.position / moving / last_error "
+            "(unreachable/stuck async after accept). "
             "Cancels in-flight walk or mine only after the goal validates. "
-            "Compose move then place/mine when in range."
+            "Compose move then place/mine when in range; prefer inspect_terrain for water."
         ),
         "inputSchema": {
             "type": "object",

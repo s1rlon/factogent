@@ -964,6 +964,113 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_move_goal_validation_polish(self) -> None:
+        """#387/#389: water/occupied → sync invalid; short → arrived; land → moving.
+
+        Live gate seed: ``284042001``. Deep ``water`` tiles near (-64,-57) on that
+        seed (QA's (-27|-28|-29,-46) are grass here — use engine water, not those).
+        """
+        import time
+
+        session = McpSession()
+        try:
+            session.initialize()
+            # Ensure orphan exists / near spawn charted.
+            warm = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(warm.get("isError"), warm)
+            for _ in range(16):
+                time.sleep(0.4)
+                st = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            self.assertFalse(state["result"].get("isError"), state)
+            agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+            pos = agent.get("position")
+            self.assertIsNotNone(pos, "expected agent.position")
+            print(f"[live] polish start pos={pos}")
+
+            # Seed-stable deep water (player collision layer) — not shore grass.
+            for wx, wy in ((-64.0, -57.0), (-63.0, -58.0), (-66.0, -58.0)):
+                water = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": wx, "y": wy}},
+                )["result"]
+                self.assertTrue(water.get("isError"), water)
+                self.assertEqual(water["content"][0]["text"], "invalid destination")
+                print(f"[live] water goal ({wx},{wy}) → invalid destination")
+
+            # Short goal from current position → arrived (no path / no last_error).
+            short_x = float(pos["x"]) + 0.7
+            short_y = float(pos["y"])
+            short = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": short_x, "y": short_y}},
+            )["result"]
+            self.assertFalse(short.get("isError"), short)
+            short_payload = json.loads(short["content"][0]["text"])
+            self.assertTrue(short_payload.get("ok"))
+            self.assertEqual(short_payload.get("status"), "arrived")
+            self.assertIsNone(short_payload.get("moving"))
+            after_short = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            after_agent = json.loads(after_short["result"]["content"][0]["text"]).get("agent") or {}
+            after_pos = after_agent.get("position") or {}
+            self.assertAlmostEqual(float(after_pos.get("x", 0)), float(pos["x"]), delta=0.05)
+            self.assertAlmostEqual(float(after_pos.get("y", 0)), float(pos["y"]), delta=0.05)
+            self.assertNotEqual(after_agent.get("last_error"), "unreachable")
+            print(f"[live] short goal → arrived; pos unchanged {after_pos}")
+
+            # Nearby land beyond already-there → moving and makes progress.
+            land_x = float(pos["x"]) + 4.0
+            land_y = float(pos["y"])
+            land = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": land_x, "y": land_y}},
+            )["result"]
+            self.assertFalse(land.get("isError"), land)
+            land_payload = json.loads(land["content"][0]["text"])
+            self.assertTrue(land_payload.get("ok"))
+            self.assertEqual(land_payload.get("status"), "moving")
+            progressed = False
+            for _ in range(24):
+                time.sleep(0.4)
+                st = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                cur = json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
+                cpos = cur.get("position") or {}
+                if abs(float(cpos.get("x", 0)) - float(pos["x"])) > 0.2:
+                    progressed = True
+                if not cur.get("moving"):
+                    break
+            self.assertTrue(progressed, "land move made no progress")
+            print("[live] land goal → moving + progress")
+
+            # Occupied furnace footprint → sync invalid destination (not async unreachable).
+            state2 = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            agent2 = json.loads(state2["result"]["content"][0]["text"]).get("agent") or {}
+            pos2 = agent2.get("position") or pos
+            fx = float(pos2["x"]) + 2.0
+            fy = float(pos2["y"])
+            place = session.request(
+                "tools/call",
+                {"name": "place", "arguments": {"name": "stone-furnace", "x": fx, "y": fy}},
+            )["result"]
+            if place.get("isError"):
+                self.skipTest(f"could not place furnace for occupied goal: {place}")
+            blocked = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )["result"]
+            self.assertTrue(blocked.get("isError"), blocked)
+            self.assertEqual(blocked["content"][0]["text"], "invalid destination")
+            print(f"[live] occupied furnace ({fx},{fy}) → invalid destination")
+        finally:
+            session.close()
+
     def test_inspect_terrain_charted_only(self) -> None:
         """#358/#366: charted terrain summary; fogged area empty; water when charted.
 
