@@ -13,11 +13,12 @@ class Position:
 
 @dataclass(frozen=True)
 class FluidBoxRef:
-    """Compact observe fluid-box / pipe-connection summary (#363)."""
+    """Compact observe fluid-box / pipe-connection summary (#363 / #491)."""
 
     index: int
     production_type: str | None = None
     position: Position | None = None
+    target_position: Position | None = None
     name: str | None = None
     amount: float | None = None
 

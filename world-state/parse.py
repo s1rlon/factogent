@@ -106,6 +106,7 @@ def _parse_fluidbox(obj: Any) -> FluidBoxRef:
         raise WorldStateError("missing or invalid field: production_type")
 
     position = _optional_position(data, "position")
+    target_position = _optional_position(data, "target_position")
 
     fname = data.get("name")
     if fname is not None and not isinstance(fname, str):
@@ -121,6 +122,7 @@ def _parse_fluidbox(obj: Any) -> FluidBoxRef:
         index=index,
         production_type=production_type,
         position=position,
+        target_position=target_position,
         name=fname,
         amount=amount,
     )

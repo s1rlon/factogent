@@ -177,9 +177,15 @@ class ParseTests(unittest.TestCase):
                         "index": 1,
                         "production_type": "input",
                         "position": {"x": 9.0, "y": 10.0},
+                        "target_position": {"x": 8.0, "y": 10.0},
                         "name": "water",
                         "amount": 12.5,
-                    }
+                    },
+                    {
+                        "index": 1,
+                        "production_type": "input",
+                        "position": {"x": 11.0, "y": 10.0},
+                    },
                 ],
             },
         ]
@@ -199,13 +205,18 @@ class ParseTests(unittest.TestCase):
         self.assertIs(plant.mirroring, True)
         self.assertIsNotNone(plant.fluidboxes)
         assert plant.fluidboxes is not None
-        self.assertEqual(len(plant.fluidboxes), 1)
+        self.assertEqual(len(plant.fluidboxes), 2)
         box = plant.fluidboxes[0]
         self.assertIsInstance(box, FluidBoxRef)
         self.assertEqual(box.index, 1)
         self.assertEqual(box.production_type, "input")
+        self.assertEqual(box.position, Position(9.0, 10.0))
+        self.assertEqual(box.target_position, Position(8.0, 10.0))
         self.assertEqual(box.name, "water")
         self.assertEqual(box.amount, 12.5)
+        # Sparse: target_position omitted when absent (#491).
+        self.assertIsNone(plant.fluidboxes[1].target_position)
+        self.assertEqual(plant.fluidboxes[1].position, Position(11.0, 10.0))
         # Legacy rows without new keys remain valid.
         legacy = observation_from_result(_canned_observe(with_resources=False))
         self.assertIsNone(legacy.entities[2].direction)

@@ -10,7 +10,7 @@ Frozen dataclasses:
 |---|---|
 | `Position` | `x`, `y` |
 | `EntityRef` | `name`, `position`, optional `type` / `ghost` / `ghost_name` / `force` / `health_ratio` / `status` / `direction` / `mirroring` / `drop_position` / `pickup_position` / `fluidboxes` / `tile_width` / `tile_height` |
-| `FluidBoxRef` | optional observe fluid-box row: `index`, optional `production_type` / `position` / `name` / `amount` |
+| `FluidBoxRef` | optional observe fluid-box row: `index`, optional `production_type` / `position` / `target_position` (abut tile) / `name` / `amount` |
 | `ResourcePatch` | `name`, `position`, `amount` |
 | `Observation` | detail page or fully collected set: `center`, `radius`, `matched`, paging fields, `entities`, `resources` (+ resource paging twins) |
 | `ObservationCounts` | aggregates only: `matched`, `counts`, `status_counts`, optional `ghost_counts` / resource tallies |

@@ -27,11 +27,11 @@ Need electricity from steam (or to extend an existing steam network with poles).
 3. **Place `offshore-pump` on the coast (not on water)** — the pump sits on a **land** edge tile with its **intake facing water**. Do **not** place it on water tiles; do **not** put a `boiler` on the pump slot.
    - **`place_preview`** `name=offshore-pump` with **`directions=cardinals`** and **`radius`** around the coast — happy path is the scan `valid[]` green-box sites (charted-only; green ≠ inventory or build reach). Single-point `checks[]` is secondary.
    - Pick a hit from `valid[]` (or placeable `checks[]`); **`move`** within build distance; poll **`get_state.agent.position`** / `moving` until settled.
-   - **`place`** with that live `direction`. Confirm with **`observe`**: entity exists, `direction` / `mirroring`, and **`fluidboxes[]`** port `position`s. Wrong facing → re-`place_preview` / re-place (no rotate write yet — [#254](https://github.com/s1rlon/factogent/issues/254)).
+   - **`place`** with that live `direction`. Confirm with **`observe`**: entity exists, `direction` / `mirroring`, and **`fluidboxes[]`** rows (`position` = port identity; **`target_position`** = abut / placeable pipe tile when present). Wrong facing → re-`place_preview` / re-place (no rotate write yet — [#254](https://github.com/s1rlon/factogent/issues/254)).
 
-4. **Land `boiler` + pipes** — **`observe`** clear **land** tiles inland of the pump. **`place_preview`** / **`place`** `boiler` on land (never on water, never replacing the pump). Connect pump → boiler water input with **`pipe`** / **`pipe-to-ground`** along live fluidbox port positions. Longer pipe graphs → compose **`fluid-pipe-networks`**. Verify water with **`observe`** `fluidboxes` (`name=water` + `amount` when filled; empty boxes omit `name`/`amount` — never invent fluid). Boiler `status` may show `no_input_fluid` until water arrives.
+4. **Land `boiler` + pipes** — **`observe`** clear **land** tiles inland of the pump. **`place_preview`** / **`place`** `boiler` on land (never on water, never replacing the pump). Connect pump → boiler water input with **`pipe`** / **`pipe-to-ground`** on live fluidbox **`target_position`** abut tiles (or orthogonal adjacency from that abut) — **`position`** is the port point inside the machine footprint and is often **not** placeable. Longer pipe graphs → compose **`fluid-pipe-networks`**. Verify water with **`observe`** `fluidboxes` (`name=water` + `amount` when filled; empty boxes omit `name`/`amount` — never invent fluid). Boiler `status` may show `no_input_fluid` until water arrives.
 
-5. **`steam-engine`** — **`place`** on land; pipe **steam** from the boiler output to the engine input (again via live `fluidboxes` / `fluid-pipe-networks`). Confirm steam on boxes (`name=steam`) when the boiler is fueled and running — do not invent °C (MCP may omit temperature).
+5. **`steam-engine`** — **`place`** on land; pipe **steam** from the boiler output to the engine input via live `fluidboxes` **`target_position`** (compose `fluid-pipe-networks`). Confirm steam on boxes (`name=steam`) when the boiler is fueled and running — do not invent °C (MCP may omit temperature).
 
 6. **Fuel the boiler** — **`insert`** `item=coal` or `wood`, `inventory=fuel`, `name=boiler`. Prefer coal when wood is scarce. Confirm with **`get_entity_inventory`** (`fuel` only — fluids are **not** inventory keys). `status` may be `no_fuel` until fueled (even if water is empty — vanilla precedence).
 
@@ -49,7 +49,8 @@ Do **not** mint per-tier tip IDs (`small-electric-pole-*`, `boiler-*`) or surfac
 | `missing items` | Craft/gather pump, boiler, engine, pipe, pole, or fuel; never invent |
 | `cannot place` | Re-`inspect_terrain` / **`place_preview`**; pick another coast or land tile; do not blind-probe |
 | `place_preview` green but `place` fails | Preview ignores inventory and build reach — gather items and **`move`** in range |
-| empty `fluidboxes` / `no_input_fluid` | No water/steam yet — check pump facing (intake to water), pipe adjacency, underground pair; never invent fluid |
+| empty `fluidboxes` / `no_input_fluid` | No water/steam yet — check pump facing (intake to water), pipes on **`target_position`** abuts (not port `position`), underground pair; never invent fluid |
+| `cannot place` / `placeable: false` on fluidbox `position` | Port tile is inside the footprint — **`place`/`place_preview`** on **`target_position`** instead |
 | `no_fuel` | **`insert`** fuel into the boiler; re-`get_entity_inventory` |
 | `no inventory` on fluid slots | Expected — fluids are observe `fluidboxes` only, not `insert`/`take` keys |
 | machine `no_power` / idle electric | Gap in pole chain or out of supply area — re-`observe` and extend poles |
