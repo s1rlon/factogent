@@ -1,19 +1,19 @@
 # qa
 
-**Coordinator-dispatched per-feature adversarial playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
+**Coordinator-dispatched playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
 
-Not a peer primary of completion `player/` and not a second human play agent. The **coordinator/PM** launches this worker to **verify and try to break** one **feature / tool / skill** at a time — not happy-path only, and **not** full-game completion e2e. Own directory so cwd selects instructions, OpenCode allowlist SoT, and ai-memory pin.
+Not a peer primary of completion `player/` and not a second human play agent. The **coordinator/PM** launches this worker in either **`per-feature`** mode (verify + try to break one tool/skill/feature) or **`milestone-run`** mode (honest play from a fresh world toward a named milestone). Own directory so cwd selects instructions, OpenCode allowlist SoT, and ai-memory pin.
 
 **Launch ownership:** **`player/`** = top-level **human-launched** completion agent (sole human primary play harness). **`qa`** = **coordinator-dispatched subagent** (registered in [`.opencode/agents/qa.md`](../.opencode/agents/qa.md) + root [`opencode.jsonc`](../opencode.jsonc) allowlist — same catalog as planner/auditor/…; often Cloud/Grok; local OpenCode/Qwen4 when the PM wants a Qwen4 check).
 
 | vs | `player/` (completion) | `qa/` (this dir) |
 |---|---|---|
-| Role | Top-level play agent | **Coordinator-dispatched per-feature playtest** (verify + try to break) |
+| Role | Top-level play agent | **Coordinator-dispatched playtest** (`per-feature` or `milestone-run`) |
 | Launched by | **Human** (consultant) | **Coordinator / PM** (OpenCode `qa` subagent, Grok, or Cloud) |
-| Goal | Complete Factorio | Per-feature adversarial e2e (verify + break); not full-game |
+| Goal | Complete Factorio | Per-feature verify+break **or** named-milestone run (stop at target) |
 | Instructions | `player/instructions.md` | `qa/instructions.md` |
 | OpenCode | Human **primary** harness (`default_agent: player`) | Root-registered **`qa` subagent**; cwd `opencode.jsonc` remains allowlist SoT / secondary entrypoint |
-| Memory pin | `player` / `session1` | `qa` / `session1` |
+| Memory pin | `player` / `session1` | `qa` / `session1` (milestone-run pages under `milestone-runs/`) |
 | Cloud Factorio | **Forbidden** | **Ready** on [`.cursor/environment.json`](../.cursor/environment.json) (in-VM RCON only) |
 
 `qa/opencode.jsonc` is the reviewable allowlist SoT; Grok/Cloud/root-subagent paths must not exceed it. Root `.opencode/agents/qa.md` mirrors that allowlist for coordinator dispatch (`mode: subagent`). Cwd `mode: "primary"` here is only a **secondary** `cd qa && opencode` entrypoint — **not** a peer product agent to `player`.
@@ -49,7 +49,24 @@ python3 ../factorio-api/rcon_client.py '/silent-command <minimal Lua insert into
 
 ## How the coordinator launches QA
 
-Workflow: **START → PICK SLICE → FIXTURE SETUP (optional) → VERIFY + TRY TO BREAK → FILE FEEDBACK → STOP → HANDOFF TO PM** (`instructions.md`). Feedback via **`file-player-feedback`** (#184). Board: Issues labeled **`qa`**.
+### Modes
+
+| Mode | Mission input | Workflow (`instructions.md`) |
+|---|---|---|
+| **`per-feature`** (default) | Name a tool/skill/feature, or empty → pick from Issues labeled **`qa`** | START → PICK SLICE → FIXTURE (optional) → VERIFY + BREAK → FILE FEEDBACK → STOP → HANDOFF |
+| **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from `goal-stack` / `docs/milestones.md` | START → PLAY TO TARGET (time gates) → FILE FRICTION MID-RUN → **one** `memory_write_page` under `milestone-runs/` → STOP → HANDOFF |
+
+Feedback / friction via skill **`file-player-feedback`** (#184) — allowlisted `gh issue create --repo s1rlon/factogent`. Milestone-run recaps live in **ai-memory** (`qa` / `session1`, path prefix `milestone-runs/`), **not** git and **not** Project Library. List prior runs: `memory_recent` with `path_prefix: "milestone-runs/"`.
+
+### Start a milestone-run (example)
+
+```text
+mode: milestone-run
+target_milestone: assembling-machine-placed
+# optional: fresh_world: true (default); seed 284042001
+```
+
+Coordinator/operator: wipe+recreate Factorio (below), dispatch `qa` with that mission text, ensure `memory_*` reaches `qa` / `session1`.
 
 ### 1. Local Grok CLI (~80% of QA runtime)
 
@@ -66,10 +83,11 @@ factorio-api/scripts/start-server.sh   # Terminal A — local/LAN Factorio (crea
 cd qa
 # One-time MCP attach (user or project scope). Never paste RCON password into prompts.
 grok mcp add factorio -- python3 ../factorio-mcp/server.py
+# Milestone-run: pass target in the user/mission prompt, e.g. target_milestone: assembling-machine-placed
 grok --system-prompt-override "$(cat instructions.md)"
 ```
 
-Allow surface ≤ OpenCode SoT above. Do not enable `shell *`.
+Allow surface ≤ OpenCode SoT above. Do not enable `shell *`. Milestone-run needs working `memory_*` on `qa` / `session1`.
 
 ### 2. OpenCode / Qwen4 (when PM wants a Qwen4 check)
 
@@ -93,6 +111,7 @@ Env SoT: [`.cursor/environment.json`](../.cursor/environment.json). Ops: [`docs/
 3. Background in-VM Factorio; wait for localhost RCON.
 4. `cd qa`; load `instructions.md`; attach Factorio MCP to **localhost RCON only**. Start probes research / player machines / #338 project starters and fail-closes on dirt.
 5. Ambient Cloud Issues credential OK for create/list/view on `s1rlon/factogent` (env `GH_TOKEN` and/or cursor token; Start = `gh auth status` only, not `gh api user`) — no PR/merge; secrets inject at boot only ([#351](https://github.com/s1rlon/factogent/issues/351)).
+6. **`milestone-run`:** pass `target_milestone` in the mission; ensure `memory_*` can write `qa` / `session1` `milestone-runs/…` (if memory unreachable, hand off the page body — do not git-commit the recap).
 
 ## Check
 
