@@ -3,6 +3,7 @@
 -- set; the per-item recipes[] array is a payload cap only (#264).
 
 local util = require("util")
+local placeable_orientation = require("placeable_orientation")
 
 local item = {}
 
@@ -325,6 +326,7 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   local place_cost = nil
   local tile_width = nil
   local tile_height = nil
+  local orientation = nil
   if place_result_name then
     place_cost = place_cost_for_entity(place_result_name)
     -- Footprint from place_result entity prototype (#354).
@@ -333,6 +335,8 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
       eproto = prototypes.entity[place_result_name]
     end
     tile_width, tile_height = util.prototype_tile_size(eproto)
+    -- Pre-place ports / inserter / belt travel (#546).
+    orientation = placeable_orientation.build(eproto)
   end
 
   local row = {
@@ -348,6 +352,9 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   if tile_width ~= nil and tile_height ~= nil then
     row.tile_width = tile_width
     row.tile_height = tile_height
+  end
+  if orientation ~= nil then
+    row.orientation = orientation
   end
   return row
 end

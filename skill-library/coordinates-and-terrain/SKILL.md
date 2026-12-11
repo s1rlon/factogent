@@ -82,7 +82,7 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and the character body — gather items, move closer but **off** the pad; re-read snapped place/`observe` position after a successful place |
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
-| ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position`; MCP **`rotate`** / **`flip`** then re-`observe` (prefer over re-place) |
+| ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position` / fluidboxes; MCP **`rotate`** / **`flip`** then re-`observe` when the engine allows (prefer over re-place). Before the next place, read **`get_item` → `orientation`** (`fluid_ports_by_direction` / `inserter` / `belt`) so `place.direction` is chosen correctly — some entities (e.g. steam-engine) cannot reorient after place |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
 

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.40"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.41"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -56,8 +56,10 @@ SERVER_INSTRUCTIONS = (
     "optional research_trigger for 2.1 / Space Age unlocks); queue "
     "with set_research; poll get_state.forces[] or get_research for progress. "
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable, "
-    "prefix, or exact name); each row has unlock_path + craft recipes + place_cost — "
-    "compose get_research for tech prereqs/science_cost (not live craftable counts). "
+    "prefix, or exact name); each row has unlock_path + craft recipes + place_cost; "
+    "placeables may include orientation (fluid_ports_by_direction, inserter pickup/drop, "
+    "belt items_move) so place.direction can be chosen before stamp — compose "
+    "get_research for tech prereqs/science_cost (not live craftable counts). "
     "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog). "
     "Find the nearest explored entity/resource with find_nearest (vision/chart explored; "
     "empty hit when none in explored area — not a god-view / observe substitute). "
@@ -557,8 +559,9 @@ TOOLS: list[dict[str, Any]] = [
             "offset/limit (default 50, max 100). Filters: unlocked, locked, "
             "placeable, hand-craftable (OR). Rows include recipes (cap 8), "
             "place_result/place_cost, tile_width/tile_height when placeable, "
-            "unlock_path. Compose get_research for tech prereqs; not live "
-            "craftable counts."
+            "optional orientation (fluid_ports_by_direction, inserter pickup/drop, "
+            "belt items_move=place_direction), unlock_path. "
+            "Compose get_research for tech prereqs; not live craftable counts."
         ),
         "inputSchema": {
             "type": "object",

@@ -1401,8 +1401,20 @@ class TestServer(unittest.TestCase):
 
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         item_lua = (mod_dir / "item.lua").read_text(encoding="utf-8")
+        orient_lua = (mod_dir / "placeable_orientation.lua").read_text(encoding="utf-8")
         control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
         self.assertIn("function item.get", item_lua)
+        self.assertIn('require("placeable_orientation")', item_lua)
+        self.assertIn("placeable_orientation.build", item_lua)
+        self.assertIn("row.orientation", item_lua)
+        self.assertIn("function placeable_orientation.build", orient_lua)
+        self.assertIn("fluidbox_prototypes", orient_lua)
+        self.assertIn("fluid_ports_by_direction", orient_lua)
+        self.assertIn("inserter_pickup_position", orient_lua)
+        self.assertIn("inserter_drop_position", orient_lua)
+        self.assertIn("belt_speed", orient_lua)
+        self.assertIn('items_move = "place_direction"', orient_lua)
+        self.assertIn("reference_direction", orient_lua)
         self.assertIn("RECIPES_CAP", item_lua)
         self.assertIn("prototypes.entity[\"character\"]", item_lua)
         self.assertIn("crafting_categories", item_lua)
@@ -1441,6 +1453,17 @@ class TestServer(unittest.TestCase):
         mod = load_server()
         self.assertIn("get_item", mod.ACTION_TOOLS)
         self.assertIn("get_item", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("orientation", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("fluid_ports_by_direction", mod.SERVER_INSTRUCTIONS)
+        get_item_tool = next(t for t in mod.TOOLS if t["name"] == "get_item")
+        self.assertIn("orientation", get_item_tool["description"])
+        self.assertIn("fluid_ports_by_direction", get_item_tool["description"])
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        self.assertIn("fluid_ports_by_direction", docs_api)
+        self.assertIn("items_move", docs_api)
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("orientation", readme)
+        self.assertIn("fluid_ports_by_direction", readme)
 
     def test_place_direction_string_contract(self) -> None:
         """Static guard: place.direction is Factorio 2.1 string names."""
