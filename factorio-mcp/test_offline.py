@@ -137,10 +137,11 @@ class TestServer(unittest.TestCase):
                 self.assertNotIn("count", schema["required"])
             insert_count = tool_map["insert"]["inputSchema"]["properties"]["count"]
             take_count = tool_map["take"]["inputSchema"]["properties"]["count"]
-            self.assertIn("default 1", insert_count["description"])
+            self.assertIn("Omit to insert all available", insert_count["description"])
             self.assertIn("Omit to take all available", take_count["description"])
             self.assertIn("all available", tool_map["take"]["description"])
-            self.assertIn("defaults to 1", tool_map["insert"]["description"])
+            self.assertIn("all available", tool_map["insert"]["description"])
+            self.assertNotIn("defaults to 1", tool_map["insert"]["description"])
             set_recipe_schema = tool_map["set_recipe"]["inputSchema"]
             self.assertEqual(set_recipe_schema["required"], ["x", "y"])
             self.assertFalse(set_recipe_schema.get("additionalProperties", True))
@@ -1127,14 +1128,18 @@ class TestServer(unittest.TestCase):
         self.assertIn("inv.insert({ name = item, count = count })", take_body)
         self.assertIn('util.err_result("cannot insert")', take_body)
         self.assertNotIn("remainder", take_body)
-        # #523: take omit count → all available (capped); insert still defaults to 1.
+        # #523 / #528: take/insert omit count → all available (capped).
         self.assertIn("parse_explicit_count", ei_lua)
         self.assertIn("parse_explicit_count(args)", take_body)
         self.assertIn("inv.get_item_count(item)", take_body)
         self.assertIn("util.ENTITY_INV_COUNT_MAX", take_body)
         self.assertIn("count == nil", take_body)
-        self.assertIn("parse_count(args)", insert_body)
-        self.assertNotIn("parse_explicit_count(args)", insert_body)
+        self.assertIn("parse_explicit_count(args)", insert_body)
+        self.assertIn("main.get_item_count(item)", insert_body)
+        self.assertIn("util.ENTITY_INV_COUNT_MAX", insert_body)
+        self.assertIn("count == nil", insert_body)
+        self.assertNotIn("parse_count(args)", insert_body)
+        self.assertNotIn("parse_count", ei_lua)
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         skill_smelt = (
@@ -1142,8 +1147,11 @@ class TestServer(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("omit = all available", docs_api)
         self.assertIn("#523", docs_api)
+        self.assertIn("#528", docs_api)
         self.assertIn("omit = all available", readme)
+        self.assertIn("#528", readme)
         self.assertIn("omit `count` to take all available", skill_smelt)
+        self.assertIn("Omit `count` to dump all held", skill_smelt)
         # #208: crafter output insert rejected before character main.remove.
         self.assertIn('inv_key == "output" and CRAFTER_INV_TYPES[ctx.entity.type]', insert_body)
         self.assertIn("Crafter output is take-only (#208)", insert_body)

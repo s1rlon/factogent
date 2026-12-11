@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.37"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.38"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -41,8 +41,8 @@ SERVER_INSTRUCTIONS = (
     "character inventory contents matter. "
     "Use insert/take/get_entity_inventory for reachable machines (burner drill fuel only; "
     "stone furnace fuel+input+output; lab input via lab_input; chests as output). "
-    "insert count defaults to 1; omit take count to empty that item from the inventory "
-    "(capped at 1000). "
+    "omit insert count to dump all held of that item into the machine; omit take "
+    "count to empty that item from the inventory (both capped at 1000). "
     "Configure assembling-machine recipes with set_recipe (omit/empty recipe clears); "
     "smelt furnaces with insert (auto-recipe); compose move when out of range. "
     "Crafter output is take-only — insert into furnace/assembler/silo output returns "
@@ -152,7 +152,10 @@ _ENTITY_INV_INSERT_PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 1,
         "maximum": 1000,
-        "description": "Items to move (default 1, max 1000).",
+        "description": (
+            "Items to move (max 1000). Omit to insert all available of that item "
+            "from character main (capped at 1000)."
+        ),
     },
 }
 
@@ -377,7 +380,8 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Move items from the agent character main inventory into a reachable "
             "player-force machine inventory (fuel / input / output). "
-            "Optional count defaults to 1 (max 1000). "
+            "Optional count: omit to insert all available of that item from "
+            "character main (capped at 1000); explicit count is all-or-nothing. "
             "Compose move first when out of range. No teleport; no free items."
         ),
         "inputSchema": {
