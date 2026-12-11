@@ -106,10 +106,10 @@ Binding predicate rules (grounded in actual `observe_common.lua` / `observe_enti
 
 Full 5-tier progression lives in [`docs/milestones.md`](../milestones.md):
 
-1. **Slice 2:** `logistic-science-automated` + `steel-smelting-online` (green science + power/steel scaling).
-2. **Slice 3 (Mid-game Nauvis):** `chemical-science-automated`, plus `defense-automated` (after `#97`) and `robotics-online` (after `#96`).
-3. **Slice 4 (Nauvis exit):** `rocket-silo-active` + `space-science-online` (after rocket/platform MCP verbs).
-4. **Slice 5 (Space Age endgame):** `inner-planets-exporting` (after `#193`), `cryogenic-science-online`, `victory`.
+1. **Slice 2 ([#461](https://github.com/s1rlon/factogent/issues/461)):** `logistic-science-automated` + `steel-smelting-online` ([`461-green-science-and-steel.md`](461-green-science-and-steel.md)).
+2. **Slice 3 ([#462](https://github.com/s1rlon/factogent/issues/462)):** `chemical-science-automated`, `defense-automated` (after `#97`), `robotics-online` (after `#96`) ([`462-midgame-nauvis-milestones.md`](462-midgame-nauvis-milestones.md)).
+3. **Slice 4 ([#464](https://github.com/s1rlon/factogent/issues/464)):** `rocket-silo-active` + `space-science-online` ([`464-nauvis-exit-milestones.md`](464-nauvis-exit-milestones.md)).
+4. **Slice 5 ([#463](https://github.com/s1rlon/factogent/issues/463)):** `inner-planets-exporting` (after `#193`), `cryogenic-science-online`, `victory` ([`463-space-age-endgame-milestones.md`](463-space-age-endgame-milestones.md)).
 5. **Diagnostics & hygiene:** `#451` (`goal-stack` skill how-only cleanup), `#136` (machine status/recipe fields in `observe`), `#381` (fluid temperature in `observe`).
 
 ## Risks / open questions

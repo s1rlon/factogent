@@ -76,11 +76,11 @@ To keep every feature PR small and reviewable (≪ 500 lines net; [`workflow.md`
 
 | Slice | Milestones | Tracking |
 |---|---|---|
-| **Slice 1 (active)** | `steam-power-online`, `assembler-producing`, `red-science-automated` | [#459](https://github.com/s1rlon/factogent/issues/459) · [`plans/459-post-assembler-milestones.md`](plans/459-post-assembler-milestones.md) |
-| **Slice 2 (next)** | `logistic-science-automated`, `steel-smelting-online` | Follow-up Issue after #459 merges |
-| **Slice 3** | `chemical-science-automated` (+ `defense-automated` / `robotics-online` as #97 / #96 land) | Follow-up Issues |
-| **Slice 4** | `rocket-silo-active`, `space-science-online` | Follow-up Issues (after launch/platform MCP verbs) |
-| **Slice 5** | `inner-planets-exporting`, `cryogenic-science-online`, `victory` | Follow-up Issues (after #193 multi-surface) |
+| **Slice 1 (`active-plan`)** | `steam-power-online`, `assembler-producing`, `red-science-automated` | [#459](https://github.com/s1rlon/factogent/issues/459) · [`plans/459-post-assembler-milestones.md`](plans/459-post-assembler-milestones.md) |
+| **Slice 2 (next)** | `logistic-science-automated`, `steel-smelting-online` | [#461](https://github.com/s1rlon/factogent/issues/461) · [`plans/461-green-science-and-steel.md`](plans/461-green-science-and-steel.md) |
+| **Slice 3** | `chemical-science-automated`, `defense-automated` (#97), `robotics-online` (#96) | [#462](https://github.com/s1rlon/factogent/issues/462) · [`plans/462-midgame-nauvis-milestones.md`](plans/462-midgame-nauvis-milestones.md) |
+| **Slice 4** | `rocket-silo-active`, `space-science-online` | [#464](https://github.com/s1rlon/factogent/issues/464) · [`plans/464-nauvis-exit-milestones.md`](plans/464-nauvis-exit-milestones.md) |
+| **Slice 5** | `inner-planets-exporting` (#193), `cryogenic-science-online`, `victory` | [#463](https://github.com/s1rlon/factogent/issues/463) · [`plans/463-space-age-endgame-milestones.md`](plans/463-space-age-endgame-milestones.md) |
 
 ## Related docs
 
