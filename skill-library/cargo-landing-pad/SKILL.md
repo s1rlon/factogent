@@ -23,8 +23,8 @@ Need a cargo landing pad entity on the current surface so rocket / platform logi
 1. **`get_item`** `name=cargo-landing-pad` — unlock path, ingredients, `place_result`, live **`tile_width`/`tile_height`**. Re-`get_research` if locked. Never invent unlocks or sizes.
 2. **`get_inventory`** — ensure ≥1 `cargo-landing-pad` (or craft ingredients then **`craft`** `recipe=cargo-landing-pad` → poll **`get_craft_queue`** / **`get_inventory`**). Never invent.
 3. **One pad per surface** — **`observe`** / **`observe_counts`** / **`find_nearest`** for an existing player-force `cargo-landing-pad` on this surface. If one already exists, **do not** place a second (engine rejects extras); use the live pad.
-4. **Clear footprint** — **`observe`** / **`inspect_terrain`** / **`can_place`** for a charted clear area matching the item’s live tile size. **`move`** within build distance; poll **`get_state.agent.position`** / `moving` until settled. Avoid water, cliffs, and machines inside the footprint.
-5. **`place`** `name=cargo-landing-pad` at the chosen tile (compose **`can_place`** → **`move`** → **`place`**). Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / wrong force do not count); read `tile_*` / position from the observe row.
+4. **Clear footprint** — **`observe`** / **`inspect_terrain`** / **`place_preview`** for a charted clear area matching the item’s live tile size. **`move`** within build distance; poll **`get_state.agent.position`** / `moving` until settled. Avoid water, cliffs, and machines inside the footprint.
+5. **`place`** `name=cargo-landing-pad` at the chosen tile (compose **`place_preview`** → **`move`** → **`place`**). Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / wrong force do not count); read `tile_*` / position from the observe row.
 6. **Unload how (MCP-honest)** — inserters can **pull items out** of the pad toward belts/chests; they **cannot insert into** the pad. Place inserters with skill **`inserter-mechanics`** and verify flow with **`observe`**. Do **not** invent pad → character inventory dumps.
 
 ### Logistic requests (MCP gap — deferred)
@@ -41,7 +41,7 @@ Machine inventory helpers gate chest-like types (`container` / `logistic-contain
 |---|---|
 | `recipe locked` / locked item | Re-`get_item` / `get_research`; finish required tech; never invent unlocks |
 | `missing ingredients` / `missing items` | Gather/craft named ingredients or the pad item; never invent |
-| `cannot place` | Clear footprint, pick another charted tile, or an existing pad already occupies this surface — re-`observe` / `can_place` |
+| `cannot place` | Clear footprint, pick another charted tile, or an existing pad already occupies this surface — re-`observe` / `place_preview` |
 | `out of range` | **`move`** closer; retry place |
 | `no inventory` on the pad | Expected until MCP gates cargo-landing-pad inventories — use **`observe`** + inserter unload |
 | second pad rejected | Keep the live one-per-surface pad; do not place again |

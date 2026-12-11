@@ -41,7 +41,7 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 
 | Milestone ID | Target | What it proves | Live-MCP verification signal |
 |---|---|---|---|
-| `steam-power-online` | `offshore-pump` + `boiler` + `steam-engine` + power pole | Coast/water navigation (`inspect_terrain` → `can_place` → `place`) + fluid & power hookup | Player-force non-ghost pump, boiler, steam engine, and electric pole via `observe` / `observe_counts`, plus live `status == "working"` or `steam` in `fluidboxes` |
+| `steam-power-online` | `offshore-pump` + `boiler` + `steam-engine` + power pole | Coast/water navigation (`inspect_terrain` → `place_preview` → `place`) + fluid & power hookup | Player-force non-ghost pump, boiler, steam engine, and electric pole via `observe` / `observe_counts`, plus live `status == "working"` or `steam` in `fluidboxes` |
 | `assembler-producing` | Powered assembling machine with recipe + inserter | Transition from hand-crafting to machine-configured production (`set_recipe`) | Player-force assembling machine (`status` not `no_recipe`/`no_power`) with active `status` (`working` / `full_output`) or non-empty `output` via `get_entity_inventory` + player-force inserter |
 
 ### Tier 2 — Real automation (end of hand-carry) *(shipped in #459 / #461)*

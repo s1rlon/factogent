@@ -80,7 +80,7 @@ Canonical staging bodies:
 - [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → ingest as `decisions/headless-explored-chunks.md` (vision bookkeeping + `is_chunk_explored` when engine chart scan skips 0-player forces #468).
 - [`staging-find-nearest-charted.md`](staging-find-nearest-charted.md) → ingest as `decisions/find-nearest-charted.md` (charted-only MCP `find_nearest`; empty miss; #367).
 - [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
-- [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → ingest as `decisions/offshore-pump-place-validity.md` (engine-backed MCP `can_place` / place preview; #369).
+- [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → ingest as `decisions/offshore-pump-place-validity.md` (engine-backed MCP `place_preview` / green-box place preview; #369; product rename from `can_place` #472).
 - [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → ingest as `decisions/tree-mine-duration.md` (mine default/floor 10s tree-safe; quiet deplete; stumps not remine targets; prototype name guard #390 / #474).
 - [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → ingest as `decisions/move-goal-validation-polish.md` (tight sync move accept + `arrived`; #387/#389).
 
@@ -235,7 +235,7 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for orphan FoW chart + `inspect_terrain` (#366/#358): [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → `decisions/orphan-fow-inspect-terrain.md`
 - Staging for headless explored-chunk bookkeeping (#468): [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → `decisions/headless-explored-chunks.md`
 - Staging for observe ports + footprint (#363/#354): [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → `decisions/observe-entity-ports-footprint.md`
-- Staging for engine-backed `can_place` / offshore-pump place validity (#369): [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → `decisions/offshore-pump-place-validity.md`
+- Staging for engine-backed `place_preview` / offshore-pump place validity (#369): [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → `decisions/offshore-pump-place-validity.md`
 - Staging for tree-safe mine default duration (#390): [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → `decisions/tree-mine-duration.md`
 - Staging for move goal validation polish (#387/#389): [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → `decisions/move-goal-validation-polish.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`

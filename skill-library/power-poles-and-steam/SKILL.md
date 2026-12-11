@@ -1,11 +1,11 @@
 ---
 name: power-poles-and-steam
-description: How to place a minimal steam island (coast offshore-pump, land boiler, steam-engine) and electric poles via Factorio MCP — inspect_terrain → can_place → place; fuel boiler; parameterized pole name; no planet-prefixed twin.
+description: How to place a minimal steam island (coast offshore-pump, land boiler, steam-engine) and electric poles via Factorio MCP — inspect_terrain → place_preview → place; fuel boiler; parameterized pole name; no planet-prefixed twin.
 ---
 
 # Power poles and steam
 
-Build a **minimal steam power island** and wire consumers with **electric poles**. Shared mechanics are surface-agnostic; **this skill owns the offshore-pump coast place procedure** (`inspect_terrain` → `can_place` → `place`) — Nauvis water/coast *facts* stay in `nauvis-unique-properties` without restating place steps. Do not mint `nauvis-steam` or planet-prefixed clones. Act only through Factorio MCP (`factorio_*`).
+Build a **minimal steam power island** and wire consumers with **electric poles**. Shared mechanics are surface-agnostic; **this skill owns the offshore-pump coast place procedure** (`inspect_terrain` → `place_preview` → `place`) — Nauvis water/coast *facts* stay in `nauvis-unique-properties` without restating place steps. Do not mint `nauvis-steam` or planet-prefixed clones. Act only through Factorio MCP (`factorio_*`).
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
@@ -25,11 +25,11 @@ Need electricity from steam (or to extend an existing steam network with poles).
 2. **Find water (coast)** — **`inspect_terrain`** near the planned site (`x`,`y`, optional `radius`). Use charted `flags.water` / sample / walkable vs blocked tallies to locate a **water edge**. Prefer this over probing **`move`**. Uncharted fog returns empty tallies (`ok`) — explore / chart more; do not invent water. Optional: **`observe`** / **`find_nearest`** for context, but water tiles come from terrain.
 
 3. **Place `offshore-pump` on the coast (not on water)** — the pump sits on a **land** edge tile with its **intake facing water**. Do **not** place it on water tiles; do **not** put a `boiler` on the pump slot.
-   - **`can_place`** `name=offshore-pump` with **`directions=cardinals`** and optional **`radius`** around the coast (charted-only preview; green ≠ inventory or build reach).
-   - Pick a hit from `valid[]` / placeable `checks[]`; **`move`** within build distance; poll **`get_state.agent.position`** / `moving` until settled.
-   - **`place`** with that live `direction`. Confirm with **`observe`**: entity exists, `direction` / `mirroring`, and **`fluidboxes[]`** port `position`s. Wrong facing → re-`can_place` / re-place (no rotate write yet — [#254](https://github.com/s1rlon/factogent/issues/254)).
+   - **`place_preview`** `name=offshore-pump` with **`directions=cardinals`** and **`radius`** around the coast — happy path is the scan `valid[]` green-box sites (charted-only; green ≠ inventory or build reach). Single-point `checks[]` is secondary.
+   - Pick a hit from `valid[]` (or placeable `checks[]`); **`move`** within build distance; poll **`get_state.agent.position`** / `moving` until settled.
+   - **`place`** with that live `direction`. Confirm with **`observe`**: entity exists, `direction` / `mirroring`, and **`fluidboxes[]`** port `position`s. Wrong facing → re-`place_preview` / re-place (no rotate write yet — [#254](https://github.com/s1rlon/factogent/issues/254)).
 
-4. **Land `boiler` + pipes** — **`observe`** clear **land** tiles inland of the pump. **`can_place`** / **`place`** `boiler` on land (never on water, never replacing the pump). Connect pump → boiler water input with **`pipe`** / **`pipe-to-ground`** along live fluidbox port positions. Longer pipe graphs → compose **`fluid-pipe-networks`**. Verify water with **`observe`** `fluidboxes` (`name=water` + `amount` when filled; empty boxes omit `name`/`amount` — never invent fluid). Boiler `status` may show `no_input_fluid` until water arrives.
+4. **Land `boiler` + pipes** — **`observe`** clear **land** tiles inland of the pump. **`place_preview`** / **`place`** `boiler` on land (never on water, never replacing the pump). Connect pump → boiler water input with **`pipe`** / **`pipe-to-ground`** along live fluidbox port positions. Longer pipe graphs → compose **`fluid-pipe-networks`**. Verify water with **`observe`** `fluidboxes` (`name=water` + `amount` when filled; empty boxes omit `name`/`amount` — never invent fluid). Boiler `status` may show `no_input_fluid` until water arrives.
 
 5. **`steam-engine`** — **`place`** on land; pipe **steam** from the boiler output to the engine input (again via live `fluidboxes` / `fluid-pipe-networks`). Confirm steam on boxes (`name=steam`) when the boiler is fueled and running — do not invent °C (MCP may omit temperature).
 
@@ -47,8 +47,8 @@ Do **not** mint per-tier tip IDs (`small-electric-pole-*`, `boiler-*`) or surfac
 |---|---|
 | `out of range` | **`move`** closer; retry place/insert |
 | `missing items` | Craft/gather pump, boiler, engine, pipe, pole, or fuel; never invent |
-| `cannot place` | Re-`inspect_terrain` / **`can_place`**; pick another coast or land tile; do not blind-probe |
-| `can_place` green but `place` fails | Preview ignores inventory and build reach — gather items and **`move`** in range |
+| `cannot place` | Re-`inspect_terrain` / **`place_preview`**; pick another coast or land tile; do not blind-probe |
+| `place_preview` green but `place` fails | Preview ignores inventory and build reach — gather items and **`move`** in range |
 | empty `fluidboxes` / `no_input_fluid` | No water/steam yet — check pump facing (intake to water), pipe adjacency, underground pair; never invent fluid |
 | `no_fuel` | **`insert`** fuel into the boiler; re-`get_entity_inventory` |
 | `no inventory` on fluid slots | Expected — fluids are observe `fluidboxes` only, not `insert`/`take` keys |
@@ -59,7 +59,7 @@ No Lua, shell, or raw RCON. No strategy / next-milestone text. Lab feed and `set
 
 ## Memory
 
-Optional: note a failed coast tile or pole gap in player ai-memory (`player` / `session1`). Always re-`inspect_terrain` / `can_place` / `observe` live before place — never trust stored coords or fluid amounts. Never write into delivery `factogent`.
+Optional: note a failed coast tile or pole gap in player ai-memory (`player` / `session1`). Always re-`inspect_terrain` / `place_preview` / `observe` live before place — never trust stored coords or fluid amounts. Never write into delivery `factogent`.
 
 ## Out of scope
 

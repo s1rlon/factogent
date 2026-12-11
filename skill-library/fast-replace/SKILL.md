@@ -13,7 +13,7 @@ Existing Factorio MCP **`place`** does **not** perform engine fast-replace:
 
 - Mod `factorio-api` `place.lua` calls `surface.create_entity{…}` **without** `fast_replace = true` (Factorio defaults that flag to `false`).
 - There is **no** MCP tool for `surface.can_fast_replace`.
-- Engine `can_place_entity` with `build_check_type.manual` can still report placeable on a fast-replaceable footprint, while `create_entity` without `fast_replace` then fails → MCP `cannot place`. Do **not** treat `can_place` green as “upgrade in place works.”
+- Engine `can_place_entity` with `build_check_type.manual` can still report placeable on a fast-replaceable footprint, while `create_entity` without `fast_replace` then fails → MCP `cannot place`. Do **not** treat `place_preview` green as “upgrade in place works.”
 
 Until `place` (or a dedicated write) honestly simulates fast-replace and returns the replaced item to the agent inventory, **do not** teach agents to “fast-replace” via MCP.
 

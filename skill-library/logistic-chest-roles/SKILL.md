@@ -40,7 +40,7 @@ Do **not** mint per-chest tip skill IDs (`passive-provider-chest-*`, planet-pref
 
 1. **`get_item`** `name=<name>` — unlock path, craft/place cost, `tile_width`/`tile_height`. Re-`get_research` if locked. Never invent unlocks or footprints.
 2. **`get_inventory`** — ensure ≥1 of `name`. Craft/gather first; never invent items.
-3. **Clear tile** — **`observe`** a free footprint; **`move`** within build distance. Optional **`can_place`** when unsure (charted-only preview; green ≠ inventory/reach).
+3. **Clear tile** — **`observe`** a free footprint; **`move`** within build distance. Optional **`place_preview`** when unsure (charted-only preview; green ≠ inventory/reach).
 4. **`place`** `name=<name>` (direction usually irrelevant for chests — use MCP default if required). Confirm with **`observe`**: live **`name`** must match the intended role. Wrong name → re-place the correct entity (no “change role” MCP verb).
 5. **Inventory** — logistic chests use MCP key **`output`** like other chests: **`insert`** / **`take`** / **`get_entity_inventory`**. Verify contents with those tools + **`observe`** / **`observe_counts`**. Do **not** invent slot filters or request counts.
 6. **Role check** — treat behavior as a consequence of the entity `name` above. Without robots / network coverage, chests still hold items via inserters/`insert` — do **not** invent robot deliveries.
@@ -66,7 +66,7 @@ Until those exist: place the correct role chest, move items with inserters / `in
 |---|---|
 | `out of range` | **`move`** closer; retry place/insert/take |
 | `missing items` | Craft/gather the named logistic chest; never invent |
-| `cannot place` | Clear footprint / pick another tile; re-`observe`; optional **`can_place`** |
+| `cannot place` | Clear footprint / pick another tile; re-`observe`; optional **`place_preview`** |
 | `no inventory` / `cannot insert` | Wrong entity or full chest — re-`observe`; chests use `output` only |
 | placed wrong role | Entity `name` is the role — mine/re-place the intended logistic chest; do not invent a role-change tool |
 | no robot deliveries | Expected without network MCP — use inserters/`insert`/`take`; do not invent bot dispatch |

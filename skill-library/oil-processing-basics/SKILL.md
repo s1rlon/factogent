@@ -29,7 +29,7 @@ You already need oil extraction, refining, or solid-fuel from oil fractions (cal
 2. **`get_inventory`** — ensure the `entity` item (and pipes / poles as needed). Craft/gather first; never invent.
 3. **Pumpjack (extraction)** — when `entity=pumpjack`:
    - Find a **`crude-oil`** (or chosen `resource_name`) patch with **`observe`** / **`find_nearest`**; page observe until `has_more` / `resource_has_more` are false.
-   - **`get_item`** for live **`tile_width`/`tile_height`**; **`can_place`** / **`observe`** a clear footprint on the patch; **`move`** within build distance; **`place`** `pumpjack` with a Factorio 2.1 **`direction`**.
+   - **`get_item`** for live **`tile_width`/`tile_height`**; **`place_preview`** / **`observe`** a clear footprint on the patch; **`move`** within build distance; **`place`** `pumpjack` with a Factorio 2.1 **`direction`**.
    - Pumpjacks are **`mining-drill`** entities that output **fluid**, not ground ore piles. There is **no** dump-tile / belt cover step (unlike `setup-mining-drill`). Connect the live **`observe`** `fluidboxes[]` pipe port(s) with **`pipe`** / **`pipe-to-ground`** toward the refinery. Confirm fluid with **`observe`** (`name` / `amount` when present; empty boxes omit them).
    - Pumpjacks need **electricity**. This skill does not place a power grid — state the dependency; compose poles/steam when those skills exist. Do not invent power tools.
    - Pumpjacks have **no** MCP item `input`/`output` for crude — do **not** `insert`/`take` the fluid. Expected `no inventory` on crafter slots.
@@ -52,7 +52,7 @@ Do **not** mint per-recipe or per-entity sibling skills (`plastic-bar-*`, `sulfu
 |---|---|
 | `out of range` | **`move`** closer; retry place/insert/set_recipe |
 | `missing items` | Craft/gather the named machine, pipe, or ingredient; never invent |
-| `cannot place` / blocked footprint | Clear tiles / pick another spot on (or near) the patch; re-`observe` / `can_place` |
+| `cannot place` / blocked footprint | Clear tiles / pick another spot on (or near) the patch; re-`observe` / `place_preview` |
 | `recipe locked` / `unknown recipe` | Re-`get_research` / `get_item`; research or pick a different unlocked `recipe` |
 | `not assembling-machine` | Aim `set_recipe` at oil-refinery / chemical-plant — not pumpjack, pipe, or furnace |
 | `no inventory` on pumpjack item slots | Expected for crude fluid — use pipes + `observe` fluidboxes |

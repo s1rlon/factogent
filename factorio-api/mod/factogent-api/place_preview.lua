@@ -4,7 +4,7 @@
 local util = require("util")
 local agent = require("agent")
 
-local can_place = {}
+local place_preview = {}
 
 local DEFAULT_RADIUS = 0
 local MAX_RADIUS = 16
@@ -61,7 +61,7 @@ local function engine_placeable(surface, ename, pos, direction, place_force)
   }) == true
 end
 
-function can_place.run(args)
+function place_preview.run(args)
   local ename = args.name
   local x = args.x
   local y = args.y
@@ -123,7 +123,7 @@ function can_place.run(args)
       }
     end
     util.flog(
-      "can_place single name="
+      "place_preview single name="
         .. ename
         .. " x="
         .. tostring(x)
@@ -205,7 +205,7 @@ function can_place.run(args)
   end
 
   util.flog(
-    "can_place scan name="
+    "place_preview scan name="
       .. ename
       .. " r="
       .. tostring(radius)
@@ -218,4 +218,4 @@ function can_place.run(args)
   return util.ok_result(payload)
 end
 
-return can_place
+return place_preview

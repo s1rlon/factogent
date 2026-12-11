@@ -1267,8 +1267,8 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
-    def test_can_place_charted_only(self) -> None:
-        """#369: can_place charted-only; offshore-pump cardinals; fog single-point.
+    def test_place_preview_charted_only(self) -> None:
+        """#369: place_preview charted-only; offshore-pump cardinals; fog single-point.
 
         Live gate seed: ``284042001``. Relies on orphan vision/ensure chart near spawn.
         """
@@ -1285,7 +1285,7 @@ class TestLive(unittest.TestCase):
             fog = session.request(
                 "tools/call",
                 {
-                    "name": "can_place",
+                    "name": "place_preview",
                     "arguments": {
                         "name": "offshore-pump",
                         "x": 50000.0,
@@ -1302,13 +1302,13 @@ class TestLive(unittest.TestCase):
             checks = fog_obj.get("checks") or []
             self.assertEqual(len(checks), 4)
             self.assertTrue(all(c.get("placeable") is False for c in checks))
-            print("[live] can_place fog single-point → charted=false placeable=false")
+            print("[live] place_preview fog single-point → charted=false placeable=false")
 
             # Fogged scan → empty valid with ok.
             fog_scan = session.request(
                 "tools/call",
                 {
-                    "name": "can_place",
+                    "name": "place_preview",
                     "arguments": {
                         "name": "offshore-pump",
                         "x": 50000.0,
@@ -1323,13 +1323,13 @@ class TestLive(unittest.TestCase):
             self.assertTrue(fog_scan_obj.get("ok"))
             self.assertEqual(int(fog_scan_obj.get("charted_tiles_checked") or 0), 0)
             self.assertEqual(fog_scan_obj.get("valid") or [], [])
-            print("[live] can_place fog scan → empty valid")
+            print("[live] place_preview fog scan → empty valid")
 
             # Unknown entity / bad direction.
             bad = session.request(
                 "tools/call",
                 {
-                    "name": "can_place",
+                    "name": "place_preview",
                     "arguments": {"name": "not-a-real-entity", "x": 0, "y": 0},
                 },
             )["result"]
@@ -1353,7 +1353,7 @@ class TestLive(unittest.TestCase):
                 scan = session.request(
                     "tools/call",
                     {
-                        "name": "can_place",
+                        "name": "place_preview",
                         "arguments": {
                             "name": "offshore-pump",
                             "x": float(water["x"]),
@@ -1403,11 +1403,11 @@ class TestLive(unittest.TestCase):
                 )["result"]
                 if not placed.get("isError"):
                     self.assertTrue(json.loads(placed["content"][0]["text"]).get("ok"))
-                    print(f"[live] can_place offshore-pump hit@{hit} → place ok")
+                    print(f"[live] place_preview offshore-pump hit@{hit} → place ok")
                 else:
-                    print(f"[live] can_place hit@{hit}; place deferred (reach/items)")
+                    print(f"[live] place_preview hit@{hit}; place deferred (reach/items)")
             else:
-                print("[live] can_place: no charted water in ±128 (skip coast assert)")
+                print("[live] place_preview: no charted water in ±128 (skip coast assert)")
         finally:
             session.close()
 

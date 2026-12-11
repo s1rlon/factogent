@@ -27,8 +27,8 @@ Need space-platform **how** (create/expand/process asteroids / craft space scien
 - A platform starts as a small **foundation** square with a central **`space-platform-hub`**. The hub is **not** a normal placeable the character builds; destroying it loses the platform.
 - **Nothing builds on empty space** — expand with **`space-platform-foundation`** first. Foundation must stay one connected area (no islands / holes); engine rejects violating tiles.
 - Whole platform is one **electric network** — poles are **not** required for power (poles may still carry circuit wires).
-- **No** burner machines, **no** chests, **no** roboports/rails on platforms (surface conditions). Storage is the **hub** (+ optional **`cargo-bay`**). Confirm forbids via live **`can_place`** / place errors — never invent a bypass.
-- **`asteroid-collector`**: edge-only; collection face toward empty space (live **`can_place`** + `direction`).
+- **No** burner machines, **no** chests, **no** roboports/rails on platforms (surface conditions). Storage is the **hub** (+ optional **`cargo-bay`**). Confirm forbids via live **`place_preview`** / place errors — never invent a bypass.
+- **`asteroid-collector`**: edge-only; collection face toward empty space (live **`place_preview`** + `direction`).
 - **`thruster`**: southern edge only; leave clear plume space south of thrusters (live place rules — do not hardcode tile counts from memory).
 - Stationary Nauvis orbit sees **chunks** only (safe build). Travel speed raises larger damaging asteroids — defense compose is out of this skill’s MCP reach when GUI-only.
 
@@ -42,21 +42,21 @@ Need space-platform **how** (create/expand/process asteroids / craft space scien
 
 4. **Foundation tiles** — `space-platform-foundation` is a **tile** item. MCP **`place`** only `create_entity`s named **entities** (`unknown entity` for tiles). There is **no** tile-place / ghost-place / remote-view tool today. Vanilla platforms are edited in **remote view** via **ghosts** auto-built from the hub — also **not** MCP. Document the gap; **do not invent** `place` of foundation or ghost verbs.
 5. **Hub inventory / logistic requests / schedule / travel mode** — hub GUI only. No MCP `set_logistic_request`, schedule, or thruster-throttle tools. Do not invent them.
-6. **Reads that still help** — if a platform surface is already known/charted: **`observe`** / **`observe_counts`** / **`find_nearest`** / **`inspect_terrain`** / **`can_place`** with `surface=<platform>` to learn hub position, foundation extent, ghosts (`ghost`/`ghost_name`), and edge placeability. Empty/uncharted → explore or defer (#193), not invent map.
+6. **Reads that still help** — if a platform surface is already known/charted: **`observe`** / **`observe_counts`** / **`find_nearest`** / **`inspect_terrain`** / **`place_preview`** with `surface=<platform>` to learn hub position, foundation extent, ghosts (`ghost`/`ghost_name`), and edge placeability. Empty/uncharted → explore or defer (#193), not invent map.
 
 ### C. Collectors, crushers, space science (when entity place is possible)
 
 Only when the character (or a future topology) can actually **`place`** / **`insert`** on that `surface` — still never invent remote-view builds.
 
 7. **`get_item`** each of `asteroid-collector`, `crusher`, and later `thruster` / `cargo-bay` — unlock, cost, `tile_width`×`tile_height`. Never invent footprints.
-8. **Collector** — **`can_place`** on an **edge** with `direction` so the collection face is empty space; **`place`** `name=asteroid-collector`. Verify with **`observe`**. Unload chunks with **`inserter-mechanics`** / belts (`belt-lanes-and-splitters`); prefer live **`get_entity_inventory`** / observe — if a key returns `no inventory`, treat as MCP gap (do not invent keys).
+8. **Collector** — **`place_preview`** on an **edge** with `direction` so the collection face is empty space; **`place`** `name=asteroid-collector`. Verify with **`observe`**. Unload chunks with **`inserter-mechanics`** / belts (`belt-lanes-and-splitters`); prefer live **`get_entity_inventory`** / observe — if a key returns `no inventory`, treat as MCP gap (do not invent keys).
 9. **Chunks** — three ids (confirm live): `metallic-asteroid-chunk`, `carbonic-asteroid-chunk`, `oxide-asteroid-chunk`. Route types separately when possible so crushers are not mixed blind.
 10. **Crusher** — **`place`** `name=crusher` on foundation (not void). Crushers are **assembling-machines** with crushing recipes — configure with **`set_recipe`** using live recipe ids from **`get_item`** / research (examples to confirm, never invent unlocks): `metallic-asteroid-crushing`, `carbonic-asteroid-crushing`, `oxide-asteroid-crushing`. **`insert`** `inventory=input` the matching chunk; **`take`** / inserter **`output`**. Basic crush returns a useful product **plus** a chance of the same chunk — clear **`output`** or the machine stalls (`full_output`). Advanced crushing / reprocessing stay parameterized by live `get_item` — no per-recipe skill IDs.
 11. **Products → science** — metallic crush → iron ore → smelt plates (electric furnace how via furnace skills; **no** burners on platforms). Carbonic → `carbon`. Oxide → `ice`. **`space-science-pack`** crafts **only** with platform gravity (surface condition) from live recipe ingredients (confirm via **`get_item`** `name=space-science-pack` — typically iron plate + carbon + ice). Place an assembling-machine (`craft-place-crafting-machine`), **`set_recipe`** `space-science-pack`, feed **`insert`** `input`, take packs from **`output`**. Delivering packs to Nauvis labs uses hub drop / landing-pad requests — **GUI / MCP gaps**; do not invent drop-slot writes. Lab feed on a planet stays `lab-research-automation`.
 
 ### D. Thrusters (travel plumbing how)
 
-12. **`get_item`** `name=thruster` — unlock/cost/footprint. **`can_place`** on the **southern** edge only; respect live plume/foundation restrictions.
+12. **`get_item`** `name=thruster` — unlock/cost/footprint. **`place_preview`** on the **southern** edge only; respect live plume/foundation restrictions.
 13. Thrusters consume fluids **`thruster-fuel`** and **`thruster-oxidizer`** (confirm live `fluidboxes` / recipes). Produce those fluids with assembling-machines + **`set_recipe`** from asteroid products (live recipe names via **`get_item`**); pipe with **`fluid-pipe-networks`**. Verify fill with observe **`fluidboxes[]`** — never invent fluid `insert`/`take`. Schedule / “go to planet” remains hub GUI (deferred).
 
 ## Errors
@@ -64,7 +64,7 @@ Only when the character (or a future topology) can actually **`place`** / **`ins
 | MCP / mod text | What to do |
 |---|---|
 | `unknown entity` placing foundation | Expected — foundation is a **tile**; no MCP tile place — defer remote-view/ghost |
-| `cannot place` on void / inland edge / wrong thruster edge | Expand foundation (when possible) or pick a real edge/south tile; re-`can_place` |
+| `cannot place` on void / inland edge / wrong thruster edge | Expand foundation (when possible) or pick a real edge/south tile; re-`place_preview` |
 | `missing items` / `recipe locked` | Craft/gather or research; never invent |
 | `out of range` | **`move`** on that surface (if character is there); else topology/#193 / remote-view gap |
 | `not assembling-machine` | Wrong entity for **`set_recipe`** — crushers/assemblers only; collectors/thrusters/hub are not recipe machines |
