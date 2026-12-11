@@ -81,6 +81,7 @@ Canonical staging bodies:
 - [`staging-find-nearest-charted.md`](staging-find-nearest-charted.md) → ingest as `decisions/find-nearest-charted.md` (charted-only MCP `find_nearest`; empty miss; #367).
 - [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
 - [`staging-observe-fluidbox-target-position.md`](staging-observe-fluidbox-target-position.md) → ingest as `decisions/observe-fluidbox-target-position.md` (observe fluidboxes emit abut `target_position` #491; skills use abut tiles #493).
+- [`staging-observe-fluidbox-filter-flow.md`](staging-observe-fluidbox-filter-flow.md) → ingest as `decisions/observe-fluidbox-filter-flow.md` (observe fluidboxes nested box→connections + prototype `filter` + per-connection `flow_direction` #500; keeps #491 `target_position`).
 - [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → ingest as `decisions/offshore-pump-place-validity.md` (engine-backed MCP `place_preview` / green-box place preview; #369; product rename from `can_place` #472).
 - [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → ingest as `decisions/tree-mine-duration.md` (mine default/floor 10s tree-safe; quiet deplete; stumps not remine targets; prototype name guard #390 / #474).
 - [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → ingest as `decisions/move-goal-validation-polish.md` (tight sync move accept + `arrived`; #387/#389).
@@ -237,6 +238,7 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for headless explored-chunk bookkeeping (#468): [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → `decisions/headless-explored-chunks.md`
 - Staging for observe ports + footprint (#363/#354): [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → `decisions/observe-entity-ports-footprint.md`
 - Staging for observe fluidbox `target_position` (#491): [`staging-observe-fluidbox-target-position.md`](staging-observe-fluidbox-target-position.md) → `decisions/observe-fluidbox-target-position.md`
+- Staging for observe fluidbox `filter` / `flow_direction` / nested shape (#500): [`staging-observe-fluidbox-filter-flow.md`](staging-observe-fluidbox-filter-flow.md) → `decisions/observe-fluidbox-filter-flow.md`
 - Staging for engine-backed `place_preview` / offshore-pump place validity (#369): [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → `decisions/offshore-pump-place-validity.md`
 - Staging for tree-safe mine default duration (#390): [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → `decisions/tree-mine-duration.md`
 - Staging for move goal validation polish (#387/#389): [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → `decisions/move-goal-validation-polish.md`
