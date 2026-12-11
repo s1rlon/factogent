@@ -119,11 +119,22 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                         {"name": "copper-ore", "amount": 10},
                     ],
                 ),
+                "entity_inventories": {
+                    "lab": {
+                        "inventories": {
+                            "input": {"items": [{"name": "logistic-science-pack", "count": 2}]}
+                        }
+                    },
+                    "stone-furnace": {
+                        "inventories": {"output": {"items": [{"name": "steel-plate", "count": 4}]}}
+                    },
+                },
                 "research": _research_done(),
             }
         )
-        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(rows), 16)
         self.assertTrue(all(r["ok"] for r in rows))
+        self.assertEqual(rows[-1]["check"], "steel-smelting-online")
 
     def test_evaluate_stops_on_first_fail(self) -> None:
         rows = smoke.evaluate_ordered({"state": {"tick": 1}, "inventory": _inventory(), "observe": _observe()})

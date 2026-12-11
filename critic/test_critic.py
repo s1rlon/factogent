@@ -384,6 +384,168 @@ class TestCriticPredicates(unittest.TestCase):
         no_belt = [factory[0], factory[2], factory[3]]
         self.assertFalse(evaluate_milestone("red-science-automated", observe=_obs(entities=no_belt)).ok)
 
+    def test_logistic_science_automated(self) -> None:
+        factory = [
+            {"name": "assembling-machine-1", "force": "player", "status": "working"},
+            {"name": "transport-belt", "force": "player"},
+            {"name": "inserter", "force": "player"},
+            {"name": "lab", "force": "player", "status": "working"},
+        ]
+        # Pass via lab input logistic-science-pack.
+        self.assertTrue(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=factory),
+                entity_inventories={
+                    "lab": {
+                        "inventories": {
+                            "input": {"items": [{"name": "logistic-science-pack", "count": 2}]}
+                        }
+                    }
+                },
+            ).ok
+        )
+        # Pass via assembler output logistic-science-pack.
+        self.assertTrue(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=factory),
+                entity_inventories={
+                    "assembling-machine-1": {
+                        "inventories": {
+                            "output": {"items": [{"name": "logistic-science-pack", "count": 1}]}
+                        }
+                    }
+                },
+            ).ok
+        )
+        # Pass via green-pack tech actively progressing or researched.
+        green_tech = {
+            "ok": True,
+            "current_research": "steel-processing",
+            "research_progress": 0.2,
+            "technologies": [
+                {
+                    "name": "steel-processing",
+                    "researched": False,
+                    "current": True,
+                    "science_cost": {
+                        "ingredients": [
+                            {"name": "automation-science-pack", "amount": 1},
+                            {"name": "logistic-science-pack", "amount": 1},
+                        ]
+                    },
+                }
+            ],
+        }
+        self.assertTrue(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=factory),
+                research=green_tech,
+            ).ok
+        )
+
+        # Reject red-only tech progress or hand-craft-only green packs in character inventory.
+        red_only_tech = {
+            "ok": True,
+            "current_research": "logistics",
+            "research_progress": 0.5,
+            "technologies": [
+                {
+                    "name": "logistics",
+                    "researched": False,
+                    "current": True,
+                    "science_cost": {
+                        "ingredients": [{"name": "automation-science-pack", "amount": 1}]
+                    },
+                }
+            ],
+        }
+        self.assertFalse(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=factory),
+                research=red_only_tech,
+                inventory=_inv(**{"logistic-science-pack": 10}),
+            ).ok
+        )
+        # Reject ghost assembler, no_recipe assembler, or unpowered lab.
+        no_recipe = [{"name": "assembling-machine-1", "force": "player", "status": "no_recipe"}, *factory[1:]]
+        self.assertFalse(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=no_recipe),
+                research=green_tech,
+            ).ok
+        )
+        unpowered_lab = [*factory[:-1], {"name": "lab", "force": "player", "status": "no_power"}]
+        self.assertFalse(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=unpowered_lab),
+                research=green_tech,
+            ).ok
+        )
+
+    def test_steel_smelting_online(self) -> None:
+        entities = [
+            {"name": "boiler", "force": "player", "status": "working"},
+            {"name": "inserter", "force": "player"},
+            {"name": "stone-furnace", "force": "player", "status": "working"},
+        ]
+        furnace_inv = {
+            "stone-furnace": {
+                "inventories": {"output": {"items": [{"name": "steel-plate", "count": 3}]}}
+            }
+        }
+        self.assertTrue(
+            evaluate_milestone(
+                "steel-smelting-online",
+                observe=_obs(entities=entities),
+                entity_inventories=furnace_inv,
+            ).ok
+        )
+
+        # Reject character-only steel-plate or iron-plate input without steel output.
+        self.assertFalse(
+            evaluate_milestone(
+                "steel-smelting-online",
+                observe=_obs(entities=entities),
+                inventory=_inv(**{"steel-plate": 10}),
+                entity_inventories={
+                    "stone-furnace": {
+                        "inventories": {"input": {"items": [{"name": "iron-plate", "count": 5}]}}
+                    }
+                },
+            ).ok
+        )
+        # Reject un-fueled boiler, missing inserter, ghost furnace, or enemy furnace.
+        no_fuel_boiler = [{"name": "boiler", "force": "player", "status": "no_fuel"}, *entities[1:]]
+        self.assertFalse(
+            evaluate_milestone(
+                "steel-smelting-online",
+                observe=_obs(entities=no_fuel_boiler),
+                entity_inventories=furnace_inv,
+            ).ok
+        )
+        no_inserter = [entities[0], entities[2]]
+        self.assertFalse(
+            evaluate_milestone(
+                "steel-smelting-online",
+                observe=_obs(entities=no_inserter),
+                entity_inventories=furnace_inv,
+            ).ok
+        )
+        ghost_furnace = [*entities[:2], {"name": "stone-furnace", "force": "player", "ghost": True}]
+        self.assertFalse(
+            evaluate_milestone(
+                "steel-smelting-online",
+                observe=_obs(entities=ghost_furnace),
+                entity_inventories=furnace_inv,
+            ).ok
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # goal-stack
 
-Curriculum through Phase-0 automated red science (`red-science-automated`, #459). Pure data + thin progression helpers (stdlib). No Factorio I/O.
+Curriculum through Tier 2b green science and steel smelting (`steel-smelting-online`, #461). Pure data + thin progression helpers (stdlib). No Factorio I/O.
 
 | ID | Meaning |
 |---|---|
@@ -18,10 +18,12 @@ Curriculum through Phase-0 automated red science (`red-science-automated`, #459)
 | `steam-power-online` | Player-force `offshore-pump`, `boiler`, `steam-engine`, and electric pole with live `working` status or `steam` fluidbox (#459) |
 | `assembler-producing` | Player-force powered, configured assembling machine (`status` not `no_recipe`/`no_power`) + inserter + active `working`/`full_output` or non-empty `output` (#459) |
 | `red-science-automated` | Player-force configured assembling machine + belt + inserter + powered `lab` + live red-science delivery or research progress (#459) |
+| `logistic-science-automated` | Player-force configured assembling machine + belt + inserter + powered `lab` + live `logistic-science-pack` delivery or green-pack tech progress (#461) |
+| `steel-smelting-online` | Player-force active `boiler` + inserter + active furnace producing `steel-plate` output (#461) |
 
 API: `list_milestones()`, `get_milestone(id)`, `current(progress)`, `next_after(id)`. Progress is in-process only.
 
-Player reachability: SI skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + SI skill **`critic-check`**. Shipped gate = **automated red science** (`#459`); planned Slice 2–5 progression through Nauvis exit and Space Age victory lives in [`docs/milestones.md`](../docs/milestones.md).
+Player reachability: SI skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + SI skill **`critic-check`**. Shipped gate = **green science & steel smelting** (`#461`); planned Slice 3–5 progression through Nauvis exit and Space Age victory lives in [`docs/milestones.md`](../docs/milestones.md).
 
 ```bash
 python3 -m unittest discover -s goal-stack -v

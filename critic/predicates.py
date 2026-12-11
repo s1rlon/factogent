@@ -6,8 +6,10 @@ from typing import Any
 
 from automation import (
     check_assembler_producing,
+    check_logistic_science_automated,
     check_red_science_automated,
     check_steam_power_online,
+    check_steel_smelting_online,
 )
 from entities import counts_name, entity_present, resource_counts_name, resource_present
 from inventory import capped_agent_item_count, main_item_count
@@ -203,6 +205,8 @@ PREDICATES = {
     "steam-power-online": check_steam_power_online,
     "assembler-producing": check_assembler_producing,
     "red-science-automated": check_red_science_automated,
+    "logistic-science-automated": check_logistic_science_automated,
+    "steel-smelting-online": check_steel_smelting_online,
 }
 
 
@@ -265,5 +269,19 @@ def evaluate_milestone(
             entity_inventories=entity_inventories,
             research=research,
             state=state,
+        )
+    if milestone_id == "logistic-science-automated":
+        return check_logistic_science_automated(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+            research=research,
+            state=state,
+        )
+    if milestone_id == "steel-smelting-online":
+        return check_steel_smelting_online(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
         )
     return CheckResult(ok=False, check=milestone_id, detail={"error": "unknown milestone"})

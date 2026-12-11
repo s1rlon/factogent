@@ -14,7 +14,7 @@ Capability-gated progression targets for the **AI player** (`player/`), from boo
 
 ## Shipped today (`goal-stack` + `critic`)
 
-Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/predicates.py`](../critic/predicates.py), and [`critic/automation.py`](../critic/automation.py) (#12, #13, #252, #290, #459):
+Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/predicates.py`](../critic/predicates.py), and [`critic/automation.py`](../critic/automation.py) (#12, #13, #252, #290, #459, #461):
 
 | # | Milestone ID | What it proves |
 |---|---|---|
@@ -32,6 +32,8 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 | 12 | `steam-power-online` | Coast pump + boiler + steam engine + pole with live `working` status or `steam` fluidbox (#459) |
 | 13 | `assembler-producing` | Powered, configured assembling machine (`status` not `no_recipe`/`no_power`) + inserter + live output/working status (#459) |
 | 14 | `red-science-automated` | Configured assembling machine + belt + inserter + powered `lab` + live red-science delivery or research progress (#459) |
+| 15 | `logistic-science-automated` | Configured assembling machine + belt + inserter + powered `lab` + `logistic-science-pack` output/lab input or green-pack tech progress (#461) |
+| 16 | `steel-smelting-online` | Active `boiler` + inserter + active furnace producing `steel-plate` output (#461) |
 
 ## Milestone ladder (Tiers 1–5)
 
@@ -42,13 +44,13 @@ Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/p
 | `steam-power-online` | `offshore-pump` + `boiler` + `steam-engine` + power pole | Coast/water navigation (`inspect_terrain` → `can_place` → `place`) + fluid & power hookup | Player-force non-ghost pump, boiler, steam engine, and electric pole via `observe` / `observe_counts`, plus live `status == "working"` or `steam` in `fluidboxes` |
 | `assembler-producing` | Powered assembling machine with recipe + inserter | Transition from hand-crafting to machine-configured production (`set_recipe`) | Player-force assembling machine (`status` not `no_recipe`/`no_power`) with active `status` (`working` / `full_output`) or non-empty `output` via `get_entity_inventory` + player-force inserter |
 
-### Tier 2 — Real automation (end of hand-carry)
+### Tier 2 — Real automation (end of hand-carry) *(shipped in #459 / #461)*
 
 | Milestone ID | Target | What it proves | Live-MCP verification signal |
 |---|---|---|---|
-| `red-science-automated` *(shipped in #459)* | Continuous belt/inserter → assembler → `lab` red science (**Phase-0 graduation gate**) | Spatial layout, belt/inserter orientation, power distribution, closed-loop feed without hand-carry | Player-force powered assembler (configured, not `no_recipe`/`no_power`) + belt + inserter + `lab` + live pack/research proof (`lab` `status == "working"`, `automation-science-pack` in assembler `output` / lab `input`, or `research_progress > 0`) |
-| `logistic-science-automated` | Automated green science (`inserter` + `transport-belt` sub-lines → `logistic-science-pack`) | Multi-stage sub-factories and two-pack lab logistics (generalization beyond red science) | Configured assemblers + belt/inserter logistics + `logistic-science-pack` in assembler `output` / lab `input` or green-pack tech progress (exact recipe assert once #136 exposes `recipe` on `observe`) |
-| `steel-smelting-online` | Auto-fueled boilers + dedicated iron-plate → `steel-plate` furnace chain | Scaling power and smelting without starving earlier production lines | Automated boiler coal feed + steel-producing furnace line (`observe` / `get_entity_inventory`) |
+| `red-science-automated` | Continuous belt/inserter → assembler → `lab` red science (**Phase-0 graduation gate**) | Spatial layout, belt/inserter orientation, power distribution, closed-loop feed without hand-carry | Player-force powered assembler (configured, not `no_recipe`/`no_power`) + belt + inserter + `lab` + live pack/research proof (`lab` `status == "working"`, `automation-science-pack` in assembler `output` / lab `input`, or `research_progress > 0`) |
+| `logistic-science-automated` | Automated green science (`inserter` + `transport-belt` sub-lines → `logistic-science-pack`) | Multi-stage sub-factories and two-pack lab logistics (generalization beyond red science) | Configured assemblers + belt/inserter logistics + powered `lab` + `logistic-science-pack` in assembler `output` / lab `input` or green-pack tech active/researched (exact recipe assert once #136 exposes `recipe` on `observe`) |
+| `steel-smelting-online` | Auto-fueled boilers + dedicated iron-plate → `steel-plate` furnace chain | Scaling power and smelting without starving earlier production lines | Active player-force `boiler` + inserter + active furnace + `steel-plate` in furnace `output` (`observe` / `get_entity_inventory`) |
 
 ### Tier 3 — Mid-game Nauvis (fluids, defense, bots)
 

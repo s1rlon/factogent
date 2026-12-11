@@ -56,3 +56,33 @@ def lab_input_pack_count(entity_inventories: dict[str, Any] | None, pack: str) -
         return 0
     items = ((lab.get("inventories") or {}).get("input") or {}).get("items")
     return item_count(items, pack)
+
+
+def _tech_requires_pack(row: dict[str, Any], pack: str) -> bool:
+    cost = row.get("science_cost")
+    ingredients = cost.get("ingredients") if isinstance(cost, dict) else None
+    if not isinstance(ingredients, list):
+        return False
+    return any(isinstance(ing, dict) and ing.get("name") == pack for ing in ingredients)
+
+
+def pack_research_active_or_done(
+    *,
+    research: Any = None,
+    state: Any = None,
+    pack: str,
+) -> bool:
+    """True when a technology requiring ``pack`` is researched or actively progressing."""
+    if not isinstance(research, dict):
+        return False
+    cur = current_research_name(research=research, state=state)
+    progress = research_progress_value(research=research, state=state)
+    for row in research.get("technologies") or []:
+        if not isinstance(row, dict) or not _tech_requires_pack(row, pack):
+            continue
+        if row.get("researched") is True:
+            return True
+        is_current = row.get("current") is True or (cur is not None and row.get("name") == cur)
+        if is_current and progress > 0:
+            return True
+    return False
