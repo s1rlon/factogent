@@ -81,6 +81,7 @@ Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `do
 3. **Layout / process** — tools in own dirs; `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, `scripts/` (delivery helpers) allowed as non-tool roots; docs match shipped behavior.
 4. **Technical risk** — RCON hygiene, tests/smoke for claimed behavior, no secrets/PII/machine paths in git.
 5. **Drift** — stale GitHub Issues vs tree, dead links, contradictory docs, leftover `ISSUES.md` misuse.
+6. **Player skills (play-touching merge):** if the just-merged work changed gameplay / MCP / mod APIs / player harness / player-facing mechanics, confirm planned `skill-library/` updates landed (or justified N/A / plan-named follow-up). Stale how-skills vs shipped play are a tree finding — [`../implement/AGENTS.md`](../implement/AGENTS.md).
 
 ### B. Next implementation plan (`docs/plans/<n>-<slug>.md`)
 
@@ -91,7 +92,18 @@ Work from binding sources: root `AGENTS.md` → `docs/workflow.md` + rest of `do
 5. Feasible on current `main` (no dependencies on unmerged fiction).
 6. Metadata (`After merge`, roadmap slice, status) is accurate.
 7. Plan’s docs touch-list keeps `docs/` / role files honest for the slice (no “implement now, document later” for behavior the PR ships).
-8. If the slice touches gameplay / MCP / mod APIs / player harness / player-facing mechanics: **Player skills** section lists updates **or** justified N/A (how-only; surface-agnostic shared mechanics) — [`../plan/AGENTS.md`](../plan/AGENTS.md).
+8. If the slice touches gameplay / MCP / mod APIs / player harness / player-facing mechanics: **Player skills** section lists updates **or** justified N/A (how-only; surface-agnostic shared mechanics) — [`../plan/AGENTS.md`](../plan/AGENTS.md). Refuse `SIGNOFF` when that section is missing or wrongly N/A.
+
+### C. Full project audit — player skills coherence
+
+When the PM/consultant assigns a **full project audit** (beyond the next-plan gate), also run a **full-stack player skills coherence** pass over `skill-library/` + the player harness and **file findings as GitHub Issues**:
+
+- Structure consistency across skills (SKILL.md shape / Parameters / When / Workflow).
+- **How-only** (no goals/strategy) — [`../docs/staging-player-skills-how-only.md`](../docs/staging-player-skills-how-only.md).
+- **Surface-agnostic** shared mechanics vs surface-unique planet/platform skills — [`../docs/staging-skills-surface-agnostic.md`](../docs/staging-skills-surface-agnostic.md).
+- Allowlist / README / harness discovery alignment (`player/opencode.jsonc`, `skill-library/README.md`, `player/instructions.md`).
+
+Process *why:* [`../docs/staging-reviewer-auditor-skill-gates.md`](../docs/staging-reviewer-auditor-skill-gates.md).
 
 ## How to post findings
 

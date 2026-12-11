@@ -13,9 +13,9 @@ Every agent session for a named role **must load that role’s contract first** 
 | **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | (coordinator / primary session) | Keep docs current; sequence small PRs; **launch registered role subagents** (incl. **`qa`**); triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
 | **Consultant** | (human; this doc + root `AGENTS.md`) | — | Merge PRs; veto; environment/secrets; judgment | Default implementer |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | `planner` | Write `docs/plans/<n>-<slug>.md` after merge (stronger model); **Player skills** (or N/A) when slice touches play | Implement the slice; self-signoff |
-| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan; GitHub Issues + `Plan signoff` | PR review; merge; implement |
+| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan + skill gate; full-project skills coherence when assigned; GitHub Issues + `Plan signoff` | PR review; merge; implement |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | `implementor` | Code a **SIGNOFF**’d plan; keep PR small; update docs + planned skills with behavior | Write the plan; review own PR; merge |
-| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | `reviewer` | Pre-merge PR diff + Verdict (App `--approve` / `--request-changes` when credentials exist) | Merge; implement fixes in-session |
+| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | `reviewer` | Pre-merge PR diff + Verdict; play-touching PRs check **Player skills** landed (or N/A / plan follow-up) | Merge; implement fixes in-session |
 | **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Per-feature adversarial playtest (verify + break); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
 | **Player** | [`../player/instructions.md`](../player/instructions.md) | — (human **primary** harness) | Local completion play via `player/opencode.jsonc` | Delivery-loop role; Cloud play |
 
@@ -56,7 +56,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 3. Current `main` + active `docs/plans/<n>-<slug>.md`
 4. Root [`../AGENTS.md`](../AGENTS.md) + relevant `docs/`
 
-**Done when:** finding Issues (if any) + plan signoff Issue posted on GitHub (`SIGNOFF` or `REQUEST CHANGES`).
+**Done when:** finding Issues (if any) + plan signoff Issue posted on GitHub (`SIGNOFF` or `REQUEST CHANGES`); play-touching plans/impls checked for **Player skills**; full-project audits also include skills coherence findings when assigned.
 
 ### Implementor
 
@@ -72,7 +72,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 2. `gh pr view` / `gh pr diff` for the assigned PR; confirm **Offline CI** is green when the PR touches Python suites ([`workflow.md`](workflow.md); [Offline CI vs live](operations.md#offline-ci-vs-live)) — do not re-run offline `unittest discover` by hand
 3. Root [`../AGENTS.md`](../AGENTS.md) + docs for touched areas ([`memory.md`](memory.md): findings stay on the PR)
 
-**Done when:** review posted with **Verdict** line (App formal state preferred; same-account `--comment` fallback if App secrets missing; draft-to-PM on harness write-deny); summary back to PM. **No merge.**
+**Done when:** review posted with **Verdict** line (App formal state preferred; same-account `--comment` fallback if App secrets missing; draft-to-PM on harness write-deny); play-touching PRs checked for **Player skills** (updates or justified N/A / plan-named follow-up); summary back to PM. **No merge.**
 
 ## Shared obligations (all roles)
 

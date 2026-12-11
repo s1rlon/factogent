@@ -19,8 +19,8 @@ Binding rules still live in root [`../AGENTS.md`](../AGENTS.md).
 | **Consultant** | root `AGENTS.md` | Merges PRs; veto; environment access | — |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | After merge, writes `docs/plans/<n>-<slug>.md` for the next Issue (no feature coding) | **Smarter model + higher thinking** than implementor |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Implements a plan only after auditor `SIGNOFF` | May use lighter / faster model |
-| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR-diff review on GitHub | — |
-| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + next plan; GitHub Issues + plan signoff | Prefer capable model (tree + plan judgment) |
+| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR-diff review on GitHub (incl. **Player skills** on play-touching PRs) | — |
+| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + next plan + skill gate; full-project skills coherence when assigned; GitHub Issues + plan signoff | Prefer capable model (tree + plan judgment) |
 
 Separation: **PM ≠ default implementor** for a slice; **planner ≠ implementor**; **writer ≠ reviewer**; **planner ≠ auditor** (no self-signoff).
 
@@ -62,15 +62,16 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 
 1. **Implement** the signed plan on a feature branch (`implement/AGENTS.md`). Scope changes require the **planner** to update `docs/plans/<n>-<slug>.md` and a **new** auditor `SIGNOFF` before continuing.
 2. **Open a PR** referencing the GitHub Issue **for feature/product slices**. Docs/process-only PRs skip the Issue. Everything in git; unfinished work is not done until committed. Use conventional commit messages.
-3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, and posts a review with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`). Check **Offline CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) for `factorio-mcp` / `world-state` — do **not** re-run those offline discovers by hand when the check is green. CI still does **not** replace that Verdict or consultant merge ([Offline CI vs live](operations.md#offline-ci-vs-live)).
+3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, and posts a review with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`). Check **Offline CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) for `factorio-mcp` / `world-state` — do **not** re-run those offline discovers by hand when the check is green. CI still does **not** replace that Verdict or consultant merge ([Offline CI vs live](operations.md#offline-ci-vs-live)). For **play-touching** PRs, also check **Player skills** updates landed (or justified N/A / plan-named follow-up) — [`../review/AGENTS.md`](../review/AGENTS.md).
    - **App mode (default):** reviewer (and auditor Issue writes) act as `donotmakemistake[bot]` via `GH_TOKEN="$(scripts/gh-app-token)"`, so `--approve` / `--request-changes` are real review states. Prefer App over PAT whenever App secrets exist (local `.secrets/` or Cloud `DONOTMAKEMISTAKE_*` — [`cursor-cloud.md`](cursor-cloud.md)).
    - **Same-account fallback:** if App credentials are missing, author and reviewer share one GitHub account — use `gh pr review --comment`; the Verdict line is authoritative for the consultant.
    - **Harness write-deny:** if the session forbids `gh` writes, draft the body and hand it to the PM/local session — do **not** bypass with the raw GitHub API.
 4. **Consultant merges.** Agents never merge (`gh pr merge`, push to `main`, etc.).
 5. **Next plan.** After merge, the **planner** adds/updates `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). **Launch the registered `planner` subagent** on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split). Plans should also respect **module shape** (no megafiles; domain modules — [`architecture.md`](architecture.md#code-structure-module-shape)), not only the line budget.
 6. **Audit (post-merge).** A different harness/agent **launches the registered `auditor` subagent** (loads `audit/AGENTS.md`) and checks:
-   - **Current step:** whole tree on `main`.
-   - **Next plan:** the active `docs/plans/<n>-<slug>.md` (concrete, one slice, feasible; tied to its GitHub Issue).
+   - **Current step:** whole tree on `main` (incl. skill updates for play-touching merges).
+   - **Next plan:** the active `docs/plans/<n>-<slug>.md` (concrete, one slice, feasible; tied to its GitHub Issue; **Player skills** or N/A when play-touching).
+   - **Full project audit (when assigned):** also run a full-stack **player skills coherence** pass and file findings as Issues (`audit/AGENTS.md` § C).
 7. **Findings + signoff on GitHub Issues.** Auditor creates finding issues (`audit: …`) and a **plan signoff** issue (reference the slice issue number) with:
    - **Tree verdict:** `PASS` | `PASS WITH NITS` | `FAIL`
    - **Plan signoff:** `SIGNOFF` | `REQUEST CHANGES`
@@ -103,7 +104,8 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 - [ ] Every feature PR has a **different-agent** review with an explicit Verdict before consultant merge.
 - [ ] Agents did not merge to `main`.
 - [ ] Role contracts still match this document.
-- [ ] Plans/PRs that change gameplay / MCP / mod APIs / player harness / player-facing mechanics include **Player skills** updates (or explicit N/A / a plan-named follow-up Issue); skills stay how-only and surface-agnostic for shared mechanics (`plan/AGENTS.md`, `implement/AGENTS.md`).
+- [ ] Plans/PRs that change gameplay / MCP / mod APIs / player harness / player-facing mechanics include **Player skills** updates (or explicit N/A / a plan-named follow-up Issue); skills stay how-only and surface-agnostic for shared mechanics (`plan/AGENTS.md`, `implement/AGENTS.md`, `review/AGENTS.md`, `audit/AGENTS.md`).
+- [ ] Reviewers enforce that skill gate on play-touching PRs; auditors enforce it on plans/impl and, on full project audits, run skills coherence (structure / how-only / surface split / allowlist-README-harness) filing Issues.
 - [ ] OpenCode root spawns use registered subagents (`planner` / `auditor` / `implementor` / `reviewer` / `qa`); `player` stays human primary; contracts stay in `*/AGENTS.md` / `qa/instructions.md` (no duplication in `.opencode/agents/*.md`).
 - [ ] No PII/secrets in plans, issues, PR text, or the tree.
 

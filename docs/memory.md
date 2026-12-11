@@ -64,6 +64,7 @@ Canonical staging bodies:
 - [`staging-player-skills-how-only.md`](staging-player-skills-how-only.md) → ingest as `decisions/player-skills-how-only.md` (skills = how/mechanics only; what/goals → learning/SI; related #182).
 - [`staging-skills-surface-agnostic.md`](staging-skills-surface-agnostic.md) → ingest as `decisions/skills-surface-agnostic-shared-mechanics.md` (shared mechanics = one parameterized skill; surface-unique only for planet/platform properties; #375 / #182).
 - [`staging-planner-implementer-skill-updates.md`](staging-planner-implementer-skill-updates.md) → ingest as `decisions/planner-implementer-skill-updates.md` (play-touching plans/impls must plan + ship skill updates or justify N/A).
+- [`staging-reviewer-auditor-skill-gates.md`](staging-reviewer-auditor-skill-gates.md) → ingest as `decisions/reviewer-auditor-skill-gates.md` (review/audit enforce skill updates; full-project skills coherence when assigned).
 - [`staging-lab-feed-set-research.md`](staging-lab-feed-set-research.md) → ingest as `decisions/lab-feed-set-research.md` (lab `lab_input` + get/set research MCP #229 / #251).
 - [`staging-lab-research-loop.md`](staging-lab-research-loop.md) → ingest as `decisions/lab-research-loop-curriculum.md` (goal-stack/critic/skills first lab research #252).
 - [`staging-assembler-craft-place-before-set-recipe.md`](staging-assembler-craft-place-before-set-recipe.md) → ingest as `decisions/assembler-craft-place-before-set-recipe.md` (craft+place assembler before `set_recipe` #290).
