@@ -1,6 +1,6 @@
 ---
 name: chop-tree
-description: How to chop living trees for wood via Factorio MCP mine — few-second fell, optional stump corpse, inventory wood check; duration is a one-call gate not a 10s ritual; surface-agnostic.
+description: How to chop living trees for wood via Factorio MCP — few-second fell, optional stump corpse, inventory wood check; duration is a one-call gate not a 10s ritual; surface-agnostic.
 ---
 
 # Chop tree
@@ -18,7 +18,9 @@ Hand-chop a **living** tree into **wood** with Factorio MCP `mine`. Shared mecha
 
 Need wood from trees (boiler/drill/inserter fuel, `wooden-chest`, poles, …). Starter inventory already has **wood×1** — chop when that is gone or thin.
 
-## Expected flow (not a 10s ritual)
+## Workflow
+
+### Expected flow (not a 10s ritual)
 
 Vanilla trees typically **fall in a few seconds**, leave loot in character main, and often leave a remnant:
 
@@ -42,7 +44,7 @@ Illustrative play examples (shape, not a loot table):
 
 Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful chop**. Remining the same tile because the delta “looked small” causes `no resource` thrash.
 
-## Workflow
+### MCP sequence
 
 1. **`get_inventory`** — note current `wood`.
 2. **Find a living tree** — **`observe`** / **`observe_counts`** / **`find_nearest`** with live prototypes (`type=tree` for search is OK; **`mine` `name` must be the prototype**). Skip names ending in `-stump`.
