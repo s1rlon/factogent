@@ -100,7 +100,7 @@ Your permissions are a **superset** of completion `player` (`qa/opencode.jsonc` 
 
 ### Commands that work
 
-Allowlist SoT: [`qa/opencode.jsonc`](opencode.jsonc) (+ root wrapper [`.opencode/agents/qa.md`](../.opencode/agents/qa.md)). Copy these shapes; do not invent close variants.
+Allowlist SoT: [`qa/opencode.jsonc`](opencode.jsonc) (+ root wrapper [`.opencode/agents/qa.md`](../.opencode/agents/qa.md)). Copy these shapes; do not invent close variants. **One shell argv per call** — no `;` / `&&` / `|` / `$()` / heredoc / env-prefix wraps.
 
 ```text
 # OpenCode read — MUST be a file path (pattern qa/* = files under qa/, not the dir)
@@ -110,9 +110,12 @@ qa/README.md
 instructions.md                    # when cwd is already qa/ (cwd SoT also allows)
 # Denied: bare "qa" / "qa/" / Read qa (directory, not a file under qa/*)
 
-# Auth / version (Start)
+# Auth / version (Start) — single commands only
 gh auth status
 gh --version
+
+# UTC clock (milestone-run timing) — bare `date` DENIES; compound with date DENIES
+date -u
 
 # Issues create — prefer wrapper (single line; no heredoc / $(cat) / \\ continuations)
 python3 ../skill-library/file-player-feedback/create_issue.py --label bug --title "…" --body "…"
@@ -135,11 +138,24 @@ python3 ../factorio-api/rcon_client.py '…'   # cwd qa/
 python3 factorio-api/rcon_client.py '…'      # cwd repo root (wrapper only)
 ```
 
+#### On `permission.rejected: shell` (#566)
+
+OpenCode returns the **same opaque** `{"error":{"type":"permission.rejected","message":"Permission denied: shell"}}` for every deny. That string does **not** mean gh/auth/network is down.
+
+| Treat reject as | Do next |
+|---|---|
+| **Shape mismatch** (compound argv, `echo` / `command -v` / bare `date` / `gh api` / env prefix / heredoc) | Re-read this section; retry **one** allowlisted single from the list above |
+| Proven create/list/view/auth singles already worked earlier in the session | Resume filing / play — do **not** open a “shell/gh broken” friction Issue |
+| Still unsure after one allowlisted retry | Stop + handoff with the exact argv that failed; do not thrash alternate diagnostics |
+
+**False-outage trap:** `echo …; command -v gh; gh --version; gh auth status; …` is **one** non-allowlisted compound → reject. Run `gh --version` and `gh auth status` as **separate** shell calls instead.
+
 | Must | Deny (examples) |
 |---|---|
 | OpenCode `read` → a **file** path matching allowlist (`qa/*`, pins, skills) | Bare `qa` / `qa/` / `Read qa` (dir only — `qa/*` does not match the directory itself); `cat`/`head` shell |
 | `gh issue list` → **`--repo`/`-R` `s1rlon/factogent` and `--label qa`** together | `gh issue list` (bare), `gh issue list --label qa` (no `--repo`), `gh issue list --repo s1rlon/factogent` (no `--label qa`) |
 | Issue create → **wrapper** or **single-line** `gh` with `--repo`/`-R`/`--repo=` | Heredoc / `--body "$(cat …)"` / `\` continuations (OpenCode `permission.rejected: shell`); create without repo; Issue close/edit/comment; PR/merge |
+| Auth / version / UTC → **one** of `gh auth status`, `gh --version`, `date -u` | Compound `;`/`&&` diagnostics; `echo`; `command -v`; bare `date`; `gh api …`; `test` / env probes |
 | `rcon_client.py` only as above | `shell *`; compound wraps like `GH_TOKEN="$(scripts/gh-app-token)" gh …` |
 
 **`per-feature`:** fixture seed via RCON ([above](#fixture-setup-rcon-spawngive)). **`milestone-run`:** verify-only read/probe ([above](#rcon-on-milestone-run-verify-only)).
@@ -239,7 +255,7 @@ Record every checklist row on the **new** run page ([template](#ai-memory-run-pa
 
 ## Timing log format
 
-Record when each milestone id is **first** reached (live MCP / critic). Durations are wall-clock seconds from the previous reached row (first row = from `started_at`). Prefer the same id strings as `goal-stack` / `docs/milestones.md`.
+Record when each milestone id is **first** reached (live MCP / critic). Durations are wall-clock seconds from the previous reached row (first row = from `started_at`). Prefer the same id strings as `goal-stack` / `docs/milestones.md`. For wall-clock UTC under OpenCode, run allowlisted **`date -u`** alone (not bare `date`, not inside a compound). If shell is unavailable, keep tick-proxy notes and still fill ISO fields from the harness clock when the host provides one.
 
 ```text
 # milestone_id	reached_at_iso	duration_s_from_prior	note

@@ -51,6 +51,8 @@
         { "action": "read", "resource": "../factorio-api/mod/factogent-api/info.json", "effect": "allow" },
         { "action": "shell", "resource": "gh auth status *", "effect": "allow" },
         { "action": "shell", "resource": "gh --version *", "effect": "allow" },
+        // Milestone-run UTC stamps (#566). Read-only; not echo/date without -u.
+        { "action": "shell", "resource": "date -u *", "effect": "allow" },
         // file-player-feedback (#184): prefer create_issue.py — heredoc/$(cat)/\\
         // continuations hit OpenCode deny-* via the shell scanner.
         { "action": "shell", "resource": "python3 skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },

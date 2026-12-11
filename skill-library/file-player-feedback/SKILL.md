@@ -34,7 +34,7 @@ Always also label **`player-feedback`**. During **`qa` milestone-run**, file fri
 
 ## Required create shape (OpenCode)
 
-Under OpenCode deny-`*`, the shell **scanner** rejects heredoc, `$(cat …)`, backslash line-continuations, and other compound forms (`permission.rejected: shell`). Use **one** of these — **single argv line**, no pipes, no `&&`, no other binaries:
+Under OpenCode deny-`*`, the shell **scanner** rejects heredoc, `$(cat …)`, backslash line-continuations, and other compound forms. The reject is opaque: `permission.rejected` / `Permission denied: shell` — **same string for every deny**. That does **not** mean gh/auth is broken (#566). Re-read the allowlisted shapes below (QA also: `qa/instructions.md` → Commands that work); retry **one** matching single argv. Do **not** thrash with `echo` / `command -v` / `gh api` / `;`-chained diagnostics, and do **not** file a “shell/gh broken” Issue when allowlisted singles already worked. Use **one** of these — **single argv line**, no pipes, no `&&` / `;`, no other binaries:
 
 **Preferred (wrapper — hard-codes repo + `player-feedback`):**
 
