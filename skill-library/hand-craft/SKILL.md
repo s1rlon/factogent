@@ -1,6 +1,6 @@
 ---
 name: hand-craft
-description: How to hand-craft via Factorio MCP craft — get_item unlock/cost, prefer leaf ingredients when unlocked (engine allow_intermediates autocrafts), poll get_craft_queue; surface-agnostic.
+description: How to hand-craft via Factorio MCP craft — page get_item filter hand-craftable (offset/limit, has_more/next_offset), confirm unlock/cost, prefer leaf ingredients when unlocked (engine allow_intermediates autocrafts), poll get_craft_queue; surface-agnostic.
 ---
 
 # Hand-craft
@@ -20,6 +20,26 @@ Need an item in character inventory via hand-craft (bootstrap, placement ingredi
 
 ## Workflow
 
+### List hand-craftable catalog (optional discover)
+
+When the product id is unknown, browse the force-`player` hand-craftable catalog with **`get_item`** list mode — **not** a full dump (`{}` → `bad arguments`). Exact MCP arguments (first page):
+
+```json
+{"filter": "hand-craftable", "offset": 0, "limit": 50}
+```
+
+Success body keys (MCP `content[0].text` JSON; `ok` true): `filter` (echo list, e.g. `["hand-craftable"]`), optional `prefix`, `matched`, `offset`, `returned`, `has_more`, `next_offset`, `items`. Defaults: `offset` **0**, `limit` **50** (max **100**). Sort is by item `name` ascending.
+
+Page until done: while `has_more` is true, call again with the same `filter` and `offset` set to **`next_offset`** (integer). Example next page when `next_offset` was `50`:
+
+```json
+{"filter": "hand-craftable", "offset": 50, "limit": 50}
+```
+
+When `has_more` is false, `next_offset` is null — stop. Optional `prefix` ANDs with the filter (narrower browse). Each `items[]` row has `hand_craftable`, `unlocked` / `locked`, and capped `recipes[]` (ingredients / `unlock_path`) — catalog truth, not live inventory craftable counts.
+
+### Craft one product
+
 1. **`get_item`** `name=<product or recipe>` — confirm **`hand_craftable`**, force unlock / `unlock_path`, and producing **`recipes[]`** (ingredients). Re-`get_research` if locked. Never invent ingredients or treat smelting recipes as hand-craftable.
 2. **`get_inventory`** — hold enough **leaf** ingredients for the unlocked recipe tree (plates, ores already smelted, base items). Prefer leaf inputs when the target recipe is **unlocked** — do **not** pre-craft every gear / cable / circuit by hand.
 3. **`craft`** `recipe=<recipe>` (optional `count`). Factorio MCP calls `character.begin_crafting` with engine **`allow_intermediates`** (default true): the engine **autocrafts unlocked intermediates** into the craft queue as prerequisites (visible on **`get_craft_queue`**, often with `prerequisite`). This is not a factogent multi-step planner.
@@ -32,11 +52,12 @@ Need an item in character inventory via hand-craft (bootstrap, placement ingredi
 | `recipe locked` | Force recipe disabled — unlock via tech / research_trigger path (`get_item` / `get_research`); gathering more of the same ingredients will not help |
 | `not hand-craftable` | Furnace/smelting, fluid recipes, or disabled hand craft — use machine / smelt skills |
 | `missing ingredients` | Recipe enabled + hand-craftable but inventory short of leaf (or intermediate) inputs — gather/smelt; never invent |
-| `unknown recipe` / `bad arguments` | Wrong id / args — re-`get_item` |
+| `unknown recipe` / `bad arguments` | Wrong id / args — re-`get_item` (empty list call without `filter`/`prefix` is `bad arguments`) |
+| `unknown item` | Exact `name` miss — re-list with `filter: "hand-craftable"` or fix the id |
 
 ## Memory
 
-Optional: note failed craft sequences in player ai-memory (`player` / `session1`) when useful. Always re-`get_inventory` / `get_item` before craft — never store counts as truth. Never write into delivery `factogent`.
+Optional: note failed craft sequences in player ai-memory (`player` / `session1`) when useful. Always re-`get_inventory` / `get_item` before craft — never store counts or catalog pages as truth. Never write into delivery `factogent`.
 
 ## Out of scope
 
