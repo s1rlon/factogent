@@ -107,11 +107,13 @@ opencode   # default_agent is qa in this cwd only
 
 Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, narrow **`read`** (`qa/*` + `skill-library/**` how-skills + version-pin paths for Start; not mod/Lua beyond those pins), plus narrow shell (below). Contract load uses OpenCode `read`, not `cat`/`head` ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
 
-#### Commands that work (shell/`gh`)
+#### Commands that work
 
-Scannable SoT lives in [`instructions.md` → Commands that work](instructions.md#commands-that-work-shellgh). Copy these shapes:
+Scannable SoT lives in [`instructions.md` → Commands that work](instructions.md#commands-that-work). Copy these shapes:
 
 ```text
+# OpenCode read — file path required (qa/*); bare qa / qa/ DENIES
+qa/instructions.md
 gh auth status
 gh --version
 gh issue create --repo s1rlon/factogent …
@@ -120,7 +122,7 @@ gh issue list --repo s1rlon/factogent --label qa   # BOTH flags required; bare l
 python3 ../factorio-api/rcon_client.py '…'         # per-feature fixture / milestone-run verify-only
 ```
 
-`gh issue list` without **`--repo s1rlon/factogent` and `--label qa`** is denied by the allowlist.
+OpenCode `read` needs a **file** path (`qa/instructions.md` works; bare `qa` / `qa/` is denied — allowlist is `qa/*` only). `gh issue list` without **`--repo s1rlon/factogent` and `--label qa`** is denied.
 
 ### 3. Cloud Grok (common PM launch path)
 
