@@ -37,6 +37,10 @@
         { "action": "read", "resource": "README.md", "effect": "allow" },
         { "action": "read", "resource": "opencode.jsonc", "effect": "allow" },
         { "action": "read", "resource": ".ai-memory.toml", "effect": "allow" },
+        // How-skills under skill-library/ (OpenCode `read`, not shell). Root +
+        // qa-cwd forms. Do not widen to mod/Lua source beyond the version pins.
+        { "action": "read", "resource": "skill-library/**", "effect": "allow" },
+        { "action": "read", "resource": "../skill-library/**", "effect": "allow" },
         { "action": "read", "resource": "factorio-mcp/mcp_constants.py", "effect": "allow" },
         { "action": "read", "resource": "factorio-mcp/mcp_test_support.py", "effect": "allow" },
         { "action": "read", "resource": "factorio-api/mod/factogent-api/info.json", "effect": "allow" },
