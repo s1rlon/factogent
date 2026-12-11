@@ -6,7 +6,16 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.44"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.45"}
+
+# Vanilla character prototype (orphan create_entity name="character").
+# Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
+CHARACTER_BUILD_DISTANCE = 10
+CHARACTER_REACH_DISTANCE = 10
+CHARACTER_RESOURCE_REACH_DISTANCE = 2.7
+# running_speed tiles/tick; at 60 UPS ≈ 9 tiles/s (positions quantize to 1/256).
+CHARACTER_RUNNING_SPEED_TILES_PER_TICK = 0.15
+CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS = 9.0
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -38,6 +47,9 @@ SERVER_INSTRUCTIONS = (
     "(status/answers for co-present humans; never secrets/PII/RCON). "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
     "optional nested mine.move still walks then mines if in range; never teleport. "
+    f"Vanilla run ≈{CHARACTER_RUNNING_SPEED_TILES_PER_TICK} tiles/tick "
+    f"(≈{CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS:g} tiles/s @ 60 UPS); "
+    "path tiles / exoskeleton modify speed — do not treat 0.15 as tiles/s. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
     "character inventory contents matter. "
     "Use insert/take/get_entity_inventory for reachable machines (burner drill fuel only; "
@@ -45,7 +57,10 @@ SERVER_INSTRUCTIONS = (
     "omit insert count to dump all held of that item into the machine; omit take "
     "count to empty that item from the inventory (both capped at 1000). "
     "Configure assembling-machine recipes with set_recipe (omit/empty recipe clears); "
-    "smelt furnaces with insert (auto-recipe); compose move when out of range. "
+    "smelt furnaces with insert (auto-recipe); compose move when out of range "
+    f"(vanilla character: place build_distance={CHARACTER_BUILD_DISTANCE}, "
+    f"interact reach={CHARACTER_REACH_DISTANCE}, resource mine "
+    f"≈{CHARACTER_RESOURCE_REACH_DISTANCE}). "
     "Wrong facing after place → rotate (absolute direction or relative step) / flip "
     "(absolute mirroring or relative horizontal) then re-observe ports — do not "
     "mine+replace by default. "
@@ -357,8 +372,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Place one entity by spending the matching item from the mod-managed "
             "agent character inventory (fails with missing items if empty). "
-            "Requires the tile within character build_distance; otherwise out of "
-            "range — compose move first. No teleport."
+            f"Requires the tile within character build_distance "
+            f"(vanilla {CHARACTER_BUILD_DISTANCE}); otherwise out of "
+            "range — compose move first (stand off the footprint). No teleport."
         ),
         "inputSchema": {
             "type": "object",
@@ -394,7 +410,9 @@ TOOLS: list[dict[str, Any]] = [
             "player-force machine inventory (fuel / input / output). "
             "Optional count: omit to insert all available of that item from "
             "character main (capped at 1000); explicit count is all-or-nothing. "
-            "Compose move first when out of range. No teleport; no free items."
+            f"Compose move first when out of range "
+            f"(vanilla reach_distance {CHARACTER_REACH_DISTANCE}). "
+            "No teleport; no free items."
         ),
         "inputSchema": {
             "type": "object",
@@ -407,6 +425,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "take",
         "description": (
             "Move items from a reachable player-force machine inventory "
+            f"(vanilla reach_distance {CHARACTER_REACH_DISTANCE}) "
             "(fuel / input / output) into the agent character main inventory. "
             "Optional count: omit to take all available of that item in the "
             "inventory (capped at 1000); explicit count is all-or-nothing. "
@@ -437,10 +456,13 @@ TOOLS: list[dict[str, Any]] = [
             "Optional name must be a real entity prototype (not type id like "
             "tree). Mid-job identity prefers unit_number when set; else name + "
             "near last position (nil unit_number on Factorio 2.1 "
-            "resources/trees/piles). Optional move {x,y} is a shim over shared "
-            "walk then mines if in range (prefer standalone move for explore; "
-            "same sync invalid destination check). No teleport; no amount/loot "
-            "count. Find coords with observe → world-state first."
+            "resources/trees/piles). Requires can_reach_entity else out of range "
+            f"(vanilla resource_reach ≈{CHARACTER_RESOURCE_REACH_DISTANCE} for "
+            f"ore; reach_distance {CHARACTER_REACH_DISTANCE} for trees/buildings/"
+            "piles) — compose move first. Optional move {x,y} is a shim over "
+            "shared walk then mines if in range (prefer standalone move for "
+            "explore; same sync invalid destination check). No teleport; no "
+            "amount/loot count. Find coords with observe → world-state first."
         ),
         "inputSchema": {
             "type": "object",
@@ -646,7 +668,8 @@ TOOLS: list[dict[str, Any]] = [
             "Set or clear the recipe on a reachable player-force assembling-machine "
             "(AssemblingMachine set_recipe only). Omit recipe or pass \"\" to clear. "
             "Furnaces stay auto-recipe via insert — aiming a furnace returns "
-            "not assembling-machine. Compose move when out of range. No quality arg; "
+            "not assembling-machine. Compose move when out of range "
+            f"(vanilla reach_distance {CHARACTER_REACH_DISTANCE}). No quality arg; "
             "no cheat unlocks. Errors: bad arguments, no entity, wrong force, "
             "out of range, not assembling-machine, unknown recipe, recipe locked, "
             "cannot set recipe."
@@ -902,8 +925,12 @@ TOOLS: list[dict[str, Any]] = [
             "before pathing. Already within ~1 tile → sync status=arrived (no path). "
             "Else status=moving; poll get_state.agent.position / moving / last_error "
             "(unreachable/stuck async after accept). "
-            "Cancels in-flight walk or mine only after the goal validates. "
-            "Compose move then place/mine when in range; prefer inspect_terrain for water."
+            f"Vanilla running_speed {CHARACTER_RUNNING_SPEED_TILES_PER_TICK} "
+            f"tiles/tick ≈ {CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS:g} "
+            "tiles/s @ 60 UPS (path tiles / exoskeleton modify; do not treat "
+            "0.15 as tiles/s). Cancels in-flight walk or mine only after the "
+            "goal validates. Compose move then place/mine when in range; prefer "
+            "inspect_terrain for water."
         ),
         "inputSchema": {
             "type": "object",

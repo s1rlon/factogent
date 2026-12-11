@@ -39,11 +39,13 @@ Need concrete tiles/items or engine intermediates already chosen by the caller (
 
 Do **not** mint per-item tip skills (`concrete-*`, `engine-unit-*`, `electric-engine-*`) or planet-prefixed twins. Hazard / refined concrete variants use the same `recipe=` parameter pattern when unlocked — do not spawn sibling skill IDs.
 
+**Walk speed (when path tiles exist):** placed **concrete** / hazard ≈ **+40%** walk; **refined** variants ≈ **+50%**; stone brick ≈ **+30%** — see **`coordinates-and-terrain`**. This skill crafts the **item**; do not invent a tile-paint MCP.
+
 ## Errors
 
 | MCP / mod text | What to do |
 |---|---|
-| `out of range` | **`move`** closer; retry place/insert/set_recipe/take |
+| `out of range` | **`move`** within interact ≈10; retry place/insert/set_recipe/take |
 | `missing items` | Craft/gather the named assembler or item ingredient; never invent |
 | `recipe locked` / `unknown recipe` | Re-`get_research` / `get_item`; research or pick an unlocked `recipe` |
 | `not assembling-machine` | Aim `set_recipe` at an assembling-machine — not furnace, lab, silo, or pipe |

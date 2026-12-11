@@ -24,7 +24,7 @@ You already need a crafting-machine item or entity on the map (caller chose `nam
 1. **`get_item`** `name=<name>` — confirm unlocked / ingredients / `place_result` / live **`tile_width`×`tile_height`**. Re-`get_research` if locked. Never invent sizes (assembler-1 is 3×3; drills/furnaces differ).
 2. **`get_inventory`** — prefer **leaf** ingredients for the unlocked recipe (compose plate skills as needed). Engine **`allow_intermediates`** autocrafts gears/circuits/cables — see **`hand-craft`**. Never invent.
 3. **`craft`** `recipe=<name>` → poll **`get_craft_queue`** / **`get_inventory`** until ≥1 held.
-4. **Clear footprint** — compose **`coordinates-and-terrain`**: read live **`tile_width`/`tile_height`**; clear that rectangle around the planned **entity center** (not an NW-corner guess). **`observe`** / **`move`** within build distance but **stand outside** the pad. Avoid **living** trees, rocks, water, and existing machines. After **`chop-tree`**, a leftover `*-stump` **`type=corpse`** is **buildable** — it does **not** block **`place`** / **`place_preview`**; do not remine or relocate just to clear a stump.
+4. **Clear footprint** — compose **`coordinates-and-terrain`**: read live **`tile_width`/`tile_height`**; clear that rectangle around the planned **entity center** (not an NW-corner guess). **`observe`** / **`move`** within **build distance ≈10** but **stand outside** the pad. Avoid **living** trees, rocks, water, and existing machines. After **`chop-tree`**, a leftover `*-stump` **`type=corpse`** is **buildable** — it does **not** block **`place`** / **`place_preview`**; do not remine or relocate just to clear a stump.
 5. **`place`** `name=<name>` with **`x,y` = entity-center aim** (assembler-1 is odd 3×3 → prefer `.5`; `place_preview` `valid[]` integers are pre-snap). Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count); trust returned/`observe` **`position`** + `tile_*` for the real snapped center and occupied tiles. Wrong center / need to rearrange → **`mine`** the placed machine (expected pickup — item returns to main; **`pickup-placed-entities`**), then re-`place`; there is no separate deconstruct MCP.
 
 Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.g. `assembling-machine-held` / `assembling-machine-placed` when `name=assembling-machine-1`).
@@ -36,7 +36,7 @@ Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.
 | `recipe locked` | Required tech not researched — re-`get_item` / `get_research`; for assembler-1 finish Automation first |
 | `missing ingredients` | Gather/craft the named ingredients; never invent |
 | `cannot place` / blocked footprint | Pick another clear tile matching the entity size; re-`observe` |
-| `out of range` | **`move`** closer; retry place |
+| `out of range` | **`move`** within build ≈10 (off the pad); retry place. After place, **`set_recipe`** / insert also need reach ≈10 |
 | `missing items` | Craft the machine first; never invent the item |
 
 No same-tick assumptions. Recipe config is **`set_recipe`** after place (not part of this skill). Do **not** add sibling skills per assembler tier.
