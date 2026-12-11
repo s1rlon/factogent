@@ -41,6 +41,15 @@ class BoundingBoxRef:
 
 
 @dataclass(frozen=True)
+class ItemStackRef:
+    """Ground pile stack from observe item-entity rows (#575)."""
+
+    name: str
+    count: int
+    quality: str | None = None
+
+
+@dataclass(frozen=True)
 class EntityRef:
     name: str
     position: Position
@@ -63,6 +72,8 @@ class EntityRef:
     orientation: dict | None = None
     # Sparse tile/equipment walk-speed modifiers (FAC-301); opaque dict.
     move_speed: dict | None = None
+    # item-on-ground stack {name,count[,quality]} (#575).
+    stack: ItemStackRef | None = None
 
 
 @dataclass(frozen=True)

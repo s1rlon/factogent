@@ -92,7 +92,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 2. Mining drills: live **`drop_position`** from **`observe`** is where ore hits the ground / collector. Orient / place so that port lands on the intended tile; verify after place — do **not** invent offsets from facing alone (`direction` + `mirroring` together).
 3. Inserters: live **`pickup_position` → `drop_position`** is the from→to handoff. Confirm with **`observe`** after **`place`**.
 4. Fluids: connection **`position`** is often **inside** the footprint; place pipes on **`target_position`** (abut) when present — compose `fluid-pipe-networks` / `power-poles-and-steam`.
-5. Ground piles and drill stalls: mine / collect at the **drop** tile (or adjacent uncovered resource), **never** invent mining under a covering building footprint (that selects the machine — intentional machine pickup is **`pickup-placed-entities`**, not ore mining).
+5. Ground piles and drill stalls: mine / collect at the **drop** tile (or adjacent uncovered resource). Before **`mine`** on a ground pile: read pile **`stack: {name, count}`** from **`observe`**; compute whether pile **`position`** falls inside any nearby machine’s absolute collision (live center + relative **`collision_box`** / tile footprint). If yes → **do not** mine the pile (sync **`blocked by entity (<name>)`** after #575); clear differently or intentionally pick up the machine via **`pickup-placed-entities`** (`name=<machine>`).
 
 ### Terrain (walk / water / cliffs)
 
@@ -126,6 +126,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
 | ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position` / fluidboxes; MCP **`rotate`** / **`flip`** then re-`observe` when the engine allows (prefer over re-place). Before the next place, read **`get_item` → `orientation`** (`fluid_ports_by_direction` / `inserter` / `belt`) so `place.direction` is chosen correctly — some entities (e.g. steam-engine) cannot reorient after place |
+| `blocked by entity (…)` | Pile/resource sits under a covering player-force building — re-`observe`; do **not** invent a second pickup tool; clear the pile differently or intentionally mine the machine via **`pickup-placed-entities`** (`name=<machine>`) |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
 

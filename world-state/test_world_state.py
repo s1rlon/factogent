@@ -10,6 +10,7 @@ from collect import collect_observe
 from find import nearest_resource, richest_resource, resources_by_name
 from models import (
     EntityRef,
+    ItemStackRef,
     FluidBoxConnectionRef,
     FluidBoxRef,
     Observation,
@@ -294,6 +295,64 @@ class ParseTests(unittest.TestCase):
                 "position": {"x": 0.0, "y": 0.0},
                 "ghost": True,
                 "move_speed": "nope",
+            }
+        ]
+        bad["matched"] = 1
+        bad["returned"] = 1
+        with self.assertRaises(WorldStateError):
+            observation_from_result(bad)
+
+    def test_parse_item_stack_optional(self) -> None:
+        """Optional #575 stack on item-on-ground observe rows."""
+        payload = _canned_observe(with_resources=False)
+        payload["entities"] = [
+            {
+                "name": "item-on-ground",
+                "type": "item-entity",
+                "position": {"x": -17.7, "y": -43.5},
+                "ghost": False,
+                "stack": {"name": "automation-science-pack", "count": 3},
+            }
+        ]
+        payload["matched"] = 1
+        payload["returned"] = 1
+        obs = observation_from_result(payload)
+        row = obs.entities[0]
+        self.assertEqual(row.type, "item-entity")
+        self.assertEqual(
+            row.stack,
+            ItemStackRef(name="automation-science-pack", count=3),
+        )
+        # Quality optional.
+        payload["entities"][0]["stack"] = {
+            "name": "iron-plate",
+            "count": 1,
+            "quality": "uncommon",
+        }
+        row_q = observation_from_result(payload).entities[0]
+        self.assertEqual(row_q.stack.quality, "uncommon")
+        # Legacy rows without stack remain valid.
+        legacy = _canned_observe(with_resources=False)
+        legacy["entities"] = [
+            {
+                "name": "item-on-ground",
+                "type": "item-entity",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+            }
+        ]
+        legacy["matched"] = 1
+        legacy["returned"] = 1
+        self.assertIsNone(observation_from_result(legacy).entities[0].stack)
+        # Invalid stack rejected.
+        bad = _canned_observe(with_resources=False)
+        bad["entities"] = [
+            {
+                "name": "item-on-ground",
+                "type": "item-entity",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+                "stack": {"name": "iron-plate"},
             }
         ]
         bad["matched"] = 1

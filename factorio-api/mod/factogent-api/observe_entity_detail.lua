@@ -322,6 +322,51 @@ function observe_entity_detail.enrich(row, ent, ghost)
   if move_speed ~= nil then
     row.move_speed = move_speed
   end
+
+  -- Ground pile stack identity (#575) — before mining, not via get_entity_inventory.
+  if etype == "item-entity" then
+    local ok_stack, stack = pcall(function()
+      return ent.stack
+    end)
+    if ok_stack and stack then
+      local ok_valid, valid = pcall(function()
+        return stack.valid_for_read
+      end)
+      if ok_valid and valid then
+        local ok_name, sname = pcall(function()
+          return stack.name
+        end)
+        local ok_count, scount = pcall(function()
+          return stack.count
+        end)
+        if ok_name and type(sname) == "string" and sname ~= ""
+          and ok_count and type(scount) == "number"
+        then
+          local stack_row = { name = sname, count = scount }
+          local ok_q, quality = pcall(function()
+            return stack.quality
+          end)
+          if ok_q and quality ~= nil then
+            local qname = nil
+            if type(quality) == "string" then
+              qname = quality
+            else
+              local ok_qn, n = pcall(function()
+                return quality.name
+              end)
+              if ok_qn and type(n) == "string" then
+                qname = n
+              end
+            end
+            if qname and qname ~= "" and qname ~= "normal" then
+              stack_row.quality = qname
+            end
+          end
+          row.stack = stack_row
+        end
+      end
+    end
+  end
 end
 
 return observe_entity_detail

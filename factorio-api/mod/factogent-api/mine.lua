@@ -124,6 +124,50 @@ function mine.find_mine_target(surface, x, y, name_filter)
   return best
 end
 
+-- Types that never "cover" a pile/resource for #575 (not accidental building pickup).
+local COVER_SKIP_TYPES = {
+  character = true,
+  ["item-entity"] = true,
+  resource = true,
+  tree = true,
+  corpse = true,
+  ["entity-ghost"] = true,
+  ["tile-ghost"] = true,
+}
+
+--- Player-force building whose collision contains a pile/resource target (#575).
+--- Uses engine position filter (collision truth) — not hand-rolled relative boxes.
+function mine.covering_building(surface, force, target)
+  if not surface or not force or not target or not target.valid then
+    return nil
+  end
+  local ttype = target.type
+  if ttype ~= "item-entity" and ttype ~= "resource" then
+    return nil
+  end
+  local ents = surface.find_entities_filtered({
+    position = target.position,
+    force = force,
+  })
+  for _, ent in pairs(ents) do
+    if ent.valid and ent ~= target then
+      local et = ent.type
+      if type(et) == "string" and not COVER_SKIP_TYPES[et] then
+        return ent
+      end
+    end
+  end
+  return nil
+end
+
+function mine.cover_reject_error(cover)
+  local cname = cover and cover.name
+  if type(cname) == "string" and cname ~= "" then
+    return "blocked by entity (" .. cname .. ")"
+  end
+  return "blocked by entity"
+end
+
 function mine.start_mining_job(character, target, duration_ticks)
   local tname = target.name
   local tx = target.position.x
@@ -171,6 +215,13 @@ function mine.try_start_pending_mine(character, surface)
   if not target then
     storage.agent_last_error = "no resource"
     util.flog("mine after move: no resource")
+    return
+  end
+  local cover = mine.covering_building(surface, character.force, target)
+  if cover then
+    local err = mine.cover_reject_error(cover)
+    storage.agent_last_error = err
+    util.flog("mine after move: " .. err)
     return
   end
   if not character.can_reach_entity(target) then
@@ -243,6 +294,13 @@ function mine.run(args)
   local target = mine.find_mine_target(surface, x, y, name_filter)
   if not target then
     return util.err_result("no resource")
+  end
+
+  -- Cover reject (#575): pile/resource under a player-force building → sync error.
+  -- Intentional building pickup (find target is the building) skips this path.
+  local cover = mine.covering_building(surface, force, target)
+  if cover then
+    return util.err_result(mine.cover_reject_error(cover))
   end
 
   -- Tree-safe floor: explicit short duration still mid-fells into *-stump (#474).

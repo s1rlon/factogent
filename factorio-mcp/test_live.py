@@ -39,20 +39,18 @@ def _rcon_exec(body: str) -> str:
 
 
 def _force_recreate_agent_character() -> None:
-    """Destroy agent + clear unit and starter-grant flag so next ensure creates + grants.
+    """Destroy orphan agent so next ensure creates a fresh body.
 
-    Leaves ``agent_world_bootstrapped`` set so ticks do not auto-respawn (#225).
+    Console ``/silent-command`` cannot clear mod ``storage``; destroying the
+    orphan body makes ``find_agent_character`` miss so ``ensure`` recreates.
+    Leaves bootstrap flag alone so ticks do not auto-respawn (#225).
     """
     lua = (
-        "local unit=storage.agent_character_unit_number;"
-        "local surf_name=storage.agent_character_surface;"
-        "local surf=(surf_name and game.surfaces[surf_name])"
-        " or game.surfaces['nauvis'] or game.surfaces[1];"
-        "if unit and surf then "
-        "for _,e in pairs(surf.find_entities_filtered{name='character',force='player'}) do "
-        "if e.valid and e.unit_number==unit then e.destroy() end end end;"
-        "storage.agent_character_unit_number=nil;"
-        "storage.agent_starters_granted=nil;"
+        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "if surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and (e.player==nil or not e.player.valid) then e.destroy() end end end;"
         "rcon.print('ok')"
     )
     out = _rcon_exec(f"/silent-command {lua}")
@@ -373,17 +371,18 @@ def _agent_unit_still_nil() -> bool:
 
 
 def _insert_main_items(item: str, count: int) -> int:
-    """Test-only RCON fixture: insert items into agent character main inventory."""
+    """Test-only RCON fixture: insert items into agent character main inventory.
+
+    Console ``/silent-command`` cannot read mod ``storage`` — find the orphan
+    player-force character on the surface instead of ``storage.agent_character_*``.
+    """
     lua = (
-        "local unit=storage.agent_character_unit_number;"
-        "local surf_name=storage.agent_character_surface;"
-        "local surf=(surf_name and game.surfaces[surf_name])"
-        " or game.surfaces['nauvis'] or game.surfaces[1];"
+        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
         "local force=game.forces['player'];"
         "local n=0;"
-        "if unit and surf and force then "
+        "if surf and force then "
         "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
-        "if e.valid and e.unit_number==unit then "
+        "if e.valid and (e.player==nil or not e.player.valid) then "
         f"n=e.insert({{name='{item}',count={int(count)}}});"
         "break end end end;"
         "rcon.print(tostring(n))"
@@ -500,6 +499,36 @@ def _destroy_nearby(name: str, x: float, y: float) -> None:
         f"rcon.print(tostring(n))"
     )
     _rcon_exec(f"/silent-command {lua}")
+
+
+def _fixture_item_on_ground(x: float, y: float, item: str, count: int) -> None:
+    """Test-only: create an item-on-ground pile at (x,y)."""
+    lua = (
+        f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"for _,e in pairs(surf.find_entities_filtered{{name='item-on-ground',"
+        f"position={{x={x},y={y}}},radius=0.3}}) do "
+        f"if e.valid then e.destroy() end end;"
+        f"local e=surf.create_entity{{name='item-on-ground',position={{x={x},y={y}}},"
+        f"stack={{name='{item}',count={int(count)}}}}};"
+        f"if e and e.valid then rcon.print('ok') else rcon.print('fail') end"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"fixture pile failed: {out!r}"
+
+
+def _count_named_nearby(name: str, x: float, y: float, radius: float = 1.5) -> int:
+    """Test-only: count entities named `name` near (x,y)."""
+    lua = (
+        f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local n=0;"
+        f"for _,e in pairs(surf.find_entities_filtered{{name='{name}',"
+        f"position={{x={x},y={y}}},radius={radius}}}) do "
+        f"if e.valid then n=n+1 end end;"
+        f"rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().isdigit(), f"count nearby failed: {out!r}"
+    return int(out.strip())
 
 
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
@@ -3880,6 +3909,260 @@ class TestLive(unittest.TestCase):
                     _destroy_nearby(name, x, y)
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] observe-ports teardown warn: {exc}")
+            session.close()
+
+    def test_mine_pile_under_machine_cover_reject(self) -> None:
+        """#575: observe pile stack; covered pile → blocked by entity; pickup hatch.
+
+        Live gate seed: ``284042001``.
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        piles: list[tuple[float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(12):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            self.assertGreater(_insert_main_items("assembling-machine-1", 2), 0)
+
+            assembler_pos = None
+            for ox, oy in ((8.5, 0.5), (10.5, 2.5), (-8.5, 0.5), (0.5, 8.5)):
+                session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": ox - 3.0, "y": oy}},
+                )
+                for _ in range(16):
+                    time.sleep(0.3)
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = (
+                        json.loads(state["result"]["content"][0]["text"]).get("agent")
+                        or {}
+                    )
+                    if not agent.get("moving"):
+                        break
+                place_a = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": "assembling-machine-1",
+                            "x": ox,
+                            "y": oy,
+                        },
+                    },
+                )["result"]
+                if not place_a.get("isError", False):
+                    obj = json.loads(place_a["content"][0]["text"])
+                    assembler_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(
+                        ("assembling-machine-1", assembler_pos[0], assembler_pos[1])
+                    )
+                    break
+
+            if assembler_pos is None:
+                self.skipTest("could not place assembling-machine-1 (map-tolerant)")
+
+            ax, ay = assembler_pos
+            # Inside AM1 collision (3×3 ≈ ±1.2): offset 0.8 from center.
+            pile_x, pile_y = ax + 0.8, ay
+            _fixture_item_on_ground(pile_x, pile_y, "automation-science-pack", 3)
+            piles.append((pile_x, pile_y))
+
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": pile_x - 2.0, "y": pile_y}},
+            )
+            for _ in range(16):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": pile_x,
+                        "y": pile_y,
+                        "radius": 4,
+                        "name": "item-on-ground",
+                        "limit": 20,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError"), obs)
+            obs_obj = json.loads(obs["content"][0]["text"])
+            pile_rows = [
+                e
+                for e in (obs_obj.get("entities") or [])
+                if e.get("name") == "item-on-ground"
+            ]
+            self.assertTrue(pile_rows, obs_obj)
+            stack = pile_rows[0].get("stack")
+            self.assertIsInstance(stack, dict, pile_rows[0])
+            self.assertEqual(stack.get("name"), "automation-science-pack")
+            self.assertEqual(int(stack.get("count") or 0), 3)
+
+            inv_before = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_before.get("isError"), inv_before)
+            before_main = json.loads(inv_before["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            am_before = _inv_count(before_main, "assembling-machine-1")
+            packs_before = _inv_count(before_main, "automation-science-pack")
+
+            blocked = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {
+                        "x": pile_x,
+                        "y": pile_y,
+                        "name": "item-on-ground",
+                        "duration": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(blocked.get("isError"), blocked)
+            blocked_text = blocked["content"][0]["text"]
+            self.assertIn("blocked by entity", blocked_text)
+            self.assertIn("assembling-machine-1", blocked_text)
+            self.assertEqual(
+                _count_named_nearby("assembling-machine-1", ax, ay),
+                1,
+                "covering machine must remain after cover-reject",
+            )
+
+            inv_after = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            after_main = json.loads(inv_after["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            self.assertEqual(_inv_count(after_main, "assembling-machine-1"), am_before)
+            self.assertEqual(
+                _inv_count(after_main, "automation-science-pack"), packs_before
+            )
+
+            # Control: uncovered pile still mines.
+            free_x, free_y = ax + 6.0, ay
+            _fixture_item_on_ground(free_x, free_y, "iron-plate", 2)
+            piles.append((free_x, free_y))
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": free_x - 1.5, "y": free_y}},
+            )
+            for _ in range(16):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            free_mine = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {
+                        "x": free_x,
+                        "y": free_y,
+                        "name": "item-on-ground",
+                        "duration": 2,
+                    },
+                },
+            )["result"]
+            self.assertFalse(free_mine.get("isError"), free_mine)
+            free_obj = json.loads(free_mine["content"][0]["text"])
+            self.assertTrue(free_obj.get("ok"))
+            self.assertIn(free_obj.get("status"), {"mining", "moving"})
+            for _ in range(20):
+                time.sleep(0.4)
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not agent.get("mining"):
+                    break
+            inv_free = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            free_main = json.loads(inv_free["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            self.assertGreaterEqual(
+                _inv_count(free_main, "iron-plate"),
+                _inv_count(before_main, "iron-plate") + 2,
+            )
+
+            # Control: intentional machine pickup via name=<building>.
+            pickup = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "duration": 3,
+                    },
+                },
+            )["result"]
+            self.assertFalse(pickup.get("isError"), pickup)
+            pickup_obj = json.loads(pickup["content"][0]["text"])
+            self.assertTrue(pickup_obj.get("ok"))
+            self.assertIn(pickup_obj.get("status"), {"mining", "moving"})
+            for _ in range(30):
+                time.sleep(0.4)
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not agent.get("mining"):
+                    break
+            self.assertEqual(
+                _count_named_nearby("assembling-machine-1", ax, ay),
+                0,
+                "intentional name=<machine> pickup should remove the building",
+            )
+            # Remove from teardown list — already mined.
+            placed[:] = [p for p in placed if p[0] != "assembling-machine-1"]
+            print("[live] mine pile under machine cover-reject ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] cover-reject teardown warn: {exc}")
+            for px, py in piles:
+                try:
+                    _destroy_nearby("item-on-ground", px, py)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] pile teardown warn: {exc}")
             session.close()
 
 
