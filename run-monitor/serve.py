@@ -18,6 +18,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from collector import PollResult, collect_snapshot, validate_target  # noqa: E402
+from history import DEFAULT_STORE_PATH, RunHistoryStore  # noqa: E402
 from state import RunState  # noqa: E402
 from trace_tail import TraceTailer  # noqa: E402
 
@@ -157,6 +158,10 @@ def _make_handler(
                 self._send_json(HTTPStatus.OK, state.snapshot(), head_only=head_only)
                 return
 
+            if route == "/api/history":
+                self._send_json(HTTPStatus.OK, state.history_snapshot(), head_only=head_only)
+                return
+
             self._send_json(
                 HTTPStatus.NOT_FOUND,
                 {"error": "not found"},
@@ -209,7 +214,7 @@ def create_server(
     index_path: Path = INDEX_HTML_PATH,
     quiet: bool = True,
 ) -> ThreadingHTTPServer:
-    """Create a read-only ThreadingHTTPServer serving / and /api/snapshot."""
+    """Create a read-only ThreadingHTTPServer serving /, /api/snapshot, and /api/history."""
     handler_cls = _make_handler(state, index_path, quiet=quiet)
     return _MonitorHTTPServer((host, port), handler_cls)
 
@@ -239,6 +244,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--trace",
         default=str(DEFAULT_TRACE_PATH),
         help="Path to #482 MCP JSONL trace file (default: <repo>/.cache/mcp-events.jsonl).",
+    )
+    parser.add_argument(
+        "--store",
+        default=str(DEFAULT_STORE_PATH),
+        help="Path to persistent run history JSON store (default: <repo>/.cache/run-monitor-history.json).",
+    )
+    parser.add_argument(
+        "--no-store",
+        action="store_true",
+        help="Disable reading and writing the persistent run history JSON store.",
     )
     parser.add_argument(
         "--interval",
@@ -293,11 +308,13 @@ def main(argv: list[str] | None = None) -> int:
         print("error: --thrash-streak must be >= 1", file=sys.stderr)
         return 2
 
+    history_store = RunHistoryStore(None if args.no_store else args.store)
     state = RunState(
         target=target,
         stall_seconds=args.stall_seconds,
         thinking_seconds=args.thinking_seconds,
         thrash_streak=args.thrash_streak,
+        history=history_store,
     )
     tailer = TraceTailer(args.trace)
     poller = MonitorPoller(
@@ -311,10 +328,11 @@ def main(argv: list[str] | None = None) -> int:
 
     server = create_server(args.host, args.port, state)
     bound_host, bound_port = server.server_address[:2]
-    target_label = target or "all"
+    target_label = target or "auto"
+    store_label = "off" if args.no_store else "on"
     print(
         f"run-monitor listening on http://{bound_host}:{bound_port} "
-        f"(target={target_label}, interval={args.interval:g}s)",
+        f"(target={target_label}, interval={args.interval:g}s, store={store_label})",
         flush=True,
     )
     try:

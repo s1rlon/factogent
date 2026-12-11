@@ -7,15 +7,21 @@ Read-only, zero-dependency local web dashboard for watching Factorio `qa/` `mile
 Start the monitor in a separate terminal alongside your local Factorio + `qa/` or `player/` run:
 
 ```bash
-# Watch progress up to red-science-automated on http://127.0.0.1:8765
-python3 run-monitor/serve.py --target red-science-automated
-
-# Watch the full shipped milestone ladder (all 21 milestones through space-science-online)
+# Automatic full-ladder mode (zero flags — all 21 milestones, auto-advancing, persistent history)
 python3 run-monitor/serve.py
+
+# Optional: pin the server ladder up to a specific target milestone
+python3 run-monitor/serve.py --target red-science-automated
 ```
 
 Open `http://127.0.0.1:8765` in your browser. The UI auto-refreshes every `2s`.
 
+- **Automatic milestone selection & visual focus:** without `--target`, `run-monitor` evaluates the full shipped ladder from `goal-stack/milestones.py`, automatically tracks the next unreached milestone, and advances as gates pass. In the browser, click **Focus** on any milestone row to scope the header progress bar and target highlight locally (`localStorage`, strictly read-only — zero write HTTP endpoints), or click **Auto** to return to the full ladder. Clicking a row header still expands/collapses critic details independently.
+- **Persistent timing history & world-reset rollover:** every milestone hit is persisted atomically (`os.replace`) to `.cache/run-monitor-history.json` with both wall-clock (`reached_at`, `duration_s`, `elapsed_s`) and Factorio game time (`tick`, `game_time_s`). Up to `50` archived runs are retained newest-first.
+  - **Live world reset:** when live Factorio `tick` drops below the run's observed `max_tick` (for example after `reset-qa-world.sh`), `run-monitor` automatically archives the completed run and starts a clean new run without restarting `serve.py`.
+  - **Restart resume:** restarting `serve.py` against the same live world resumes the active run and preserves original milestone hit timestamps, splits, and game ticks (even if a transient held-item milestone like `iron-plates-held` was later consumed). Continuity is checked on the first connected poll with an integer `tick` (`tick >= max_tick`, persisted researched technologies still present, and — when milestones beyond `agent-alive` were reached — at least one still passing or non-empty research); if continuity fails, the prior run is archived and a fresh run starts.
+- **Run History & Timing TSV:** click **History (N)** in the header to browse active and archived runs (milestone hit table sorted latest-on-top, matching the live ladder) and click **Copy Timing TSV** for chronological ascending TSV (`milestone_id`, `reached_at_iso`, `duration_s_from_prior`, `note` formatted as `tick=<N> game=<M>s` or empty when tick is absent) matching `qa/instructions.md`.
+- **Activity crafting queue:** when the agent is hand-crafting (`agent.crafting.size > 0`), the Activity box shows the active head recipe with `%` progress plus up to 10 ordered queued recipes (`recipe ×count`) and a `+N more` overflow chip when more entries are queued.
 - **With MCP trace (`#482`):** when `FACTOGENT_TRACE_LOG=1` is enabled on `factorio-mcp`, `run-monitor` tails `.cache/mcp-events.jsonl` incrementally and displays live tool calls, latencies, errors, `THINKING` idle gaps, and `THRASHING` error streaks.
 - **Without MCP trace:** if `.cache/mcp-events.jsonl` does not exist yet, `run-monitor` degrades gracefully (`trace.available: false`) and continues polling live Factorio state and `critic` milestones over RCON.
 
@@ -23,14 +29,23 @@ Open `http://127.0.0.1:8765` in your browser. The UI auto-refreshes every `2s`.
 
 | Flag | Default | Description |
 |---|---|---|
-| `--target <id>` | *(all milestones)* | Target milestone ID from `goal-stack/milestones.py` (validated at startup) |
+| `--target <id>` | *(all milestones)* | Optional target milestone ID from `goal-stack/milestones.py` (validated at startup) |
 | `--host <addr>` | `127.0.0.1` | Bind address (localhost default) |
 | `--port <port>` | `8765` | Bind TCP port |
 | `--trace <path>` | `<repo>/.cache/mcp-events.jsonl` | Path to `#482` JSONL tool trace file |
+| `--store <path>` | `<repo>/.cache/run-monitor-history.json` | Path to persistent atomic JSON run history store (gitignored under `.cache/`) |
+| `--no-store` | `false` | Disable reading/writing the persistent history file (in-memory session history only) |
 | `--interval <sec>` | `3.0` | RCON + `critic` poll interval in seconds |
 | `--stall-seconds <sec>` | `300` | No milestone or world-fingerprint change threshold for `STALLED` |
 | `--thinking-seconds <sec>` | `30` | Gap since last MCP trace event for `THINKING` |
 | `--thrash-streak <n>` | `3` | Consecutive failing calls on the same tool for `THRASHING` |
+
+## HTTP API (read-only)
+
+- `GET` / `HEAD /` — self-contained dashboard UI (`run-monitor/index.html`).
+- `GET` / `HEAD /api/snapshot` — live sanitized run state, health status, `run_id`, `max_tick`, `history_count`, `store_enabled`, milestone rows (with `tick` and `game_time_s`), agent/crafting queue, inventory, factory, and MCP trace tail.
+- `GET` / `HEAD /api/history` — sanitized `{active_run, runs, store_enabled}` JSON including preformatted `timing_tsv` per run.
+- All mutating HTTP methods (`POST`, `PUT`, `DELETE`, `PATCH`, …) return `405 Method Not Allowed` (`Allow: GET, HEAD`).
 
 ## Health states (priority order)
 
@@ -45,15 +60,17 @@ Evaluated deterministically in `run-monitor/state.py`:
 
 ## Notes & caveats
 
-- **Mid-run attach:** starting `run-monitor` partway through an already-running session records already-passing milestones at first-observed wall-clock time (not retroactively from game tick `0`).
+- **Mid-run attach:** starting `run-monitor` partway through an already-running session (without a matching persisted run) records already-passing milestones at first-observed wall-clock time and current tick (not retroactively from game tick `0`).
+- **Offline twin-world reset limitation:** without a Factorio world UUID in the mod, if `serve.py` is stopped, a brand-new world is created, and that new world is played past *both* the prior `max_tick` *and* matching prior reached milestones/researched techs before restarting `serve.py`, the first-poll continuity check treats it as a resumed session. Escape hatch: pass `--no-store` or delete `.cache/run-monitor-history.json` before starting `serve.py`.
+- **Reloading an older save:** any strict backward tick drop (`tick < max_tick`) archives the prior run and starts a fresh run entry; no data is lost because the prior run stays in `runs`.
 - **Fast read-only polling (`entity_inventories` caveat):** v0 `collector.py` intentionally sticks to the 5 fast read-only calls (`get_state`, `get_inventory`, `get_research`, `observe`, `observe_counts`) so background polling stays lightweight and never stalls Factorio ticks. Because `critic/automation.py:check_steel_smelting_online` requires `steel_output >= 1` from `entity_inventories` (and `robotics-online` also inspects `entity_inventories` when construction robots only sit inside a roboport/chest rather than in-world), those two checks will not report passing from the 5 fast reads alone until a follow-up adds targeted `get_entity_inventory` enrichment.
 
 ## Security & isolation
 
-- **Strictly read-only:** serves `GET`/`HEAD` on `/` and `/api/snapshot` only (`405 Method Not Allowed` on mutating HTTP methods, `404` otherwise). Never sends mutating RCON commands.
+- **Strictly read-only:** serves `GET`/`HEAD` on `/`, `/api/snapshot`, and `/api/history` only (`405 Method Not Allowed` on mutating HTTP methods, `404` otherwise). Never sends mutating RCON commands.
 - **Localhost by default:** binds `127.0.0.1:8765`.
 - **Zero agent visibility:** calls `factorio-mcp/mcp_actions.py` directly in-process, bypassing `server.py`'s trace hook (monitor polls never pollute `.cache/mcp-events.jsonl`) and staying outside `ANNOUNCE_TOOLS` (never emits in-game chat).
-- **No secrets or host paths:** `/api/snapshot` never includes RCON host, port, password, or local filesystem paths. `index.html` renders all dynamic values with `textContent` / safe DOM builders (no `innerHTML`).
+- **No secrets or host paths:** `.cache/run-monitor-history.json`, `/api/snapshot`, `/api/history`, and stderr store warnings never include RCON host, port, password, or local filesystem paths. `index.html` renders all dynamic values with `textContent` / safe DOM builders (no `innerHTML`).
 
 ## Offline tests
 

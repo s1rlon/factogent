@@ -97,6 +97,28 @@
       color: var(--text-muted);
     }
 
+    .target-pill.is-focused {
+      background: var(--purple-soft);
+      border-color: rgba(167, 139, 250, 0.5);
+      color: #ddd6fe;
+    }
+
+    .target-reset-btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      background: transparent;
+      color: var(--purple);
+      cursor: pointer;
+    }
+
+    .target-reset-btn:hover {
+      background: var(--purple-soft);
+    }
+
     .status-group {
       display: flex;
       flex-wrap: wrap;
@@ -190,6 +212,12 @@
 
     .btn:hover { background: #243144; }
     .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.btn-active {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: var(--cyan-soft);
+      color: #bae6fd;
+    }
 
     /* Progress bar */
     .progress-wrap {
@@ -298,6 +326,82 @@
       padding: 12px 16px;
     }
 
+    /* Run History Drawer */
+    .history-panel[hidden] {
+      display: none;
+    }
+
+    .history-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .history-select {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--text);
+      min-width: 240px;
+      max-width: 100%;
+    }
+
+    .history-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .history-table-wrap {
+      overflow-x: auto;
+      max-height: 320px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-elev);
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .history-table th,
+    .history-table td {
+      padding: 7px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .history-table th {
+      position: sticky;
+      top: 0;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .history-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .history-empty {
+      padding: 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
     /* Milestone Ladder */
     .ladder {
       display: flex;
@@ -310,7 +414,7 @@
       font-weight: 600;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: var(--muted);
+      color: var(--text-muted);
       margin-top: 6px;
       padding: 0 2px;
     }
@@ -324,7 +428,7 @@
       border-radius: 8px;
       background: var(--bg-elev);
       overflow: hidden;
-      transition: border-color 0.15s ease;
+      transition: border-color 0.15s ease, opacity 0.15s ease;
     }
 
     .ms-row.ms-reached {
@@ -339,6 +443,15 @@
 
     .ms-row.ms-pending {
       opacity: 0.78;
+    }
+
+    .ms-row.ms-focused {
+      border-color: rgba(167, 139, 250, 0.7);
+      box-shadow: inset 3px 0 0 var(--purple);
+    }
+
+    .ms-row.ms-beyond-target {
+      opacity: 0.5;
     }
 
     .ms-head {
@@ -405,7 +518,9 @@
 
     .ms-right {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
       gap: 6px;
       flex-shrink: 0;
       font-family: var(--mono);
@@ -421,12 +536,43 @@
       font-weight: 600;
     }
 
+    .game-chip {
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--cyan-soft);
+      color: #7dd3fc;
+      font-size: 11px;
+    }
+
     .not-held-chip {
       padding: 2px 6px;
       border-radius: 4px;
       background: var(--bg-subtle);
       color: var(--text-dim);
       font-size: 11px;
+    }
+
+    .ms-focus-btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .ms-focus-btn:hover {
+      background: #243144;
+      color: var(--text);
+    }
+
+    .ms-focus-btn.is-focused {
+      border-color: rgba(167, 139, 250, 0.65);
+      background: var(--purple-soft);
+      color: #ddd6fe;
+      font-weight: 600;
     }
 
     .ms-detail {
@@ -614,6 +760,48 @@
       color: #bae6fd;
     }
 
+    .craft-queue-wrap {
+      margin-top: 4px;
+      padding-top: 5px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .craft-queue-wrap[hidden] {
+      display: none;
+    }
+
+    .craft-queue-head {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-family: var(--mono);
+    }
+
+    .craft-queue-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .craft-chip {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .craft-chip-more {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: var(--accent-soft);
+      color: #fde68a;
+      font-weight: 600;
+    }
+
     /* Tool Feed */
     .feed-controls {
       display: flex;
@@ -713,7 +901,8 @@
       <div class="header-top">
         <div class="brand-group">
           <span class="brand"><span class="brand-accent">factogent</span> · run-monitor</span>
-          <span id="target-pill" class="target-pill">target: —</span>
+          <span id="target-pill" class="target-pill">target: Auto — full ladder</span>
+          <button id="btn-target-reset" class="target-reset-btn" type="button" hidden>Auto</button>
         </div>
         <div class="status-group">
           <span id="status-pill" class="status-pill status-DISCONNECTED">
@@ -739,6 +928,7 @@
           <span id="meta-trace" class="meta-badge">Trace: —</span>
         </div>
         <div class="header-meta">
+          <button id="btn-history" class="btn" type="button" aria-expanded="false">History (0)</button>
           <span id="meta-updated" class="meta-badge">Updated —</span>
           <button id="btn-refresh" class="btn" type="button">Refresh</button>
         </div>
@@ -748,6 +938,21 @@
     <div id="alert-banner" class="alert-banner" role="alert">
       <span id="alert-text"></span>
     </div>
+
+    <section id="history-panel" class="card history-panel" aria-label="Run History" hidden>
+      <div class="card-header">
+        <h2 class="card-title">Run History</h2>
+        <div class="history-controls">
+          <select id="history-run-select" class="history-select" aria-label="Select run"></select>
+          <button id="btn-copy-tsv" class="btn" type="button">Copy Timing TSV</button>
+          <button id="btn-history-close" class="btn" type="button">Close</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="history-meta" class="history-meta"></div>
+        <div id="history-table-wrap" class="history-table-wrap"></div>
+      </div>
+    </section>
 
     <main class="grid">
       <section class="card" aria-label="Milestone Ladder">
@@ -776,6 +981,7 @@
               <div class="stat-box">
                 <span class="stat-label">Activity</span>
                 <div id="agent-activity" class="activity-pills"></div>
+                <div id="agent-craft-queue" class="craft-queue-wrap" hidden></div>
               </div>
               <div class="stat-box">
                 <span class="stat-label">Research</span>
@@ -836,9 +1042,39 @@
       "use strict";
 
       const POLL_MS = 2000;
+      const VISUAL_TARGET_KEY = "factogent.runMonitor.visualTarget";
       const expandedMilestones = new Set();
       let fetching = false;
+      let fetchingHistory = false;
       let latestSnapshot = null;
+      let historyData = { active_run: null, runs: [], store_enabled: false };
+      let historyOpen = false;
+      let selectedHistoryKey = null;
+      let lastHistorySignature = null;
+      let copyResetTimer = null;
+
+      function loadVisualTarget() {
+        try {
+          const saved = window.localStorage.getItem(VISUAL_TARGET_KEY);
+          return saved && saved.trim() ? saved.trim() : null;
+        } catch (_err) {
+          return null;
+        }
+      }
+
+      function saveVisualTarget(id) {
+        try {
+          if (id) {
+            window.localStorage.setItem(VISUAL_TARGET_KEY, id);
+          } else {
+            window.localStorage.removeItem(VISUAL_TARGET_KEY);
+          }
+        } catch (_err) {
+          // Ignore storage errors in restricted/private contexts.
+        }
+      }
+
+      let visualTarget = loadVisualTarget();
 
       const el = (id) => document.getElementById(id);
 
@@ -864,6 +1100,19 @@
         if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "";
         if (seconds < 60) return "+" + seconds.toFixed(1) + "s";
         return "+" + fmtDuration(seconds);
+      }
+
+      function fmtGameTime(gameTimeS, tick) {
+        const hasGame = typeof gameTimeS === "number" && Number.isFinite(gameTimeS);
+        const hasTick = typeof tick === "number" && Number.isFinite(tick);
+        if (hasGame) {
+          const gStr = gameTimeS < 60 ? gameTimeS.toFixed(1) + "s" : fmtDuration(gameTimeS);
+          return hasTick ? "game " + gStr + " · t" + Number(tick).toLocaleString() : "game " + gStr;
+        }
+        if (hasTick) {
+          return "t" + Number(tick).toLocaleString();
+        }
+        return "";
       }
 
       function fmtShortUtc(iso) {
@@ -906,10 +1155,48 @@
         return "";
       }
 
+      function getEffectiveVisualTarget(snap) {
+        if (!visualTarget || !snap || !Array.isArray(snap.milestones)) return null;
+        const idx = snap.milestones.findIndex((m) => m && m.id === visualTarget);
+        return idx >= 0 ? { id: visualTarget, idx } : null;
+      }
+
+      function toggleVisualTarget(milestoneId) {
+        visualTarget = visualTarget === milestoneId ? null : milestoneId;
+        saveVisualTarget(visualTarget);
+        if (latestSnapshot) {
+          renderHeader(latestSnapshot);
+          renderLadder(latestSnapshot);
+        }
+      }
+
+      function clearVisualTarget() {
+        visualTarget = null;
+        saveVisualTarget(null);
+        if (latestSnapshot) {
+          renderHeader(latestSnapshot);
+          renderLadder(latestSnapshot);
+        }
+      }
+
       function renderHeader(snap) {
-        el("target-pill").textContent = snap.target
-          ? "target: " + snap.target
-          : "target: full ladder";
+        const focus = getEffectiveVisualTarget(snap);
+        const targetPill = el("target-pill");
+        const resetBtn = el("btn-target-reset");
+
+        if (focus) {
+          targetPill.textContent = "focus: " + focus.id;
+          targetPill.className = "target-pill is-focused";
+          resetBtn.hidden = false;
+        } else if (snap.target) {
+          targetPill.textContent = "target: " + snap.target;
+          targetPill.className = "target-pill";
+          resetBtn.hidden = true;
+        } else {
+          targetPill.textContent = "target: Auto — full ladder";
+          targetPill.className = "target-pill";
+          resetBtn.hidden = true;
+        }
 
         const status = snap.status || "DISCONNECTED";
         const pill = el("status-pill");
@@ -917,12 +1204,27 @@
         el("status-text").textContent = status;
         el("status-reason").textContent = snap.status_reason || "";
 
-        const prog = snap.progress || { reached: 0, total: 0, percent: 0 };
-        el("progress-fill").style.width = Math.max(0, Math.min(100, prog.percent || 0)) + "%";
+        let reached = 0;
+        let total = 0;
+        let percent = 0;
+        if (focus && Array.isArray(snap.milestones)) {
+          const scoped = snap.milestones.slice(0, focus.idx + 1);
+          total = scoped.length;
+          reached = scoped.filter((m) => m && m.reached).length;
+          percent = total > 0 ? (reached / total) * 100 : 0;
+        } else {
+          const prog = snap.progress || { reached: 0, total: 0, percent: 0 };
+          reached = prog.reached || 0;
+          total = prog.total || 0;
+          percent = prog.percent || 0;
+        }
+
+        el("progress-fill").style.width = Math.max(0, Math.min(100, percent)) + "%";
         const progLabel = el("progress-label");
+        const scopeSuffix = focus ? " · focus" : "";
         progLabel.replaceChildren(
-          makeEl("strong", "", prog.reached + " / " + prog.total),
-          document.createTextNode(" (" + (prog.percent || 0).toFixed(0) + "%)")
+          makeEl("strong", "", reached + " / " + total),
+          document.createTextNode(" (" + percent.toFixed(0) + "%" + scopeSuffix + ")")
         );
 
         el("meta-elapsed").textContent = fmtDuration(snap.elapsed_s);
@@ -952,6 +1254,12 @@
           traceEl.textContent = "Trace: off";
         }
 
+        const histBtn = el("btn-history");
+        const archivedCount = typeof snap.history_count === "number" ? snap.history_count : 0;
+        histBtn.textContent = "History (" + archivedCount + ")";
+        histBtn.className = "btn" + (historyOpen ? " btn-active" : "");
+        histBtn.setAttribute("aria-expanded", historyOpen ? "true" : "false");
+
         el("meta-updated").textContent = "Updated " + fmtShortUtc(snap.updated_at);
 
         const banner = el("alert-banner");
@@ -979,28 +1287,31 @@
           const parsed = Date.parse(ms.reached_at);
           if (Number.isFinite(parsed)) return parsed;
         }
-        if (ms && typeof ms.elapsed_s === "number" && Number.isFinite(ms.elapsed_s)) {
-          return ms.elapsed_s;
-        }
         return -Infinity;
       }
 
       function sortAchievedLatestFirst(entries) {
         return entries.slice().sort((a, b) => {
-          const timeDiff = parseReachedEpoch(b.ms) - parseReachedEpoch(a.ms);
-          if (timeDiff !== 0) return timeDiff;
-          const elapsedA = typeof a.ms.elapsed_s === "number" ? a.ms.elapsed_s : -Infinity;
-          const elapsedB = typeof b.ms.elapsed_s === "number" ? b.ms.elapsed_s : -Infinity;
-          if (elapsedB !== elapsedA) return elapsedB - elapsedA;
-          const tickA = typeof a.ms.tick === "number" ? a.ms.tick : -Infinity;
-          const tickB = typeof b.ms.tick === "number" ? b.ms.tick : -Infinity;
-          if (tickB !== tickA) return tickB - tickA;
+          const epochA = parseReachedEpoch(a.ms);
+          const epochB = parseReachedEpoch(b.ms);
+          if (epochB !== epochA) return epochB > epochA ? 1 : -1;
+          const elapsedA = typeof a.ms.elapsed_s === "number" && Number.isFinite(a.ms.elapsed_s) ? a.ms.elapsed_s : -Infinity;
+          const elapsedB = typeof b.ms.elapsed_s === "number" && Number.isFinite(b.ms.elapsed_s) ? b.ms.elapsed_s : -Infinity;
+          if (elapsedB !== elapsedA) return elapsedB > elapsedA ? 1 : -1;
+          const tickA = typeof a.ms.tick === "number" && Number.isFinite(a.ms.tick) ? a.ms.tick : -Infinity;
+          const tickB = typeof b.ms.tick === "number" && Number.isFinite(b.ms.tick) ? b.ms.tick : -Infinity;
+          if (tickB !== tickA) return tickB > tickA ? 1 : -1;
           return b.idx - a.idx;
         });
       }
 
-      function buildMilestoneRow(ms) {
-        const row = makeEl("div", "ms-row ms-" + (ms.status || "pending"));
+      function buildMilestoneRow(ms, focusId, beyondFocus) {
+        const isFocused = focusId === ms.id;
+        const rowCls =
+          "ms-row ms-" + (ms.status || "pending")
+          + (isFocused ? " ms-focused" : "")
+          + (beyondFocus ? " ms-beyond-target" : "");
+        const row = makeEl("div", rowCls);
 
         const head = makeEl("div", "ms-head");
         head.addEventListener("click", () => {
@@ -1033,9 +1344,33 @@
           if (ms.duration_s !== null && ms.duration_s !== undefined) {
             right.appendChild(makeEl("span", "split-chip", fmtSplit(ms.duration_s)));
           }
+          const gameLabel = fmtGameTime(ms.game_time_s, ms.tick);
+          if (gameLabel) {
+            const gameChip = makeEl("span", "game-chip", gameLabel);
+            if (ms.tick !== null && ms.tick !== undefined) {
+              gameChip.title = "Factorio game time: " + (ms.game_time_s !== null && ms.game_time_s !== undefined ? ms.game_time_s + "s " : "") + "(tick " + ms.tick + ")";
+            }
+            right.appendChild(gameChip);
+          }
         } else if (ms.status === "active") {
           right.appendChild(makeEl("span", "", "in progress"));
         }
+
+        const focusBtn = makeEl(
+          "button",
+          "ms-focus-btn" + (isFocused ? " is-focused" : ""),
+          isFocused ? "Target ✓" : "Focus"
+        );
+        focusBtn.type = "button";
+        focusBtn.title = isFocused
+          ? "Clear visual target focus (return to Auto)"
+          : "Focus visual target up to " + ms.id;
+        focusBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          toggleVisualTarget(ms.id);
+        });
+        right.appendChild(focusBtn);
+
         head.appendChild(right);
         row.appendChild(head);
 
@@ -1067,9 +1402,21 @@
         const list = el("ladder-list");
         const milestones = Array.isArray(snap.milestones) ? snap.milestones : [];
         const prog = snap.progress || {};
-        el("ladder-summary").textContent = prog.target_reached
-          ? "Target reached"
-          : (prog.active_milestone_id ? "Next: " + prog.active_milestone_id : "—");
+        const focus = getEffectiveVisualTarget(snap);
+        const focusId = focus ? focus.id : null;
+        const focusIdx = focus ? focus.idx : -1;
+
+        if (focus) {
+          const scoped = milestones.slice(0, focusIdx + 1);
+          const nextInFocus = scoped.find((m) => m && !m.reached);
+          el("ladder-summary").textContent = nextInFocus
+            ? "Focus next: " + nextInFocus.id
+            : "Focus reached: " + focus.id;
+        } else {
+          el("ladder-summary").textContent = prog.target_reached
+            ? "Target reached"
+            : (prog.active_milestone_id ? "Next: " + prog.active_milestone_id : "—");
+        }
 
         const active = [];
         const achieved = [];
@@ -1089,7 +1436,8 @@
           if (entries.length === 0) return;
           frag.appendChild(makeEl("div", "ladder-group-label", label));
           for (const entry of entries) {
-            frag.appendChild(buildMilestoneRow(entry.ms));
+            const beyond = focusIdx >= 0 && entry.idx > focusIdx;
+            frag.appendChild(buildMilestoneRow(entry.ms, focusId, beyond));
           }
         };
 
@@ -1119,6 +1467,7 @@
         }
 
         const actEl = el("agent-activity");
+        const craftQueueEl = el("agent-craft-queue");
         const pills = [];
         if (agent.moving && agent.moving.active) {
           const g = agent.moving.goal;
@@ -1129,14 +1478,43 @@
           const rem = agent.mining.remaining_ticks ? " (" + (agent.mining.remaining_ticks / 60).toFixed(1) + "s)" : "";
           pills.push(makeEl("span", "act-pill", "Mining " + (agent.mining.name || "target") + rem));
         }
+
         const craft = agent.crafting || {};
-        if (craft.size > 0) {
-          const top = Array.isArray(craft.items) && craft.items.length > 0
-            ? craft.items[0].recipe + " ×" + craft.items[0].count
-            : craft.size + " queued";
+        const craftItems = Array.isArray(craft.items) ? craft.items : [];
+        const craftSize = typeof craft.size === "number" ? craft.size : 0;
+        if (craftSize > 0) {
+          const headText = craftItems.length > 0
+            ? craftItems[0].recipe + " ×" + craftItems[0].count
+            : craftSize + " queued";
           const pct = Math.round((craft.progress || 0) * 100);
-          pills.push(makeEl("span", "act-pill", "Crafting " + top + " (" + pct + "%)"));
+          pills.push(makeEl("span", "act-pill", "Crafting " + headText + " (" + pct + "%)"));
+
+          const queuedRest = craftItems.slice(1);
+          const overflow = Math.max(0, craftSize - craftItems.length);
+          if (queuedRest.length > 0 || overflow > 0) {
+            const qFrag = document.createDocumentFragment();
+            qFrag.appendChild(makeEl("span", "craft-queue-head", "Queued (" + craftSize + " total):"));
+            const qList = makeEl("div", "craft-queue-list");
+            for (const qItem of queuedRest) {
+              qList.appendChild(
+                makeEl("span", "craft-chip", qItem.recipe + " ×" + qItem.count)
+              );
+            }
+            if (overflow > 0) {
+              qList.appendChild(makeEl("span", "craft-chip craft-chip-more", "+" + overflow + " more"));
+            }
+            qFrag.appendChild(qList);
+            craftQueueEl.replaceChildren(qFrag);
+            craftQueueEl.hidden = false;
+          } else {
+            craftQueueEl.replaceChildren();
+            craftQueueEl.hidden = true;
+          }
+        } else {
+          craftQueueEl.replaceChildren();
+          craftQueueEl.hidden = true;
         }
+
         if (pills.length === 0) {
           pills.push(makeEl("span", "stat-sub muted", "Idle"));
         }
@@ -1273,12 +1651,274 @@
         container.replaceChildren(frag);
       }
 
+      function runEntriesFromHistory() {
+        const list = [];
+        if (historyData && historyData.active_run) {
+          list.push({
+            key: "active:" + historyData.active_run.run_id,
+            isActive: true,
+            run: historyData.active_run,
+          });
+        }
+        const archived = historyData && Array.isArray(historyData.runs) ? historyData.runs : [];
+        for (const run of archived) {
+          if (run && run.run_id) {
+            list.push({
+              key: "archived:" + run.run_id,
+              isActive: false,
+              run,
+            });
+          }
+        }
+        return list;
+      }
+
+      function computeRunWallDuration(run) {
+        if (!run) return null;
+        const startMs = Date.parse(run.started_at || "");
+        const endIso = run.ended_at || run.updated_at || "";
+        const endMs = Date.parse(endIso);
+        if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+          return (endMs - startMs) / 1000;
+        }
+        return null;
+      }
+
+      function formatTimingTsvFallback(run) {
+        const lines = ["milestone_id\treached_at_iso\tduration_s_from_prior\tnote"];
+        if (!run || !run.milestones || typeof run.milestones !== "object") {
+          return lines.join("\n");
+        }
+        const entries = Object.entries(run.milestones).map(([id, ms], idx) => ({
+          idx,
+          ms: Object.assign({ id }, ms || {}),
+        }));
+        entries.sort((a, b) => {
+          const epochA = parseReachedEpoch(a.ms);
+          const epochB = parseReachedEpoch(b.ms);
+          const hasA = Number.isFinite(epochA);
+          const hasB = Number.isFinite(epochB);
+          if (hasA !== hasB) return hasA ? -1 : 1;
+          if (hasA && epochA !== epochB) return epochA < epochB ? -1 : 1;
+          const elA = typeof a.ms.elapsed_s === "number" ? a.ms.elapsed_s : Infinity;
+          const elB = typeof b.ms.elapsed_s === "number" ? b.ms.elapsed_s : Infinity;
+          if (elA !== elB) return elA < elB ? -1 : 1;
+          const tA = typeof a.ms.tick === "number" ? a.ms.tick : Infinity;
+          const tB = typeof b.ms.tick === "number" ? b.ms.tick : Infinity;
+          if (tA !== tB) return tA < tB ? -1 : 1;
+          return a.idx - b.idx;
+        });
+        for (const entry of entries) {
+          const m = entry.ms;
+          const dur = typeof m.duration_s === "number" && Number.isFinite(m.duration_s)
+            ? m.duration_s.toFixed(1)
+            : "";
+          let note = "";
+          if (typeof m.tick === "number" && Number.isFinite(m.tick)) {
+            const gVal = typeof m.game_time_s === "number" && Number.isFinite(m.game_time_s)
+              ? m.game_time_s
+              : m.tick / 60;
+            note = "tick=" + m.tick + " game=" + gVal.toFixed(1) + "s";
+          }
+          lines.push((m.id || "") + "\t" + (m.reached_at || "") + "\t" + dur + "\t" + note);
+        }
+        return lines.join("\n");
+      }
+
+      function getSelectedHistoryEntry() {
+        const entries = runEntriesFromHistory();
+        if (entries.length === 0) return null;
+        const found = entries.find((item) => item.key === selectedHistoryKey);
+        return found || entries[0];
+      }
+
+      function renderHistory() {
+        const panel = el("history-panel");
+        panel.hidden = !historyOpen;
+
+        const histBtn = el("btn-history");
+        histBtn.className = "btn" + (historyOpen ? " btn-active" : "");
+        histBtn.setAttribute("aria-expanded", historyOpen ? "true" : "false");
+
+        if (!historyOpen) return;
+
+        const select = el("history-run-select");
+        const metaEl = el("history-meta");
+        const tableWrap = el("history-table-wrap");
+        const copyBtn = el("btn-copy-tsv");
+
+        const entries = runEntriesFromHistory();
+        if (entries.length === 0) {
+          select.replaceChildren(makeEl("option", "", "No runs recorded yet"));
+          select.disabled = true;
+          copyBtn.disabled = true;
+          metaEl.replaceChildren(
+            makeEl(
+              "span",
+              "meta-badge",
+              historyData && historyData.store_enabled ? "Store: persistent" : "Store: in-memory only (--no-store)"
+            )
+          );
+          tableWrap.replaceChildren(
+            makeEl("div", "history-empty", "No active or archived runs recorded yet. Waiting for first connected Factorio tick.")
+          );
+          return;
+        }
+
+        select.disabled = false;
+        const currentEntry = getSelectedHistoryEntry();
+        selectedHistoryKey = currentEntry ? currentEntry.key : entries[0].key;
+
+        const optFrag = document.createDocumentFragment();
+        for (const item of entries) {
+          const msCount = item.run.milestones ? Object.keys(item.run.milestones).length : 0;
+          const dur = computeRunWallDuration(item.run);
+          const prefix = item.isActive ? "[Active] " : "";
+          const durPart = dur !== null ? " · " + fmtDuration(dur) : "";
+          const opt = makeEl(
+            "option",
+            "",
+            prefix + item.run.run_id + " · " + msCount + " hit" + (msCount === 1 ? "" : "s") + durPart
+          );
+          opt.value = item.key;
+          if (item.key === selectedHistoryKey) opt.selected = true;
+          optFrag.appendChild(opt);
+        }
+        select.replaceChildren(optFrag);
+
+        const run = currentEntry.run;
+        const msMap = run.milestones && typeof run.milestones === "object" ? run.milestones : {};
+        const msEntries = Object.entries(msMap).map(([id, ms], idx) => ({
+          idx,
+          ms: Object.assign({ id }, ms || {}),
+        }));
+        const sortedLatestFirst = sortAchievedLatestFirst(msEntries);
+
+        copyBtn.disabled = sortedLatestFirst.length === 0;
+
+        const metaFrag = document.createDocumentFragment();
+        const addMeta = (label, value) => {
+          const badge = makeEl("span", "meta-badge");
+          badge.appendChild(document.createTextNode(label + " "));
+          badge.appendChild(makeEl("strong", "", value));
+          metaFrag.appendChild(badge);
+        };
+        addMeta("Run", run.run_id);
+        addMeta("Status", currentEntry.isActive ? "Active" : "Archived");
+        addMeta("Hits", String(sortedLatestFirst.length));
+        addMeta("Wall", fmtDuration(computeRunWallDuration(run)));
+        if (typeof run.max_tick === "number") {
+          const gSec = Math.round((run.max_tick / 60) * 10) / 10;
+          addMeta("Max Tick", Number(run.max_tick).toLocaleString() + " (" + fmtDuration(gSec) + ")");
+        }
+        addMeta("Target", run.target || "Auto");
+        addMeta("Store", historyData && historyData.store_enabled ? "Persistent" : "Disabled");
+        metaEl.replaceChildren(metaFrag);
+
+        if (sortedLatestFirst.length === 0) {
+          tableWrap.replaceChildren(
+            makeEl("div", "history-empty", "No milestones reached in this run yet.")
+          );
+          return;
+        }
+
+        const table = makeEl("table", "history-table");
+        const thead = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        for (const col of ["Milestone", "Wall Hit (UTC)", "Split", "Elapsed", "Game Time", "Tick"]) {
+          headRow.appendChild(makeEl("th", "", col));
+        }
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const entry of sortedLatestFirst) {
+          const m = entry.ms;
+          const tr = document.createElement("tr");
+          tr.appendChild(makeEl("td", "", m.id || "—"));
+          tr.appendChild(makeEl("td", "", m.reached_at ? fmtShortUtc(m.reached_at) : "—"));
+          tr.appendChild(makeEl("td", "", m.duration_s !== null && m.duration_s !== undefined ? fmtSplit(m.duration_s) : "—"));
+          tr.appendChild(makeEl("td", "", m.elapsed_s !== null && m.elapsed_s !== undefined ? fmtDuration(m.elapsed_s) : "—"));
+          const gText = typeof m.game_time_s === "number" && Number.isFinite(m.game_time_s)
+            ? (m.game_time_s < 60 ? m.game_time_s.toFixed(1) + "s" : fmtDuration(m.game_time_s))
+            : "—";
+          tr.appendChild(makeEl("td", "", gText));
+          tr.appendChild(makeEl("td", "", typeof m.tick === "number" ? Number(m.tick).toLocaleString() : "—"));
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        tableWrap.replaceChildren(table);
+      }
+
+      async function copySelectedTimingTsv() {
+        const entry = getSelectedHistoryEntry();
+        if (!entry || !entry.run) return;
+        const tsv = typeof entry.run.timing_tsv === "string" && entry.run.timing_tsv
+          ? entry.run.timing_tsv
+          : formatTimingTsvFallback(entry.run);
+
+        let ok = false;
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            await navigator.clipboard.writeText(tsv);
+            ok = true;
+          }
+        } catch (_err) {
+          ok = false;
+        }
+
+        if (!ok) {
+          try {
+            const ta = document.createElement("textarea");
+            ta.value = tsv;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+          } catch (_err) {
+            ok = false;
+          }
+        }
+
+        const btn = el("btn-copy-tsv");
+        btn.textContent = ok ? "Copied TSV!" : "Copy failed";
+        if (copyResetTimer) clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(() => {
+          btn.textContent = "Copy Timing TSV";
+        }, 1600);
+      }
+
+      async function fetchHistory() {
+        if (fetchingHistory) return;
+        fetchingHistory = true;
+        try {
+          const res = await fetch("/api/history", { cache: "no-store" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          historyData = await res.json();
+          if (historyOpen) renderHistory();
+        } catch (_err) {
+          // Keep last loaded history cleanly without breaking live polling.
+        } finally {
+          fetchingHistory = false;
+        }
+      }
+
       function renderAll(snap) {
         latestSnapshot = snap;
         renderHeader(snap);
         renderLadder(snap);
         renderAgentFactory(snap);
         renderFeed(snap);
+
+        const reached = snap.progress ? snap.progress.reached : 0;
+        const sig = String(snap.run_id || "") + "|" + String(snap.history_count || 0) + "|" + String(reached);
+        if (sig !== lastHistorySignature) {
+          lastHistorySignature = sig;
+          fetchHistory();
+        }
       }
 
       async function fetchSnapshot() {
@@ -1298,7 +1938,25 @@
         }
       }
 
-      el("btn-refresh").addEventListener("click", fetchSnapshot);
+      el("btn-refresh").addEventListener("click", () => {
+        fetchSnapshot();
+        fetchHistory();
+      });
+      el("btn-target-reset").addEventListener("click", clearVisualTarget);
+      el("btn-history").addEventListener("click", () => {
+        historyOpen = !historyOpen;
+        renderHistory();
+        if (historyOpen) fetchHistory();
+      });
+      el("btn-history-close").addEventListener("click", () => {
+        historyOpen = false;
+        renderHistory();
+      });
+      el("history-run-select").addEventListener("change", (ev) => {
+        selectedHistoryKey = ev.target.value;
+        renderHistory();
+      });
+      el("btn-copy-tsv").addEventListener("click", copySelectedTimingTsv);
       el("chk-errors-only").addEventListener("change", () => {
         if (latestSnapshot) renderFeed(latestSnapshot);
       });
@@ -1307,6 +1965,7 @@
       });
 
       fetchSnapshot();
+      fetchHistory();
       setInterval(fetchSnapshot, POLL_MS);
     })();
   </script>
