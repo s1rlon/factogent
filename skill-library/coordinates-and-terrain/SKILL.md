@@ -28,15 +28,15 @@ Orphan Clanker is a vanilla **`character`** prototype. Hand actions fail with **
 | Tool / path | Check | Vanilla distance (tiles) |
 |---|---|---|
 | **`place`** | Euclidean to place aim vs **`build_distance`** (no entity for empty-tile place) | **10** |
-| **`mine`** resources (ore / coal / stone / …) | `can_reach_entity` → **`resource_reach_distance`** | **≈2.7** |
-| **`mine`** trees, item-on-ground piles, placed buildings | `can_reach_entity` → **`reach_distance`** | **10** |
+| **`mine`** resources (ore / coal / stone / …), trees, rocks | `can_reach_entity` → **`resource_reach_distance`** | **≈2.7** |
+| **`mine`** item-on-ground piles, placed buildings | `can_reach_entity` → **`reach_distance`** | **10** |
 | **`pickup_items`** (loose ground piles) | Character-centered **`item_pickup_distance`** (no aim; stand next to piles) | **≈1** |
 | **`insert`** / **`take`** / **`get_entity_inventory`** / **`set_recipe`** / **`rotate`** / **`flip`** | `can_reach_entity` → **`reach_distance`** | **10** |
 
 Notes:
 
-1. **Ore is short-reach.** Standing ~5–8 tiles from a patch is fine for **`place`** / **`set_recipe`** / tree chop, but **`mine`** on `iron-ore` (etc.) still needs **≈2.7** — walk next to the tile.
-2. **Ground piles prefer `pickup_items`.** Compose **`move`** so the character is within **≈1** tile (`item_pickup_distance`), then call **`pickup_items`** — do **not** treat mine’s **`reach_distance` 10** as the F-pickup radius. Prefer this over aiming **`mine`** at piles.
+1. **Ore / trees / rocks are short-reach.** Standing ~5–8 tiles from a patch or trunk is fine for **`place`** / **`set_recipe`**, but **`mine`** on `iron-ore` / living trees / rocks still needs **≈2.7** to the collision box — walk next to the tile/trunk (compose **`chop-tree`** for fells).
+2. **Ground piles prefer `pickup_items`.** Compose **`move`** so the character is within **≈1** tile (`item_pickup_distance`), then call **`pickup_items`** — do **not** treat mine’s building/pile **`reach_distance` 10** as the F-pickup radius. Prefer this over aiming **`mine`** at piles.
 3. **Aim radius ≠ reach.** Tools that resolve “nearest within ≤1 tile” of `(x,y)` (`mine`, `insert`, `take`, `get_entity_inventory`, `set_recipe`, `rotate`/`flip`) use that box only to **pick** the entity — you must still be within the reach row above.
 4. **`place_preview`** does **not** enforce `build_distance` — green ≠ in range.
 5. Multi-tile machines: `can_reach_entity` uses the entity body; stand beside the footprint edge, not necessarily within N of the center alone. For **`place`**, distance is to the **center aim**.
@@ -122,7 +122,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 1. **Read** — `get_state` (agent position / surface) → `get_item` footprint → `inspect_terrain` / `place_preview` (charted) → `observe` for live entities/ports.
 2. **Move** — standable charted goal **≥1** away when displacement is the intent → `move` → poll position (≈9 tiles/s base; path/exo modifiers above). Sub-1 aims may sync `arrived`/`already_there` with no motion.
 3. **Place** — stand off the footprint, within **build distance ≈10** → `place` with **center** aim (odd prefer `.5`, even prefer integer) → re-`observe` snapped `position`, `direction`/`mirroring`, ports, footprint tiles from that center. Successful **`place`** vacuums loose piles inside the new footprint into **main**; use **`pickup_items`** for piles outside the stamp or leftovers.
-4. **Mine / interact** — resources within **≈2.7**; trees / buildings / `set_recipe` / insert-take within **≈10** (table above).
+4. **Mine / interact** — resources / trees / rocks within **≈2.7**; piles / buildings / `set_recipe` / insert-take within **≈10** (table above).
 5. Cross-link machine procedures (`setup-mining-drill`, `inserter-mechanics`, `power-poles-and-steam`, …) without restating their full loops here.
 
 ## Errors
@@ -135,7 +135,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 | `cannot place: occupied by <name>` | Living tree / rock / machine / belt / pole / pipe (etc.) overlaps — re-`observe`; **`mine`** owned blockers or re-aim clear tiles |
 | `cannot place: water` / `cliff` / `terrain` | Bad land / coast — **`inspect_terrain`** + re-aim; do not blind-probe |
 | `cannot place` (bare) | Unclassified engine reject (fluid-mix, offshore wrong-edge, …) — re-`observe` / **`place_preview`**; never invent clearance or NW-corner aims |
-| `out of range` | **`move`** within the right distance (**≈2.7** for resource `mine`; **≈10** for place / tree / building / interact) — still **outside** a place footprint; retry. Place path uses **`build_distance`** — see **`ghost-placement`** |
+| `out of range` | **`move`** within the right distance (**≈2.7** for resource / tree / rock `mine`; **≈10** for place / pile / building / interact) — still **outside** a place footprint; retry. Place path uses **`build_distance`** — see **`ghost-placement`** |
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and the character body — gather items, move closer but **off** the pad; re-read snapped place/`observe` position after a successful place |
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `flags.cliff=false` / omitted `cliffs` | No charted cliff entities in radius — not a pocket-escape signal; re-inspect after exploring cliff bands |

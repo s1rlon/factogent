@@ -2106,37 +2106,44 @@ class TestLive(unittest.TestCase):
             ]["items"]
             wood_before = _inv_count(before_main, "wood")
 
-            # Walk near the tree then mine with default duration (omit duration).
-            move = session.request(
-                "tools/call",
-                {"name": "move", "arguments": {"x": tx, "y": ty}},
-            )["result"]
-            self.assertFalse(move.get("isError"), move)
-            for _ in range(40):
-                time.sleep(0.5)
-                st = session.request(
-                    "tools/call", {"name": "get_state", "arguments": {}}
+            # Walk beside the tree (not onto center — invalid destination) then mine.
+            mined = None
+            last_err = None
+            for dx, dy in ((-2.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0), (-1.5, -1.5)):
+                move = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": tx + dx, "y": ty + dy}},
                 )["result"]
-                if st.get("isError"):
+                if move.get("isError"):
+                    last_err = move["content"][0]["text"]
                     continue
-                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
-                if not agent.get("moving"):
-                    break
-
-            mine = session.request(
-                "tools/call",
-                {
-                    "name": "mine",
-                    "arguments": {"x": tx, "y": ty, "name": tname},
-                },
-            )["result"]
-            if mine.get("isError"):
-                err = mine["content"][0]["text"]
-                if "out of range" in err or "no resource" in err:
-                    print(f"[live] tree mine deferred ({err})")
-                    return
-                self.fail(f"mine failed: {err}")
-            mined = json.loads(mine["content"][0]["text"])
+                for _ in range(40):
+                    time.sleep(0.5)
+                    st = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )["result"]
+                    if st.get("isError"):
+                        continue
+                    agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                    if not agent.get("moving"):
+                        break
+                mine = session.request(
+                    "tools/call",
+                    {
+                        "name": "mine",
+                        "arguments": {"x": tx, "y": ty, "name": tname},
+                    },
+                )["result"]
+                if mine.get("isError"):
+                    last_err = mine["content"][0]["text"]
+                    if "out of range" in last_err or "no resource" in last_err:
+                        continue
+                    self.fail(f"mine failed: {last_err}")
+                mined = json.loads(mine["content"][0]["text"])
+                break
+            if mined is None:
+                print(f"[live] tree mine deferred ({last_err})")
+                return
             self.assertTrue(mined.get("ok"))
             self.assertIn(mined.get("status"), {"mining", "moving"})
             # Default duration → 10s → 600 ticks when mining starts in range.
@@ -2270,6 +2277,191 @@ class TestLive(unittest.TestCase):
                             f"[live] tree floor: duration=0.5 → "
                             f"{short_body.get('duration_ticks')} ticks"
                         )
+        finally:
+            session.close()
+
+    def test_dense_tree_mine_selected_entity(self) -> None:
+        """#632: dense dry-hairy-tree mine gains wood (entity select, not neighbor).
+
+        Prefers a hairy tree with another living tree within ~2 tiles. Seed
+        ``284042001``. Falls back to any dense living pair when no hairy found.
+        """
+        import math
+        import time
+
+        session = McpSession()
+        try:
+            session.initialize()
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "radius": 96,
+                        "type": "tree",
+                        "limit": 80,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError"), obs)
+            obs_obj = json.loads(obs["content"][0]["text"])
+            trees = [
+                e
+                for e in (obs_obj.get("entities") or [])
+                if e.get("type") == "tree" and "stump" not in str(e.get("name") or "")
+            ]
+            if len(trees) < 2:
+                print("[live] #632 skip: need ≥2 living trees in ±96")
+                return
+
+            def _pos(ent: dict) -> tuple[float, float]:
+                return float(ent["position"]["x"]), float(ent["position"]["y"])
+
+            def _has_neighbor(ent: dict) -> bool:
+                ex, ey = _pos(ent)
+                for other in trees:
+                    if other is ent:
+                        continue
+                    ox, oy = _pos(other)
+                    if math.hypot(ex - ox, ey - oy) <= 2.5:
+                        return True
+                return False
+
+            dense = [t for t in trees if _has_neighbor(t)]
+            hairy = [t for t in dense if "hairy" in str(t.get("name") or "")]
+            if hairy:
+                tree = hairy[0]
+            elif dense:
+                tree = dense[0]
+            else:
+                print("[live] #632 skip: no dense tree pair within 2.5 tiles")
+                return
+
+            tx, ty = _pos(tree)
+            tname = str(tree["name"])
+
+            inv_before = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_before.get("isError"), inv_before)
+            before_main = json.loads(inv_before["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            wood_before = _inv_count(before_main, "wood")
+
+            def _wait_idle(max_iters: int = 60) -> None:
+                for _ in range(max_iters):
+                    time.sleep(0.5)
+                    st = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )["result"]
+                    if st.get("isError"):
+                        continue
+                    agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                    if not agent.get("moving") and not agent.get("mining"):
+                        return
+
+            # Try clear stands beside the trunk (resource reach ≈2.7).
+            stand_offsets = (
+                (-2.0, 0.0),
+                (2.0, 0.0),
+                (0.0, -2.0),
+                (0.0, 2.0),
+                (-1.5, -1.5),
+                (1.5, 1.5),
+                (-1.0, 0.0),
+                (1.0, 0.0),
+            )
+            mined = None
+            last_err = None
+            for dx, dy in stand_offsets:
+                stand_x, stand_y = tx + dx, ty + dy
+                move = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": stand_x, "y": stand_y}},
+                )["result"]
+                if move.get("isError"):
+                    last_err = move["content"][0]["text"]
+                    continue
+                _wait_idle()
+                mine = session.request(
+                    "tools/call",
+                    {
+                        "name": "mine",
+                        "arguments": {"x": tx, "y": ty, "name": tname},
+                    },
+                )["result"]
+                if mine.get("isError"):
+                    last_err = mine["content"][0]["text"]
+                    if "out of range" in last_err or "no resource" in last_err:
+                        continue
+                    self.fail(f"dense mine failed: {last_err}")
+                mined = json.loads(mine["content"][0]["text"])
+                break
+
+            self.assertIsNotNone(
+                mined,
+                f"could not start dense mine on {tname}@{tx},{ty}: {last_err}",
+            )
+            assert mined is not None
+            self.assertTrue(mined.get("ok"), mined)
+            self.assertIn(mined.get("status"), {"mining", "moving"})
+
+            settled = False
+            for _ in range(40):
+                time.sleep(0.5)
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                if st.get("isError"):
+                    continue
+                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not agent.get("mining") and not agent.get("moving"):
+                    settled = True
+                    break
+            self.assertTrue(settled, "dense tree mine job did not settle")
+
+            after_obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": tx,
+                        "y": ty,
+                        "radius": 1.5,
+                        "name": tname,
+                        "limit": 10,
+                    },
+                },
+            )["result"]
+            self.assertFalse(after_obs.get("isError"), after_obs)
+            after_ents = json.loads(after_obs["content"][0]["text"]).get("entities") or []
+            living = [
+                e
+                for e in after_ents
+                if e.get("name") == tname and "stump" not in str(e.get("name") or "")
+            ]
+            self.assertEqual(
+                living, [], f"living {tname} still present after dense mine"
+            )
+
+            inv_after = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_after.get("isError"), inv_after)
+            after_main = json.loads(inv_after["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            wood_after = _inv_count(after_main, "wood")
+            self.assertGreater(
+                wood_after, wood_before, "dense tree mine should gain wood"
+            )
+            print(
+                f"[live] #632 dense mine felled {tname}@{tx},{ty} "
+                f"wood {wood_before}→{wood_after}"
+            )
         finally:
             session.close()
 

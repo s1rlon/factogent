@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.57"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.58"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -496,8 +496,8 @@ TOOLS: list[dict[str, Any]] = [
             "near last position (nil unit_number on Factorio 2.1 "
             "resources/trees/piles). Requires can_reach_entity else out of range "
             f"(vanilla resource_reach ≈{CHARACTER_RESOURCE_REACH_DISTANCE} for "
-            f"ore; reach_distance {CHARACTER_REACH_DISTANCE} for trees/buildings/"
-            "piles) — compose move first. Optional move {x,y} is a shim over "
+            f"ore/trees/rocks; reach_distance {CHARACTER_REACH_DISTANCE} for "
+            "buildings/piles) — compose move first. Optional move {x,y} is a shim over "
             "shared walk then mines if in range (prefer standalone move for "
             "explore; same sync invalid destination check). No teleport; no "
             "amount/loot count. Find coords with observe → world-state first."

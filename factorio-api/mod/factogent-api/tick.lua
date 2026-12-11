@@ -219,10 +219,8 @@ function tick.register()
           storage.agent_last_error = "out of range"
           util.flog("mine target out of range tick=" .. tostring(game.tick))
         else
-          local pos = { x = target.position.x, y = target.position.y }
+          local pos = mine.select_mining_target(character, target)
           job.position = pos
-          character.update_selected_entity(pos)
-          character.mining_state = { mining = true, position = pos }
         end
       end
     end
