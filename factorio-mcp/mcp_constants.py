@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.35"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.36"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -46,7 +46,8 @@ SERVER_INSTRUCTIONS = (
     "Crafter output is take-only — insert into furnace/assembler/silo output returns "
     "cannot insert; chests still use output as their inventory key. Feed labs with "
     "insert inventory=input; browse techs with get_research (filter current/queued/"
-    "locked/researched/available — each row has prerequisites + science_cost); queue "
+    "locked/researched/available — each row has prerequisites + science_cost and "
+    "optional research_trigger for 2.1 / Space Age unlocks); queue "
     "with set_research; poll get_state.forces[] or get_research for progress. "
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable, "
     "prefix, or exact name); each row has unlock_path + craft recipes + place_cost — "
@@ -474,8 +475,10 @@ TOOLS: list[dict[str, Any]] = [
             "List force-player technologies with filter current/queued/locked/"
             "researched/available (string or array; OR across values; default "
             "current+queued+available). Each row includes prerequisites and "
-            "science_cost (count/energy/ingredients). Optional name narrows to one "
-            "tech. Prefer over guessing the tech tree; progress also on get_state."
+            "science_cost (count/energy/ingredients); optional research_trigger "
+            "(type + item/entity/count as the engine exposes) for 2.1 / Space Age "
+            "trigger techs. Optional name narrows to one tech. Prefer over guessing "
+            "the tech tree; progress also on get_state."
         ),
         "inputSchema": {
             "type": "object",

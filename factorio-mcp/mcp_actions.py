@@ -183,6 +183,9 @@ def _normalize_research_lists(obj: dict[str, Any]) -> None:
         cost = tech.get("science_cost")
         if isinstance(cost, dict):
             _normalize_empty_list_field(cost, "ingredients")
+        trigger = tech.get("research_trigger")
+        if isinstance(trigger, dict):
+            _normalize_empty_list_field(trigger, "entities")
 
 
 def _normalize_item_lists(obj: dict[str, Any]) -> None:
