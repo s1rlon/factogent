@@ -47,7 +47,7 @@ Do **not** mint per-tier tip IDs (`small-electric-pole-*`, `boiler-*`) or surfac
 |---|---|
 | `out of range` | **`move`** closer; retry place/insert |
 | `missing items` | Craft/gather pump, boiler, engine, pipe, pole, or fuel; never invent |
-| `cannot place` | Re-`inspect_terrain` / **`place_preview`**; pick another coast or land tile; do not blind-probe |
+| `cannot place: …` / bare `cannot place` | Re-`inspect_terrain` / **`place_preview`** (`reason` when present); pick another coast or land tile — see **`coordinates-and-terrain`**; do not blind-probe |
 | `place_preview` green but `place` fails | Preview ignores inventory and build reach — gather items and **`move`** in range |
 | empty live fluid / `no_input_fluid` | No water/steam yet — check pump facing (intake to water), pipes on connection **`target_position`** abuts (not port `position`), use box **`filter`** / **`flow_direction`** to pick the water box; never invent fluid |
 | `cannot place` / `placeable: false` on connection `position` | Port tile is inside the footprint — **`place`/`place_preview`** on **`target_position`** instead |

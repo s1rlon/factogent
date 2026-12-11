@@ -4,6 +4,7 @@
 local util = require("util")
 local agent = require("agent")
 local ground_items = require("ground_items")
+local place_cannot_place = require("place_cannot_place")
 
 local place = {}
 
@@ -85,7 +86,10 @@ function place.run(args)
     force = place_force,
     build_check_type = defines.build_check_type.manual,
   }) then
-    return util.err_result("cannot place")
+    -- Engine boolean reject → classify character / occupied / terrain (#506).
+    return util.err_result(
+      place_cannot_place.place_error(surface, ename, pos, direction_name, character)
+    )
   end
 
   local removed = inv.remove({ name = item_name, count = item_count })
@@ -104,7 +108,9 @@ function place.run(args)
   })
   if not entity then
     inv.insert({ name = item_name, count = item_count })
-    return util.err_result("cannot place")
+    return util.err_result(
+      place_cannot_place.place_error(surface, ename, pos, direction_name, character)
+    )
   end
 
   -- Vanilla hand-place vacuum: collect item-entity piles inside the new collision.
