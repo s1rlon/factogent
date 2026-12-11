@@ -38,7 +38,7 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 
 ### Entity → tile mapping and collision footprints
 
-1. **`get_item`** `name=<item>` when `place_result` is set → read **`tile_width`** / **`tile_height`**. Same fields appear on **`observe`** entity rows. Never assume “everything is 3×3.”
+1. **`get_item`** `name=<item>` when `place_result` is set → read **`tile_width`** / **`tile_height`**, and when present **`collision_box`** / **`selection_box`** (`left_top` / `right_bottom` relative to center) for actual clearance extents — tile ints alone can understate the box. Same tile dims + boxes appear on **`observe`** entity rows (observe boxes rotate for **cardinal** live `direction` only; diagonal/16-way leave north-reference; **mirroring not applied**). Never assume “everything is 3×3.”
 2. Footprint is the integer tile rectangle the building occupies for placement/clearance. From a live snapped center `(cx,cy)` and dims `tw`×`th`: occupied tiles are **`floor(cx - tw/2) .. floor(cx - tw/2) + tw - 1`** (same for `y` / `th`). The world-space NW of that rectangle is approximately `(cx - tw/2, cy - th/2)` — use it only to reason about clearance, **never** as the `place` argument.
 3. **Collision** is stricter than the full tile square (buildings leave a small border so the character can slip beside them) — do not invent `collision_box` math; treat live footprint + **`place_preview`** / **`cannot place`** as SoT.
 4. Clearance: **`observe`** the planned rectangle; ensure overlapping tiles are free of **blocking** entities (living trees, rocks, machines, belts, poles, pipes, …). Multi-tile machines need every tile of the footprint clear — aiming the center alone is not enough if a corner is blocked. Felled-tree `*-stump` **`type=corpse`** remnants (**`chop-tree`**) are **not** blockers — **`place`** / **`place_preview`** can succeed on that tile. To remove a **placed** blocker you own, **`mine`** it (expected pickup/deconstruct — belts, inserters, poles, pipes, machines, …; see **`pickup-placed-entities`**), then re-`place` if rearranging. Do **not** invent a separate deconstruct tool. **Stand outside** the footprint when placing (character on the pad → `cannot place` even when preview looks green).
@@ -82,7 +82,7 @@ Need correct tile aim, clearance, port vs body position, walkability, or charted
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and the character body — gather items, move closer but **off** the pad; re-read snapped place/`observe` position after a successful place |
 | empty `inspect_terrain` / no `find_nearest` `hit` | Fog or nothing charted — **`move`** to explore; not an invented resource |
 | `unreachable` / `stuck` (async on `get_state`) | Path failed after accept — re-inspect terrain, pick another goal |
-| ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position`; MCP **`rotate`** / **`flip`** then re-`observe` (prefer over re-place) |
+| ports miss after place | Wrong facing/tile — re-`observe` live `drop_position` / `pickup_position` / fluidboxes; MCP **`rotate`** / **`flip`** then re-`observe` when the engine allows (prefer over re-place). Before the next place, read **`get_item` → `orientation`** (`fluid_ports_by_direction` / `inserter` / `belt`) so `place.direction` is chosen correctly — some entities (e.g. steam-engine) cannot reorient after place |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
 

@@ -3613,6 +3613,94 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertTrue(bad.get("isError", False), bad)
             self.assertEqual(bad["content"][0]["text"], "bad arguments")
+
+            # Pre-place orientation (#546): fluids / inserter / belt.
+            for iname, expect_key in (
+                ("steam-engine", "fluid_ports_by_direction"),
+                ("boiler", "fluid_ports_by_direction"),
+                ("burner-inserter", "inserter"),
+                ("transport-belt", "belt"),
+                ("small-electric-pole", "electric_pole"),
+            ):
+                ori_res = session.request(
+                    "tools/call",
+                    {"name": "get_item", "arguments": {"name": iname}},
+                )["result"]
+                self.assertFalse(ori_res.get("isError", False), (iname, ori_res))
+                ori_row = (json.loads(ori_res["content"][0]["text"]).get("items") or [None])[0]
+                self.assertIsInstance(ori_row, dict, iname)
+                orientation = ori_row.get("orientation")
+                self.assertIsInstance(orientation, dict, ori_row)
+                self.assertEqual(orientation.get("reference_direction"), "north")
+                self.assertIs(orientation.get("reference_mirroring"), False)
+                self.assertIn(expect_key, orientation, orientation)
+                if expect_key == "fluid_ports_by_direction":
+                    by_dir = orientation["fluid_ports_by_direction"]
+                    self.assertIsInstance(by_dir, dict, by_dir)
+                    for cardinal in ("north", "east", "south", "west"):
+                        self.assertIn(cardinal, by_dir, by_dir)
+                        self.assertIsInstance(by_dir[cardinal], list, by_dir)
+                        self.assertGreaterEqual(len(by_dir[cardinal]), 1, (iname, cardinal))
+                elif expect_key == "inserter":
+                    ins = orientation["inserter"]
+                    self.assertIsInstance(ins.get("pickup"), dict, ins)
+                    self.assertIsInstance(ins.get("drop"), dict, ins)
+                elif expect_key == "belt":
+                    self.assertEqual(
+                        orientation["belt"].get("items_move"), "place_direction", orientation
+                    )
+                elif expect_key == "electric_pole":
+                    pole = orientation["electric_pole"]
+                    self.assertIsInstance(pole.get("supply_area_distance"), (int, float), pole)
+                    self.assertIsInstance(pole.get("supply_area_span"), (int, float), pole)
+                    self.assertAlmostEqual(
+                        float(pole["supply_area_span"]),
+                        float(pole["supply_area_distance"]) * 2,
+                        places=5,
+                    )
+                    self.assertIsInstance(pole.get("maximum_wire_distance"), (int, float), pole)
+                    self.assertGreater(float(pole["maximum_wire_distance"]), 0, pole)
+                    self.assertEqual(
+                        pole.get("wire_connects_within"),
+                        "min_maximum_wire_distance",
+                        pole,
+                    )
+                    self.assertNotIn("wire_reach", pole)
+                    self.assertNotIn("max_wire_distance", pole)
+
+            # Non-orientable placeable omits orientation (or lacks fluid/inserter/belt).
+            furnace_res = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "stone-furnace"}},
+            )["result"]
+            self.assertFalse(furnace_res.get("isError", False), furnace_res)
+            furnace_row = (json.loads(furnace_res["content"][0]["text"]).get("items") or [None])[0]
+            furnace_ori = (furnace_row or {}).get("orientation")
+            if isinstance(furnace_ori, dict):
+                self.assertNotIn("fluid_ports_by_direction", furnace_ori)
+                self.assertNotIn("inserter", furnace_ori)
+                self.assertNotIn("belt", furnace_ori)
+
+            # Placeable boxes: collision_box / selection_box with left_top / right_bottom.
+            for box_name in ("stone-furnace", "assembling-machine-1", "transport-belt"):
+                box_res = session.request(
+                    "tools/call",
+                    {"name": "get_item", "arguments": {"name": box_name}},
+                )["result"]
+                self.assertFalse(box_res.get("isError", False), (box_name, box_res))
+                box_row = (json.loads(box_res["content"][0]["text"]).get("items") or [None])[0]
+                self.assertIsInstance(box_row, dict, box_name)
+                for key in ("collision_box", "selection_box"):
+                    box = box_row.get(key)
+                    self.assertIsInstance(box, dict, (box_name, key, box_row))
+                    for corner in ("left_top", "right_bottom"):
+                        pt = box.get(corner)
+                        self.assertIsInstance(pt, dict, (box_name, key, corner))
+                        self.assertIsInstance(pt.get("x"), (int, float), pt)
+                        self.assertIsInstance(pt.get("y"), (int, float), pt)
+                    self.assertLess(box["left_top"]["x"], box["right_bottom"]["x"], box)
+                    self.assertLess(box["left_top"]["y"], box["right_bottom"]["y"], box)
+
             print("[live] get_item catalog ok")
         finally:
             session.close()

@@ -33,6 +33,14 @@ class FluidBoxRef:
 
 
 @dataclass(frozen=True)
+class BoundingBoxRef:
+    """Prototype-style collision_box / selection_box (#550)."""
+
+    left_top: Position
+    right_bottom: Position
+
+
+@dataclass(frozen=True)
 class EntityRef:
     name: str
     position: Position
@@ -49,6 +57,10 @@ class EntityRef:
     fluidboxes: tuple[FluidBoxRef, ...] | None = None
     tile_width: int | None = None
     tile_height: int | None = None
+    collision_box: BoundingBoxRef | None = None
+    selection_box: BoundingBoxRef | None = None
+    # Catalog orientation blob from placeable_orientation (#546/#550); opaque dict.
+    orientation: dict | None = None
 
 
 @dataclass(frozen=True)

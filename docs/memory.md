@@ -72,6 +72,7 @@ Canonical staging bodies:
 - [`staging-mcp-set-recipe-assembling-machine.md`](staging-mcp-set-recipe-assembling-machine.md) → ingest as `decisions/mcp-set-recipe-assembling-machine.md` (MCP `set_recipe` assembling-machines only; furnaces via `insert` #253).
 - [`staging-parameterized-miner-skill.md`](staging-parameterized-miner-skill.md) → ingest as `decisions/parameterized-miner-skill.md` (one parameterized `setup-mining-drill` skill #182; not per-type burner/electric).
 - [`staging-get-item-catalog.md`](staging-get-item-catalog.md) → ingest as `decisions/get-item-catalog.md` (item browser unlock/craft/place cost #258 vs live craftable #134).
+- [`staging-get-item-placeable-orientation.md`](staging-get-item-placeable-orientation.md) → ingest as `decisions/get-item-placeable-orientation.md` (get_item `orientation` fluids/inserter/belt pre-place #546; steam-engine stamp-time facing #545).
 - [`staging-ping-exposes-loaded-mod-version.md`](staging-ping-exposes-loaded-mod-version.md) → ingest as `decisions/ping-exposes-loaded-mod-version.md` (`ping.mod_version` + missing-remote map #266; complements #224 `mcp_version`).
 - [`staging-qa-fresh-known-world-at-start.md`](staging-qa-fresh-known-world-at-start.md) → ingest as `decisions/qa-fresh-known-world-at-start.md` (QA Start fresh disposable save + fail-closed baseline #284).
 - [`staging-mcp-chat-tool.md`](staging-mcp-chat-tool.md) → ingest as `decisions/mcp-chat-tool.md` (intentional MCP `chat` / `[Clanker]` outbox #293 vs #262 announce).
@@ -241,6 +242,7 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for observe fluidbox `target_position` (#491): [`staging-observe-fluidbox-target-position.md`](staging-observe-fluidbox-target-position.md) → `decisions/observe-fluidbox-target-position.md`
 - Staging for observe fluidbox `filter` / `flow_direction` / nested shape (#500): [`staging-observe-fluidbox-filter-flow.md`](staging-observe-fluidbox-filter-flow.md) → `decisions/observe-fluidbox-filter-flow.md`
 - Staging for MCP rotate/flip orientation (#501): [`staging-mcp-rotate-flip-orientation.md`](staging-mcp-rotate-flip-orientation.md) → `decisions/mcp-rotate-flip-orientation.md`
+- Staging for get_item placeable orientation (#546): [`staging-get-item-placeable-orientation.md`](staging-get-item-placeable-orientation.md) → `decisions/get-item-placeable-orientation.md`
 - Staging for engine-backed `place_preview` / offshore-pump place validity (#369): [`staging-offshore-pump-place-validity.md`](staging-offshore-pump-place-validity.md) → `decisions/offshore-pump-place-validity.md`
 - Staging for tree-safe mine default duration (#390): [`staging-tree-mine-duration.md`](staging-tree-mine-duration.md) → `decisions/tree-mine-duration.md`
 - Staging for move goal validation polish (#387/#389): [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → `decisions/move-goal-validation-polish.md`
