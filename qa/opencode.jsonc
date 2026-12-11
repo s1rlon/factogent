@@ -33,6 +33,9 @@
         { "action": "*", "resource": "*", "effect": "deny" },
         { "action": "factorio_*", "resource": "*", "effect": "allow" },
         { "action": "memory_*", "resource": "*", "effect": "allow" },
+        // #576: direct ai-memory MCP (root opencode.jsonc, codemode: false)
+        // registers tools as ai-memory_<tool>; memory_* alone never matches.
+        { "action": "ai-memory_*", "resource": "*", "effect": "allow" },
         { "action": "skill", "resource": "*", "effect": "allow" },
         { "action": "read", "resource": "qa/*", "effect": "allow" },
         { "action": "read", "resource": "instructions.md", "effect": "allow" },

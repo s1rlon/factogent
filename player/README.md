@@ -53,7 +53,7 @@ cd player
 opencode mcp list
 ```
 
-Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm allowlisted skills are listed/loadable (`skill` tool → burner + red-science + `goal-stack` / `critic-check` / `file-player-feedback`), and that a `memory_*` tool (e.g. `memory_query` / `memory_briefing`) is callable under lockdown against **`player` / `session1`** (not delivery `factogent`). Cloud builds usually lack OpenCode and **must not** tunnel LAN memory; run this locally.
+Expect `factorio` connected. On some OpenCode builds (e.g. 2.4.5) `mcp list` can show empty even when the server is attached — confirm with a real `factorio_ping` / `factorio_get_state` tool call if the list looks blank ([#56](https://github.com/s1rlon/factogent/issues/56)). Locally, confirm allowlisted skills are listed/loadable (`skill` tool → burner + red-science + `goal-stack` / `critic-check` / `file-player-feedback`), and that an `ai-memory_*` tool (e.g. `ai-memory_memory_query` / `ai-memory_memory_briefing` — direct registration, #576) is callable under lockdown against **`player` / `session1`** (not delivery `factogent`; pass `workspace`/`project` explicitly — scope-omitted calls silently resolve to the root scope). Cloud builds usually lack OpenCode and **must not** tunnel LAN memory; run this locally.
 
 ## Other MCP clients
 
