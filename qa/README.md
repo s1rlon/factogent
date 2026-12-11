@@ -109,13 +109,14 @@ Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, narrow **`rea
 
 #### Commands that work
 
-Scannable SoT lives in [`instructions.md` → Commands that work](instructions.md#commands-that-work). Copy these shapes:
+Scannable SoT lives in [`instructions.md` → Commands that work](instructions.md#commands-that-work). Copy these shapes (**one shell argv per call** — no `;` / `&&` / `|`):
 
 ```text
 # OpenCode read — file path required (qa/*); bare qa / qa/ DENIES
 qa/instructions.md
 gh auth status
 gh --version
+date -u                                          # UTC only; bare date / echo DENIES
 python3 ../skill-library/file-player-feedback/create_issue.py --label bug --title "…" --body "…"
 gh issue create --repo s1rlon/factogent --label player-feedback --label bug --title "…" --body "…"  # one line
 gh issue view <N> --repo s1rlon/factogent …
@@ -123,7 +124,7 @@ gh issue list --repo s1rlon/factogent --label qa   # BOTH flags required; bare l
 python3 ../factorio-api/rcon_client.py '…'         # per-feature fixture / milestone-run verify-only
 ```
 
-OpenCode `read` needs a **file** path (`qa/instructions.md` works; bare `qa` / `qa/` is denied — allowlist is `qa/*` only). `gh issue list` without **`--repo s1rlon/factogent` and `--label qa`** is denied. Create: no heredoc / `$(cat)` / `\` continuations under OpenCode.
+OpenCode `read` needs a **file** path (`qa/instructions.md` works; bare `qa` / `qa/` is denied — allowlist is `qa/*` only). `gh issue list` without **`--repo s1rlon/factogent` and `--label qa`** is denied. Create: no heredoc / `$(cat)` / `\` continuations under OpenCode. **`permission.rejected: shell` = shape mismatch**, not “gh broken” — see [On permission.rejected](instructions.md#on-permissionrejected-shell-566); retry one allowlisted single (#566).
 
 ### 3. Cloud Grok (common PM launch path)
 
