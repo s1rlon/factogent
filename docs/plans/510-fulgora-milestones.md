@@ -14,7 +14,7 @@ Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) with th
 - Append `fulgora-em-plant-online`, `fulgora-superconductor-online`, and `electromagnetic-science-automated` to `goal-stack/milestones.py` (append-only).
 - Add live-MCP predicates in `critic/fulgora.py` (or shared `critic/planets.py`; wired into `critic/predicates.py`):
   - **`fulgora-em-plant-online`:** player-force non-ghost `electromagnetic-plant` (`status` not in `("no_recipe", "no_power")`, `working`/`full_output` or non-empty `output`) + `recycler` + lightning attractor (`lightning-rod` or `lightning-collector`).
-  - **`fulgora-superconductor-online`:** active `electromagnetic-plant` or `recycler` + `superconductor`, `supercapacitor`, or `holmium-plate` (`count >= 1`, specifically requiring `superconductor` or `supercapacitor` in machine/chest `output` via `get_entity_inventory`; never character hand inventory).
+  - **`fulgora-superconductor-online`:** active `electromagnetic-plant` or `recycler` + **`superconductor` or `supercapacitor`** (`count >= 1`) in a machine or chest `output` via `get_entity_inventory` (`holmium-plate` is diagnostic-only and alone does **not** pass; never character hand inventory).
   - **`electromagnetic-science-automated`:** `electromagnetic-science-pack` (`count >= 1`) in `lab` `input` / machine or chest `output`, **or** EM-pack tech active/researched via `pack_research_active_or_done`.
 - Offline positive + anti-cheat negative fixture tests in `goal-stack/`, `critic/`, and `factorio-mcp/test_smoke_goal_critic.py`.
 - Update `goal-stack/README.md`, `critic/README.md`, `docs/architecture.md`, and `docs/milestones.md`.
@@ -42,7 +42,7 @@ Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) with th
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** recorded for `#510`.
 - [ ] `goal-stack/` appends all 3 Fulgora IDs without renumbering prior milestones.
-- [ ] Critic predicates use live MCP JSON only (never achievements) and reject ghosts, wrong force, unpowered EM plants, missing attractors/recyclers, and hand-only superconductors or packs.
+- [ ] Critic predicates use live MCP JSON only (never achievements) and reject ghosts, wrong force, unpowered EM plants, missing attractors/recyclers, `holmium-plate`-only outputs without `superconductor`/`supercapacitor`, and hand-only superconductors or packs.
 - [ ] SI `critic-check` updated; how-skills untouched; Offline CI green; PR ≪ 500 lines net.
 
 ## Risks / open questions

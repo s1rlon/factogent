@@ -85,10 +85,10 @@ Each post-Nauvis planet follows a three-gate progression: **Planet Crafter → P
 
 | Planet / Stage | 1. Planet Crafter | 2. Planet End Resource | 3. Planet Science Pack / Endgame |
 |---|---|---|---|
-| **5a — Vulcanus** | `vulcanus-foundry-online` (`foundry` + lava `offshore-pump`) | `vulcanus-tungsten-online` (`big-mining-drill` → `tungsten-plate` / `tungsten-carbide`) | `metallurgic-science-automated` (`metallurgic-science-pack`) |
-| **5b — Fulgora** | `fulgora-em-plant-online` (`electromagnetic-plant` + `recycler` + lightning attractor) | `fulgora-superconductor-online` (`holmium-plate` + `superconductor` / `supercapacitor`) | `electromagnetic-science-automated` (`electromagnetic-science-pack`) |
-| **5c — Gleba** | `gleba-biochamber-online` (nutrient-fueled `biochamber` + `agricultural-tower`) | `gleba-carbon-fiber-online` (`carbon-fiber` / `bioflux` in machine output) | `agricultural-science-automated` (`agricultural-science-pack`) |
-| **5d — Aquilo** | `aquilo-cryogenic-plant-online` (thawed `cryogenic-plant` + heat source + `heat-pipe`) | `aquilo-quantum-processor-online` (`lithium-plate` + `quantum-processor` — proves 4-planet logistics) | `cryogenic-science-automated` (`cryogenic-science-pack`) |
+| **5a — Vulcanus** | `vulcanus-foundry-online` (`foundry` + lava `offshore-pump`) | `vulcanus-tungsten-online` (`big-mining-drill` → `tungsten-plate` or `tungsten-carbide`) | `metallurgic-science-automated` (`metallurgic-science-pack`) |
+| **5b — Fulgora** | `fulgora-em-plant-online` (`electromagnetic-plant` + `recycler` + lightning attractor) | `fulgora-superconductor-online` (`superconductor` or `supercapacitor` in machine/chest output; `holmium-plate` diagnostic-only) | `electromagnetic-science-automated` (`electromagnetic-science-pack`) |
+| **5c — Gleba** | `gleba-biochamber-online` (nutrient-fueled `biochamber` + `agricultural-tower`) | `gleba-carbon-fiber-online` (`carbon-fiber` in machine/chest output; `bioflux` diagnostic-only) | `agricultural-science-automated` (`agricultural-science-pack`) |
+| **5d — Aquilo** | `aquilo-cryogenic-plant-online` (thawed `cryogenic-plant` + heat source + `heat-pipe`) | `aquilo-quantum-processor-online` (`quantum-processor` in machine/chest output; `lithium-plate` diagnostic-only — proves 4-planet logistics) | `cryogenic-science-automated` (`cryogenic-science-pack`) |
 | **5e — Endgame** | `fusion-power-online` (`fusion-reactor` + `fusion-generator`) | *(optional post-edge: promethium)* | `victory` (Solar System Edge — live game-state win, never achievements) |
 
 ## Delivery slice breakdown

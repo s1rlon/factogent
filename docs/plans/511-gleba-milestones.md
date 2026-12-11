@@ -14,7 +14,7 @@ Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) with th
 - Append `gleba-biochamber-online`, `gleba-carbon-fiber-online`, and `agricultural-science-automated` to `goal-stack/milestones.py` (append-only).
 - Add live-MCP predicates in `critic/gleba.py` (or shared `critic/planets.py`; wired into `critic/predicates.py`):
   - **`gleba-biochamber-online`:** player-force non-ghost `biochamber` (`status` not in `("no_recipe", "no_fuel")`, `working`/`full_output` or non-empty `output` with `nutrients` fuel hint) + player-force `agricultural-tower`.
-  - **`gleba-carbon-fiber-online`:** active `biochamber` (or configured assembling machine) + `carbon-fiber` (`count >= 1`) in machine/chest `output` via `get_entity_inventory` (never character hand inventory; optional `bioflux` diagnostic detail).
+  - **`gleba-carbon-fiber-online`:** active `biochamber` (or configured assembling machine) + **`carbon-fiber`** (`count >= 1`) in machine/chest `output` via `get_entity_inventory` (`bioflux` is diagnostic-only and alone does **not** pass; never character hand inventory).
   - **`agricultural-science-automated`:** `agricultural-science-pack` (`count >= 1`) in `lab` `input` / machine or chest `output`, **or** agricultural-pack tech active/researched via `pack_research_active_or_done`.
 - Offline positive + anti-cheat negative fixture tests in `goal-stack/`, `critic/`, and `factorio-mcp/test_smoke_goal_critic.py`.
 - Update `goal-stack/README.md`, `critic/README.md`, `docs/architecture.md`, and `docs/milestones.md`.
@@ -42,7 +42,7 @@ Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) with th
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** recorded for `#511`.
 - [ ] `goal-stack/` appends all 3 Gleba IDs without renumbering prior milestones.
-- [ ] Critic predicates use live MCP JSON only (never achievements) and reject ghosts, wrong force, unfueled/unconfigured biochambers, missing agricultural towers, and hand-only carbon fiber or packs.
+- [ ] Critic predicates use live MCP JSON only (never achievements) and reject ghosts, wrong force, unfueled/unconfigured biochambers, missing agricultural towers, `bioflux`-only outputs without `carbon-fiber`, and hand-only carbon fiber or packs.
 - [ ] SI `critic-check` updated; how-skills untouched; Offline CI green; PR ≪ 500 lines net.
 
 ## Risks / open questions

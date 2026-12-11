@@ -14,7 +14,7 @@ Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) with th
 - Append `aquilo-cryogenic-plant-online`, `aquilo-quantum-processor-online`, and `cryogenic-science-automated` to `goal-stack/milestones.py` (append-only).
 - Add live-MCP predicates in `critic/aquilo.py` (or shared `critic/space_age.py`; wired into `critic/predicates.py`):
   - **`aquilo-cryogenic-plant-online`:** player-force non-ghost `cryogenic-plant` thawed and active (`status` not in `("frozen", "no_recipe", "no_power")`, `working`/`full_output` or non-empty `output`/fluidbox) + heat source (`heating-tower` or `nuclear-reactor`) + `heat-pipe`.
-  - **`aquilo-quantum-processor-online`:** thawed active `cryogenic-plant` (or electromagnetic/assembling crafter) + `quantum-processor` (`count >= 1`) in machine/chest `output` via `get_entity_inventory` (optional `lithium-plate` diagnostic; never character hand inventory — proves 4-planet logistics).
+  - **`aquilo-quantum-processor-online`:** thawed active `cryogenic-plant` (or electromagnetic/assembling crafter) + **`quantum-processor`** (`count >= 1`) in machine/chest `output` via `get_entity_inventory` (`lithium-plate` is diagnostic-only and alone does **not** pass; never character hand inventory — proves 4-planet logistics).
   - **`cryogenic-science-automated`:** `cryogenic-science-pack` (`count >= 1`) in `lab` `input` / machine or chest `output`, **or** cryogenic-pack tech active/researched via `pack_research_active_or_done`.
 - Offline positive + anti-cheat negative fixture tests in `goal-stack/`, `critic/`, and `factorio-mcp/test_smoke_goal_critic.py`.
 - Update `goal-stack/README.md`, `critic/README.md`, `docs/architecture.md`, and `docs/milestones.md`.
@@ -42,7 +42,7 @@ Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) with th
 
 - [ ] Auditor **`Plan signoff: SIGNOFF`** recorded for `#512`.
 - [ ] `goal-stack/` appends all 3 Aquilo IDs without renumbering prior milestones.
-- [ ] Critic predicates use live MCP JSON only (never achievements) and reject `frozen` plants, missing heat sources/heat pipes, ghosts, wrong force, and hand-only quantum processors or packs.
+- [ ] Critic predicates use live MCP JSON only (never achievements) and reject `frozen` plants, missing heat sources/heat pipes, ghosts, wrong force, `lithium-plate`-only outputs without `quantum-processor`, and hand-only quantum processors or packs.
 - [ ] SI `critic-check` updated; how-skills untouched; Offline CI green; PR ≪ 500 lines net.
 
 ## Risks / open questions
