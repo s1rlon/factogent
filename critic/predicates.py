@@ -18,6 +18,10 @@ from midgame import (
     check_defense_automated,
     check_robotics_online,
 )
+from nauvis_exit import (
+    check_rocket_silo_active,
+    check_space_science_online,
+)
 from research import (
     current_research_name,
     lab_input_pack_count,
@@ -215,6 +219,8 @@ PREDICATES = {
     "chemical-science-automated": check_chemical_science_automated,
     "defense-automated": check_defense_automated,
     "robotics-online": check_robotics_online,
+    "rocket-silo-active": check_rocket_silo_active,
+    "space-science-online": check_space_science_online,
 }
 
 
@@ -310,5 +316,19 @@ def evaluate_milestone(
             observe=observe,
             observe_counts=observe_counts,
             entity_inventories=entity_inventories,
+        )
+    if milestone_id == "rocket-silo-active":
+        return check_rocket_silo_active(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+        )
+    if milestone_id == "space-science-online":
+        return check_space_science_online(
+            observe=observe,
+            observe_counts=observe_counts,
+            entity_inventories=entity_inventories,
+            research=research,
+            state=state,
         )
     return CheckResult(ok=False, check=milestone_id, detail={"error": "unknown milestone"})

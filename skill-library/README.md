@@ -77,8 +77,8 @@ Canonical shape for **how-skills** (mechanic tutorials). Keep one predictable sk
 
 | ID | Purpose |
 |---|---|
-| `goal-stack` | **SI only** — curriculum / what’s next; compose how-skills; verify with `critic-check` + live MCP (#12/#13/#252/#290/#459/#461/#462; [#451](https://github.com/s1rlon/factogent/issues/451)) |
-| `critic-check` | **SI only** — verify active milestone from live MCP state (#12/#13/#252/#290/#459/#461/#462; never achievements / memory-as-pass) |
+| `goal-stack` | **SI only** — curriculum / what’s next; compose how-skills; verify with `critic-check` + live MCP (#12/#13/#252/#290/#459/#461/#462/#464; [#451](https://github.com/s1rlon/factogent/issues/451)) |
+| `critic-check` | **SI only** — verify active milestone from live MCP state (#12/#13/#252/#290/#459/#461/#462/#464; never achievements / memory-as-pass) |
 | `file-player-feedback` | How to run allowlisted `gh issue create --repo s1rlon/factogent` for wrong instructions / missing-broken tools (#184) |
 
 Completion **`player/`** (top-level human-launched): deny-`*` except `factorio_*`, minimal `memory_*` (ai-memory global plugin → **`player` / `session1`** via `player/.ai-memory.toml`), these skill IDs (**add** new skills; do not replace the list), and one narrow shell allow (`gh issue create --repo s1rlon/factogent *`) — not `skill` / `shell` / `*` broadly. **`qa/`** (#185, **PM-spawned per-feature playtest worker**) is a **superset** (`skill` `*` + create/list/view `gh` for label `qa`; pin `qa` / `session1`); `qa/opencode.jsonc` is that allowlist SoT — no per-skill entry required for new skills. Memory may inform SI / learning continuity and `goal-stack` resume notes in the harness’s own scope only; **critic** and game facts stay **live** Factorio MCP only. Packages: [`goal-stack/`](../goal-stack/), [`critic/`](../critic/). Smokes: `smoke_burner_plates.py`, `smoke_goal_critic.py`, `smoke_red_science.py`, `smoke_lab_research.py`, `smoke_assembler_place.py`.

@@ -714,6 +714,116 @@ class TestCriticPredicates(unittest.TestCase):
         no_mall = [base[0], {"name": "construction-robot", "force": "player"}]
         self.assertFalse(evaluate_milestone("robotics-online", observe=_obs(entities=no_mall)).ok)
 
+    def test_rocket_silo_active(self) -> None:
+        # Working powered silo passes; powered silo with fed rocket-part ingredients passes.
+        working_silo = [{"name": "rocket-silo", "force": "player", "status": "working"}]
+        self.assertTrue(evaluate_milestone("rocket-silo-active", observe=_obs(entities=working_silo)).ok)
+
+        idle_silo = [{"name": "rocket-silo", "force": "player", "status": "no_ingredients"}]
+        silo_inv = {
+            "rocket-silo": {
+                "inventories": {"input": {"items": [{"name": "processing-unit", "count": 10}]}}
+            }
+        }
+        self.assertTrue(
+            evaluate_milestone(
+                "rocket-silo-active",
+                observe=_obs(entities=idle_silo),
+                entity_inventories=silo_inv,
+            ).ok
+        )
+
+        # Reject empty idle silo, unpowered silo, ghost silo, enemy silo, and hand-held ingredients.
+        self.assertFalse(
+            evaluate_milestone(
+                "rocket-silo-active",
+                observe=_obs(entities=idle_silo),
+                inventory=_inv(**{"processing-unit": 20, "rocket-fuel": 10}),
+            ).ok
+        )
+        no_power = [{"name": "rocket-silo", "force": "player", "status": "no_power"}]
+        self.assertFalse(
+            evaluate_milestone(
+                "rocket-silo-active",
+                observe=_obs(entities=no_power),
+                entity_inventories=silo_inv,
+            ).ok
+        )
+        ghost = [{"name": "rocket-silo", "force": "player", "ghost": True, "status": "working"}]
+        self.assertFalse(evaluate_milestone("rocket-silo-active", observe=_obs(entities=ghost)).ok)
+        enemy = [{"name": "rocket-silo", "force": "enemy", "status": "working"}]
+        self.assertFalse(evaluate_milestone("rocket-silo-active", observe=_obs(entities=enemy)).ok)
+
+    def test_space_science_online(self) -> None:
+        hub = [{"name": "space-platform-hub", "force": "player", "ghost": False}]
+        lab_space = {
+            "lab": {"inventories": {"input": {"items": [{"name": "space-science-pack", "count": 4}]}}}
+        }
+        # Pass via space-platform-hub + lab input or unloaded chest output or white-science tech.
+        self.assertTrue(
+            evaluate_milestone(
+                "space-science-online",
+                observe=_obs(entities=hub),
+                entity_inventories=lab_space,
+            ).ok
+        )
+        self.assertTrue(
+            evaluate_milestone(
+                "space-science-online",
+                state={"surface_count": 2},
+                entity_inventories={
+                    "steel-chest": {
+                        "inventories": {"output": {"items": [{"name": "space-science-pack", "count": 10}]}}
+                    }
+                },
+            ).ok
+        )
+        white_tech = {
+            "ok": True,
+            "current_research": "planet-discovery-vulcanus",
+            "research_progress": 0.1,
+            "technologies": [
+                {
+                    "name": "planet-discovery-vulcanus",
+                    "researched": False,
+                    "current": True,
+                    "science_cost": {
+                        "ingredients": [{"name": "space-science-pack", "amount": 1}]
+                    },
+                }
+            ],
+        }
+        self.assertTrue(
+            evaluate_milestone(
+                "space-science-online",
+                observe=_obs(entities=hub),
+                research=white_tech,
+            ).ok
+        )
+
+        # Reject Nauvis-only save (surface_count=1, no hub), ghost hub, or character-only packs.
+        self.assertFalse(
+            evaluate_milestone(
+                "space-science-online",
+                state={"surface_count": 1},
+                entity_inventories=lab_space,
+            ).ok
+        )
+        self.assertFalse(
+            evaluate_milestone(
+                "space-science-online",
+                observe=_obs(entities=[{"name": "space-platform-hub", "force": "player", "ghost": True}]),
+                entity_inventories=lab_space,
+            ).ok
+        )
+        self.assertFalse(
+            evaluate_milestone(
+                "space-science-online",
+                observe=_obs(entities=hub),
+                inventory=_inv(**{"space-science-pack": 50}),
+            ).ok
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

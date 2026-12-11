@@ -1,4 +1,4 @@
-"""Curriculum milestones through Tier 3 mid-game Nauvis (#459/#461/#462)."""
+"""Curriculum milestones through Tier 4 Nauvis exit (#459/#461/#462/#464)."""
 
 from __future__ import annotations
 
@@ -166,6 +166,20 @@ MILESTONES: tuple[Milestone, ...] = (
         summary="Player-force powered roboport + construction-robot in world/machine/chest inventory + configured mall assembler with inserter or logistic chest.",
         mcp_reads=("observe", "observe_counts", "get_entity_inventory"),
         burner_skills=("logistic-chest-roles", "craft-place-crafting-machine", "inserter-mechanics"),
+    ),
+    Milestone(
+        id="rocket-silo-active",
+        title="Rocket silo powered and producing parts",
+        summary="Player-force powered rocket-silo working or fed with processing-unit, low-density-structure, or rocket-fuel.",
+        mcp_reads=("observe", "observe_counts", "get_entity_inventory"),
+        burner_skills=("rocket-silo-and-launch", "advanced-crafting-intermediates", "concrete-and-engines"),
+    ),
+    Milestone(
+        id="space-science-online",
+        title="Space platform and space science online",
+        summary="Live space-platform-hub or multi-surface state with space-science-pack in lab/container inventory or white-science tech active/researched.",
+        mcp_reads=("get_state", "observe", "observe_counts", "get_entity_inventory", "get_research"),
+        burner_skills=("space-platform-basics", "cargo-landing-pad", "rocket-silo-and-launch", "lab-research-automation"),
     ),
 )
 
