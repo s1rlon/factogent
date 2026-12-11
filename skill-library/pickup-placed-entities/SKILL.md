@@ -41,10 +41,10 @@ Need to clear a tile, move a belt/inserter/pole/pipe run, fix a wrong placement,
 
 | Intent | Expected |
 |---|---|
-| Mine a belt / inserter / pole / pipe / machine you mean to move | Pickup — item in inventory; re-place |
-| Mine ore / piles **under** a drill footprint | Engine often selects the **covering machine** instead — accidental deconstruct. Hand-mine **adjacent uncovered** ore or **`drop_position`** piles only (`setup-mining-drill`) |
+| Mine a belt / inserter / pole / pipe / machine you mean to move | Pickup — item in inventory; re-place. Prefer **`name=<machine>`** / body aim |
+| Mine ore / piles **under** a drill **or assembler / other machine** footprint | Accidental deconstruct risk. After #575, sync **`blocked by entity (<name>)`** when find is the pile/resource under a covering building — do **not** mine. Hand-mine **adjacent uncovered** ore / piles only, or intentionally pick up the machine with **`name=<machine>`** |
 
-Do **not** file “mine destroyed my building” as a tool bug when you aimed a placed entity (or its footprint) on purpose or via under-building ore aim.
+Do **not** file “mine destroyed my building” as a tool bug when you aimed a placed entity (or its footprint) on purpose. Do **not** invent a second pickup tool when cover-reject fires.
 
 ## Errors
 
@@ -53,7 +53,8 @@ Do **not** file “mine destroyed my building” as a tool bug when you aimed a 
 | `out of range` | **`move`** within ≈10 tiles; retry |
 | `no resource` | Wrong aim / already gone / unminable remnant — re-`observe`; do not invent a pickup tool |
 | `unknown entity (use prototype…)` | Pass the live prototype from observe — not a type id |
-| inventory gained the building unexpectedly while “mining ore” | Under-footprint selection — stop; re-place the machine; mine uncovered tiles / drop piles only |
+| `blocked by entity (…)` | Pile/resource under a covering building — re-`observe`; clear differently or intentional pickup with machine **`name`** / body aim |
+| inventory gained the building unexpectedly while “mining ore” | Under-footprint selection (pre-cover-reject) — stop; re-place the machine; mine uncovered tiles / drop piles only |
 | `cannot place` after pickup | Footprint still blocked or wrong tile — **`coordinates-and-terrain`** / **`place_preview`**; leftover tree **stumps** are buildable (`chop-tree`) |
 
 No Lua, shell, or raw RCON. No goals / next milestones.

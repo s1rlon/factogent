@@ -10,6 +10,7 @@ from models import (
     EntityRef,
     FluidBoxConnectionRef,
     FluidBoxRef,
+    ItemStackRef,
     Observation,
     ObservationCounts,
     Position,
@@ -228,6 +229,10 @@ def _parse_entity(obj: Any) -> EntityRef:
             raise WorldStateError("missing or invalid field: move_speed")
         move_speed = raw_ms
 
+    stack = None
+    if "stack" in data and data.get("stack") is not None:
+        stack = _parse_item_stack(data.get("stack"))
+
     return EntityRef(
         name=name,
         position=_parse_position(data.get("position"), "position"),
@@ -248,7 +253,25 @@ def _parse_entity(obj: Any) -> EntityRef:
         selection_box=selection_box,
         orientation=orientation,
         move_speed=move_speed,
+        stack=stack,
     )
+
+
+def _parse_item_stack(obj: Any) -> ItemStackRef:
+    data = _require_dict(obj, "stack")
+    name = data.get("name")
+    if not isinstance(name, str) or not name:
+        raise WorldStateError("missing or invalid field: stack.name")
+    count = data.get("count")
+    if not isinstance(count, (int, float)) or isinstance(count, bool):
+        raise WorldStateError("missing or invalid field: stack.count")
+    count_i = int(count)
+    if count_i != count or count_i < 0:
+        raise WorldStateError("missing or invalid field: stack.count")
+    quality = data.get("quality")
+    if quality is not None and not isinstance(quality, str):
+        raise WorldStateError("missing or invalid field: stack.quality")
+    return ItemStackRef(name=name, count=count_i, quality=quality)
 
 
 def _parse_resource(obj: Any) -> ResourcePatch:

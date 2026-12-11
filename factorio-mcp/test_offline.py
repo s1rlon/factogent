@@ -1682,6 +1682,56 @@ class TestServer(unittest.TestCase):
         self.assertIn("drop_position", skill_drill)
         self.assertIn("Piles → **`mine`**", skill_drill)
 
+    def test_mine_cover_reject_and_observe_stack_contract(self) -> None:
+        """Static guard (#575): cover-reject + observe pile stack + skills."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        detail_lua = (mod_dir / "observe_entity_detail.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        skill_coords = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_pickup = (
+            ROOT / "skill-library" / "pickup-placed-entities" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_drill = (
+            ROOT / "skill-library" / "setup-mining-drill" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("function mine.covering_building", mine_lua)
+        self.assertIn("function mine.cover_reject_error", mine_lua)
+        self.assertIn('ttype ~= "item-entity" and ttype ~= "resource"', mine_lua)
+        self.assertIn("blocked by entity", mine_lua)
+        # Sync + pending-mine both guard.
+        self.assertIn("mine.covering_building(surface, force, target)", mine_lua)
+        self.assertIn(
+            "mine.covering_building(surface, character.force, target)", mine_lua
+        )
+        self.assertIn("mine.cover_reject_error(cover)", mine_lua)
+
+        self.assertIn('etype == "item-entity"', detail_lua)
+        self.assertIn("row.stack", detail_lua)
+        self.assertIn("valid_for_read", detail_lua)
+
+        self.assertIn("blocked by entity", docs_api)
+        self.assertIn("stack:", docs_api)
+        self.assertIn("#575", docs_api)
+        self.assertIn("blocked by entity", readme)
+        self.assertIn("stack", readme)
+
+        mine_tool = next(t for t in mod.TOOLS if t["name"] == "mine")
+        observe_tool = next(t for t in mod.TOOLS if t["name"] == "observe")
+        self.assertIn("blocked by entity", mine_tool["description"])
+        self.assertIn("stack", observe_tool["description"])
+
+        self.assertIn("blocked by entity", skill_coords)
+        self.assertIn("stack", skill_coords)
+        self.assertIn("blocked by entity", skill_pickup)
+        self.assertIn("assembler", skill_pickup.lower())
+        self.assertIn("blocked by entity", skill_drill)
+
     def test_move_destination_validation_contract(self) -> None:
         """Static guard (#321/#387/#389): tight sync accept + arrived before path."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"

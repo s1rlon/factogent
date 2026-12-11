@@ -32,7 +32,7 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
 6. Mined ore **dumps onto the ground** at the live observe **`drop_position`**. The drill **stalls after ~1 item** on that tile until the pile is cleared. Expected covers are **belt** or **chest** (not a furnace). Post-drop MCP verbs differ:
    - **Belt** — clears/moves ore off the tile. Belts have **no** MCP `fuel`/`input`/`output`; do **not** `take` / `get_entity_inventory` the belt.
    - **Chest** — ore enters chest inventory; `take` / `get_entity_inventory` with `output` on the chest.
-   Without a cover, hand-`mine` **adjacent uncovered ore** or **`mine` at `drop_position` piles** — **never** the tiles under the drill footprint (`tile_width`×`tile_height`). Piles → **`mine`** (not `take`).
+   Without a cover, hand-`mine` **adjacent uncovered ore** or **`mine` at `drop_position` piles** — **never** the tiles under the drill footprint (`tile_width`×`tile_height`). Piles → **`mine`** (not `take`). Sync **`blocked by entity`** means a pile/resource sits under a covering building (not only drills) — re-`observe`; do not invent a second pickup tool.
 
 ## Errors
 
@@ -42,6 +42,7 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
 | `missing items` | Mine/craft/gather the named item; never invent |
 | `no inventory` on drill `input`/`output` | Expected (esp. burner) — cover `drop_position` with belt/chest, or `mine` adjacent ore / `drop_position` piles (not under the drill) |
 | `no entity` on `take` at a ground pile | Expected — piles are not machine inventories; use **`mine`** |
+| `blocked by entity (…)` | Pile/resource under a covering building — re-`observe`; mine uncovered tiles / intentional machine pickup via **`pickup-placed-entities`** |
 | `no inventory` on a **belt** | Expected — belts are not MCP inventory machines; use chest `output` to read or take |
 | drill fueled/powered but only ~1 ore / no flow | Drop tile blocked — clear the ground pile or cover `drop_position` with belt/chest |
 | electric drill placed but idle | No electricity — connect power (do not invent power tools in this skill) |

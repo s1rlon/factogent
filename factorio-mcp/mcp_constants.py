@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.47"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.48"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -348,10 +348,11 @@ TOOLS: list[dict[str, Any]] = [
             "selection_box (rotated for cardinal direction only; mirroring not applied); "
             "catalog orientation (fluid_ports_by_direction, inserter, "
             "belt, electric_pole) matching get_item placeables; tile-ghost may include "
-            "move_speed.walking_speed_modifier) and resource patches. Same "
-            "offset/limit applied independently to both lists; page until has_more and "
-            "resource_has_more are false (nothing silently dropped). Tallies live on "
-            "observe_counts. Find ore here (then world-state) before mine."
+            "move_speed.walking_speed_modifier; item-on-ground / item-entity rows may "
+            "include stack {name,count} for pile identity before mine) and resource "
+            "patches. Same offset/limit applied independently to both lists; page until "
+            "has_more and resource_has_more are false (nothing silently dropped). "
+            "Tallies live on observe_counts. Find ore here (then world-state) before mine."
         ),
         "inputSchema": {
             "type": "object",
@@ -456,7 +457,11 @@ TOOLS: list[dict[str, Any]] = [
             "resources, trees, item-on-ground piles, and placed minable buildings "
             "(belts, inserters, poles, pipes, machines, …; loot → character main). "
             "Mining a placed entity is expected pickup/deconstruct when "
-            "rearranging — no separate pickup tool. duration is seconds "
+            "rearranging — no separate pickup tool. Pile/resource whose position "
+            "sits inside another player-force building collision → sync "
+            "'blocked by entity (<name>)' (do not start mining); intentional "
+            "pickup uses name=<building prototype> or an aim that selects the "
+            "building. duration is seconds "
             "(default 10 = tree-safe one-call gate, not a 10s wall-clock ritual; "
             "trees usually fell in a few seconds; max 30); trees floor short "
             "explicit duration to 10. Poll get_state; after a fell mining stops "
