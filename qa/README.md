@@ -86,7 +86,8 @@ factorio-api/scripts/start-server.sh   # Terminal A — local/LAN Factorio (crea
 
 cd qa
 # One-time MCP attach (user or project scope). Never paste RCON password into prompts.
-grok mcp add factorio -- python3 ../factorio-mcp/server.py
+# Optional FACTOGENT_TRACE_LOG=1 appends redacted JSONL tool calls to <repo-root>/.cache/mcp-events.jsonl (#482).
+grok mcp add factorio -- env FACTOGENT_TRACE_LOG=1 python3 ../factorio-mcp/server.py
 # Milestone-run: pass target in the user/mission prompt, e.g. target_milestone: assembling-machine-placed
 grok --system-prompt-override "$(cat instructions.md)"
 ```

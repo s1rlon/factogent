@@ -12,6 +12,7 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `mcp_constants.py` | Protocol versions, `TOOLS` schemas, fixed `ERR_*` texts |
 | `mcp_rcon.py` | Host/port, remote.call wrappers, arg validation, exception map |
 | `mcp_announce.py` | Optional chat announce of write tools (`FACTOGENT_ANNOUNCE`) |
+| `mcp_trace.py` | Opt-in redacted JSONL tool call trace sink (`FACTOGENT_TRACE_LOG`, #482) |
 | `mcp_chat.py` | Intentional `[Clanker]` chat formatter for the `chat` tool (#293) |
 | `mcp_actions.py` | Tool result decode + `call_tool` / `call_action_tool` / `call_chat_tool` |
 | `mcp_test_support.py` | Shared offline/live test session helpers (`version_pins` reads mod `info.json` + `SERVER_INFO`) |
@@ -24,6 +25,7 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `smoke_move.py` | No-LLM standalone walk (#89): `move` → poll `get_state.agent.position` |
 | `demo_join_watch_move_mine.py` | Join-and-watch demo (#93): move + mine loop for a human observer |
 | `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
+| `test_mcp_trace.py` | Offline unit tests for `FACTOGENT_TRACE_LOG` / `mcp_trace.py` (#482) |
 | `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
 | `test_smoke_burner_plates.py` | Offline sequence tests + live burner plates vertical |
 | `test_smoke_goal_critic.py` | Offline ordered-check tests + live goal/critic smoke |
@@ -49,6 +51,7 @@ Env (same as `factorio-api`):
 | `FACTOGENT_RCON_PORT` | `27015` |
 | `FACTOGENT_RCON_PASSWORD` | (else `.cache/rcon.password`) |
 | `FACTOGENT_ANNOUNCE` | unset/`0` (off) for bare Python / Offline CI. Set to `1` to print write-tool calls into Factorio chat via `factogent.announce` (`[factogent] <tool> <args>`). Silent for `ping` / `get_state` / `observe*` / heavy reads. OpenCode local MCP configs set `environment.FACTOGENT_ANNOUNCE=1` ([#356](https://github.com/s1rlon/factogent/issues/356)); restart the MCP process after config changes. |
+| `FACTOGENT_TRACE_LOG` | unset/`0` (off) for bare Python / Offline CI. Set to `1` to append one redacted, bounded UTF-8 JSONL line per `tools/call` to `<repo-root>/.cache/mcp-events.jsonl`, or pass an explicit file path (relative paths resolve against `cwd`). Human-only observability (zero agent visibility / no MCP tool; write errors log a warning and never fail tool calls). OpenCode local MCP configs set `environment.FACTOGENT_TRACE_LOG=1` ([#482](https://github.com/s1rlon/factogent/issues/482)); restart the MCP process after config changes. |
 | `FACTOGENT_LOG_LEVEL` | `WARNING` (logs → stderr only) |
 
 Stdout is JSON-RPC only. Logs go to stderr.

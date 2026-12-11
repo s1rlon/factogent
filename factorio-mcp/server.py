@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,7 @@ from mcp_rcon import (  # noqa: E402
     remote_call_with_args,
     validate_args_json,
 )
+from mcp_trace import record_tool_call  # noqa: E402
 
 # Underscore aliases keep offline unit tests that load this module stable.
 _ACTION_TOOLS = ACTION_TOOLS
@@ -107,6 +109,22 @@ def _rpc_result(req_id: Any, result: Any) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
+def _dispatch_tool_call(name: Any, arguments: Any) -> dict[str, Any]:
+    if name in ("ping", "get_state"):
+        return call_tool(name)
+    if name == "get_inventory":
+        return call_inventory_tool()
+    if name == "get_entity_inventory":
+        return call_entity_inventory_tool(arguments)
+    if name == "get_craft_queue":
+        return call_craft_queue_tool()
+    if name == "chat":
+        return call_chat_tool(arguments)
+    if name in ACTION_TOOLS:
+        return call_action_tool(name, arguments)
+    return tool_result(f"unknown tool: {name}", is_error=True)
+
+
 def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
     method = msg.get("method")
     req_id = msg.get("id", None)
@@ -140,22 +158,16 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
         return _rpc_result(req_id, {"tools": TOOLS})
 
     if method == "tools/call":
-        params = msg.get("params") or {}
+        params = msg.get("params")
+        if not isinstance(params, dict):
+            params = {}
         name = params.get("name")
         arguments = params.get("arguments") or {}
-        if name in ("ping", "get_state"):
-            return _rpc_result(req_id, call_tool(name))
-        if name == "get_inventory":
-            return _rpc_result(req_id, call_inventory_tool())
-        if name == "get_entity_inventory":
-            return _rpc_result(req_id, call_entity_inventory_tool(arguments))
-        if name == "get_craft_queue":
-            return _rpc_result(req_id, call_craft_queue_tool())
-        if name == "chat":
-            return _rpc_result(req_id, call_chat_tool(arguments))
-        if name in ACTION_TOOLS:
-            return _rpc_result(req_id, call_action_tool(name, arguments))
-        return _rpc_result(req_id, tool_result(f"unknown tool: {name}", is_error=True))
+        start = time.monotonic()
+        result = _dispatch_tool_call(name, arguments)
+        duration_ms = max(0, int((time.monotonic() - start) * 1000))
+        record_tool_call(name, arguments, result, duration_ms)
+        return _rpc_result(req_id, result)
 
     return _rpc_error(req_id, -32601, f"Method not found: {method}")
 
