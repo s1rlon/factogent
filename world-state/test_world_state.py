@@ -10,6 +10,7 @@ from collect import collect_observe
 from find import nearest_resource, richest_resource, resources_by_name
 from models import (
     EntityRef,
+    FluidBoxConnectionRef,
     FluidBoxRef,
     Observation,
     ObservationCounts,
@@ -176,15 +177,36 @@ class ParseTests(unittest.TestCase):
                     {
                         "index": 1,
                         "production_type": "input",
-                        "position": {"x": 9.0, "y": 10.0},
-                        "target_position": {"x": 8.0, "y": 10.0},
+                        "filter": "water",
                         "name": "water",
                         "amount": 12.5,
+                        "connections": [
+                            {
+                                "position": {"x": 9.0, "y": 10.0},
+                                "target_position": {"x": 8.0, "y": 10.0},
+                                "flow_direction": "input-output",
+                            },
+                            {
+                                "position": {"x": 11.0, "y": 10.0},
+                                "flow_direction": "input-output",
+                            },
+                        ],
                     },
                     {
-                        "index": 1,
+                        "index": 2,
+                        "production_type": "output",
+                        "filter": "steam",
+                        "connections": [
+                            {
+                                "position": {"x": 10.0, "y": 11.0},
+                                "target_position": {"x": 10.0, "y": 12.0},
+                                "flow_direction": "output",
+                            }
+                        ],
+                    },
+                    {
+                        "index": 3,
                         "production_type": "input",
-                        "position": {"x": 11.0, "y": 10.0},
                     },
                 ],
             },
@@ -205,18 +227,34 @@ class ParseTests(unittest.TestCase):
         self.assertIs(plant.mirroring, True)
         self.assertIsNotNone(plant.fluidboxes)
         assert plant.fluidboxes is not None
-        self.assertEqual(len(plant.fluidboxes), 2)
+        self.assertEqual(len(plant.fluidboxes), 3)
         box = plant.fluidboxes[0]
         self.assertIsInstance(box, FluidBoxRef)
         self.assertEqual(box.index, 1)
         self.assertEqual(box.production_type, "input")
-        self.assertEqual(box.position, Position(9.0, 10.0))
-        self.assertEqual(box.target_position, Position(8.0, 10.0))
+        self.assertEqual(box.filter, "water")
         self.assertEqual(box.name, "water")
         self.assertEqual(box.amount, 12.5)
-        # Sparse: target_position omitted when absent (#491).
-        self.assertIsNone(plant.fluidboxes[1].target_position)
-        self.assertEqual(plant.fluidboxes[1].position, Position(11.0, 10.0))
+        self.assertIsNotNone(box.connections)
+        assert box.connections is not None
+        self.assertEqual(len(box.connections), 2)
+        conn0 = box.connections[0]
+        self.assertIsInstance(conn0, FluidBoxConnectionRef)
+        self.assertEqual(conn0.position, Position(9.0, 10.0))
+        self.assertEqual(conn0.target_position, Position(8.0, 10.0))
+        self.assertEqual(conn0.flow_direction, "input-output")
+        # Sparse: target_position omitted when absent (#491 under nested connections).
+        self.assertIsNone(box.connections[1].target_position)
+        self.assertEqual(box.connections[1].position, Position(11.0, 10.0))
+        steam = plant.fluidboxes[1]
+        self.assertEqual(steam.filter, "steam")
+        self.assertIsNone(steam.name)
+        assert steam.connections is not None
+        self.assertEqual(steam.connections[0].flow_direction, "output")
+        # Box with no connections / filter / live fluid still parses.
+        sparse = plant.fluidboxes[2]
+        self.assertIsNone(sparse.filter)
+        self.assertIsNone(sparse.connections)
         # Legacy rows without new keys remain valid.
         legacy = observation_from_result(_canned_observe(with_resources=False))
         self.assertIsNone(legacy.entities[2].direction)
