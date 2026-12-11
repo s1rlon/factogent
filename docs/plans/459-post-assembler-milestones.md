@@ -1,26 +1,26 @@
 # Plan: Post-assembler play milestones (steam power through automated red science)
 
 **GitHub issue:** [#459](https://github.com/s1rlon/factogent/issues/459)  
-**After merge:** [#399](https://github.com/s1rlon/factogent/pull/399) @ `63297fc` (`fix: tighten move sync goal accept (#387/#389)`). Prior curriculum end: [#290](https://github.com/s1rlon/factogent/issues/290) (`assembling-machine-placed`). Full 5-tier ladder: [`docs/milestones.md`](../milestones.md).
+**After merge:** [#399](https://github.com/s1rlon/factogent/pull/399) @ `63297fc` (`fix: tighten move sync goal accept (#387/#389)`); skills coherence [#465](https://github.com/s1rlon/factogent/pull/465) closed [#451](https://github.com/s1rlon/factogent/issues/451) (`goal-stack` / `critic-check` are **SI only**). Prior curriculum end: [#290](https://github.com/s1rlon/factogent/issues/290) (`assembling-machine-placed`). Full 5-tier ladder: [`docs/milestones.md`](../milestones.md).
 
 (No `**Status:**` line — lifecycle is Issue Status + `active-plan` + auditor signoff.)
 
 ## Active-plan recommendation
 
-**Make [#459](https://github.com/s1rlon/factogent/issues/459) the sole `active-plan`.** No other open Issue carries `active-plan` at plan write. Keep Slice 2 (`logistic-science-automated`, `steel-smelting-online`), Tier 3–5 milestones, new MCP tools ([#136](https://github.com/s1rlon/factogent/issues/136), [#381](https://github.com/s1rlon/factogent/issues/381)), and [#451](https://github.com/s1rlon/factogent/issues/451) skill refactor out of this implementation PR.
+**Make [#459](https://github.com/s1rlon/factogent/issues/459) the sole `active-plan`.** No other open Issue carries `active-plan` at plan write. Keep Slice 2 (`logistic-science-automated`, `steel-smelting-online`), Tier 3–5 milestones, and new MCP tools ([#136](https://github.com/s1rlon/factogent/issues/136), [#381](https://github.com/s1rlon/factogent/issues/381)) out of this implementation PR.
 
 ## Goal
 
 Extend [`goal-stack/`](../../goal-stack/) and [`critic/`](../../critic/) past `assembling-machine-placed` to close the **Phase-0 automation graduation gate**: **`steam-power-online` → `assembler-producing` → `red-science-automated`**. Unlike bootstrap checks (`*-held`), these predicates verify **live placed machines, recipe configuration, logistics, and research activity** over existing Factorio MCP JSON snapshots — never hand-held item counts, never achievements, and never memory-as-pass. **Agents do not merge.**
 
-## Today on `main` (`63297fc`)
+## Today on `main` (post-[#465](https://github.com/s1rlon/factogent/pull/465))
 
 | Piece | Behavior |
 |---|---|
 | `goal-stack/milestones.py` | 11 bootstrap milestones ending at `assembling-machine-placed` (#290) |
 | `critic/predicates.py` | 11 milestone predicates + diagnostic `check_lab_research_running`; no steam, assembler-recipe, or automated red-science predicates |
 | MCP surface | `inspect_terrain` (#358), `can_place` (#369), `find_nearest` (#367), `observe` with orientation/ports/fluidboxes (#363/#354), `set_recipe` (#253), `get_entity_inventory` / `insert` / `take` (#135), `get_research` / `set_research` (#229) are all shipped |
-| `skill-library/` | Nauvis-exit how-only catalog (#375) already covers `power-poles-and-steam`, `inserter-mechanics`, `belt-lanes-and-splitters`, `machine-to-machine-feed`, `science-pack-crafting`, `craft-place-crafting-machine`, `lab-research-automation`; audit [#451](https://github.com/s1rlon/factogent/issues/451) flags `skill-library/goal-stack/SKILL.md` how-only leakage |
+| `skill-library/` | How-only catalog covers `power-poles-and-steam`, `inserter-mechanics`, `belt-lanes-and-splitters`, `machine-to-machine-feed`, `science-pack-crafting`, `craft-place-crafting-machine`, `lab-research-automation`. After [#465](https://github.com/s1rlon/factogent/pull/465) / [#451](https://github.com/s1rlon/factogent/issues/451), `goal-stack` and `critic-check` are **SI only** (not how-skills); the `critic-check` milestone verification table **still exists** and is the SI surface to extend for new IDs |
 | Missing MCP for *this* slice | **None required.** Predicates compose existing `observe`, `observe_counts`, `get_entity_inventory`, and `get_research` payloads |
 
 ## Contract (binding for implementor)
@@ -73,22 +73,23 @@ Binding predicate rules (grounded in actual `observe_common.lua` / `observe_enti
 
 - Slice 2 milestones (`logistic-science-automated`, `steel-smelting-online`) and Tiers 3–5 (follow-up Issues; see [`docs/milestones.md`](../milestones.md)).
 - New Factorio MCP tools or mod changes (`#136` machine status/recipe enrichment, `#381` fluid temperature, `#96` blueprints, `#97` combat).
-- Resolving audit `#451` skill retirement/restructure (tracked in `#451`; this slice avoids making `#451` worse).
+- Reworking SI vs how-skill ownership (already settled by [#465](https://github.com/s1rlon/factogent/pull/465) / [#451](https://github.com/s1rlon/factogent/issues/451)).
 - Adding a heavyweight live full-factory smoke script in the same PR (optional follow-up if needed after live QA runs).
 - Merging (agents do not merge).
 
 ## Player skills
 
-- **Mechanical how-skills:** `N/A` — all required how-only skills (`power-poles-and-steam`, `fluid-pipe-networks`, `craft-place-crafting-machine`, `inserter-mechanics`, `belt-lanes-and-splitters`, `machine-to-machine-feed`, `science-pack-crafting`, `lab-research-automation`) are already shipped under `skill-library/` and allowlisted.
-- **How-only boundary ([#451](https://github.com/s1rlon/factogent/issues/451)):** do **not** append strategy / "what's next" steps to `skill-library/goal-stack/SKILL.md` or any other how-skill body.
-- **`critic-check` (`skill-library/critic-check/SKILL.md`):** update its live-MCP verification reference table with the 3 new predicate IDs (`steam-power-online`, `assembler-producing`, `red-science-automated`) **only** if `#451` has not yet replaced that table; keep it strictly verification-only (no strategy). No changes to `player/opencode.jsonc` allowlist.
+- **Mechanical how-skills:** `N/A` — all required how-only skills (`power-poles-and-steam`, `fluid-pipe-networks`, `craft-place-crafting-machine`, `inserter-mechanics`, `belt-lanes-and-splitters`, `machine-to-machine-feed`, `science-pack-crafting`, `lab-research-automation`) are already shipped under `skill-library/` and allowlisted. Do **not** dump curriculum / strategy into how-skill bodies.
+- **SI `critic-check` (required):** update [`skill-library/critic-check/SKILL.md`](../../skill-library/critic-check/SKILL.md) live-MCP verification table with the three new IDs (`steam-power-online`, `assembler-producing`, `red-science-automated`) and matching Reads/Pass rows grounded in this plan’s predicates. Keep it verification-only (no strategy). After [#465](https://github.com/s1rlon/factogent/pull/465), this table **still exists** and remains the SI verification surface — do **not** skip it.
+- **SI `goal-stack` (pointer only):** if the SI skill needs a horizon/pointer refresh for the new gates, update [`skill-library/goal-stack/SKILL.md`](../../skill-library/goal-stack/SKILL.md) without turning how-skills into curriculum. Do not treat `goal-stack` as a how-skill.
+- No changes to `player/opencode.jsonc` allowlist (both SI skills already listed).
 
 ## Steps
 
 1. Wait for auditor **`Plan signoff: SIGNOFF`** on this plan before branching for implementation.
 2. Append `steam-power-online`, `assembler-producing`, and `red-science-automated` to `goal-stack/milestones.py` and extend `goal-stack/test_goal_stack.py`.
 3. Add `critic/automation.py` with the three live-MCP predicates, wire them into `critic/predicates.py` (`PREDICATES` + `evaluate_milestone`), and add positive + anti-cheat negative fixture tests in `critic/test_critic.py`.
-4. Update `goal-stack/README.md`, `critic/README.md`, `docs/architecture.md`, `docs/milestones.md` (shipped vs planned rows), and `skill-library/critic-check/SKILL.md` (per `#451` coordination above).
+4. Update `goal-stack/README.md`, `critic/README.md`, `docs/architecture.md`, `docs/milestones.md` (shipped vs planned rows), and **require** `skill-library/critic-check/SKILL.md` table rows for the three new IDs (plus any needed SI `goal-stack` pointer — not how-skill edits).
 5. Verify Offline CI green (`python3 -m unittest discover -s goal-stack -v` and `python3 -m unittest discover -s critic -v`).
 6. Open a small `feat(goal-stack):` PR referencing `#459`; get different-agent review; consultant merges. Do not merge.
 
@@ -98,7 +99,7 @@ Binding predicate rules (grounded in actual `observe_common.lua` / `observe_enti
 - [ ] `goal-stack/milestones.py` preserves all 11 prior IDs in order and appends `steam-power-online`, `assembler-producing`, `red-science-automated`.
 - [ ] `critic/` predicates evaluate solely from live MCP JSON (never achievements / never memory), with dedicated module `critic/automation.py` and unit tests proving ghost, enemy-force, dry-steam, `no_recipe`/`no_power` assembler, and hand-craft-only snapshots fail.
 - [ ] Offline CI green for `goal-stack` and `critic` test suites.
-- [ ] How-only skill rule (`#451`) respected — no strategy/curriculum leak added to how-skills.
+- [ ] SI `critic-check` table includes the three new milestone IDs; how-skills stay mechanical-only (no strategy/curriculum leak).
 - [ ] Docs (`goal-stack/README.md`, `critic/README.md`, `docs/architecture.md`, `docs/milestones.md`) match shipped code.
 - [ ] PR stays ≪ 500 lines net; different-agent Verdict posted; agents do not merge.
 
@@ -110,13 +111,12 @@ Full 5-tier progression lives in [`docs/milestones.md`](../milestones.md):
 2. **Slice 3 ([#462](https://github.com/s1rlon/factogent/issues/462)):** `chemical-science-automated`, `defense-automated` (after `#97`), `robotics-online` (after `#96`) ([`462-midgame-nauvis-milestones.md`](462-midgame-nauvis-milestones.md)).
 3. **Slice 4 ([#464](https://github.com/s1rlon/factogent/issues/464)):** `rocket-silo-active` + `space-science-online` ([`464-nauvis-exit-milestones.md`](464-nauvis-exit-milestones.md)).
 4. **Slice 5 ([#463](https://github.com/s1rlon/factogent/issues/463)):** `inner-planets-exporting` (after `#193`), `cryogenic-science-online`, `victory` ([`463-space-age-endgame-milestones.md`](463-space-age-endgame-milestones.md)).
-5. **Diagnostics & hygiene:** `#451` (`goal-stack` skill how-only cleanup), `#136` (machine status/recipe fields in `observe`), `#381` (fluid temperature in `observe`).
+5. **Diagnostics & hygiene:** `#136` (machine status/recipe fields in `observe`), `#381` (fluid temperature in `observe`).
 
 ## Risks / open questions
 
 - **`observe` does not emit `recipe` today:** verified against `factorio-api/mod/factogent-api/observe_common.lua` and `observe_entity_detail.lua` — entity rows emit `status` (`defines.entity_status` string) and `fluidboxes`, not `recipe`. Therefore `#459` predicates rely on `status != "no_recipe"` + assembler/lab `entity_inventories` + `get_research` rather than a nonexistent `recipe` key. Once `#136` (or a small observe enrichment) exposes `recipe` on assembling machines, `red-science-automated` and Slice 2 (`logistic-science-automated`) can assert exact recipe names directly.
 - **Anti-hand-craft vs strictness:** checking configured powered assembler + belt + inserter + lab + live pack/research flow proves factory topology without brittle exact-tile adjacency checks (which would break valid compact layouts). Tighter throughput-rate predicates (e.g. `0.5–1/s` production stats delta) can land later once production-stats reads exist.
-- **Coordination with `#451`:** if `#451` merges first and decouples `critic-check` from a hardcoded milestone table, skip editing `skill-library/critic-check/SKILL.md` in `#459`.
 
 ## Durable why (staged for PM backport)
 
