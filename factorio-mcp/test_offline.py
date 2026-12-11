@@ -1624,6 +1624,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("drop_position", detail_lua)
         self.assertIn("fluidboxes", detail_lua)
         self.assertIn("get_fluid_box_pipe_connections", detail_lua)
+        self.assertIn("target_position", detail_lua)
         self.assertIn("tile_width", detail_lua)
         self.assertIn("tile_height", detail_lua)
         self.assertIn('etype == "inserter"', detail_lua)
@@ -1640,9 +1641,11 @@ class TestServer(unittest.TestCase):
         self.assertIn("mirroring", docs_api)
         self.assertIn("pickup_position", docs_api)
         self.assertIn("fluidboxes", docs_api)
+        self.assertIn("target_position", docs_api)
         observe_tool = next(t for t in mod.TOOLS if t["name"] == "observe")
         self.assertIn("drop_position", observe_tool["description"])
         self.assertIn("tile_width", observe_tool["description"])
+        self.assertIn("target_position", observe_tool["description"])
         get_item_tool = next(t for t in mod.TOOLS if t["name"] == "get_item")
         self.assertIn("tile_width", get_item_tool["description"])
         # Skills: read live dims/ports — no “typically 3×3” assumption.
@@ -1651,6 +1654,15 @@ class TestServer(unittest.TestCase):
         self.assertIn("pickup_position", skill_inserter)
         self.assertIn("drop_position", skill_drill)
         self.assertIn("tile_width", skill_drill)
+        # #491 / #493: pipe place uses abut target_position, not port position alone.
+        skill_steam = (
+            ROOT / "skill-library" / "power-poles-and-steam" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_pipes = (
+            ROOT / "skill-library" / "fluid-pipe-networks" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("target_position", skill_steam)
+        self.assertIn("target_position", skill_pipes)
         # No invented from/to aliases in the mod contract.
         self.assertIsNone(re.search(r'row\.from\s*=', detail_lua))
         self.assertIsNone(re.search(r'row\.to\s*=', detail_lua))

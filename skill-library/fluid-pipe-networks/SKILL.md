@@ -12,7 +12,7 @@ Place and connect **pipes**, **pipe-to-ground**, and **pumps** so fluids move be
 | Param | Meaning |
 |---|---|
 | `name` | Pipe / underground / pump item id — confirm live via **`get_item`** (`pipe`, `pipe-to-ground`, `pump`, …). |
-| path | Tile sequence and facing from live **`observe`** (and machine `fluidboxes[]` port positions). |
+| path | Tile sequence and facing from live **`observe`** (machine `fluidboxes[]` **`target_position`** abut tiles; `position` is port identity only). |
 
 Coast **`offshore-pump`** / boiler / steam-engine placement belongs to `power-poles-and-steam` (#403) — this skill is the **pipe graph** between fluid ports, not water-edge rules.
 
@@ -24,8 +24,8 @@ Need a fluid connection between machines (or across a gap with underground pipes
 
 1. **`get_item`** `name=<name>` — unlock path, craft/place cost, `tile_width`/`tile_height`. Re-`get_research` if locked. Never invent unlocks or footprints.
 2. **`get_inventory`** — ensure enough of `name`. Craft/gather first; never invent items.
-3. **Ports first** — **`observe`** source and destination machines. Read sparse **`fluidboxes[]`**: `index`, `production_type`, world **`position`**, and when filled optional fluid **`name`** / **`amount`**. Empty boxes omit `name`/`amount` — that means empty, not “assume water.” Do **not** invent fluid identity or amounts. Temperature may be absent on MCP rows (#381) — do not invent °C.
-4. **Clear path** — **`observe`** tiles between ports; **`move`** within build distance. Prefer adjoining **`pipe`** segments on clear land tiles; confirm placeability with **`place_preview`** when unsure (charted-only preview; green ≠ inventory/reach).
+3. **Ports first** — **`observe`** source and destination machines. Read sparse **`fluidboxes[]`**: `index`, `production_type`, world **`position`**, optional abut **`target_position`**, and when filled optional fluid **`name`** / **`amount`**. Empty boxes omit `name`/`amount` — that means empty, not “assume water.” Do **not** invent fluid identity or amounts. Temperature may be absent on MCP rows (#381) — do not invent °C. **`position`** identifies the port (often inside the footprint); **`target_position`** is the placeable pipe tile when present — never assume port `position` is placeable.
+4. **Clear path** — **`observe`** tiles between abut tiles; **`move`** within build distance. Prefer adjoining **`pipe`** segments on **`target_position`** (or orthogonal adjacency from that abut) on clear land; confirm placeability with **`place_preview`** when unsure (charted-only preview; green ≠ inventory/reach).
 5. **`place`** each segment with **`direction`** when the entity supports it (`north` / `east` / `south` / `west`, … — Factorio 2.1 MCP enum). Confirm entities with **`observe`**.
 6. **Pipe-to-ground** — place a facing pair (`pipe-to-ground`) so mouths aim at each other across the gap. Max span is a live prototype fact — re-`get_item` / observe; do **not** hardcode distances per tier. Wrong facing or out-of-range → re-`observe` and re-place (no rotate write yet — [#254](https://github.com/s1rlon/factogent/issues/254)).
 7. **Pump** — a `pump` is **directional**: place with `direction` so flow runs from inlet toward outlet along the pipe. Use when fluid must move one way or overcome a layout that will not equalize on its own. Verify with live **`fluidboxes`** on both sides, not assumed pressure.
@@ -40,10 +40,10 @@ Do **not** mint per-entity tip skill IDs (`pipe-*`, `pump-*`, planet-prefixed pi
 |---|---|
 | `out of range` | **`move`** closer; retry place |
 | `missing items` | Craft/gather the named pipe/underground/pump; never invent |
-| `cannot place` | Clear tile / pick another spot; re-`observe`; optional **`place_preview`** |
-| empty `fluidboxes` (no `name`/`amount`) | No fluid yet — check producer, adjacency, underground pair, pump `direction`; never invent fluid |
+| `cannot place` | Clear tile / pick another spot; if the coord was a fluidbox **`position`**, use **`target_position`** instead; re-`observe`; optional **`place_preview`** |
+| empty `fluidboxes` (no `name`/`amount`) | No fluid yet — check producer, abut adjacency, underground pair, pump `direction`; never invent fluid |
 | wrong fluid `name` on boxes | Contaminated / wrong source network — isolate and rebuild from live observe |
-| placed but no flow | Gap in pipes, underground mouths not paired/facing, pump reversed, or destination full — re-`observe` ports and path |
+| placed but no flow | Gap in pipes, underground mouths not paired/facing, pump reversed, or destination full — re-`observe` ports/`target_position` and path |
 
 No Lua, shell, or raw RCON. Do not invent MCP fluid write tools. Oil/chem recipes stay in `oil-processing-basics` (#407); steam coast rules stay in `power-poles-and-steam` (#403). No strategy text.
 

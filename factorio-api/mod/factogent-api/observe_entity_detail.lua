@@ -97,6 +97,11 @@ local function fluidbox_summary(ent)
         local pos = map_position(conn and conn.position)
         if pos then
           local entry = { index = i, position = pos }
+          -- Abut / placeable pipe tile (#491); omit when engine lacks the field.
+          local target = map_position(conn and conn.target_position)
+          if target then
+            entry.target_position = target
+          end
           if type(production_type) == "string" then
             entry.production_type = production_type
           end
