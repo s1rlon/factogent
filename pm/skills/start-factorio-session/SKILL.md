@@ -1,0 +1,143 @@
+---
+name: start-factorio-session
+description: Coordinator / PM only — exact startup checklist for QA milestone-run vs live-observe (join-and-watch) Factorio sessions, including Factorio server, run-monitor, MCP trace/announce env, and worker dispatch.
+---
+
+# Start Factorio Session (Coordinator / PM)
+
+Coordinator-only runbook for bringing up the right services, env flags, and monitors before launching a **QA `milestone-run`** or a **live-observe (join-and-watch)** session. Do **not** load this from `player/` or `qa/`.
+
+## Pick the session type first
+
+| Session type | Factorio server | World baseline | Human monitor (`run-monitor/`) | MCP env | Who plays |
+|---|---|---|---|---|---|
+| **A. QA `milestone-run`** (local / Cloud) | Local `factorio-api/scripts/start-server.sh` (or in-VM localhost on Cloud) | **Fresh wipe mandatory** (`seed 284042001`) unless mission explicitly reuses a save | **Start `run-monitor/serve.py`** (`--target <id>` or no flag for full ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | Coordinator-dispatched `qa` worker (Local Grok CLI / OpenCode `qa` / Cloud Grok) |
+| **B. Live observe / join-and-watch** | **Dedicated LAN Linux host via Docker Compose only** (`factorio-api/compose/`) — *never* LXC `start-server.sh` | Fresh volume wipe if clean baseline needed; else resume | **Start `run-monitor/serve.py`** pointed at LAN `FACTOGENT_RCON_HOST` | **`FACTOGENT_ANNOUNCE=1`** + **`FACTOGENT_TRACE_LOG=1`** | No-LLM demo script, local `qa`, or human-launched `player/` |
+| **C. QA `per-feature`** *(contrast)* | Local `start-server.sh` or in-VM Cloud | Fresh wipe unless mission opts into fixture save (fixture RCON OK) | Optional | `FACTOGENT_TRACE_LOG=1` optional | `qa` worker (mode `per-feature`) |
+
+## Common preflight (both modes)
+
+1. **Checkout & version pins:** confirm repo tip is current. Note checkout pins:
+   - MCP version: `SERVER_INFO.version` in `factorio-mcp/mcp_constants.py`
+   - Mod version: `version` in `factorio-api/mod/factogent-api/info.json`
+2. **Stale trace hygiene:** before a brand-new run, optionally clear or archive stale `.cache/mcp-events.jsonl` so `run-monitor` starts with a clean tool feed.
+3. **Never leak secrets/PII:** never print, paste, or commit `FACTOGENT_RCON_PASSWORD`, `.cache/rcon.password`, or private LAN hostnames into chat, Issues, PRs, or prompts.
+
+---
+
+## Mode A — QA `milestone-run` (local headless)
+
+Start every component in this order:
+
+### 1. Confirm target milestone
+Require a concrete `target_milestone` ID from `goal-stack/milestones.py` / `docs/milestones.md` (e.g. `red-science-automated`, `logistic-science-automated`). If missing or ambiguous, ask the consultant before starting.
+
+### 2. Fresh Factorio world (operator / coordinator owned)
+Stop any running local Factorio first (`kill -TERM <pid>` — both wipe helpers refuse while RCON answers), then recreate cleanly:
+
+```bash
+# Option 1: cold wipe + start in one step (creates fresh save with seed 284042001)
+FACTOGENT_FRESH_SAVE=1 factorio-api/scripts/start-server.sh
+
+# Option 2: explicit wipe, then start
+factorio-api/scripts/reset-qa-world.sh
+factorio-api/scripts/start-server.sh
+```
+
+Verify RCON is up:
+
+```bash
+python3 factorio-api/rcon_client.py --ping   # expect pong, exit 0
+```
+
+### 3. Start human run monitor (`run-monitor/`)
+Launch in a background terminal/pane so the consultant can watch progress, timings, world state, and live MCP calls in a browser tab (read-only, zero agent visibility, never pollutes `.cache/mcp-events.jsonl`):
+
+```bash
+# Scoped to the dispatched target milestone (or omit --target for the full ladder)
+python3 run-monitor/serve.py --target <target_milestone>
+```
+
+Give the consultant the dashboard URL (`http://127.0.0.1:8765`, or `http://<host>:<port>` if `--host` / `--port` was overridden on trusted LAN).
+
+### 4. Verify MCP + mod versions (before dispatching `qa`)
+Run `factorio_ping` (or check the `run-monitor` header):
+- `mod_version` mismatch or `null` → **restart Factorio** (Factorio does not hot-reload mods).
+- `mcp_version` mismatch → **reload MCP / relaunch client** so `factorio-mcp/server.py` respawns from the current checkout.
+
+### 5. Dispatch `qa` worker
+Pass explicit mission text:
+
+```text
+mode: milestone-run
+target_milestone: <milestone-id>
+fresh_world: true
+```
+
+- **Local Grok CLI (primary):** `cd qa`, attach MCP with `FACTOGENT_TRACE_LOG=1` (e.g. `grok mcp add factorio -- env FACTOGENT_TRACE_LOG=1 python3 ../factorio-mcp/server.py`), load `instructions.md`.
+- **OpenCode (`qa`):** root `opencode.jsonc` and `qa/opencode.jsonc` already set `FACTOGENT_ANNOUNCE=1` and `FACTOGENT_TRACE_LOG=1`. Prefer `cd qa` when `qa` / `session1` ai-memory pinning is required.
+- **Cloud Grok:** use `.cursor/environment.json` with **in-VM localhost RCON only** — never tunnel private LAN RCON or LAN ai-memory.
+
+### 6. After `qa` stops
+- Confirm mid-run `player-feedback` Issues and the `milestone-runs/` ai-memory page (or handoff text if memory was unreachable).
+- Stop `run-monitor/serve.py` when done watching (or leave it running for the next run).
+
+---
+
+## Mode B — Live observe / join-and-watch session
+
+Use this whenever the consultant will **Direct-connect in desktop Factorio** and watch the AI live (capability demo, live-watched QA, or local completion play).
+
+### 1. Start Factorio on the dedicated LAN Compose host
+- **Hard rule:** dedicated LAN Linux host via **Docker Compose only** (`factorio-api/compose/`, no host OS installs, `RCON_BIND` set to trusted LAN IP — **never `0.0.0.0`**). Concrete hostname comes from operator / local ai-memory (never git).
+- Bring up (or rebuild after mod changes):
+
+```bash
+cd factorio-api/compose
+docker compose up -d --build
+```
+
+- For a clean fresh map: `docker compose down`, delete the data volume (`docker volume rm <project>_factogent-data`), then `docker compose up -d --build`.
+- Read RCON password out-of-band on the host (`docker compose exec factorio cat /factorio/data/rcon.password` — never paste in chat/docs/git).
+
+### 2. Confirm desktop observer client prep
+Remind the consultant if anything changed since last session:
+- Desktop Factorio version matches server `FACTORIO_VERSION` (default `2.1.25`) with Space Age DLC mods enabled (`elevated-rails`, `quality`, `recycler`, `space-age`).
+- Desktop `factogent-api` mod matches server `info.json` version (GitHub Releases zip or Windows `factorio-api/scripts/install-factogent-api-mod.cmd`).
+- Direct-connect to `<demo-host>:34197` on the consultant's own character (AI controls the orphan **Clanker** character; map chart tag `Clanker`).
+
+### 3. Start human run monitor against the LAN server
+From the operator machine that can reach `RCON_BIND:RCON_PORT`:
+
+```bash
+FACTOGENT_RCON_HOST=<demo-host> \
+FACTOGENT_RCON_PORT=27015 \
+FACTOGENT_RCON_PASSWORD=<LAN-private-secret> \
+python3 run-monitor/serve.py [--target <milestone-id>]
+```
+
+Share the local dashboard URL (`http://127.0.0.1:8765`).
+
+### 4. Start the live actor (with chat + trace enabled)
+Ensure **`FACTOGENT_ANNOUNCE=1`** (in-game `[factogent] …` write-tool stream) and **`FACTOGENT_TRACE_LOG=1`** (dashboard live tool feed):
+
+- **No-LLM capability demo:**
+  ```bash
+  FACTOGENT_RCON_HOST=<demo-host> \
+  FACTOGENT_RCON_PORT=27015 \
+  FACTOGENT_RCON_PASSWORD=<LAN-private-secret> \
+  FACTOGENT_ANNOUNCE=1 \
+  python3 factorio-mcp/demo_join_watch_move_mine.py
+  ```
+- **Live-watched QA run:** dispatch local `qa` (Grok CLI / OpenCode) with the LAN `FACTOGENT_RCON_*` env + `FACTOGENT_ANNOUNCE=1` + `FACTOGENT_TRACE_LOG=1`. **Never** run Cloud QA against private LAN RCON.
+- **Completion `player/`:** **human-launched only** (`cd player && opencode` with LAN `FACTOGENT_RCON_*` env; `player/opencode.jsonc` already sets `FACTOGENT_ANNOUNCE=1` and `FACTOGENT_TRACE_LOG=1`). Coordinator prepares server + `run-monitor` and hands off to the consultant — never spawns `player` as a subagent.
+
+---
+
+## Hard rules (never do)
+
+- Never run join-and-watch on the LXC dev `start-server.sh` path (not joinable from desktop) or install packages on the LAN Compose host OS.
+- Never publish RCON on `0.0.0.0` or tunnel private LAN RCON / LAN ai-memory to Cloud.
+- Never start a `milestone-run` on a dirty save unless the mission explicitly opts into save reuse.
+- Never ignore `mcp_version` / `mod_version` drift from `ping`.
+- Never merge PRs or expose RCON passwords / PII.
