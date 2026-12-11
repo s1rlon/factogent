@@ -70,6 +70,7 @@ def _reset_world_bootstrap_for_tick_ensure() -> None:
         "storage.agent_character_unit_number=nil;"
         "storage.agent_starters_granted=nil;"
         "storage.agent_world_bootstrapped=nil;"
+        "storage.agent_starting_chart_done=nil;"
         "rcon.print('ok')"
     )
     out = _rcon_exec(f"/silent-command {lua}")
@@ -1120,9 +1121,11 @@ class TestLive(unittest.TestCase):
             session.close()
 
     def test_inspect_terrain_charted_only(self) -> None:
-        """#358/#366: charted terrain summary; fogged area empty; water when charted.
+        """#358/#366/#591: charted terrain; fog outside ±200; water after starting chart.
 
-        Live gate seed: ``284042001``. Relies on orphan vision/ensure chart near spawn.
+        Live gate seed: ``284042001``. After orphan bootstrap/ensure, freeplay-style
+        ±200 starting chart (#591) + continuous 5×5 vision (#366/#468) explore spawn;
+        a point outside ±200 stays empty without a long walk.
         """
         session = McpSession()
         try:
@@ -1157,6 +1160,20 @@ class TestLive(unittest.TestCase):
                 f"walkable={near_obj['walkable']} blocked={near_obj['blocked']}"
             )
 
+            # Outside freeplay ±200 starting chart (still far from continuous 5×5).
+            outside = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {"x": 300.0, "y": 0.0, "radius": 4},
+                },
+            )["result"]
+            self.assertFalse(outside.get("isError"), outside)
+            outside_obj = json.loads(outside["content"][0]["text"])
+            self.assertTrue(outside_obj.get("ok"))
+            self.assertEqual(int(outside_obj.get("charted_tiles") or 0), 0)
+            print("[live] inspect_terrain outside ±200 → empty charted payload")
+
             far = session.request(
                 "tools/call",
                 {
@@ -1172,11 +1189,11 @@ class TestLive(unittest.TestCase):
             self.assertEqual(int(far_obj.get("blocked") or 0), 0)
             print("[live] inspect_terrain far fog → empty charted payload")
 
-            # Fixture: water inside spawn vision (±96); no force.chart needed (#468).
+            # Fixture: water inside freeplay ±200 starting chart (#591 / #468).
             lua = (
                 "local s=game.surfaces['nauvis'] or game.surfaces[1];"
                 "local found=nil;"
-                "for _,t in pairs(s.find_tiles_filtered{area={{-96,-96},{96,96}},"
+                "for _,t in pairs(s.find_tiles_filtered{area={{-200,-200},{200,200}},"
                 "name={'water','water-shallow','water-mud','deepwater','deepwater-green',"
                 "'water-green','water-wube'}}) do "
                 "found=t; break end;"
@@ -1210,7 +1227,7 @@ class TestLive(unittest.TestCase):
                     f"flags={water_obj.get('flags')} blocked={water_obj.get('blocked')}"
                 )
             else:
-                print("[live] inspect_terrain: no nearby water tile in ±128 (skip water assert)")
+                print("[live] inspect_terrain: no water tile in ±200 (skip water assert)")
         finally:
             session.close()
 

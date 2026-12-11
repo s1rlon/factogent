@@ -108,9 +108,9 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 1. The world is **practically unbounded**, but **fog of war / charted area only reveals what has been explored**. Uncharted fog is not a map of distant ore, water, or build sites — do not invent terrain beyond the charted set.
 2. **What reveals chart** (how Factorio lifts fog; not goals):
    - **Walk vision** — orphan Clanker continuous reveal: roughly a **5×5 chunk** window (**160×160** tiles) centered on the character’s current chunk as it exists/moves — approximate vanilla character vision, **not** camera zoom or radar hacks. Farther fog needs **`move`** (or other reveal below).
-   - **Starting chart** — freeplay-style one-shot reveal around spawn (vanilla **±200** tiles) when that layer is present; **separate** from ongoing walk vision (does not replace the 5×5 continuous window).
+   - **Starting chart** — once per save, freeplay-style **±200** tile reveal around spawn at orphan bootstrap/ensure; **separate** from ongoing walk vision (not a permanent ±200 walk box; does not replace the 5×5 continuous window).
    - **Radars (later)** — placed/powered **`radar`** entities chart additional force area once unlocked/built; early play relies on walk (+ starting chart), not radar coverage.
-3. **Charted-only tools** (empty/`ok` when fogged — not a peek): **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**. Uncharted → explore with **`move`** to extend charting; do not invent ore, water, or green boxes beyond fog.
+3. **Charted-only tools** (empty/`ok` when fogged — not a peek): **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**. Uncharted → explore with **`move`** to extend continuous charting; do not invent ore, water, or green boxes beyond fog. Far fog beyond the starting pad still needs **`move`**.
 4. **`observe` / `observe_counts`** may still return entities in uncharted chunks (**god-view** until [#66](https://github.com/s1rlon/factogent/issues/66)). Prefer charted tools + exploration for “what have I actually seen”; do not treat fogged observe hits as explored ground truth for planning terrain.
 5. Chunks are **32×32** tiles. Minimap paint for human observers can lag headless chart bookkeeping — tool Done uses explored/chart bookkeeping, not spectator pixels.
 

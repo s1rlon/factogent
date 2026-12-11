@@ -694,6 +694,14 @@ class TestServer(unittest.TestCase):
         self.assertIn("VISION_CHART_CHUNK_RADIUS = 2", agent_lua)
         self.assertIn("5×5 chunks", agent_lua)
         self.assertNotIn("VISION_CHART_RADIUS = 64", agent_lua)
+        # Freeplay one-shot starting chart (#591) — distinct from continuous vision.
+        self.assertIn("function agent.chart_starting_area", agent_lua)
+        self.assertIn("STARTING_CHART_DISTANCE = 200", agent_lua)
+        self.assertIn("agent_starting_chart_done", agent_lua)
+        self.assertIn("agent.chart_starting_area", agent_lua[ensure_fn:bootstrap_fn])
+        self.assertIn("agent.chart_starting_area", agent_lua[bootstrap_fn:])
+        # Throttled tick path must not re-chart the ±200 AABB every call.
+        self.assertNotIn("chart_starting_area", tick_lua)
         self.assertIn("maybe_chart_vision", tick_lua)
         self.assertIn("agent.chart_vision", tick_lua)
         # Headless FoW: bookkeep before force.chart so tools work with 0 players (#468).
@@ -704,6 +712,13 @@ class TestServer(unittest.TestCase):
         force_chart_idx = chart_body.find("force.chart")
         self.assertGreater(mark_idx, 0)
         self.assertGreater(force_chart_idx, mark_idx)
+        start_fn = agent_lua.find("function agent.chart_starting_area")
+        start_end = agent_lua.find("function agent.chart_vision", start_fn)
+        start_body = agent_lua[start_fn:start_end]
+        start_mark = start_body.find("mark_chunk_explored")
+        start_chart = start_body.find("force.chart")
+        self.assertGreater(start_mark, 0)
+        self.assertGreater(start_chart, start_mark)
         bootstrap_body = agent_lua[bootstrap_fn:]
         self.assertIn("ensure_agent_character", bootstrap_body)
 

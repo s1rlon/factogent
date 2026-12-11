@@ -78,8 +78,9 @@ Canonical staging bodies:
 - [`staging-mcp-chat-tool.md`](staging-mcp-chat-tool.md) → ingest as `decisions/mcp-chat-tool.md` (intentional MCP `chat` / `[Clanker]` outbox #293 vs #262 announce).
 - [`staging-mcp-rotate-flip-orientation.md`](staging-mcp-rotate-flip-orientation.md) → ingest as `decisions/mcp-rotate-flip-orientation.md` (MCP `rotate`/`flip` post-place orientation #501; folds #254).
 - [`staging-mine-nil-unit-number.md`](staging-mine-nil-unit-number.md) → ingest as `decisions/mine-nil-unit-number.md` (mine tick identity for nil `unit_number`; piles/trees via existing `mine` #319).
-- [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → ingest as `decisions/orphan-fow-inspect-terrain.md` (orphan vision `force.chart` + charted-only `inspect_terrain` #366/#358; unblocked #367 after #376).
-- [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → ingest as `decisions/headless-explored-chunks.md` (vision bookkeeping + `is_chunk_explored` when engine chart scan skips 0-player forces #468).
+- [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → ingest as `decisions/orphan-fow-inspect-terrain.md` (orphan vision `force.chart` + charted-only `inspect_terrain` #366/#358; unblocked #367 after #376; two-layer FoW note vs #591).
+- [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → ingest as `decisions/headless-explored-chunks.md` (vision bookkeeping + `is_chunk_explored` when engine chart scan skips 0-player forces #468; starting-chart AABB too).
+- [`staging-freeplay-starting-chart.md`](staging-freeplay-starting-chart.md) → ingest as `decisions/freeplay-starting-chart.md` (one-shot freeplay ±200 starting chart vs continuous 5×5; #591).
 - [`staging-find-nearest-charted.md`](staging-find-nearest-charted.md) → ingest as `decisions/find-nearest-charted.md` (charted-only MCP `find_nearest`; empty miss; #367).
 - [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
 - [`staging-observe-fluidbox-target-position.md`](staging-observe-fluidbox-target-position.md) → ingest as `decisions/observe-fluidbox-target-position.md` (observe fluidboxes emit abut `target_position` #491; skills use abut tiles #493).
@@ -242,6 +243,7 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for orphan Clanker + chart-tag blip (#340/#341): [`staging-clanker-orphan-chart-tag.md`](staging-clanker-orphan-chart-tag.md) → `decisions/clanker-orphan-chart-tag.md`
 - Staging for orphan FoW chart + `inspect_terrain` (#366/#358): [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → `decisions/orphan-fow-inspect-terrain.md`
 - Staging for headless explored-chunk bookkeeping (#468): [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → `decisions/headless-explored-chunks.md`
+- Staging for orphan freeplay ±200 starting chart (#591): [`staging-freeplay-starting-chart.md`](staging-freeplay-starting-chart.md) → `decisions/freeplay-starting-chart.md`
 - Staging for observe ports + footprint (#363/#354): [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → `decisions/observe-entity-ports-footprint.md`
 - Staging for observe fluidbox `target_position` (#491): [`staging-observe-fluidbox-target-position.md`](staging-observe-fluidbox-target-position.md) → `decisions/observe-fluidbox-target-position.md`
 - Staging for observe fluidbox `filter` / `flow_direction` / nested shape (#500): [`staging-observe-fluidbox-filter-flow.md`](staging-observe-fluidbox-filter-flow.md) → `decisions/observe-fluidbox-filter-flow.md`
