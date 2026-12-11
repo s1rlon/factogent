@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from collector import PollResult, milestones_for_target
+from history import RunHistoryStore, format_timing_tsv
 from trace_tail import TraceSnapshot
 
 STATUS_DISCONNECTED = "DISCONNECTED"
@@ -42,6 +43,7 @@ _AMBIENT_SUFFIXES = ("-stump", "-corpse", "-remnants")
 MAX_TOP_INVENTORY = 12
 MAX_FACTORY_ENTITIES = 16
 MAX_RESEARCHED_LIST = 50
+MAX_CRAFTING_ITEMS = 10
 
 
 def _iso_utc(epoch: float) -> str:
@@ -58,6 +60,16 @@ def _safe_int(value: Any, default: int = 0) -> int:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return int(value)
     return default
+
+
+def _parse_tick(value: Any) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return None
 
 
 def _is_ambient_entity(name: str) -> bool:
@@ -197,7 +209,7 @@ def _extract_agent(state: dict[str, Any] | None) -> dict[str, Any]:
         cq_progress = round(max(0.0, min(1.0, _safe_float(cq_raw.get("progress"), 0.0))), 3)
         raw_items = cq_raw.get("items")
         if isinstance(raw_items, list):
-            for entry in raw_items[:6]:
+            for entry in raw_items[:MAX_CRAFTING_ITEMS]:
                 if isinstance(entry, dict) and isinstance(entry.get("recipe"), str):
                     cq_items.append(
                         {
@@ -313,6 +325,7 @@ class RunState:
         thinking_seconds: float = 30.0,
         thrash_streak: int = 3,
         started_at: float | None = None,
+        history: RunHistoryStore | None = None,
     ) -> None:
         self._lock = threading.RLock()
         self._milestones = milestones_for_target(target)
@@ -320,6 +333,7 @@ class RunState:
         self._stall_seconds = max(1.0, float(stall_seconds))
         self._thinking_seconds = max(1.0, float(thinking_seconds))
         self._thrash_streak = max(1, int(thrash_streak))
+        self._history = history if history is not None else RunHistoryStore(None)
 
         start = time.time() if started_at is None else float(started_at)
         self._started_at = start
@@ -328,25 +342,17 @@ class RunState:
         self._last_updated_at = start
         self._poll_count = 0
 
+        self._run_initialized = False
+        self._run_id: str | None = None
+        self._max_tick: int | None = None
+        self._researched_all: list[str] = []
+
         self._connected = False
         self._connection_error: str | None = "waiting for first poll"
         self._mcp_version: str | None = None
         self._mod_version: str | None = None
 
-        self._records: dict[str, dict[str, Any]] = {
-            m.id: {
-                "id": m.id,
-                "title": m.title,
-                "summary": m.summary,
-                "reached": False,
-                "currently_ok": False,
-                "reached_at": None,
-                "duration_s": None,
-                "elapsed_s": None,
-                "detail": None,
-            }
-            for m in self._milestones
-        }
+        self._records: dict[str, dict[str, Any]] = self._make_empty_records()
 
         self._last_fingerprint: Any = None
         self._world: dict[str, Any] = {"tick": None, "speed": None, "player_count": None}
@@ -376,6 +382,142 @@ class RunState:
             last_event_epoch=None,
         )
 
+    def _make_empty_records(self) -> dict[str, dict[str, Any]]:
+        return {
+            m.id: {
+                "id": m.id,
+                "title": m.title,
+                "summary": m.summary,
+                "reached": False,
+                "currently_ok": False,
+                "reached_at": None,
+                "duration_s": None,
+                "elapsed_s": None,
+                "tick": None,
+                "game_time_s": None,
+                "detail": None,
+            }
+            for m in self._milestones
+        }
+
+    def _reset_run_fields_locked(self, *, ts_now: float, tick: int | None) -> None:
+        self._records = self._make_empty_records()
+        self._started_at = ts_now
+        self._last_reach_at = ts_now
+        self._last_progress_at = ts_now
+        self._last_fingerprint = None
+        self._max_tick = tick
+        self._researched_all = []
+        self._run_id = self._history.allocate_run_id(_iso_utc(ts_now))
+
+    def _should_rollover_persisted_locked(
+        self,
+        persisted: dict[str, Any],
+        *,
+        tick: int,
+        checks_by_id: dict[str, dict[str, Any]],
+        live_researched_set: set[str],
+    ) -> bool:
+        persisted_max_tick = _parse_tick(persisted.get("max_tick"))
+        if persisted_max_tick is not None and tick < persisted_max_tick:
+            return True
+
+        persisted_researched = persisted.get("researched") or []
+        if any(tech not in live_researched_set for tech in persisted_researched):
+            return True
+
+        persisted_ms = persisted.get("milestones") or {}
+        if isinstance(persisted_ms, dict):
+            evaluable_beyond_alive = [
+                mid
+                for mid in persisted_ms
+                if mid != "agent-alive" and mid in self._records
+            ]
+            if evaluable_beyond_alive:
+                any_still_ok = any(
+                    bool((checks_by_id.get(mid) or {}).get("ok"))
+                    for mid in evaluable_beyond_alive
+                )
+                if not any_still_ok and len(live_researched_set) == 0:
+                    return True
+
+        return False
+
+    def _init_run_on_first_tick_locked(
+        self,
+        *,
+        tick: int,
+        ts_now: float,
+        checks_by_id: dict[str, dict[str, Any]],
+        live_researched_set: set[str],
+    ) -> None:
+        persisted = self._history.get_active()
+        if persisted is None:
+            self._run_id = self._history.allocate_run_id(_iso_utc(self._started_at))
+            self._max_tick = tick
+            return
+
+        if self._should_rollover_persisted_locked(
+            persisted,
+            tick=tick,
+            checks_by_id=checks_by_id,
+            live_researched_set=live_researched_set,
+        ):
+            ended_at = persisted.get("updated_at") or persisted.get("started_at")
+            self._history.archive_active(ended_at=ended_at)
+            self._reset_run_fields_locked(ts_now=ts_now, tick=tick)
+            return
+
+        # Resume same world: hydrate prior metadata & hit timings before evaluating new hits.
+        self._records = self._make_empty_records()
+        self._run_id = persisted["run_id"]
+        self._started_at = float(persisted["started_epoch"])
+        self._last_reach_at = float(persisted.get("last_reach_epoch", self._started_at))
+        persisted_max_tick = _parse_tick(persisted.get("max_tick"))
+        self._max_tick = max(persisted_max_tick, tick) if persisted_max_tick is not None else tick
+        self._researched_all = sorted(set(persisted.get("researched") or []))
+
+        persisted_ms = persisted.get("milestones") or {}
+        if isinstance(persisted_ms, dict):
+            for mid, mdata in persisted_ms.items():
+                if mid not in self._records or not isinstance(mdata, dict):
+                    continue
+                rec = self._records[mid]
+                rec["reached"] = True
+                rec["reached_at"] = mdata.get("reached_at")
+                rec["duration_s"] = mdata.get("duration_s")
+                rec["elapsed_s"] = mdata.get("elapsed_s")
+                rec["tick"] = mdata.get("tick")
+                rec["game_time_s"] = mdata.get("game_time_s")
+
+    def _build_active_run_record_locked(self, ts_now: float) -> dict[str, Any]:
+        milestones_map: dict[str, dict[str, Any]] = {}
+        for milestone in self._milestones:
+            rec = self._records[milestone.id]
+            if rec["reached"]:
+                milestones_map[milestone.id] = {
+                    "id": rec["id"],
+                    "reached_at": rec["reached_at"],
+                    "duration_s": rec["duration_s"],
+                    "elapsed_s": rec["elapsed_s"],
+                    "tick": rec["tick"],
+                    "game_time_s": rec["game_time_s"],
+                }
+        return {
+            "run_id": self._run_id or _iso_utc(self._started_at),
+            "started_at": _iso_utc(self._started_at),
+            "started_epoch": round(self._started_at, 3),
+            "updated_at": _iso_utc(ts_now),
+            "ended_at": None,
+            "target": self._target,
+            "mcp_version": self._mcp_version,
+            "mod_version": self._mod_version,
+            "max_tick": self._max_tick,
+            "last_reach_epoch": round(self._last_reach_at, 3),
+            "researched": list(self._researched_all),
+            "milestones": milestones_map,
+        }
+
     def update(
         self,
         poll: PollResult,
@@ -386,6 +528,7 @@ class RunState:
         """Apply one poll + trace snapshot and return the updated JSON dict."""
         ts_now = time.time() if now is None else float(now)
         with self._lock:
+            prev_updated_at = self._last_updated_at
             self._poll_count += 1
             self._last_updated_at = ts_now
             self._trace = trace
@@ -397,14 +540,20 @@ class RunState:
                 self._mod_version = poll.mod_version
 
             if poll.connected:
-                self._apply_connected_poll(poll, ts_now)
+                self._apply_connected_poll(poll, ts_now, prev_updated_at)
 
             return self._build_snapshot_locked(ts_now)
 
-    def _apply_connected_poll(self, poll: PollResult, ts_now: float) -> None:
+    def _apply_connected_poll(
+        self,
+        poll: PollResult,
+        ts_now: float,
+        prev_updated_at: float,
+    ) -> None:
         state = poll.state if isinstance(poll.state, dict) else {}
+        tick = _parse_tick(state.get("tick"))
         self._world = {
-            "tick": _safe_int(state.get("tick")) if state.get("tick") is not None else None,
+            "tick": tick,
             "speed": round(_safe_float(state.get("speed"), 1.0), 2)
             if state.get("speed") is not None
             else None,
@@ -439,9 +588,40 @@ class RunState:
         checks_by_id = {
             str(chk.get("check")): chk for chk in poll.checks if isinstance(chk, dict)
         }
+        live_researched = list(res_info["_researched_tuple"])
+        live_researched_set = set(live_researched)
+
+        needs_persist = False
+        max_tick_changed = False
+
+        if not self._run_initialized:
+            if tick is not None:
+                self._init_run_on_first_tick_locked(
+                    tick=tick,
+                    ts_now=ts_now,
+                    checks_by_id=checks_by_id,
+                    live_researched_set=live_researched_set,
+                )
+                self._run_initialized = True
+                needs_persist = True
+        elif tick is not None:
+            if self._max_tick is not None and tick < self._max_tick:
+                active_prev = self._history.get_active()
+                ended_at = (
+                    active_prev.get("updated_at")
+                    if isinstance(active_prev, dict) and isinstance(active_prev.get("updated_at"), str)
+                    else _iso_utc(prev_updated_at)
+                )
+                self._history.archive_active(ended_at=ended_at)
+                self._reset_run_fields_locked(ts_now=ts_now, tick=tick)
+                needs_persist = True
+            elif self._max_tick is None or tick > self._max_tick:
+                self._max_tick = tick
+                max_tick_changed = True
 
         newly_reached = False
         split_base = self._last_reach_at
+        game_time_s = round(tick / 60.0, 1) if tick is not None else None
         for milestone in self._milestones:
             rec = self._records[milestone.id]
             chk = checks_by_id.get(milestone.id)
@@ -453,11 +633,17 @@ class RunState:
                 rec["reached_at"] = _iso_utc(ts_now)
                 rec["duration_s"] = round(max(0.0, ts_now - split_base), 1)
                 rec["elapsed_s"] = round(max(0.0, ts_now - self._started_at), 1)
+                rec["tick"] = tick
+                rec["game_time_s"] = game_time_s
                 split_base = ts_now
                 newly_reached = True
 
         if newly_reached:
             self._last_reach_at = ts_now
+
+        researched_changed = live_researched != self._researched_all
+        if researched_changed:
+            self._researched_all = live_researched
 
         pos = agent_info["position"]
         pos_fp = (
@@ -476,6 +662,11 @@ class RunState:
         if self._last_fingerprint is None or fingerprint != self._last_fingerprint or newly_reached:
             self._last_fingerprint = fingerprint
             self._last_progress_at = ts_now
+
+        if self._run_initialized and (
+            needs_persist or newly_reached or researched_changed or max_tick_changed
+        ):
+            self._history.save_active(self._build_active_run_record_locked(ts_now))
 
     def _target_currently_passing_locked(self) -> bool:
         if not self._milestones:
@@ -575,6 +766,8 @@ class RunState:
                     "reached_at": rec["reached_at"],
                     "duration_s": rec["duration_s"],
                     "elapsed_s": rec["elapsed_s"],
+                    "tick": rec["tick"],
+                    "game_time_s": rec["game_time_s"],
                     "detail": rec["detail"],
                 }
             )
@@ -589,6 +782,10 @@ class RunState:
             "status": status,
             "status_reason": status_reason,
             "target": self._target,
+            "run_id": self._run_id,
+            "max_tick": self._max_tick,
+            "history_count": len(self._history.list_runs()),
+            "store_enabled": self._history.enabled,
             "started_at": _iso_utc(self._started_at),
             "updated_at": _iso_utc(self._last_updated_at),
             "elapsed_s": elapsed_s,
@@ -635,3 +832,18 @@ class RunState:
         ts_now = time.time() if now is None else float(now)
         with self._lock:
             return self._build_snapshot_locked(ts_now)
+
+    def history_snapshot(self) -> dict[str, Any]:
+        """Return a sanitized, JSON-serializable /api/history payload."""
+        with self._lock:
+            active = self._history.get_active()
+            if active is not None:
+                active["timing_tsv"] = format_timing_tsv(active)
+            runs = self._history.list_runs()
+            for run in runs:
+                run["timing_tsv"] = format_timing_tsv(run)
+            return {
+                "active_run": active,
+                "runs": runs,
+                "store_enabled": self._history.enabled,
+            }
