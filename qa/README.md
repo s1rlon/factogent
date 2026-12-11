@@ -58,7 +58,7 @@ In **`milestone-run`** mode, RCON may be used only to **read/probe and verify ga
 | Mode | Mission input | Workflow (`instructions.md`) | RCON |
 |---|---|---|---|
 | **`per-feature`** (default) | Name a tool/skill/feature, or empty → pick from Issues labeled **`qa`** | START → PICK SLICE → FIXTURE (optional) → VERIFY + BREAK → FILE FEEDBACK → STOP → HANDOFF | Fixture spawn/give OK |
-| **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from `goal-stack` / `docs/milestones.md` | START (load prior `friction/`) → PLAY TO TARGET (time gates; re-check friction) → FILE FRICTION MID-RUN (Issue + `friction/` page) → **one** `milestone-runs/` page → STOP → HANDOFF | Verify-only read/probe; **no** world changes |
+| **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from `goal-stack` / `docs/milestones.md` | START (load prior `friction/`) → PLAY TO TARGET (**`critic-check` pass before each milestone claim**; time gates; re-check friction) → FILE FRICTION MID-RUN (Issue + `friction/` page) → **one** `milestone-runs/` page → STOP → HANDOFF | Verify-only read/probe; **no** world changes |
 
 Feedback / friction via skill **`file-player-feedback`** (#184) — prefer allowlisted `python3 …/create_issue.py` (or single-line `gh issue create --repo s1rlon/factogent`); no OpenCode heredoc/`$(cat)`. When ai-memory is available, also write durable notes under **`friction/`** and re-check them on later runs. Milestone-run recaps live in **ai-memory** (`qa` / `session1`, prefixes `milestone-runs/` and `friction/`), **not** git and **not** Project Library. List: `memory_recent` with `path_prefix: "milestone-runs/"` or `"friction/"`.
 
