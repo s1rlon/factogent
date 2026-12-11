@@ -44,7 +44,7 @@ Nauvis forests and cliff bands are ordinary map entities/tiles.
 
 **Chop procedure SoT:** surface-agnostic **`chop-tree`** (few-second fell → optional stump corpse that is **buildable** / does not block **`place`** → verify wood via **`get_inventory`**; default 10s is a one-call **gate**, not a ritual). This skill only states Nauvis forests as a planet fact — do not restate the full chop workflow here.
 
-1. **`observe`** / **`observe_counts`** — tree entity names appear as live prototypes (e.g. `tree-01` …). Prefer **`name`** from observe; do **not** filter **`mine`** with type id `tree` (sync `unknown entity` — use a concrete prototype).
+1. **Find trees** with **`type=tree`** on **`observe`** / **`observe_counts`** / **`find_nearest`** — not **`name=tree`** (no such entity; many prototypes like `tree-01`, `dry-hairy-tree`). After a hit, pass that concrete **`name`** to **`mine`**. Do **not** filter **`mine`** with type id `tree` (sync `unknown entity`). Full chop SoT: **`chop-tree`**.
 2. Compose **`chop-tree`** (or inline its MCP sequence) for wood — omit `duration` (gate/floor **10**s); fell stops quietly; verify wood via **`get_inventory`**. Stumps / empty tiles after a fell are **not** remine targets.
 3. Trees are **not** cliffs and **not** water — clearing wood does not remove cliff collision.
 
@@ -62,7 +62,8 @@ Nauvis forests and cliff bands are ordinary map entities/tiles.
 | `cannot place` on `offshore-pump` | Not a valid water-edge tile/facing — re-preview; never “place on open water” by guess |
 | `find_nearest` / observe no `crude-oil` | Chart farther; never invent patches |
 | `invalid destination` | Water/cliff/void — re-`inspect_terrain`; new goal |
-| `unknown entity (use prototype…)` on `mine` | Pass live tree prototype from observe, not type `tree` (full chop SoT: **`chop-tree`**) |
+| empty find/observe with `name=tree` | Use **`type=tree`** (or a live prototype `name`) — full chop SoT: **`chop-tree`** |
+| `unknown entity (use prototype…)` on `mine` | Pass live tree prototype from observe/`find_nearest`, not type id `tree` (full chop SoT: **`chop-tree`**) |
 | `no resource` after tree fell / on stump | Expected — check wood inventory; pick another living tree; see **`chop-tree`** |
 | `out of range` / `missing items` | **`move`** closer; craft/gather real items — never invent |
 

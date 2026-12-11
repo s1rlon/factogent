@@ -11,7 +11,7 @@ Hand-chop a **living** tree into **wood** with Factorio MCP `mine`. Shared mecha
 
 | Param | Meaning |
 |---|---|
-| Tree prototype | Live entity **name** from **`observe`** (e.g. `tree-05`, `dry-hairy-tree`) — never type id `tree`. |
+| Tree prototype | Live entity **name** from a prior hit (e.g. `tree-05`, `dry-hairy-tree`). There is **no** entity named `tree`. |
 | Count / fuel need | How much wood you need is the caller’s choice; this skill only teaches one fell cycle. |
 
 ## When
@@ -47,9 +47,9 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 ### MCP sequence
 
 1. **`get_inventory`** — note current `wood`.
-2. **Find a living tree** — **`observe`** / **`observe_counts`** / **`find_nearest`** with live prototypes (`type=tree` for search is OK; **`mine` `name` must be the prototype**). Skip names ending in `-stump`.
+2. **Find a living tree** — **`observe`** / **`observe_counts`** / **`find_nearest`** with **`type=tree`** (category filter — preferred first search). Factorio has many tree prototypes (`tree-01`…, `dry-hairy-tree`, …) and **no** entity named `tree`; **`name=tree` always misses**. After a hit, use that row’s concrete **`name`** for later filters / **`mine`**. Optional: filter `name` with a known live prototype only. Skip names ending in `-stump`.
 3. **`move`** within **reach ≈10** tiles (tree `mine` uses character reach, not the short **≈2.7** ore resource-reach — see **`coordinates-and-terrain`**); poll **`get_state.agent.position`** / `moving` until settled. (Optional nested `mine.move` when already targeting one tree.)
-4. **`mine`** at the tree coords with the live prototype — **omit `duration`**. Sync reply is prompt: `ok` + `status=mining` (and usually `duration_ticks=600` as the gate). Do **not** cancel mid-job with a new `move`/`mine` (cancel can leave a stump).
+4. **`mine`** at the tree coords with the live prototype **`name`** (never type id `tree`) — **omit `duration`**. Sync reply is prompt: `ok` + `status=mining` (and usually `duration_ticks=600` as the gate). Do **not** cancel mid-job with a new `move`/`mine` (cancel can leave a stump).
 5. **Poll** **`get_state.agent.mining`** until mining clears (typically a few seconds). Then **`get_inventory`** — confirm wood increased.
 6. **Stop on that tile.** If `observe` shows `*-stump` (`type=corpse`) or the living name is gone, pick **another living** tree for more wood. Sync `no resource` on remine is **expected**, not a broken tool. A leftover stump is fine to **`place`** over — compose place skills; do not chop again just to “clear” it.
 
@@ -60,10 +60,11 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 | MCP / mod text | What to do |
 |---|---|
 | `out of range` | **`move`** within ≈10 tiles; retry |
-| `unknown entity (use prototype…)` | Pass live tree prototype from observe — not type `tree`; also common when remine invents a non-existent `*-stump` name |
+| empty `find_nearest` / observe with `name=tree` | Wrong filter — there is no entity named `tree`. Retry with **`type=tree`**, then mine the hit’s prototype `name` |
+| `unknown entity (use prototype…)` | Pass live tree prototype from observe/`find_nearest` hit — not type id `tree`; also common when remine invents a non-existent `*-stump` name |
 | `no resource` right after wood gained / living tree gone | **Success path done** — do not remine stump or same coords; chop a **new** living tree |
 | `no resource` on `*-stump` | Expected — stumps are not trees; leave them (they are **buildable** corpses, not blockers) |
-| empty wood delta after settle | Wrong target, cancelled mid-mine, or out of range — re-`observe` a living tree; omit `duration` (short values floor to 10 on trees) |
+| empty wood delta after settle | Wrong target, cancelled mid-mine, or out of range — re-search with **`type=tree`**; omit `duration` (short values floor to 10 on trees) |
 | `invalid destination` / walk errors | Fix stand tile via **`inspect_terrain`** / **`move`**; then mine |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
