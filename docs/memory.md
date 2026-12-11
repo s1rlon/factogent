@@ -95,6 +95,7 @@ Canonical staging bodies:
 - [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → ingest as `decisions/move-goal-validation-polish.md` (tight sync move accept + `arrived`; #387/#389).
 - [`staging-move-chunk-frontier-fow.md`](staging-move-chunk-frontier-fow.md) → ingest as `decisions/move-chunk-frontier-fow.md` (generate-with-FoW on vision + move frontier ensure; amends #321 ungenerated prison; #604).
 - [`staging-move-mid-walk-retarget.md`](staging-move-mid-walk-retarget.md) → ingest as `decisions/move-mid-walk-retarget.md` (≤2-tile path-start micro-unstick after mid-walk cancel; #626).
+- [`staging-move-short-floor.md`](staging-move-short-floor.md) → ingest as `decisions/move-short-floor.md` (1-tile floor: `<1` already_there; `≥1` must path; stop radius `<1`; #508/#633).
 
 ### PM detect / backport checklist
 
@@ -258,5 +259,6 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for move goal validation polish (#387/#389): [`staging-move-goal-validation-polish.md`](staging-move-goal-validation-polish.md) → `decisions/move-goal-validation-polish.md`
 - Staging for move/vision generate frontier with FoW (#604): [`staging-move-chunk-frontier-fow.md`](staging-move-chunk-frontier-fow.md) → `decisions/move-chunk-frontier-fow.md`
 - Staging for mid-walk move retarget path-start unstick (#626): [`staging-move-mid-walk-retarget.md`](staging-move-mid-walk-retarget.md) → `decisions/move-mid-walk-retarget.md`
+- Staging for move 1-tile floor + stop-distance (#508/#633): [`staging-move-short-floor.md`](staging-move-short-floor.md) → `decisions/move-short-floor.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`
 - Staging for capability-gated play milestone ladder (#459): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) → `decisions/play-milestone-ladder.md`
