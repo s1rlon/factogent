@@ -36,9 +36,9 @@ Not a peer primary of completion `player/` and not a second human play agent. Th
 
 Password stays out of prompts, Issues, and PR text.
 
-### Fixture setup (spawn/give)
+### Fixture setup (spawn/give) — `per-feature` only
 
-QA may **cheat inventory via RCON** to set preconditions (skip mine/craft/gather that are not under test). The **happy path under test** still uses real MCP `place` / `insert` / `take` / … — do not spawn the outcome of the slice. Prefer:
+In **`per-feature`** mode, QA may **cheat inventory via RCON** to set preconditions (skip mine/craft/gather that are not under test). The **happy path under test** still uses real MCP `place` / `insert` / `take` / … — do not spawn the outcome of the slice. Prefer:
 
 ```bash
 # from qa/ — password from .cache/rcon.password / FACTOGENT_RCON_PASSWORD (never paste it)
@@ -47,14 +47,18 @@ python3 ../factorio-api/rcon_client.py '/silent-command <minimal Lua insert into
 
 **Lab / research ([#261](https://github.com/s1rlon/factogent/issues/261)):** giving red packs does **not** unlock technology `automation`. Before `set_research automation`, either honestly craft a **`lab` item** (2.1 `craft-item: lab` trigger → `automation-science-pack` tech) or test-only set that tech `.researched=true`. Details: [`instructions.md`](instructions.md#fixture-setup-rcon-spawngive). Completion `player/` must not use this path.
 
+### Milestone-run RCON — verify-only
+
+In **`milestone-run`** mode, RCON may be used only to **read/probe and verify gaps** (corroborate bugs MCP cannot show). **Do not** change world state with RCON — no spawn/give, inventory inserts, tech unlocks, entity create/destroy, or other cheat fixtures. Honest play + timings stay MCP-only. Contract: [`instructions.md`](instructions.md#rcon-on-milestone-run-verify-only).
+
 ## How the coordinator launches QA
 
 ### Modes
 
-| Mode | Mission input | Workflow (`instructions.md`) |
-|---|---|---|
-| **`per-feature`** (default) | Name a tool/skill/feature, or empty → pick from Issues labeled **`qa`** | START → PICK SLICE → FIXTURE (optional) → VERIFY + BREAK → FILE FEEDBACK → STOP → HANDOFF |
-| **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from `goal-stack` / `docs/milestones.md` | START (load prior `friction/`) → PLAY TO TARGET (time gates; re-check friction) → FILE FRICTION MID-RUN (Issue + `friction/` page) → **one** `milestone-runs/` page → STOP → HANDOFF |
+| Mode | Mission input | Workflow (`instructions.md`) | RCON |
+|---|---|---|---|
+| **`per-feature`** (default) | Name a tool/skill/feature, or empty → pick from Issues labeled **`qa`** | START → PICK SLICE → FIXTURE (optional) → VERIFY + BREAK → FILE FEEDBACK → STOP → HANDOFF | Fixture spawn/give OK |
+| **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from `goal-stack` / `docs/milestones.md` | START (load prior `friction/`) → PLAY TO TARGET (time gates; re-check friction) → FILE FRICTION MID-RUN (Issue + `friction/` page) → **one** `milestone-runs/` page → STOP → HANDOFF | Verify-only read/probe; **no** world changes |
 
 Feedback / friction via skill **`file-player-feedback`** (#184) — allowlisted `gh issue create --repo s1rlon/factogent`. When ai-memory is available, also write durable notes under **`friction/`** and re-check them on later runs. Milestone-run recaps live in **ai-memory** (`qa` / `session1`, prefixes `milestone-runs/` and `friction/`), **not** git and **not** Project Library. List: `memory_recent` with `path_prefix: "milestone-runs/"` or `"friction/"`.
 
@@ -100,7 +104,7 @@ cd qa
 opencode   # default_agent is qa in this cwd only
 ```
 
-Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, narrow **`read`** (`qa/*` + version-pin paths for Start), plus narrow shell — `gh auth status` / `gh --version`, create / `list --label qa` / `view` on `s1rlon/factogent`, and `python3 …/factorio-api/rcon_client.py *` for **fixture setup only**. Contract load uses OpenCode `read`, not `cat`/`head` ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
+Permissions: deny-`*`, then `factorio_*`, `memory_*`, `skill` `*`, narrow **`read`** (`qa/*` + version-pin paths for Start), plus narrow shell — `gh auth status` / `gh --version`, create / `list --label qa` / `view` on `s1rlon/factogent`, and `python3 …/factorio-api/rcon_client.py *` (**`per-feature`:** fixture seed; **`milestone-run`:** verify-only probe). Contract load uses OpenCode `read`, not `cat`/`head` ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
 
 ### 3. Cloud Grok (common PM launch path)
 
