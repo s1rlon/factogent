@@ -9,7 +9,7 @@ Full picture: [docs/factorio-api.md](../docs/factorio-api.md), [docs/operations.
 - `mod/factogent-api/` — Factorio mod exposing `remote` interface `factogent`
   - `control.lua` — remote registration + lifecycle; requires domain modules
   - `util.lua`, `agent.lua` — shared helpers / mod-owned character
-  - `observe.lua`, `inspect_terrain.lua`, `find_nearest.lua`, `can_place.lua`, `place.lua`, `move.lua`, `mine.lua`, `craft.lua` — remote action bodies
+  - `observe.lua`, `inspect_terrain.lua`, `find_nearest.lua`, `place_preview.lua`, `place.lua`, `move.lua`, `mine.lua`, `craft.lua` — remote action bodies
   - `tick.lua` — path-finish + per-tick walk/mine drivers (`move.request_walk` for Factorio 2.1 `request_path`)
 - `rcon_client.py` — Source-RCON client (`--ping`, `--state`, or raw commands)
 - `map-gen-settings.dev.json` — `peaceful_mode: true` and fixed **`seed`: `284042001`** for new saves via `scripts/start-server.sh` / compose (identical wipe+recreate maps for QA #284 **and** programmatic/scripted tests with stable coords; demos until combat #97)

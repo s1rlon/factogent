@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.31"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.32"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -30,7 +30,7 @@ PLACE_DIRECTION_NAMES = (
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, inspect_terrain, find_nearest, "
-    "can_place, get_craft_queue, get_research, get_item) and "
+    "place_preview, get_craft_queue, get_research, get_item) and "
     "write (place, insert, take, mine, craft, set_research, set_recipe, move, chat) on "
     "the visible mod-managed agent character. "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
@@ -54,8 +54,10 @@ SERVER_INSTRUCTIONS = (
     "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog). "
     "Find the nearest explored entity/resource with find_nearest (vision/chart explored; "
     "empty hit when none in explored area — not a god-view / observe substitute). "
-    "Preview placement with can_place (engine can_place_entity, explored-only; "
-    "compose inspect_terrain → can_place → move/place — green ≠ items+reach). "
+    "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
+    "multi-site scan; engine can_place_entity, explored-only; compose inspect_terrain → "
+    "place_preview → move/place — green ≠ items+reach; inserter station wagon preview "
+    "is not pump multi-site greens). "
     "Drills dump ore at drop_position — take from a collector chest/belt or hand-mine "
     "piles/resources/trees with mine (nil unit_number tick re-resolve); never take from "
     "drill output or aim take at ground piles. Prefer these over raw RCON. "
@@ -93,7 +95,7 @@ ACTION_TOOLS = frozenset(
         "observe_counts",
         "inspect_terrain",
         "find_nearest",
-        "can_place",
+        "place_preview",
         "place",
         "insert",
         "take",
@@ -700,17 +702,18 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {"readOnlyHint": True},
     },
     {
-        "name": "can_place",
+        "name": "place_preview",
         "description": (
-            "Read-only place preview: engine can_place_entity with manual "
-            "build_check_type (player green-box spirit). Explored-only for every "
-            "candidate including single-point — unexplored never peeks the engine. "
-            "radius 0 (default) = one tile; radius>0 = bounded scan (max 16) of "
-            "valid {x,y,direction} hits (cap 20, nearest first). directions="
-            "cardinals sweeps N/E/S/W (mutually exclusive with direction). "
-            "Does not check inventory or build_distance — green here ≠ place will "
-            "succeed. Compose inspect_terrain (coast) → can_place → move/place. "
-            "Prefer directions=cardinals for offshore-pump."
+            "Show valid placement sites (vanilla green-box spirit) — happy path is "
+            "a bounded scan of valid {x,y,direction} hits around a focus (radius>0, "
+            "max 16; cap 20 nearest-first), especially for multi-site greens like "
+            "offshore-pump (and Space Age thruster). Engine can_place_entity with "
+            "manual build_check_type; explored-only for every candidate — fog never "
+            "peeks the engine. radius 0 = secondary single-point checks[]. "
+            "directions=cardinals sweeps N/E/S/W (mutually exclusive with direction). "
+            "Does not check inventory or build_distance — green ≠ place will succeed. "
+            "Compose inspect_terrain → place_preview → move/place. Inserters near "
+            "train stops use wagon-position preview (not pump multi-site greens)."
         ),
         "inputSchema": {
             "type": "object",

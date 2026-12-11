@@ -24,9 +24,9 @@ Need Nauvis coast water for an offshore pump, a `crude-oil` patch, wood from tre
 
 ### Water / coast (offshore pumps)
 
-Nauvis has **standing water** and **coast edges**. An `offshore-pump` places on the **water–land edge** (intake facing water), **not** “anywhere on open water” and **not** on dry inland tiles. Do **not** invent intake offset tables — use the engine preview via **`can_place`**.
+Nauvis has **standing water** and **coast edges**. An `offshore-pump` places on the **water–land edge** (intake facing water), **not** “anywhere on open water” and **not** on dry inland tiles. Do **not** invent intake offset tables — use the engine preview via **`place_preview`**.
 
-**Place procedure SoT:** full `inspect_terrain` → `can_place` cardinals → `move`/`place` offshore-pump + steam island lives in **`power-poles-and-steam`**. This skill only states the Nauvis water/coast **fact** and cross-links — do not restate the place workflow here. Pipe runs → **`fluid-pipe-networks`**.
+**Place procedure SoT:** full `inspect_terrain` → `place_preview` cardinals → `move`/`place` offshore-pump + steam island lives in **`power-poles-and-steam`**. This skill only states the Nauvis water/coast **fact** and cross-links — do not restate the place workflow here. Pipe runs → **`fluid-pipe-networks`**.
 
 ### Oil patches
 
@@ -58,7 +58,7 @@ Nauvis forests and cliff bands are ordinary map entities/tiles.
 | MCP / mod text | What to do |
 |---|---|
 | empty `inspect_terrain` charted tallies | Uncharted — explore/`move` to chart; retry |
-| `can_place` empty / not placeable | Wrong coast/facing/fog — re-`inspect_terrain`, widen cardinals scan, or explore (full place SoT: **`power-poles-and-steam`**) |
+| `place_preview` empty / not placeable | Wrong coast/facing/fog — re-`inspect_terrain`, widen cardinals scan, or explore (full place SoT: **`power-poles-and-steam`**) |
 | `cannot place` on `offshore-pump` | Not a valid water-edge tile/facing — re-preview; never “place on open water” by guess |
 | `find_nearest` / observe no `crude-oil` | Chart farther; never invent patches |
 | `invalid destination` | Water/cliff/void — re-`inspect_terrain`; new goal |

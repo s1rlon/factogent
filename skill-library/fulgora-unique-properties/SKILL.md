@@ -31,10 +31,10 @@ Character is on (or about to act on) **Fulgora**, and the missing how is lightni
 
 ### 2. Oilsand islands (plateau vs oil ocean)
 
-1. **`inspect_terrain`** around candidate tiles — read `counts` / `sample` tile names, `walkable` / `blocked`, and `flags`. Oilsand / oil-ocean tiles are **not** normal factory land: most buildings cannot place there (exceptions are live engine facts — rail supports, later foundation tech — confirm with **`can_place`**, never invent).
-2. **Factories belong on plateau islands.** Before **`place`**, compose **`inspect_terrain` → `can_place` → `move`/`place`**. Green `can_place` ≠ inventory or build reach.
+1. **`inspect_terrain`** around candidate tiles — read `counts` / `sample` tile names, `walkable` / `blocked`, and `flags`. Oilsand / oil-ocean tiles are **not** normal factory land: most buildings cannot place there (exceptions are live engine facts — rail supports, later foundation tech — confirm with **`place_preview`**, never invent).
+2. **Factories belong on plateau islands.** Before **`place`**, compose **`inspect_terrain` → `place_preview` → `move`/`place`**. Green `place_preview` ≠ inventory or build reach.
 3. **Island gaps** — islands are often farther apart than poles/roboports can bridge without foundation. Treat each island’s power/logistics as local until live **`observe`** shows a real connection. Do **not** invent cross-oilsand place for poles.
-4. **Heavy oil coast** — an **`offshore-pump`** on the **edge** of oil ocean yields **heavy oil** (not water). Preview with **`can_place`** (`directions=cardinals` when useful). Pipe the fluid with **`fluid-pipe-networks`**; do not restate the full pipe tutorial here. Verify fluid identity from live **`fluidboxes`** (`name`/`amount`) — never invent `heavy-oil`.
+4. **Heavy oil coast** — an **`offshore-pump`** on the **edge** of oil ocean yields **heavy oil** (not water). Preview with **`place_preview`** (`directions=cardinals` when useful). Pipe the fluid with **`fluid-pipe-networks`**; do not restate the full pipe tutorial here. Verify fluid identity from live **`fluidboxes`** (`name`/`amount`) — never invent `heavy-oil`.
 
 ### 3. Night storms + lightning rods / collectors
 
@@ -63,7 +63,7 @@ Character is on (or about to act on) **Fulgora**, and the missing how is lightni
 
 | MCP / mod text | What to do |
 |---|---|
-| `cannot place` on oilsand / ocean | Move to plateau; re-`inspect_terrain` + `can_place` |
+| `cannot place` on oilsand / ocean | Move to plateau; re-`inspect_terrain` + `place_preview` |
 | `out of range` | **`move`** closer; retry |
 | `missing items` / `recipe locked` | Craft/gather or finish unlock techs via live `get_item` / `get_research`; never invent |
 | `not assembling-machine` on recycler `set_recipe` | Expected — use **`insert`** for auto-recipe recycle |

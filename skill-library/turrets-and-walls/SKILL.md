@@ -26,7 +26,7 @@ Need walls, gates, or turrets on the map, or need magazines delivered into a pla
 1. **`get_item`** `name=<name>` — unlock path, craft/place cost, `tile_width`/`tile_height`. Re-`get_research` if locked. Never invent unlocks or footprints (walls/gates are usually 1×1; turrets differ — read live dims).
 2. **`get_item`** `name=<ammo>` when feeding a gun turret — confirm the ammo type matches the turret. Never invent ammo ids or free magazines.
 3. **`get_inventory`** — ensure enough of `name` (and `ammo` in **main** when you will `insert` into a chest). Craft/gather first. Character **`ammo`** inventory is for the character’s own guns — it is **not** a turret fill API.
-4. **Clear tiles** — **`observe`** / optional **`can_place`**; **`move`** within build distance. Walls need contiguous clear land tiles; leave turret footprint clear of trees/rocks/machines.
+4. **Clear tiles** — **`observe`** / optional **`place_preview`**; **`move`** within build distance. Walls need contiguous clear land tiles; leave turret footprint clear of trees/rocks/machines.
 5. **`place`** each wall / gate / turret with **`direction`** when the entity supports it (`north` / `east` / `south` / `west`, … — Factorio 2.1 MCP enum). Confirm player-force entities via **`observe`** / **`observe_counts`**. Wrong gate facing → re-`observe` and re-place (no rotate write yet — [#254](https://github.com/s1rlon/factogent/issues/254)).
 6. **Ammo feed (MCP-honest)** — machine `insert` / `take` / `get_entity_inventory` only accept **`fuel` / `input` / `output`**. Turret ammo is **not** those keys — do **not** invent `inventory=ammo` on `insert`. Feed a gun turret by composing:
    - Place a **chest** beside the turret (or use an existing one).
@@ -44,7 +44,7 @@ Do **not** mint per-entity tip skill IDs (`gun-turret-*`, `stone-wall-*`, planet
 |---|---|
 | `out of range` | **`move`** closer; retry place/insert |
 | `missing items` | Craft/gather the named wall/turret/ammo; never invent |
-| `cannot place` | Clear footprint / pick another tile; re-`observe`; optional **`can_place`** |
+| `cannot place` | Clear footprint / pick another tile; re-`observe`; optional **`place_preview`** |
 | `no inventory` / `cannot insert` on a **turret** | Expected for `fuel`/`input`/`output` — use chest `output` + inserter feed; do not invent a turret ammo inventory key |
 | `no inventory` on wall/gate | Expected — walls/gates are not machine inventories |
 | placed but turret idle | No / wrong ammo, inserter facing miss, chest empty, or (for electric/fluid tiers) no power/fluid — re-`observe` and adjust feed; do not invent shoot tools |
