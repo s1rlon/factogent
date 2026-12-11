@@ -12,15 +12,24 @@ class Position:
 
 
 @dataclass(frozen=True)
+class FluidBoxConnectionRef:
+    """One pipe connection on a nested fluid box (#500; keeps #491 abut tile)."""
+
+    position: Position | None = None
+    target_position: Position | None = None
+    flow_direction: str | None = None
+
+
+@dataclass(frozen=True)
 class FluidBoxRef:
-    """Compact observe fluid-box / pipe-connection summary (#363 / #491)."""
+    """Nested observe fluid-box summary (#363 / #491 / #500)."""
 
     index: int
     production_type: str | None = None
-    position: Position | None = None
-    target_position: Position | None = None
+    filter: str | None = None
     name: str | None = None
     amount: float | None = None
+    connections: tuple[FluidBoxConnectionRef, ...] | None = None
 
 
 @dataclass(frozen=True)

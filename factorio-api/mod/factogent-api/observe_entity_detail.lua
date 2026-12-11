@@ -58,7 +58,77 @@ local function production_type_of(proto_or_list)
   return nil
 end
 
---- Compact orientation-aware fluid-box summary. Omit when empty / unavailable.
+--- Fluid prototype / string → name. Omit when absent (never invent from recipe — #499).
+local function fluid_name_of(value)
+  if type(value) == "string" and value ~= "" then
+    return value
+  end
+  if value ~= nil then
+    local ok, name = pcall(function()
+      return value.name
+    end)
+    if ok and type(name) == "string" and name ~= "" then
+      return name
+    end
+  end
+  return nil
+end
+
+--- Prototype expected fluid (#500). Walks array-ish merged crafting-machine prototypes.
+local function filter_of(proto_or_list)
+  if not proto_or_list then
+    return nil
+  end
+  local from_self = fluid_name_of(proto_or_list.filter)
+  if from_self then
+    return from_self
+  end
+  if type(proto_or_list) == "table" then
+    for _, part in pairs(proto_or_list) do
+      if part then
+        local name = fluid_name_of(part.filter)
+        if name then
+          return name
+        end
+      end
+    end
+  end
+  return nil
+end
+
+--- Optional fallbacks when prototype filter is nil (2.1 entity APIs; legacy fluidbox pcall).
+local function locked_or_set_filter(ent, index)
+  local ok_ent, ent_filter = pcall(function()
+    return ent.get_fluid_filter(index)
+  end)
+  if ok_ent then
+    local name = fluid_name_of(ent_filter)
+    if name then
+      return name
+    end
+  end
+  local ok_locked, locked = pcall(function()
+    return ent.fluidbox.get_locked_fluid(index)
+  end)
+  if ok_locked then
+    local name = fluid_name_of(locked)
+    if name then
+      return name
+    end
+  end
+  local ok_set, set_filter = pcall(function()
+    return ent.fluidbox.get_filter(index)
+  end)
+  if ok_set then
+    if type(set_filter) == "table" then
+      return fluid_name_of(set_filter.name)
+    end
+    return fluid_name_of(set_filter)
+  end
+  return nil
+end
+
+--- Nested box → connections summary (#500). One object per fluid box.
 local function fluidbox_summary(ent)
   local ok_count, count = pcall(function()
     return ent.fluids_count
@@ -66,14 +136,20 @@ local function fluidbox_summary(ent)
   if not ok_count or type(count) ~= "number" or count < 1 then
     return nil
   end
-  local rows = {}
+  local boxes = {}
   for i = 1, count do
     local ok_proto, fbp = pcall(function()
       return ent.get_fluid_box_prototype(i)
     end)
     local production_type = nil
+    local filter = nil
     if ok_proto then
       production_type = production_type_of(fbp)
+      filter = filter_of(fbp)
+    end
+    -- Cheap fallbacks only when prototype filter is absent (still no recipe walk).
+    if filter == nil then
+      filter = locked_or_set_filter(ent, i)
     end
 
     local fluid_name = nil
@@ -88,55 +164,55 @@ local function fluidbox_summary(ent)
       end
     end
 
+    local connections = {}
     local ok_conns, conns = pcall(function()
       return ent.get_fluid_box_pipe_connections(i)
     end)
-    local emitted = false
     if ok_conns and conns then
       for _, conn in pairs(conns) do
         local pos = map_position(conn and conn.position)
         if pos then
-          local entry = { index = i, position = pos }
-          -- Abut / placeable pipe tile (#491); omit when engine lacks the field.
+          local conn_entry = { position = pos }
+          -- Abut / placeable pipe tile (#491 / #502); omit when engine lacks the field.
           local target = map_position(conn and conn.target_position)
           if target then
-            entry.target_position = target
+            conn_entry.target_position = target
           end
-          if type(production_type) == "string" then
-            entry.production_type = production_type
+          local flow = conn and conn.flow_direction
+          if type(flow) == "string" and flow ~= "" then
+            conn_entry.flow_direction = flow
           end
-          if fluid_name then
-            entry.name = fluid_name
-            if fluid_amount ~= nil then
-              entry.amount = fluid_amount
-            end
-          end
-          rows[#rows + 1] = entry
-          emitted = true
+          connections[#connections + 1] = conn_entry
         end
       end
     end
-    if not emitted then
-      -- Box with no pipe connections still reported when fluid or production_type known.
-      if production_type ~= nil or fluid_name ~= nil then
-        local entry = { index = i }
-        if type(production_type) == "string" then
-          entry.production_type = production_type
-        end
-        if fluid_name then
-          entry.name = fluid_name
-          if fluid_amount ~= nil then
-            entry.amount = fluid_amount
-          end
-        end
-        rows[#rows + 1] = entry
+
+    local has_conns = #connections > 0
+    local has_identity = production_type ~= nil or filter ~= nil or fluid_name ~= nil
+    if has_conns or has_identity then
+      local box = { index = i }
+      if type(production_type) == "string" then
+        box.production_type = production_type
       end
+      if type(filter) == "string" then
+        box.filter = filter
+      end
+      if fluid_name then
+        box.name = fluid_name
+        if fluid_amount ~= nil then
+          box.amount = fluid_amount
+        end
+      end
+      if has_conns then
+        box.connections = connections
+      end
+      boxes[#boxes + 1] = box
     end
   end
-  if #rows == 0 then
+  if #boxes == 0 then
     return nil
   end
-  return rows
+  return boxes
 end
 
 --- Mutate an observe detail row with orientation / ports / fluids / footprint.

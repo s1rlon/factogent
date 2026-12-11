@@ -7,6 +7,7 @@ from typing import Any
 
 from models import (
     EntityRef,
+    FluidBoxConnectionRef,
     FluidBoxRef,
     Observation,
     ObservationCounts,
@@ -95,6 +96,20 @@ def _optional_nonneg_int_field(data: dict[str, Any], key: str) -> int | None:
     return _require_nonneg_int(data, key)
 
 
+def _parse_fluidbox_connection(obj: Any) -> FluidBoxConnectionRef:
+    data = _require_dict(obj, "fluidbox connection")
+    position = _optional_position(data, "position")
+    target_position = _optional_position(data, "target_position")
+    flow_direction = data.get("flow_direction")
+    if flow_direction is not None and not isinstance(flow_direction, str):
+        raise WorldStateError("missing or invalid field: flow_direction")
+    return FluidBoxConnectionRef(
+        position=position,
+        target_position=target_position,
+        flow_direction=flow_direction,
+    )
+
+
 def _parse_fluidbox(obj: Any) -> FluidBoxRef:
     data = _require_dict(obj, "fluidbox")
     index = _require_nonneg_int(data, "index")
@@ -105,8 +120,9 @@ def _parse_fluidbox(obj: Any) -> FluidBoxRef:
     if production_type is not None and not isinstance(production_type, str):
         raise WorldStateError("missing or invalid field: production_type")
 
-    position = _optional_position(data, "position")
-    target_position = _optional_position(data, "target_position")
+    filter_name = data.get("filter")
+    if filter_name is not None and not isinstance(filter_name, str):
+        raise WorldStateError("missing or invalid field: filter")
 
     fname = data.get("name")
     if fname is not None and not isinstance(fname, str):
@@ -118,13 +134,18 @@ def _parse_fluidbox(obj: Any) -> FluidBoxRef:
             raise WorldStateError("missing or invalid field: amount")
         amount = float(amount)
 
+    connections = None
+    if "connections" in data and data.get("connections") is not None:
+        raw_conns = _normalize_list(data.get("connections"), "connections")
+        connections = tuple(_parse_fluidbox_connection(item) for item in raw_conns)
+
     return FluidBoxRef(
         index=index,
         production_type=production_type,
-        position=position,
-        target_position=target_position,
+        filter=filter_name,
         name=fname,
         amount=amount,
+        connections=connections,
     )
 
 
