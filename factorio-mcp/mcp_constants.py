@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.38"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.39"}
 
 # Factorio 2.1 defines.direction names (16-way). Numbers are rejected.
 PLACE_DIRECTION_NAMES = (
@@ -31,7 +31,8 @@ SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, inspect_terrain, find_nearest, "
     "place_preview, get_craft_queue, get_research, get_item) and "
-    "write (place, insert, take, mine, craft, set_research, set_recipe, move, chat) on "
+    "write (place, insert, take, mine, craft, set_research, set_recipe, rotate, flip, "
+    "move, chat) on "
     "the visible mod-managed agent character. "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
     "(status/answers for co-present humans; never secrets/PII/RCON). "
@@ -45,6 +46,9 @@ SERVER_INSTRUCTIONS = (
     "count to empty that item from the inventory (both capped at 1000). "
     "Configure assembling-machine recipes with set_recipe (omit/empty recipe clears); "
     "smelt furnaces with insert (auto-recipe); compose move when out of range. "
+    "Wrong facing after place → rotate (absolute direction or relative step) / flip "
+    "(absolute mirroring or relative horizontal) then re-observe ports — do not "
+    "mine+replace by default. "
     "Crafter output is take-only — insert into furnace/assembler/silo output returns "
     "cannot insert; chests still use output as their inventory key. Feed labs with "
     "insert inventory=input; browse techs with get_research (filter current/queued/"
@@ -108,6 +112,8 @@ ACTION_TOOLS = frozenset(
         "get_item",
         "set_research",
         "set_recipe",
+        "rotate",
+        "flip",
         "move",
     }
 )
@@ -649,6 +655,90 @@ TOOLS: list[dict[str, Any]] = [
                 "name": {
                     "type": "string",
                     "description": "Optional entity name filter (e.g. assembling-machine-1).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "rotate",
+        "description": (
+            "Reorient a reachable player-force entity after place (fluid ports, "
+            "inserters, belts, …). Absolute mode: pass direction (Factorio 2.1 string "
+            "name). Relative mode: omit direction to call engine rotate once; optional "
+            "reverse=true for reverse step. Do not pass direction and reverse together. "
+            "Success echoes live direction + mirroring. Silent engine no-ops → "
+            "cannot rotate. Errors: bad arguments, no entity, wrong force, out of "
+            "range, cannot rotate."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Target entity x coordinate."},
+                "y": {"type": "number", "description": "Target entity y coordinate."},
+                "direction": {
+                    "type": "string",
+                    "description": (
+                        "Absolute Factorio 2.1 defines.direction name. "
+                        "When set, reverse must be omitted."
+                    ),
+                    "enum": list(PLACE_DIRECTION_NAMES),
+                },
+                "reverse": {
+                    "type": "boolean",
+                    "description": (
+                        "Relative rotate reverse flag (default false). "
+                        "Only valid when direction is omitted."
+                    ),
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Optional entity name filter (e.g. boiler).",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "flip",
+        "description": (
+            "Flip / mirror a reachable player-force entity after place. Absolute mode: "
+            "pass mirroring boolean. Relative mode: omit mirroring and pass required "
+            "horizontal boolean to call engine flip. Do not pass mirroring and "
+            "horizontal together. Success echoes live direction + mirroring (flips can "
+            "change facing). Silent engine no-ops → cannot flip. Errors: bad arguments, "
+            "no entity, wrong force, out of range, cannot flip."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Target entity x coordinate."},
+                "y": {"type": "number", "description": "Target entity y coordinate."},
+                "mirroring": {
+                    "type": "boolean",
+                    "description": (
+                        "Absolute mirroring value. When set, horizontal must be omitted."
+                    ),
+                },
+                "horizontal": {
+                    "type": "boolean",
+                    "description": (
+                        "Relative flip axis (required when mirroring is omitted)."
+                    ),
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Optional entity name filter (e.g. chemical-plant).",
                 },
                 "surface": {
                     "type": "string",

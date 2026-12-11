@@ -65,6 +65,8 @@ class TestServer(unittest.TestCase):
                     "get_item",
                     "set_research",
                     "set_recipe",
+                    "rotate",
+                    "flip",
                     "inspect_terrain",
                     "find_nearest",
                     "place_preview",
@@ -123,12 +125,28 @@ class TestServer(unittest.TestCase):
                 "craft",
                 "set_research",
                 "set_recipe",
+                "rotate",
+                "flip",
                 "move",
                 "chat",
             ):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
                 )
+            rotate_schema = tool_map["rotate"]["inputSchema"]
+            self.assertEqual(rotate_schema["required"], ["x", "y"])
+            self.assertFalse(rotate_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(rotate_schema["properties"].keys()),
+                {"x", "y", "direction", "reverse", "name", "surface"},
+            )
+            flip_schema = tool_map["flip"]["inputSchema"]
+            self.assertEqual(flip_schema["required"], ["x", "y"])
+            self.assertFalse(flip_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(flip_schema["properties"].keys()),
+                {"x", "y", "mirroring", "horizontal", "name", "surface"},
+            )
             # #523: take/insert share required keys; count optional with distinct omit semantics.
             for write_name in ("insert", "take"):
                 schema = tool_map[write_name]["inputSchema"]
@@ -426,7 +444,7 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/inspect_terrain/find_nearest/place_preview/move closed-port."""
+        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/rotate/flip/inspect_terrain/find_nearest/place_preview/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -448,6 +466,8 @@ class TestServer(unittest.TestCase):
                 "set_recipe",
                 {"x": 0, "y": 0, "recipe": "iron-gear-wheel"},
             ),
+            ("rotate", {"x": 0, "y": 0, "direction": "east"}),
+            ("flip", {"x": 0, "y": 0, "mirroring": True}),
             ("inspect_terrain", {"x": 0, "y": 0}),
             ("find_nearest", {"x": 0, "y": 0, "resource_name": "iron-ore"}),
             ("place_preview", {"name": "stone-furnace", "x": 0, "y": 0}),
@@ -1344,6 +1364,37 @@ class TestServer(unittest.TestCase):
         self.assertIn("set_recipe", mod.SERVER_INSTRUCTIONS)
         self.assertIn("assembling-machine", mod.SERVER_INSTRUCTIONS)
 
+    def test_rotate_flip_lua_contract(self) -> None:
+        """Static guard: rotate_flip.lua absolute/relative + read-back (#501)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        orient_lua = (mod_dir / "rotate_flip.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn("function rotate_flip.rotate", orient_lua)
+        self.assertIn("function rotate_flip.flip", orient_lua)
+        self.assertIn("find_orient_target", orient_lua)
+        self.assertNotIn("find_entity_target", orient_lua)
+        self.assertIn("entity.rotate", orient_lua)
+        self.assertIn("entity.flip", orient_lua)
+        self.assertIn("entity.direction", orient_lua)
+        self.assertIn("entity.mirroring", orient_lua)
+        self.assertIn("util.resolve_direction", orient_lua)
+        self.assertIn('util.err_result("cannot rotate")', orient_lua)
+        self.assertIn('util.err_result("cannot flip")', orient_lua)
+        self.assertIn('util.err_result("bad arguments")', orient_lua)
+        self.assertIn("can_reach_entity", orient_lua)
+        self.assertIn('require("rotate_flip")', control_lua)
+        self.assertIn("rotate = function", control_lua)
+        self.assertIn("flip = function", control_lua)
+        mod = load_server()
+        self.assertIn("rotate", mod.ACTION_TOOLS)
+        self.assertIn("flip", mod.ACTION_TOOLS)
+        self.assertIn("rotate", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("flip", mod.SERVER_INSTRUCTIONS)
+        import mcp_announce
+
+        self.assertIn("rotate", mcp_announce.ANNOUNCE_TOOLS)
+        self.assertIn("flip", mcp_announce.ANNOUNCE_TOOLS)
+
     def test_get_item_lua_contract(self) -> None:
         """Static guard: item.lua get_item; no character spawn; filter + recipe cap."""
         import re
@@ -2017,6 +2068,8 @@ class TestServer(unittest.TestCase):
                     "take",
                     "set_research",
                     "set_recipe",
+                    "rotate",
+                    "flip",
                 }
             ),
         )
