@@ -280,10 +280,10 @@ local function build_belt(eproto)
   return { items_move = "place_direction" }
 end
 
---- Electric-pole supply area + wire reach (consultant add-on for #550 / #546).
---- JSON keys match prototype / runtime names (not invented "wire_reach"):
+--- Electric-pole supply area + copper connection distance (#550 / #546).
+--- JSON keys match prototype / runtime names (no invented alias keys):
 ---   supply_area_distance ← get_supply_area_distance (radius; tooltip supply area ≈ 2×)
----   maximum_wire_distance ← get_max_wire_distance (tooltip "wire reach")
+---   maximum_wire_distance ← get_max_wire_distance (tooltip copper connection distance)
 --- Two poles connect when distance ≤ min(their maximum_wire_distance) (vanilla copper).
 local function build_electric_pole(eproto)
   local ok_type, etype = pcall(function()
