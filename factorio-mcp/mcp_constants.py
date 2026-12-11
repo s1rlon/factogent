@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.46"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.47"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -80,7 +80,8 @@ SERVER_INSTRUCTIONS = (
     "get_research for tech prereqs/science_cost (not live craftable counts). "
     "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog). "
     "Find the nearest explored entity/resource with find_nearest (vision/chart explored; "
-    "empty hit when none in explored area — not a god-view / observe substitute). "
+    "empty hit when none in explored area — not a god-view / observe substitute; "
+    "trees: filter type=tree — there is no entity named tree). "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
     "multi-site scan; engine can_place_entity, explored-only; compose inspect_terrain → "
     "place_preview → move/place — green ≠ items+reach; inserter station wagon preview "
@@ -223,11 +224,17 @@ _OBSERVE_FILTER_PROPERTIES: dict[str, Any] = {
     },
     "type": {
         **_STRING_OR_STRING_ARRAY,
-        "description": "Entity type filter (string or short array; OR within key).",
+        "description": (
+            "Entity type filter (string or short array; OR within key). "
+            "Use type=tree for any living tree — not name=tree."
+        ),
     },
     "name": {
         **_STRING_OR_STRING_ARRAY,
-        "description": "Entity name filter (string or short array; OR within key).",
+        "description": (
+            "Entity prototype name filter (string or short array; OR within key). "
+            "Exact prototypes only (e.g. tree-05, dry-hairy-tree) — no entity named tree."
+        ),
     },
     "ghost_name": {
         **_STRING_OR_STRING_ARRAY,
@@ -824,10 +831,11 @@ TOOLS: list[dict[str, Any]] = [
             "force player has explored (engine charted or orphan vision) within "
             "max_radius (default 256, hard max 1024). Requires at least one of "
             "name / type / resource_name. Unified nearest across requested filters. "
-            "Unexplored chunks never contribute hits. No match in explored area → "
-            "ok with hit omitted (stable empty/none), not an error. Compact hit "
-            "only — not a full observe page. Distinct from observe (≤64 local) and "
-            "world-state.nearest_resource (in-box over one observe payload)."
+            "Trees: use type=tree (many prototypes; no entity named tree — name=tree "
+            "misses). Unexplored chunks never contribute hits. No match in explored "
+            "area → ok with hit omitted (stable empty/none), not an error. Compact "
+            "hit only — not a full observe page. Distinct from observe (≤64 local) "
+            "and world-state.nearest_resource (in-box over one observe payload)."
         ),
         "inputSchema": {
             "type": "object",
@@ -836,11 +844,17 @@ TOOLS: list[dict[str, Any]] = [
                 "y": {"type": "number", "description": "Search origin y (world tiles)."},
                 "name": {
                     **_STRING_OR_STRING_ARRAY,
-                    "description": "Entity name filter (string or short array).",
+                    "description": (
+                        "Entity prototype name filter (string or short array). "
+                        "Exact prototypes only (e.g. tree-05) — no entity named tree."
+                    ),
                 },
                 "type": {
                     **_STRING_OR_STRING_ARRAY,
-                    "description": "Entity type filter (string or short array).",
+                    "description": (
+                        "Entity type filter (string or short array). "
+                        "Use type=tree for any living tree."
+                    ),
                 },
                 "resource_name": {
                     **_STRING_OR_STRING_ARRAY,

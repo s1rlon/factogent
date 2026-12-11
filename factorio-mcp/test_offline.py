@@ -181,6 +181,21 @@ class TestServer(unittest.TestCase):
                 set(nearest_schema["properties"].keys()),
                 {"x", "y", "name", "type", "resource_name", "max_radius", "surface"},
             )
+            # Tree find tip: type=tree, not name=tree (no entity named tree).
+            self.assertIn(
+                "type=tree",
+                tool_map["find_nearest"]["description"],
+            )
+            self.assertIn(
+                "no entity named tree",
+                nearest_schema["properties"]["name"]["description"],
+            )
+            self.assertIn(
+                "type=tree",
+                nearest_schema["properties"]["type"]["description"],
+            )
+            observe_name = tool_map["observe"]["inputSchema"]["properties"]["name"]
+            self.assertIn("no entity named tree", observe_name["description"])
             place_preview_schema = tool_map["place_preview"]["inputSchema"]
             self.assertEqual(place_preview_schema["required"], ["name", "x", "y"])
             self.assertFalse(place_preview_schema.get("additionalProperties", True))
