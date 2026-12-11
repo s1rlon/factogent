@@ -305,6 +305,20 @@
       gap: 6px;
     }
 
+    .ladder-group-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 6px;
+      padding: 0 2px;
+    }
+
+    .ladder-group-label:first-child {
+      margin-top: 0;
+    }
+
     .ms-row {
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -960,6 +974,95 @@
         }
       }
 
+      function parseReachedEpoch(ms) {
+        if (ms && typeof ms.reached_at === "string" && ms.reached_at) {
+          const parsed = Date.parse(ms.reached_at);
+          if (Number.isFinite(parsed)) return parsed;
+        }
+        if (ms && typeof ms.elapsed_s === "number" && Number.isFinite(ms.elapsed_s)) {
+          return ms.elapsed_s;
+        }
+        return -Infinity;
+      }
+
+      function sortAchievedLatestFirst(entries) {
+        return entries.slice().sort((a, b) => {
+          const timeDiff = parseReachedEpoch(b.ms) - parseReachedEpoch(a.ms);
+          if (timeDiff !== 0) return timeDiff;
+          const elapsedA = typeof a.ms.elapsed_s === "number" ? a.ms.elapsed_s : -Infinity;
+          const elapsedB = typeof b.ms.elapsed_s === "number" ? b.ms.elapsed_s : -Infinity;
+          if (elapsedB !== elapsedA) return elapsedB - elapsedA;
+          const tickA = typeof a.ms.tick === "number" ? a.ms.tick : -Infinity;
+          const tickB = typeof b.ms.tick === "number" ? b.ms.tick : -Infinity;
+          if (tickB !== tickA) return tickB - tickA;
+          return b.idx - a.idx;
+        });
+      }
+
+      function buildMilestoneRow(ms) {
+        const row = makeEl("div", "ms-row ms-" + (ms.status || "pending"));
+
+        const head = makeEl("div", "ms-head");
+        head.addEventListener("click", () => {
+          if (expandedMilestones.has(ms.id)) {
+            expandedMilestones.delete(ms.id);
+          } else {
+            expandedMilestones.add(ms.id);
+          }
+          if (latestSnapshot) renderLadder(latestSnapshot);
+        });
+
+        const left = makeEl("div", "ms-left");
+        const iconText = ms.status === "reached" ? "✓" : (ms.status === "active" ? "→" : "○");
+        left.appendChild(makeEl("span", "ms-icon", iconText));
+
+        const names = makeEl("div", "ms-names");
+        names.appendChild(makeEl("span", "ms-id", ms.id));
+        names.appendChild(makeEl("span", "ms-title", ms.title));
+        left.appendChild(names);
+        head.appendChild(left);
+
+        const right = makeEl("div", "ms-right");
+        if (ms.reached) {
+          if (!ms.currently_ok) {
+            right.appendChild(makeEl("span", "not-held-chip", "consumed"));
+          }
+          if (ms.reached_at) {
+            right.appendChild(makeEl("span", "", fmtShortUtc(ms.reached_at)));
+          }
+          if (ms.duration_s !== null && ms.duration_s !== undefined) {
+            right.appendChild(makeEl("span", "split-chip", fmtSplit(ms.duration_s)));
+          }
+        } else if (ms.status === "active") {
+          right.appendChild(makeEl("span", "", "in progress"));
+        }
+        head.appendChild(right);
+        row.appendChild(head);
+
+        const showDetail = ms.status === "active" || expandedMilestones.has(ms.id);
+        if (showDetail) {
+          const detailBox = makeEl("div", "ms-detail");
+          if (ms.summary) {
+            detailBox.appendChild(makeEl("div", "ms-summary", ms.summary));
+          }
+          if (ms.detail && typeof ms.detail === "object") {
+            const signals = makeEl("div", "signal-list");
+            for (const [k, v] of Object.entries(ms.detail)) {
+              const cls = classifySignal(v);
+              signals.appendChild(
+                makeEl("span", "signal-chip " + cls, k + ": " + fmtSignalValue(v))
+              );
+            }
+            detailBox.appendChild(signals);
+          } else {
+            detailBox.appendChild(makeEl("div", "ms-summary muted", "No critic detail yet."));
+          }
+          row.appendChild(detailBox);
+        }
+
+        return row;
+      }
+
       function renderLadder(snap) {
         const list = el("ladder-list");
         const milestones = Array.isArray(snap.milestones) ? snap.milestones : [];
@@ -968,70 +1071,34 @@
           ? "Target reached"
           : (prog.active_milestone_id ? "Next: " + prog.active_milestone_id : "—");
 
+        const active = [];
+        const achieved = [];
+        const upcoming = [];
+        milestones.forEach((ms, idx) => {
+          if (ms && ms.reached) {
+            achieved.push({ ms, idx });
+          } else if (ms && ms.status === "active") {
+            active.push({ ms, idx });
+          } else if (ms) {
+            upcoming.push({ ms, idx });
+          }
+        });
+
         const frag = document.createDocumentFragment();
-        for (const ms of milestones) {
-          const row = makeEl("div", "ms-row ms-" + (ms.status || "pending"));
-
-          const head = makeEl("div", "ms-head");
-          head.addEventListener("click", () => {
-            if (expandedMilestones.has(ms.id)) {
-              expandedMilestones.delete(ms.id);
-            } else {
-              expandedMilestones.add(ms.id);
-            }
-            if (latestSnapshot) renderLadder(latestSnapshot);
-          });
-
-          const left = makeEl("div", "ms-left");
-          const iconText = ms.status === "reached" ? "✓" : (ms.status === "active" ? "→" : "○");
-          left.appendChild(makeEl("span", "ms-icon", iconText));
-
-          const names = makeEl("div", "ms-names");
-          names.appendChild(makeEl("span", "ms-id", ms.id));
-          names.appendChild(makeEl("span", "ms-title", ms.title));
-          left.appendChild(names);
-          head.appendChild(left);
-
-          const right = makeEl("div", "ms-right");
-          if (ms.reached) {
-            if (!ms.currently_ok) {
-              right.appendChild(makeEl("span", "not-held-chip", "consumed"));
-            }
-            if (ms.reached_at) {
-              right.appendChild(makeEl("span", "", fmtShortUtc(ms.reached_at)));
-            }
-            if (ms.duration_s !== null && ms.duration_s !== undefined) {
-              right.appendChild(makeEl("span", "split-chip", fmtSplit(ms.duration_s)));
-            }
-          } else if (ms.status === "active") {
-            right.appendChild(makeEl("span", "", "in progress"));
+        const appendGroup = (label, entries) => {
+          if (entries.length === 0) return;
+          frag.appendChild(makeEl("div", "ladder-group-label", label));
+          for (const entry of entries) {
+            frag.appendChild(buildMilestoneRow(entry.ms));
           }
-          head.appendChild(right);
-          row.appendChild(head);
+        };
 
-          const showDetail = ms.status === "active" || expandedMilestones.has(ms.id);
-          if (showDetail) {
-            const detailBox = makeEl("div", "ms-detail");
-            if (ms.summary) {
-              detailBox.appendChild(makeEl("div", "ms-summary", ms.summary));
-            }
-            if (ms.detail && typeof ms.detail === "object") {
-              const signals = makeEl("div", "signal-list");
-              for (const [k, v] of Object.entries(ms.detail)) {
-                const cls = classifySignal(v);
-                signals.appendChild(
-                  makeEl("span", "signal-chip " + cls, k + ": " + fmtSignalValue(v))
-                );
-              }
-              detailBox.appendChild(signals);
-            } else {
-              detailBox.appendChild(makeEl("div", "ms-summary muted", "No critic detail yet."));
-            }
-            row.appendChild(detailBox);
-          }
-
-          frag.appendChild(row);
-        }
+        appendGroup("In progress", active);
+        appendGroup(
+          "Achieved (" + achieved.length + " · latest first)",
+          sortAchievedLatestFirst(achieved)
+        );
+        appendGroup("Upcoming (" + upcoming.length + ")", upcoming);
 
         list.replaceChildren(frag);
       }
