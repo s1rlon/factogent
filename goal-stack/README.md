@@ -1,6 +1,6 @@
 # goal-stack
 
-v0 curriculum through assembler craft+place (`assembling-machine-placed`). Pure data + thin progression helpers (stdlib). No Factorio I/O.
+Curriculum through Phase-0 automated red science (`red-science-automated`, #459). Pure data + thin progression helpers (stdlib). No Factorio I/O.
 
 | ID | Meaning |
 |---|---|
@@ -15,10 +15,13 @@ v0 curriculum through assembler craft+place (`assembling-machine-placed`). Pure 
 | `automation-researched` | Technology `automation` `researched=true` via `get_research` (#252) |
 | `assembling-machine-held` | ≥1 `assembling-machine-1` via `get_inventory` (#290) |
 | `assembling-machine-placed` | Player-force `assembling-machine-1` via observe / observe_counts (#290) |
+| `steam-power-online` | Player-force `offshore-pump`, `boiler`, `steam-engine`, and electric pole with live `working` status or `steam` fluidbox (#459) |
+| `assembler-producing` | Player-force powered, configured assembling machine (`status` not `no_recipe`/`no_power`) + inserter + active `working`/`full_output` or non-empty `output` (#459) |
+| `red-science-automated` | Player-force configured assembling machine + belt + inserter + powered `lab` + live red-science delivery or research progress (#459) |
 
 API: `list_milestones()`, `get_milestone(id)`, `current(progress)`, `next_after(id)`. Progress is in-process only.
 
-Player reachability: OpenCode skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + skill **`critic-check`**. Lab research: **`lab-research-automation`**. Craft+place machines: parameterized **`craft-place-crafting-machine`** (`name=assembling-machine-1` for this gate; [#182](https://github.com/s1rlon/factogent/issues/182)). Local gate shipped today = **assembler crafted + placed**; planned post-assembler progression through Nauvis exit and Space Age victory lives in [`docs/milestones.md`](../docs/milestones.md) (next active slice: [#459](https://github.com/s1rlon/factogent/issues/459) / [`docs/plans/459-post-assembler-milestones.md`](../docs/plans/459-post-assembler-milestones.md)).
+Player reachability: SI skill **`goal-stack`** (allowlisted). Critic: [`critic/`](../critic/) + SI skill **`critic-check`**. Shipped gate = **automated red science** (`#459`); planned Slice 2–5 progression through Nauvis exit and Space Age victory lives in [`docs/milestones.md`](../docs/milestones.md).
 
 ```bash
 python3 -m unittest discover -s goal-stack -v
