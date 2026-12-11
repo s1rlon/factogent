@@ -135,6 +135,12 @@ python3 skill-library/file-player-feedback/create_issue.py …   # cwd repo root
 # Direct gh also OK when one line + --repo / -R / --repo= s1rlon/factogent:
 gh issue create --repo s1rlon/factogent --label player-feedback --label bug --title "…" --body "…"
 
+# Still-repro comment (#605) — prefer wrapper; repo-pinned raw also OK
+python3 ../skill-library/file-player-feedback/create_issue.py comment --issue <N> --body "…"
+python3 skill-library/file-player-feedback/create_issue.py comment --issue <N> --body "…"
+gh issue comment <N> --repo s1rlon/factogent --body "…"
+gh issue comment <N> -R s1rlon/factogent --body "…"
+
 gh issue view <N> --repo s1rlon/factogent …
 gh issue view --repo s1rlon/factogent <N> …
 gh issue view <N> -R s1rlon/factogent …
@@ -144,6 +150,11 @@ gh issue list --repo s1rlon/factogent --label qa
 gh issue list --label qa --repo s1rlon/factogent
 gh issue list -R s1rlon/factogent --label qa
 # (extra flags OK after those; flag order for --repo/--label may vary)
+
+# Dedupe list (#605) — MUST have BOTH --repo/-R AND --label player-feedback
+gh issue list --repo s1rlon/factogent --label player-feedback --state open
+gh issue list --label player-feedback --repo s1rlon/factogent --state open
+gh issue list -R s1rlon/factogent --label player-feedback --state open
 
 # RCON client (password from env/file — never paste)
 python3 ../factorio-api/rcon_client.py '…'   # cwd qa/
@@ -165,16 +176,17 @@ OpenCode returns the **same opaque** `{"error":{"type":"permission.rejected","me
 | Must | Deny (examples) |
 |---|---|
 | OpenCode `read` → a **file** path matching allowlist (`qa/*`, pins, skills) | Bare `qa` / `qa/` / `Read qa` (dir only — `qa/*` does not match the directory itself); `cat`/`head` shell |
-| `gh issue list` → **`--repo`/`-R` `s1rlon/factogent` and `--label qa`** together | `gh issue list` (bare), `gh issue list --label qa` (no `--repo`), `gh issue list --repo s1rlon/factogent` (no `--label qa`) |
-| Issue create → **wrapper** or **single-line** `gh` with `--repo`/`-R`/`--repo=` | Heredoc / `--body "$(cat …)"` / `\` continuations (OpenCode `permission.rejected: shell`); create without repo; Issue close/edit/comment; PR/merge |
+| `gh issue list` → **`--repo`/`-R` `s1rlon/factogent` and `--label qa`** (queue) **or** `--label player-feedback` (dedupe) | `gh issue list` (bare), list with only one of `--repo`/`--label`, wrong label for the intent |
+| Issue create → **wrapper** or **single-line** `gh` with `--repo`/`-R`/`--repo=` | Heredoc / `--body "$(cat …)"` / `\` continuations (OpenCode `permission.rejected: shell`); create without repo; Issue close/edit; PR/merge |
+| Issue comment (still-repro) → **wrapper `comment`** or **repo-pinned** `gh issue comment` | Bare `gh issue comment` without `--repo`/`-R`; close/edit/`gh api` |
 | Auth / version / UTC → **one** of `gh auth status`, `gh --version`, `date -u` | Compound `;`/`&&` diagnostics; `echo`; `command -v`; bare `date`; `gh api …`; `test` / env probes |
 | `rcon_client.py` only as above | `shell *`; compound wraps like `GH_TOKEN="$(scripts/gh-app-token)" gh …` |
 
 **`per-feature`:** fixture seed via RCON ([above](#fixture-setup-rcon-spawngive)). **`milestone-run`:** verify-only read/probe ([above](#rcon-on-milestone-run-verify-only)).
 
-Still **denied**: PR/merge/admin; Issue close/edit/comment; `shell *`; broad `cat`/`head`/edit/webfetch; GitHub MCP; RCON password in prompts/Issues/tool args; fixture RCON used to fake the slice under test; **`milestone-run` world-changing RCON** (spawn/give/cheat fixtures).
+Still **denied**: PR/merge/admin; Issue close/edit; bare comment without repo; `shell *`; broad `cat`/`head`/edit/webfetch; GitHub MCP; RCON password in prompts/Issues/tool args; fixture RCON used to fake the slice under test; **`milestone-run` world-changing RCON** (spawn/give/cheat fixtures).
 
-Local paths use play-host `gh`. Cloud QA may use the **ambient** Cloud-injected Issues credential (env `GH_TOKEN` PAT and/or built-in `cursor` token) for create/list/view on `s1rlon/factogent` only — never App merge powers, never paste tokens, never wrap create with `scripts/gh-app-token` (not allowlisted under this shell). Secrets inject **at boot only** — new run after attach/rotate ([#351](https://github.com/s1rlon/factogent/issues/351)).
+Local paths use play-host `gh`. Cloud QA may use the **ambient** Cloud-injected Issues credential (env `GH_TOKEN` PAT and/or built-in `cursor` token) for create/list/view/comment on `s1rlon/factogent` only — never App merge powers, never paste tokens, never wrap create/comment with `scripts/gh-app-token` (not allowlisted under this shell). Secrets inject **at boot only** — new run after attach/rotate ([#351](https://github.com/s1rlon/factogent/issues/351)).
 
 ## Session workflow
 
@@ -204,16 +216,23 @@ Local paths use play-host `gh`. Cloud QA may use the **ambient** Cloud-injected 
 2. **Pick slice** (`per-feature` only) — Prefer open Issues labeled **`qa`**. Use the exact allowlisted form (`gh issue list --repo s1rlon/factogent --label qa` — both flags required; bare `gh issue list` denies — see [Commands that work](#commands-that-work)). If the queue is empty, pick one concrete surface and stick to it (seed queue is a post-harness follow-up). **`milestone-run`:** skip — target already set at Start.
 3. **Fixture setup (optional)** (`per-feature` only) — Only after Start baseline passed. If the slice needs inventory/items that are **not** what you are testing, seed them via RCON spawn/give ([above](#fixture-setup-rcon-spawngive)). Do **not** mine/craft/gather solely to unlock a put/take/place check. **`milestone-run`:** **no world-changing RCON** — honest play from #338 starters; optional **read/probe** RCON only to verify gaps ([above](#rcon-on-milestone-run-verify-only)).
 4. **Verify + try to break** (`per-feature`) **or play toward target** (`milestone-run`) — Trust live Factorio state over memory/skill text. Prefer `observe_counts` / paginated `observe` / `get_inventory` / `get_entity_inventory` / `get_craft_queue` / `get_research` / `get_item` as needed. On a ready world, baseline `get_state` / `get_inventory` should already see the mod agent **before** any write ([#225](https://github.com/s1rlon/factogent/issues/225)) — absence-until-first-`move` is a regression. For lab/research ([#229](https://github.com/s1rlon/factogent/issues/229) / [#261](https://github.com/s1rlon/factogent/issues/261)): browse with `get_research`, ensure the pack **tech** is unlocked (honest lab craft — not pack-give alone in milestone-run), feed packs with `insert` `inventory=input` on a `lab`, queue with `set_research`, verify via `get_research` / `get_state.forces[]` (not achievements). When live state and instructions disagree, that is a finding. If Start already found `mcp_version` / `mod_version` pin drift (or null `mod_version`), **or** a dirty world baseline (#284), treat that as a blocking finding before trusting other results. An `isError` of `loaded mod too old — missing <fn>` is the same class of stale-Factorio signal. **`milestone-run`:** before claiming any curriculum/ladder gate (timing row or target done), run **`critic-check`** for that id and require a **pass** ([Critic gate](#critic-gate-required-before-claim)); then append the timing row. When you hit a path that matches a prior `friction/` note, re-check it and mark **resolved** vs **still-repro** (or **not-reached** if the run never touched that path); stop when the **target** is critic-passed or blocked.
-5. **File feedback / friction** — On confirmed wrong instructions, missing/broken tools, brittle behavior, MCP/RCON attach failure, **or** (milestone-run) opaque failures / work that took too long: load **`file-player-feedback`** and create one labeled Issue (`player-feedback` + `bug`/`enhancement`). Bodies: redacted evidence only. **`milestone-run`:** file **during** the run so context is not lost; when `memory_*` is available, also write a `friction/` page ([below](#ai-memory-friction-pages)) — then resume.
+5. **File feedback / friction** — On confirmed wrong instructions, missing/broken tools, brittle behavior, MCP/RCON attach failure, **or** (milestone-run) opaque failures / work that took too long: load **`file-player-feedback`**, **dedupe first** ([Friction Issues](#friction-issues-mid-run)), then **comment** on a matching open `player-feedback` Issue or **create** when novel / unsure. Bodies: redacted evidence only. **`milestone-run`:** file **during** the run so context is not lost; when `memory_*` is available, also write/link a `friction/` page ([below](#ai-memory-friction-pages)) — then resume.
 6. **ai-memory run page** (`milestone-run` only) — One durable page per run ([below](#ai-memory-run-pages)), including the prior-friction re-check table. **`per-feature`:** skip (Issue findings are enough).
 7. **Stop** — `per-feature`: slice verified/broken enough, or blocked on a missing inspect surface (file that gap, then stop). `milestone-run`: target **critic-passed**, hard-blocked after filing, or coordinator budget exhausted. Do not widen past the mission. Do **not** stop with `outcome: reached` without the critic gate.
 8. **Handoff** — PM triages `player-feedback` / related Issues (and compares `milestone-runs/` + `friction/` pages over time). Do not close or edit Issues yourself.
 
 ## Friction Issues (mid-run)
 
-Use skill **`file-player-feedback`** (prefer allowlisted `python3 …/create_issue.py …`; direct single-line `gh issue create --repo s1rlon/factogent …` also OK — same shell surface as `qa/opencode.jsonc`). Create-only; labels **`player-feedback`** + **`bug`** or **`enhancement`**. Do **not** use heredoc / `$(cat)` under OpenCode.
+Use skill **`file-player-feedback`** (prefer allowlisted `python3 …/create_issue.py …`; direct single-line `gh` also OK when repo-pinned — same shell surface as `qa/opencode.jsonc`). **Dedupe first, then comment or create** (#605). Do **not** use heredoc / `$(cat)` under OpenCode.
 
-| File when | Extra label | Title hint |
+**Order:**
+
+1. Known Issue # from prior `friction/` / run table → `gh issue view <N> --repo s1rlon/factogent`. Open + same distinct problem → **comment** (wrapper `comment --issue <N>` preferred).
+2. Else `gh issue list --repo s1rlon/factogent --label player-feedback --state open` + `view` → same category + overlapping tool/symptom/title → **comment**.
+3. Else **create** (`player-feedback` + `bug`/`enhancement`).
+4. **If unsure** → **create** (do not guess-comment the wrong Issue).
+
+| File when | Extra label (create) | Title hint |
 |---|---|---|
 | Tool wrong / `ok=false` vs live state | `bug` | `[player] broken tool: …` |
 | Opaque / unactionable failure (no clear next step) | `bug` | `[player] opaque failure: …` |
@@ -222,7 +241,7 @@ Use skill **`file-player-feedback`** (prefer allowlisted `python3 …/create_iss
 | Missing Factorio capability | `enhancement` | `[player] missing tool: …` |
 | MCP/RCON attach failure | `bug` | `[player] MCP/RCON failure: …` |
 
-One Issue per distinct problem. No secrets, PII, RCON password, tokens, or home paths. Link Issue URLs on the ai-memory run page **and** on the matching `friction/` page when memory is available.
+One Issue per distinct problem — still-repro on an open match is a **comment**, not a second Issue. No secrets, PII, RCON password, tokens, or home paths. Link Issue / comment URLs on the ai-memory run page **and** on the matching `friction/` page when memory is available.
 
 ### Prior friction re-check
 
@@ -230,11 +249,11 @@ On **`milestone-run` Start** (memory available): list prior notes with `memory_r
 
 | Status | Meaning |
 |---|---|
-| **still-repro** | Same failure / friction still present on this run |
+| **still-repro** | Same failure / friction still present on this run → **comment** redacted evidence on the known open `player-feedback` Issue # (do **not** create a duplicate). If the Issue is missing/closed or you are unsure it is the same problem, create instead. |
 | **resolved** | Path works now / no longer reproduces |
 | **not-reached** | This run never exercised that path (do not claim resolved) |
 
-Record every checklist row on the **new** run page ([template](#ai-memory-run-pages)). Do **not** overwrite old `friction/` pages to flip status mid-history — new evidence goes on the current run page; optionally append a one-line “last re-check” note only if the memory tool allows a clear non-destructive update (otherwise leave the original page and rely on the run page table).
+Record every checklist row on the **new** run page ([template](#ai-memory-run-pages)). Do **not** overwrite old `friction/` pages to flip status mid-history — new evidence goes on the current run page (and a GitHub comment when still-repro); optionally append a one-line “last re-check” note only if the memory tool allows a clear non-destructive update (otherwise leave the original page and rely on the run page table).
 
 ## ai-memory friction pages
 

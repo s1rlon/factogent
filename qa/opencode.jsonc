@@ -53,8 +53,9 @@
         { "action": "shell", "resource": "gh --version *", "effect": "allow" },
         // Milestone-run UTC stamps (#566). Read-only; not echo/date without -u.
         { "action": "shell", "resource": "date -u *", "effect": "allow" },
-        // file-player-feedback (#184): prefer create_issue.py — heredoc/$(cat)/\\
-        // continuations hit OpenCode deny-* via the shell scanner.
+        // file-player-feedback (#184 / #605): prefer create_issue.py (create +
+        // comment mode) — heredoc/$(cat)/\\ continuations hit OpenCode deny-*
+        // via the shell scanner. Comment + player-feedback list: qa/ only.
         { "action": "shell", "resource": "python3 skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },
         { "action": "shell", "resource": "python3 ../skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
@@ -63,11 +64,24 @@
         { "action": "shell", "resource": "gh issue create * --repo=s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create -R s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create * -R s1rlon/factogent *", "effect": "allow" },
+        // #605: raw comment (repo-pinned; dual path with wrapper comment mode)
+        { "action": "shell", "resource": "gh issue comment * --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue comment --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue comment * --repo=s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue comment --repo=s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue comment * -R s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue comment -R s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label qa *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --label qa --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent * --label qa *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list -R s1rlon/factogent --label qa *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue list --label qa -R s1rlon/factogent *", "effect": "allow" },
+        // #605: dedupe list for open player-feedback (mirror qa-list flag orders)
+        { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent --label player-feedback *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --label player-feedback --repo s1rlon/factogent *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --repo s1rlon/factogent * --label player-feedback *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list -R s1rlon/factogent --label player-feedback *", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list --label player-feedback -R s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view * --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view * -R s1rlon/factogent *", "effect": "allow" },
