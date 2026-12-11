@@ -353,6 +353,8 @@ Timing TSV (optional): `milestone_id`, `reached_at_iso`, `duration_s_from_prior`
 
 ### How agents find prior runs and friction (index / list)
 
+> **Tool names (#576):** memory tools register as **`ai-memory_*`** (e.g. `ai-memory_memory_recent`, `ai-memory_memory_write_page`) — root `opencode.jsonc` declares the ai-memory MCP with `codemode: false`, so names carry the `<server>_<tool>` prefix. The bare `memory_*` names used throughout this file refer to the **same tools** (Code Mode routing is not reachable from subagent sessions). If neither form exists, use the memory-unreachable fallback below.
+
 No separate index page required — the path prefixes **are** the indexes.
 
 | Need | Call (scope `qa` / `session1`) |

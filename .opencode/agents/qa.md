@@ -11,6 +11,12 @@ permissions:
   - action: memory_*
     resource: "*"
     effect: allow
+  # #576: direct-registration names for the root-declared ai-memory MCP
+  # (codemode: false) are ai-memory_* (<server>_<tool>); the memory_* entry
+  # above only matches Code Mode routing, which subagents cannot reach.
+  - action: ai-memory_*
+    resource: "*"
+    effect: allow
   - action: skill
     resource: "*"
     effect: allow

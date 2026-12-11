@@ -24,6 +24,30 @@
           "FACTOGENT_ANNOUNCE": "1",
           "FACTOGENT_TRACE_LOG": "1"
         }
+      },
+      // #576: ai-memory declared at project root with codemode off so memory
+      // tools register directly (ai-memory_<tool>) for the coordinator and
+      // root-launched qa subagents. The global config's remote ai-memory is
+      // Code Mode only (codemode defaults to true) and subagents cannot reach
+      // Code Mode (wrapper deny-* blocks execute/search; codemode_agents is
+      // experimental). A project config with the same name REPLACES the entire
+      // global server object (docs/mcp-servers: "repeat every required field"),
+      // so url + headers are repeated here. BOTH url and token load from
+      // gitignored .secrets/ files via {file:} substitution — nothing internal
+      // (LAN host/port) or secret touches the repo; "{env:AI_MEMORY_URL}" /
+      // "{env:AI_MEMORY_TOKEN}" work equivalently when those vars are set.
+      // The memory server is LAN-only: cloud sessions cannot (and per
+      // AGENTS.md must not) connect — a failed connect there is expected
+      // noise, same class as the factorio MCP on cloud. Memory-unreachable
+      // stays the drafted-pages fallback (qa/instructions.md).
+      "ai-memory": {
+        "type": "remote",
+        "url": "{file:.secrets/ai-memory-url}",
+        "oauth": false,
+        "codemode": false,
+        "headers": {
+          "Authorization": "Bearer {file:.secrets/ai-memory-token}"
+        }
       }
     }
   },
