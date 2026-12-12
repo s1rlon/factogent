@@ -328,6 +328,105 @@ function agent.ensure_chunks_generated(surface, position, chunk_radius)
   return surface.is_chunk_generated({ x = cx, y = cy })
 end
 
+-- Generate a start→goal chunk corridor for pathfinding (#627).
+-- Bresenham chunk-line + lateral radius (binding 0–1). Soft-fail; does **not**
+-- force.chart or mark explored — generation ≠ exploration / FoW honesty.
+-- Ends with request_to_generate_chunks + force_generate_chunk_requests (same call).
+function agent.ensure_corridor_generated(surface, start, goal, lateral_radius)
+  if not surface or not surface.valid then
+    return false
+  end
+  if type(start) ~= "table" or type(goal) ~= "table" then
+    return false
+  end
+  if type(start.x) ~= "number" or type(start.y) ~= "number" then
+    return false
+  end
+  if type(goal.x) ~= "number" or type(goal.y) ~= "number" then
+    return false
+  end
+  local lat = lateral_radius
+  if type(lat) ~= "number" or lat < 0 then
+    lat = 0
+  elseif lat > 1 then
+    -- Binding default 0–1; reject huge AABB / fat corridors (#627 risk).
+    lat = 1
+  else
+    lat = math.floor(lat)
+  end
+
+  local x0 = math.floor(start.x / CHUNK_SIZE)
+  local y0 = math.floor(start.y / CHUNK_SIZE)
+  local x1 = math.floor(goal.x / CHUNK_SIZE)
+  local y1 = math.floor(goal.y / CHUNK_SIZE)
+
+  -- Bresenham chunk-line (integer).
+  local line = {}
+  local dx = math.abs(x1 - x0)
+  local dy = math.abs(y1 - y0)
+  local sx = x0 < x1 and 1 or -1
+  local sy = y0 < y1 and 1 or -1
+  local err = dx - dy
+  local cx, cy = x0, y0
+  while true do
+    line[#line + 1] = { x = cx, y = cy }
+    if cx == x1 and cy == y1 then
+      break
+    end
+    local e2 = err * 2
+    if e2 > -dy then
+      err = err - dy
+      cx = cx + sx
+    end
+    if e2 < dx then
+      err = err + dx
+      cy = cy + sy
+    end
+  end
+
+  local need = false
+  for _, ch in ipairs(line) do
+    for ox = -lat, lat do
+      for oy = -lat, lat do
+        if not surface.is_chunk_generated({ x = ch.x + ox, y = ch.y + oy }) then
+          need = true
+          break
+        end
+      end
+      if need then
+        break
+      end
+    end
+    if need then
+      break
+    end
+  end
+  if not need then
+    return true
+  end
+
+  local ok, err = pcall(function()
+    for _, ch in ipairs(line) do
+      local pos = {
+        x = ch.x * CHUNK_SIZE + CHUNK_SIZE / 2,
+        y = ch.y * CHUNK_SIZE + CHUNK_SIZE / 2,
+      }
+      surface.request_to_generate_chunks(pos, lat)
+    end
+    surface.force_generate_chunk_requests()
+  end)
+  if not ok then
+    util.flog(
+      "ensure corridor soft-fail tick="
+        .. tostring(game.tick)
+        .. " err="
+        .. tostring(err)
+    )
+    return false
+  end
+  return true
+end
+
 -- Ongoing orphan vision → generate + force.chart vanilla 5×5 chunk reveal +
 -- explored mark. Soft-fail; never blocks writes. Separate from chart-tag
 -- first-place pad (#366). Generate-with-FoW (#604) so headless orphan expands

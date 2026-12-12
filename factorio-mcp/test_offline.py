@@ -2298,6 +2298,75 @@ class TestServer(unittest.TestCase):
         self.assertIn("micro-unstick", move_tool["description"])
         self.assertIn("pathable start", move_tool["description"])
 
+    def test_move_long_fog_corridor_contract(self) -> None:
+        """Static guard (#627): corridor generate before request_path; no chart."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        agent_lua = (mod_dir / "agent.lua").read_text(encoding="utf-8")
+        move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        memory = (ROOT / "docs" / "memory.md").read_text(encoding="utf-8")
+        skill = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        staging = (
+            ROOT / "docs" / "staging-move-long-fog-corridor.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("function agent.ensure_corridor_generated", agent_lua)
+        self.assertIn("move.CORRIDOR_LATERAL_CHUNK_RADIUS = 1", move_lua)
+        # Lateral binding 0–1 (clamp rejects fat corridors).
+        corr_fn = agent_lua.find("function agent.ensure_corridor_generated")
+        corr_end = agent_lua.find("\nend\n", corr_fn)
+        self.assertGreater(corr_end, corr_fn)
+        corr_body = agent_lua[corr_fn : corr_end + len("\nend\n")]
+        self.assertIn("lat > 1", corr_body)
+        self.assertIn("lat = 1", corr_body)
+        self.assertIn("request_to_generate_chunks", corr_body)
+        self.assertIn("force_generate_chunk_requests", corr_body)
+        # No corridor chart / explore mark inside the helper (calls, not comments).
+        self.assertNotIn("force.chart(", corr_body)
+        self.assertNotIn("mark_vision_chunks_explored", corr_body)
+        self.assertNotIn("mark_chunk_explored", corr_body)
+        # Bresenham-style chunk line (not a full AABB dump).
+        self.assertIn("err * 2", corr_body)
+        self.assertNotIn("bounding box", corr_body.lower())
+
+        # Wired in request_walk before surface.request_path (shared callers).
+        req_fn = move_lua.find("function move.request_walk")
+        req_end = move_lua.find("function move.begin_walk", req_fn)
+        req_body = move_lua[req_fn:req_end]
+        corridor_idx = req_body.find("agent.ensure_corridor_generated")
+        path_idx = req_body.find("surface.request_path")
+        self.assertGreater(corridor_idx, 0)
+        self.assertGreater(path_idx, corridor_idx)
+        # Soft-fail: still attempt request_path even if ensure returns false.
+        self.assertNotIn("if not agent.ensure_corridor_generated", req_body)
+        self.assertIn("move.request_walk(", tick_lua)
+        self.assertIn(
+            "move.CORRIDOR_LATERAL_CHUNK_RADIUS",
+            req_body,
+        )
+        # No travel teleport added by this slice (only #626 unstick remains).
+        self.assertEqual(move_lua.count("character.teleport("), 1)
+        self.assertNotIn("character.teleport(goal)", move_lua)
+
+        # Docs / skill / MCP / staging for PM backport.
+        self.assertIn("ensure_corridor_generated", docs_api)
+        self.assertIn("CORRIDOR_LATERAL_CHUNK_RADIUS", docs_api)
+        self.assertIn("#627", docs_api)
+        self.assertIn("staging-move-long-fog-corridor.md", memory)
+        self.assertIn("decisions/move-long-fog-corridor.md", memory)
+        self.assertIn("chunk corridor", skill)
+        self.assertIn("generate", skill.lower())
+        self.assertIn("Bresenham", staging)
+        self.assertIn("#627", staging)
+        move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
+        self.assertIn("corridor", move_tool["description"])
+        self.assertIn("#627", move_tool["description"])
+        self.assertIn("no corridor chart", move_tool["description"])
+
     def test_tree_mine_duration_contract(self) -> None:
         """Static guard (#390 / #474): default 10s, tree floor, quiet deplete, name error."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
