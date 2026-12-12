@@ -1621,6 +1621,15 @@ class TestServer(unittest.TestCase):
             re.search(r"iproto\.fuel_category\b", item_lua),
             "item.lua must use fuel_categories, not 1.1 fuel_category",
         )
+        # hand_craftable must not be gated on recipe enabled/unlocked state (#692).
+        self.assertIsNone(
+            re.search(
+                r"if enabled then\b(?:(?!\bend\b).)*is_hand_craftable_recipe",
+                item_lua,
+                re.DOTALL,
+            ),
+            "item_flags must evaluate is_hand_craftable_recipe independently of enabled",
+        )
         self.assertIn('util.err_result("unknown item")', item_lua)
         self.assertIn('util.err_result("bad arguments")', item_lua)
         self.assertNotIn("ensure_agent_character", item_lua)

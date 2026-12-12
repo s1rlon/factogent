@@ -276,9 +276,9 @@ local function item_flags(recipe_names, force, char_cats)
     if enabled then
       any_enabled = true
       all_disabled = false
-      if proto and is_hand_craftable_recipe(force, rname, proto, char_cats) then
-        any_hand = true
-      end
+    end
+    if proto and is_hand_craftable_recipe(force, rname, proto, char_cats) then
+      any_hand = true
     end
   end
   return {
