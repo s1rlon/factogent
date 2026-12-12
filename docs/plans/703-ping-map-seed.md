@@ -1,14 +1,15 @@
-# Plan: MCP `ping` reports the map seed (launcher-recorded sidecar; both topologies)
+# Plan: MCP `ping` reports the map seed (launcher-recorded sidecar; compose parity + skill session types)
 
 **GitHub issue:** #703
 **After merge:** [#702](https://github.com/s1rlon/factogent/pull/702) @ `0b3ca97`
 **Revision 2 (2026-12-12):** consultant topology fact — live multiplayer runs via `factorio-api/compose/` (Docker, LAN host); the original sidecar design reported null there. Plan now covers **both** launch topologies (compose parity + configurable MCP seed path).
+**Revision 3 (2026-12-12):** consultant confirmed this live-play session is **session type B** per [`pm/skills/start-factorio-session/SKILL.md`](../pm/skills/start-factorio-session/SKILL.md) — the SoT for session types: dedicated LAN Compose host, Docker Compose **only** (LXC `start-server.sh` is never joinable — hard rule). Topology matrix below now aligns with the skill's Modes A/B/C and states the type-B null consequence explicitly.
 
 ## Goal
 
-MCP `ping` reports the world's map **seed** as `seed` + `seed_source: "launcher-recorded"`, read from a sidecar file the launcher writes at save-creation time — in **both** topologies: the LXC/repo-host path (`factorio-api/scripts/start-server.sh` → `$CACHE/map-seed`) and the **compose Docker path** (`factorio-api/compose/entrypoint.sh` → bind-mounted run-data dir, host-readable). Factorio 2.1.25 exposes **no Lua path** to the seed (probed live: `game.seed`, `map_generator_seed`, `map_seed`, `world_seed`, `map_settings.seed`, `map_generator_settings.seed` all error) and console `/seed` **disables achievements** (gotcha `gotchas/factorio-lua-console-disables-achievements.md`) — so the launcher, which generates/passes `--map-gen-seed` at `--create`, is the only honest seed oracle. An MCP with no filesystem route into the world (third machine over LAN RCON) reports **null — honest unknown**. Done means: both create paths record the seed; QA wipes remove it; `ping` reports `seed`/`seed_source` on every success path (null when absent/malformed — never invented, never console-read); no mod change; SERVER_INFO 0.3.67→0.3.68; offline + live gates and docs (incl. compose docs) updated.
+MCP `ping` reports the world's map **seed** as `seed` + `seed_source: "launcher-recorded"`, read from a sidecar file the launcher writes at save-creation time — in **both** topologies: the LXC/repo-host path (`factorio-api/scripts/start-server.sh` → `$CACHE/map-seed`) and the **compose Docker path** (`factorio-api/compose/entrypoint.sh` → bind-mounted run-data dir, host-readable). Factorio 2.1.25 exposes **no Lua path** to the seed (probed live: `game.seed`, `map_generator_seed`, `map_seed`, `world_seed`, `map_settings.seed`, `map_generator_settings.seed` all error) and console `/seed` **disables achievements** (gotcha `gotchas/factorio-lua-console-disables-achievements.md`) — so the launcher, which generates/passes `--map-gen-seed` at `--create`, is the only honest seed oracle. An MCP with no filesystem route into the world — the **canonical skill type-B case** (operator-machine harness over LAN RCON) — reports **null — honest unknown**. Done means: both create paths record the seed; QA wipes remove it; `ping` reports `seed`/`seed_source` on every success path (null when absent/malformed — never invented, never console-read); no mod change; SERVER_INFO 0.3.67→0.3.68; offline + live gates and docs (incl. compose docs) updated.
 
-Decision of record: ai-memory `decisions/ping-map-seed-launcher-recorded.md` (consultant-approved 2026-12-12, "run it"). Revision-2 topology coverage is the consultant's 2026-12-12 follow-up instruction; PM may append it to the decision page post-merge. No new decision page needed.
+Decision of record: ai-memory `decisions/ping-map-seed-launcher-recorded.md` (consultant-approved 2026-12-12, "run it"). Revisions 2–3 (compose topology; skill session-type alignment) are the consultant's 2026-12-12 follow-up instructions; PM may append them to the decision page post-merge. No new decision page needed.
 
 ## Design (fixed — implementer does not re-litigate)
 
@@ -21,19 +22,21 @@ Decision of record: ai-memory `decisions/ping-map-seed-launcher-recorded.md` (co
 
 **MCP read (one rule):** `FACTOGENT_SEED_FILE` env wins; else `${FACTOGENT_CACHE:-<repo>/.cache}/map-seed` (preserves start-server.sh behavior with zero config). `read_recorded_seed()` in `mcp_actions.py`: parse `int(text.strip())`; **any** `OSError`/`ValueError` (missing/unreadable/malformed) → `None`. Never invent, never console-read, never touch RCON for this.
 
-**Topology matrix (document in `factorio-mcp/README.md`):**
+**Topology matrix (document in `factorio-mcp/README.md`; session types per [`pm/skills/start-factorio-session/SKILL.md`](../pm/skills/start-factorio-session/SKILL.md) — the SoT for session types):**
 
-| Topology | Seed source | MCP config | `ping.seed` |
-|---|---|---|---|
-| Co-located launcher + MCP (LXC / repo host, `start-server.sh`) | `$CACHE/map-seed` | none (default path) | recorded seed (null before first create) |
-| Harness/MCP **on the docker host** (compose world) | entrypoint → container `/factorio/run-data/map-seed` = host `${RUN_DATA_DIR}/map-seed` | `FACTOGENT_SEED_FILE=<host run-data>/map-seed` | recorded seed |
-| Harness/MCP on a **third machine** (LAN RCON only, `RCON_BIND` trust boundary) | none — no filesystem route into the container | unset | **null** — honest unknown. An HTTP seed publisher is explicitly **out of scope / future**. |
+| Skill session type | Where MCP/harness runs | Seed source | MCP config | `ping.seed` |
+|---|---|---|---|---|
+| **A / C** — QA milestone-run / per-feature (local `start-server.sh`) | co-located with the launcher (LXC / repo host) | `$CACHE/map-seed` | none (default path) | recorded seed (null before first create) |
+| **B** — live observe / join-and-watch (dedicated LAN **Compose** host; *never* LXC `start-server.sh` — hard rule, not desktop-joinable) | **canonical: operator machine** (no-LLM demo / local `qa` / human-launched `player/`, LAN `FACTOGENT_RCON_*` env) | none — no filesystem route into the container | unset | **null — honest unknown** (this live-play session). HTTP seed publisher = out of scope / future. |
+| **B** — same compose world | **on the docker host itself** | entrypoint → container `/factorio/run-data/map-seed` = host `${RUN_DATA_DIR}/map-seed` (bind mount) | `FACTOGENT_SEED_FILE=<host run-data>/map-seed` | recorded seed |
+
+**Type-B consequence (explicit):** the MCP runs **where the harness runs**. The canonical type-B player harness is human-launched on the **operator machine** with LAN `FACTOGENT_RCON_*` env (skill Mode B §4) → no filesystem route into the compose host → `ping` reports `seed: null` — **expected and honest, not a bug**. Only a harness running **on the docker host** gets the recorded seed (bind-mounted run-data + `FACTOGENT_SEED_FILE`). This session is type B per the consultant.
 
 **Ping payload:** `ping_success_payload()` gains `seed` (int|null) + `seed_source` (`"launcher-recorded"` when recorded, else null). **Always present** on every success path — RCON up (plain-`pong` and JSON pongs), RCON down (#335 invariant: still succeeds) — one construction site covers all. Ping never hard-fails on the sidecar. Provenance text: *launcher-recorded, not live game truth* (sidecar = seed of the **last create**, never verified against the running save).
 
 **Versions:** `SERVER_INFO` 0.3.67→**0.3.68** (`mcp_constants.py`); mod stays **0.3.69** — **no mod / remote-interface change**.
 
-**Wipe parity:** `scripts/reset-qa-world.sh` removes `$CACHE/map-seed` with the saves. Compose: `docker compose down -v` removes the save **volume** but the bind-mounted run-data dir **survives** — the compose README must document that a full world wipe also removes `${RUN_DATA_DIR}` (at minimum `map-seed`), so ping returns to null until the next create. The inline `FACTOGENT_FRESH_SAVE=1` path self-heals (wipe → create rewrites).
+**Wipe parity:** `scripts/reset-qa-world.sh` removes `$CACHE/map-seed` with the saves. Compose: the skill Mode B wipe (`docker compose down` + `docker volume rm <project>_factogent-data`) removes the save **volume** but the bind-mounted run-data dir **survives** — the compose README must document that a full world wipe also removes `${RUN_DATA_DIR}` (at minimum `map-seed`), so ping returns to null until the next create. The inline `FACTOGENT_FRESH_SAVE=1` path self-heals (wipe → create rewrites).
 
 ## In scope
 
@@ -51,11 +54,11 @@ Decision of record: ai-memory `decisions/ping-map-seed-launcher-recorded.md` (co
 | `factorio-mcp/mcp_constants.py` | `SERVER_INFO` → `0.3.68`; ping description: seed fields + provenance (launcher-recorded sidecar; null when absent **or no filesystem route**; not live game truth; never console-read). |
 | `factorio-mcp/test_offline.py` | Cases: `FACTOGENT_SEED_FILE` override present → int + `"launcher-recorded"`; absent → null/null; malformed → null/null; default `FACTOGENT_CACHE` path; RCON-down path carries fields (extend #335 test's `McpSession(env=…)`). **Update existing full-dict ping assertions** (~L336 `test_ping_closed_port_hides_sentinel`, ~L346–372 decode tests) for the new keys. |
 | `factorio-mcp/test_live.py` | Extend `test_ping_and_get_state` (FACTOGENT_LIVE-gated): keys present, types correct (`int`|null / str|null), consistent with the sidecar file when configured/present. Read-only; no console command. |
-| `factorio-mcp/README.md` | Ping tool-table row (L65): fields + provenance; env table (~L50–55): `FACTOGENT_SEED_FILE` (+ `FACTOGENT_CACHE`) rows; **topology matrix** (above, condensed). |
+| `factorio-mcp/README.md` | Ping tool-table row (L65): fields + provenance; env table (~L50–55): `FACTOGENT_SEED_FILE` (+ `FACTOGENT_CACHE`) rows; **topology matrix** (above, condensed; cites `start-factorio-session` as session-type SoT). |
 | `docs/factorio-api.md` | Ping row (L23, MCP-merge side) + `start-server.sh` script row: sidecar note. |
 | `factorio-api/README.md` | Map-gen bullet (L15): one clause — create records the seed to `.cache/map-seed` for `ping` (#703). |
-| `factorio-api/compose/README.md` | Volumes table: run-data row (bind mount, host-readable by design); wipe-parity note (volume wipe alone leaves the sidecar — remove `${RUN_DATA_DIR}`/`map-seed` with it); `.env` knob. |
-| `docs/operations.md` | Compose-stack paragraph (~L62/L92): sidecar recorded at create; docker-host MCP sets `FACTOGENT_SEED_FILE`; third-machine MCP → null. |
+| `factorio-api/compose/README.md` | Volumes table: run-data row (bind mount, host-readable by design); wipe-parity note aligned with the skill Mode B wipe (`docker volume rm` leaves the bind mount — remove `${RUN_DATA_DIR}`/`map-seed` with it → null); `.env` knob. |
+| `docs/operations.md` | Compose-stack paragraph (~L62/L92): sidecar recorded at create; docker-host MCP sets `FACTOGENT_SEED_FILE`; **skill type-B** operator-machine harness → null (session types per `start-factorio-session`). |
 
 One reviewable PR: ~17 files, well under 200 net lines (shell ~15 + ~70 test, Python ~30, docs ~25). Offline CI runs `unittest discover` for the Python side; both shell tests are local offline gates (stub binary, tmp dirs — the real `.cache/` and the demo host are never touched).
 
@@ -91,7 +94,7 @@ One reviewable PR: ~17 files, well under 200 net lines (shell ~15 + ~70 test, Py
 - [ ] `compose/entrypoint.sh` create writes `${RUN_DATA_DIR}/map-seed` (fixed default and explicit override); resume untouched; `FACTOGENT_PLAY=1` is **ignored** (fixed seed — test D guard); compose volume + `.env.example` knob + README wipe-parity note land.
 - [ ] `reset-qa-world.sh` removes the sidecar; `test_start_server_offline.sh` + `test_fresh_save_offline.sh` + new `compose/test_entrypoint_offline.sh` pass offline (scratch tmp dirs only — the real `.cache/saves/` is never created/wiped by verification, and no docker command touches the demo host).
 - [ ] `ping` carries `seed` + `seed_source` on **every** success path (RCON up/down, plain-pong, JSON-pong); `FACTOGENT_SEED_FILE` override honored; absent/malformed/no-route → `null`/`null`; RCON-down still succeeds (#335).
-- [ ] Topology matrix (co-located / docker-host / third-machine) documented in `factorio-mcp/README.md`; third-machine null is presented as honest unknown, HTTP publisher named as future/out-of-scope.
+- [ ] Topology matrix (skill types **A/C** · **B operator-machine** · **B docker-host**) documented in `factorio-mcp/README.md`, citing `pm/skills/start-factorio-session/SKILL.md` as the session-type SoT; the type-B operator-machine **null** consequence is stated explicitly as expected/honest (HTTP publisher named as future/out-of-scope).
 - [ ] `SERVER_INFO` = `0.3.68`; mod `info.json` still `0.3.69`; no mod/remote diff.
 - [ ] No console command (`/seed` or otherwise) anywhere in the new code paths — grep guard; achievements stay intact (the live play server is never probed with console during verification).
 - [ ] **Offline CI green** (`.github/workflows/ci.yml` — `factorio-mcp` discover includes the new cases; no hand re-run needed).
@@ -101,8 +104,8 @@ One reviewable PR: ~17 files, well under 200 net lines (shell ~15 + ~70 test, Py
 
 ## Risks / open questions
 
-- **Compose has NO `FACTOGENT_PLAY` parity (fixed seed only)** — consultant-confirmed follow-up concern for the **PM** (separate Issue; out of this slice). This plan deliberately does not touch compose seed resolution; test D guards the boundary so a future play-mode PR can't silently drift here.
-- **Bind-mounted sidecar survives a volume-only wipe** (`docker compose down -v` removes the save volume, not `${RUN_DATA_DIR}`) → stale seed until removed. Mitigation: compose README wipe-parity note (remove run-data dir with the volume); semantics stay "last create".
+- **Compose has NO `FACTOGENT_PLAY` parity (fixed seed `284042001` only)** — the #698 random-seed play decision **does not reach the compose stack** until a separate follow-up slice; flag for the **PM** (out of this slice). This plan deliberately does not touch compose seed resolution; test D guards the boundary so a future play-mode PR can't silently drift here.
+- **Bind-mounted sidecar survives a volume-only wipe** (Mode B's `docker volume rm <project>_factogent-data` removes the save volume, not `${RUN_DATA_DIR}`) → stale seed until removed. Mitigation: compose README wipe-parity note (remove run-data dir with the volume); semantics stay "last create".
 - **Sidecar-vs-running-save drift** (manual save swaps): accepted — field is *launcher-recorded* provenance by name; tool description says "not live game truth"; wipes narrow the window.
 - **FRESH_SAVE wipe → failed create** (LXC inline path): a previous sidecar could linger until the next successful create. Narrow; not worth lib surgery.
 - **`FACTOGENT_SEED_FILE` / `FACTOGENT_CACHE` seam:** a misconfigured harness env reports null — honest by design; the env table + topology matrix make the fix obvious.
