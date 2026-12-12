@@ -6,6 +6,10 @@ Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index:
 
 **On session start:** load this file + `docs/roles.md` (Reviewer) + `gh pr view` / `gh pr diff` for the assigned PR.
 
+## Factorio Lua API reference
+
+Official docs entry point: <https://lua-api.factorio.com/latest/> — the source of truth for Factorio 2.x Lua API facts (object methods, fields, signatures, enums, `defines.*`). Judge engine/API claims in a diff against the official docs there (live-probe evidence complements, it does not replace the doc check); never accept API shapes from memory.
+
 ## Where the repo is
 
 Local checkout path and remote are **not** committed (hosts differ; avoids baking machine paths into git).

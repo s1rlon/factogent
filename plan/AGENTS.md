@@ -11,6 +11,10 @@ Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index:
 - **Local** (memory MCP reachable): **read** ai-memory `decisions/` for the slice. If the plan introduces a new durable choice, file or ask PM to file `decisions/` **and** reflect it in git docs (write matrix unchanged).
 - **Cloud:** skip memory tools; use **git docs + GitHub Issues** only. If a new durable choice appears, stage Decision/Why/Consequences in git or Issue comments for **PM backport**. **Never** wire or tunnel ai-memory MCP to the LAN.
 
+## Factorio Lua API reference
+
+Official docs entry point: <https://lua-api.factorio.com/latest/> — the source of truth for Factorio 2.x Lua API facts (object methods, fields, signatures, enums, `defines.*`). Look API data up there when writing plans (engine assumptions belong in the plan with the doc cited); live probes complement the docs, but never guess API shapes from memory.
+
 ## Model / harness (binding preference)
 
 Planning is the high-leverage step. When the PM or harness spawns this role:
