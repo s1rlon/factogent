@@ -1621,6 +1621,8 @@ class TestServer(unittest.TestCase):
             re.search(r"iproto\.fuel_category\b", item_lua),
             "item.lua must use fuel_categories, not 1.1 fuel_category",
         )
+        self.assertIn("type = iproto.type", item_lua)
+        self.assertIn("place_result_type", item_lua)
         # hand_craftable must not be gated on recipe enabled/unlocked state (#692).
         self.assertIsNone(
             re.search(

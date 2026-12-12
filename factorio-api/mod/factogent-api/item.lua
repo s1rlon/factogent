@@ -376,6 +376,7 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   local place_result_name = place_result and place_result.name or nil
 
   local place_cost = nil
+  local place_result_type = nil
   local tile_width = nil
   local tile_height = nil
   local collision_box = nil
@@ -388,6 +389,9 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
     if not eproto or eproto.tile_width == nil then
       eproto = prototypes.entity[place_result_name]
     end
+    if eproto and type(eproto.type) == "string" then
+      place_result_type = eproto.type
+    end
     tile_width, tile_height = util.prototype_tile_size(eproto)
     -- Actual box extents for clearance (prototype field names).
     collision_box, selection_box = placeable_orientation.entity_boxes(eproto)
@@ -397,6 +401,7 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
 
   local row = {
     name = iname,
+    type = iproto.type,
     stack_size = iproto.stack_size,
     place_result = place_result_name,
     place_cost = place_cost,
@@ -405,6 +410,9 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
     hand_craftable = flags.hand_craftable,
     recipes = recipe_payload_rows(producing, iname, force, unlock_index),
   }
+  if place_result_type ~= nil then
+    row.place_result_type = place_result_type
+  end
   if tile_width ~= nil and tile_height ~= nil then
     row.tile_width = tile_width
     row.tile_height = tile_height

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.65"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.66"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -651,8 +651,9 @@ TOOLS: list[dict[str, Any]] = [
             "Exact name returns one row (unknown item if missing). List mode "
             "requires filter and/or prefix (no full-catalog dump); page with "
             "offset/limit (default 50, max 100). Filters: unlocked, locked, "
-            "placeable, hand-craftable, fuel (OR). Rows include recipes (cap 8), "
-            "place_result/place_cost, tile_width/tile_height when placeable, "
+            "placeable, hand-craftable, fuel (OR). Rows include type (item "
+            "prototype type), recipes (cap 8), "
+            "place_result/place_result_type/place_cost, tile_width/tile_height when placeable, "
             "optional collision_box/selection_box (left_top/right_bottom), "
             "optional orientation (fluid_ports_by_direction, inserter pickup/drop, "
             "belt items_move=place_direction, electric_pole supply_area_distance/"
