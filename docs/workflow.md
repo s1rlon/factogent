@@ -30,13 +30,14 @@ On the repo-root OpenCode coordinator session, **spawning a delivery/playtest ro
 
 | Subagent ID | Definition | Contract SoT (load first) |
 |---|---|---|
+| `pm` | [`.opencode/agents/pm.md`](../.opencode/agents/pm.md) | [`../pm/AGENTS.md`](../pm/AGENTS.md) |
 | `planner` | [`.opencode/agents/planner.md`](../.opencode/agents/planner.md) | [`../plan/AGENTS.md`](../plan/AGENTS.md) |
 | `auditor` | [`.opencode/agents/auditor.md`](../.opencode/agents/auditor.md) | [`../audit/AGENTS.md`](../audit/AGENTS.md) |
 | `implementor` | [`.opencode/agents/implementor.md`](../.opencode/agents/implementor.md) | [`../implement/AGENTS.md`](../implement/AGENTS.md) |
 | `reviewer` | [`.opencode/agents/reviewer.md`](../.opencode/agents/reviewer.md) | [`../review/AGENTS.md`](../review/AGENTS.md) |
 | `qa` | [`.opencode/agents/qa.md`](../.opencode/agents/qa.md) | [`../qa/instructions.md`](../qa/instructions.md) (allowlist SoT: [`../qa/opencode.jsonc`](../qa/opencode.jsonc)) |
 
-Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`, then allows only those IDs. Each agent file sets mechanical permissions (no `gh pr merge` / push to `main` — including bare forms like `git push origin main`, not only `… main *`; reviewer/auditor edit-denied; `qa` deny-`*` + Factorio allowlist). **Do not duplicate** role contracts into the agent Markdown bodies — `*/AGENTS.md` (and `qa/instructions.md`) stay SoT.
+Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`, then allows only those IDs. Each agent file sets mechanical permissions (no `gh pr merge` / push to `main` — including bare forms like `git push origin main`, not only `… main *`; reviewer/auditor edit-denied; `qa` deny-`*` + Factorio allowlist; `pm` re-allows the five role IDs so a PM child can dispatch). **Do not duplicate** role contracts into the agent Markdown bodies — `*/AGENTS.md` (and `qa/instructions.md`) stay SoT.
 
 **Root MCP tradeoff:** root `opencode.jsonc` also attaches Factorio MCP + `skill-library` so a **root-launched `qa`** can play without `cd qa`. The coordinator session **denies `factorio_*` play tools** but **allows `factorio_ping`** so the PM can smoke MCP/mod versions (and see `mcp_version` even when RCON is down — [#335](https://github.com/s1rlon/factogent/issues/335)). Only the `qa` subagent re-allows full `factorio_*` (last match wins). Completion play stays under human-launched `player/opencode.jsonc`.
 
@@ -106,7 +107,7 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 - [ ] Role contracts still match this document.
 - [ ] Plans/PRs that change gameplay / MCP / mod APIs / player harness / player-facing mechanics include **Player skills** updates (or explicit N/A / a plan-named follow-up Issue); skills stay how-only and surface-agnostic for shared mechanics (`plan/AGENTS.md`, `implement/AGENTS.md`, `review/AGENTS.md`, `audit/AGENTS.md`).
 - [ ] Reviewers enforce that skill gate on play-touching PRs; auditors enforce it on plans/impl and, on full project audits, run skills coherence (structure / how-only / surface split / allowlist-README-harness) filing Issues.
-- [ ] OpenCode root spawns use registered subagents (`planner` / `auditor` / `implementor` / `reviewer` / `qa`); `player` stays human primary; contracts stay in `*/AGENTS.md` / `qa/instructions.md` (no duplication in `.opencode/agents/*.md`).
+- [ ] OpenCode root spawns use registered subagents (`pm` / `planner` / `auditor` / `implementor` / `reviewer` / `qa`); `player` stays human primary; contracts stay in `*/AGENTS.md` / `qa/instructions.md` (no duplication in `.opencode/agents/*.md`).
 - [ ] No PII/secrets in plans, issues, PR text, or the tree.
 
 ## Bootstrap / first slice

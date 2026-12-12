@@ -33,7 +33,7 @@ audit/             # post-merge audit + plan signoff instructions
 factorio-api/      # game bridge tool (mod + RCON client)
 player/            # top-level human-launched completion agent (exists, v0)
 qa/                # coordinator-dispatched per-feature playtest (#185/#216)
-.opencode/agents/  # OpenCode subagent wrappers (planner/auditor/implementor/reviewer/qa)
+.opencode/agents/  # OpenCode subagent wrappers (pm/planner/auditor/implementor/reviewer/qa)
 factorio-mcp/      # local Factorio MCP server over factorio-api (exists, v0)
 .cursor/           # Cursor Cloud Agent env (Dockerfile + install)
 .grok/             # Grok workflows (e.g. /next-steps)
