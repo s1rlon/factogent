@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.63"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.64"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -1044,7 +1044,11 @@ TOOLS: list[dict[str, Any]] = [
             "Distance ≥1 tile must path (1-tile floor #508); settle within "
             "PATH_GOAL_RADIUS=0.5 of goal (#633). Else status=moving; poll "
             "get_state.agent.position / moving / last_error "
-            "(unreachable/stuck async after accept). "
+            "(unreachable / unreachable (cliffs) / stuck async after accept). "
+            "Cliff-pocket path fail near type=cliff entities → last_error="
+            "'unreachable (cliffs)' and at most one bounded walk escape to a "
+            "standable tile outside the local cliff cluster (#630; no travel "
+            "teleport; #626 ≤2-tile unstick unchanged). "
             "For displacement (step off footprint), aim ≥1 (often ≥2) away. "
             f"Vanilla running_speed {CHARACTER_RUNNING_SPEED_TILES_PER_TICK} "
             f"tiles/tick ≈ {CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS:g} "
