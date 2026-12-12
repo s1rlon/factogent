@@ -33,7 +33,6 @@ from api_docs.probe import (  # noqa: F401
     build_probe_script,
     lua_list,
     lua_num,
-    lua_raw_text,
     lua_str,
 )
 from api_docs.lookups import (  # noqa: F401

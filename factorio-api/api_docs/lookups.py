@@ -27,6 +27,13 @@ def _fmt_params(params: list[dict]) -> str:
     return ", ".join(parts)
 
 
+def _type_name(t) -> str:
+    """Unwrap a schema type (str or complex_type dict) for display."""
+    if isinstance(t, dict):
+        return t.get("complex_type", "?")
+    return str(t) if t is not None else "?"
+
+
 def _render_class(cls: dict) -> str:
     lines = [f"class {cls['name']} (runtime)"]
     if cls.get("parent"):
@@ -36,18 +43,18 @@ def _render_class(cls: dict) -> str:
     attrs = [a for a in cls.get("attributes", []) if "read_type" in a]
     lines.append(f"readable attributes ({len(attrs)}):")
     for a in attrs:
-        lines.append(f"  {a['name']}: {a.get('read_type')}")
+        lines.append(f"  {a['name']}: {_type_name(a.get('read_type'))}")
     meths = cls.get("methods", [])
     lines.append(f"methods ({len(meths)}; params marked ? are optional):")
     for m in meths:
-        rets = ", ".join(
-            (r.get("type") if isinstance(r.get("type"), str)
-             else (r.get("type") or {}).get("complex_type", "?"))
-            for r in m.get("return_values", []))
+        rets = ", ".join(_type_name(r.get("type"))
+                         for r in m.get("return_values", []))
         ret = f" -> {rets}" if rets else ""
         if rets and any(r.get("optional") for r in m.get("return_values", [])):
             ret += " (may be nil)"
-        sig = (f"{cls['name']}:{m['name']}"
+        # dot notation (Class.method) — matches cmd_search; Factorio 2.x
+        # LuaObject methods are self-baked closures, dot-called everywhere
+        sig = (f"{cls['name']}.{m['name']}"
                f"({_fmt_params(m.get('parameters', []))})")
         lines.append(f"  {sig}{ret}")
     return "\n".join(lines)

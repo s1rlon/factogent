@@ -211,10 +211,12 @@ class ProbeGenerationTests(unittest.TestCase):
         self.assertTrue(self.script.startswith("do"))
         # every member read is pcall-wrapped
         self.assertGreaterEqual(self.script.count("pcall("), 4)
-        # runtime getters pass the receiver explicitly (dynamic colon);
-        # prototype getters dot-call (no receiver shift into quality)
-        self.assertIn("ent[g](ent)", self.script)
+        # unified dot-call rule: LuaObject methods are self-baked closures
+        # (receiver bound at __index) — no explicit self anywhere; a self/
+        # colon call shifts the receiver into an optional first param
+        self.assertIn("ent[g]()", self.script)
         self.assertIn("proto[g]()", self.script)
+        self.assertNotIn("ent[g](ent)", self.script)
         # table-arg surface search is dot-called (colon -> arity error)
         self.assertIn("surf.find_entities_filtered{", self.script)
         # no mutating calls anywhere

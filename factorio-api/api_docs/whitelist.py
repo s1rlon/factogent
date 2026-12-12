@@ -7,6 +7,11 @@ WHITELIST RULE (do not widen without a plan amend + re-signoff):
   arg getters are excluded (e.g. LuaEntityPrototype.get_inventory_size(
   index) — cannot be called safely without inventing an argument); `set_*`
   and every other method are excluded (mutating / not read-only).
+- call style: Factorio 2.x LuaObject methods are self-baked closures (the
+  receiver is bound at `__index`), so whitelisted getters are DOT-called
+  with no explicit self — `ent[g]()`, `proto[g]()` (verified live 2.1.25;
+  an explicit-self/colon call shifts the receiver into the first declared
+  param and silently breaks optional-param getters under pcall).
 """
 
 from __future__ import annotations

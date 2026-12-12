@@ -2,18 +2,19 @@
 
 The probe is self-contained (small bounded JSON writer + sanitizer), single
 console line, every member read `pcall`-wrapped, and verify-only by
-construction (see api_docs.whitelist). Call styles below were verified live
-on 2.1.25 during the #745 smoke:
+construction (see api_docs.whitelist).
 
-- runtime-chain (LuaEntity -> LuaControl) getters: dynamic colon equivalent
-  `ent[g](ent)` — the binding consumes the receiver as its first argument.
-- prototype-chain (LuaEntityPrototype -> LuaPrototypeBase) getters: DOT
-  `proto[g]()` — their only optional param is `quality`, so passing the
-  receiver shifts it into `quality` (#744 gotcha).
-- table-argument surface search: DOT `surf.find_entities_filtered{…}` —
-  the binding takes the filter table without a receiver; a colon-call adds
-  self as a 2nd argument and fails Factorio's arity check ("Expected 1
-  argument but 2 were given").
+Call style — ALL LuaObject methods are dot-called (verified live on
+2.1.25 + the repo's own mod): Factorio 2.x binds methods as self-baked
+closures (the receiver is bound at `__index`), so the correct form for
+every runtime/prototype/surface method is `ent[g]()`, `proto[g]()`,
+`surf.find_entities_filtered{…}` — never a colon call and never an
+explicit self argument. Colon/self-explicit calls only "work" on 0-param
+methods (the extra arg is ignored) and silently break every getter with
+an optional first param (`get_fluid_count(fluid?)`, `get_item_count(
+item?)`, `get_logistic_point(index?)`, `get_max_health(quality?)` …):
+the receiver shifts into that param, the call raises a type error, and
+the pcall guard loses the member without a trace.
 """
 
 from __future__ import annotations
@@ -98,17 +99,17 @@ end
 local ok,err=pcall(function()
   local out={runtime={},prototype={}}
   local surf=game.surfaces[__SURF__]
-  if not surf then rcon.print('{"error":"surface not found: __SURF_TXT__"}') return end
+  if not surf then rcon.print(jenc({error="surface not found: "..__SURFLIT__},0)) return end
   local found=surf.find_entities_filtered{name=__ENAME__,position={x=__X__,y=__Y__},radius=__RADIUS__,limit=__LIMIT__}
   local ent
   if __UNIT__ then
     for _,e in ipairs(found or {}) do
       if e.unit_number==__UNIT__ then ent=e break end
     end
-    if not ent then rcon.print('{"error":"no __ENAME_TXT__ with unit_number __UNIT__ near __POS__"}') return end
+    if not ent then rcon.print(jenc({error="no "..__ENAME__.." with unit_number "..tostring(__UNIT__).." near "..__POSLIT__},0)) return end
   else
     ent=(found or {})[1]
-    if not ent then rcon.print('{"error":"no __ENAME_TXT__ near __POS__ (radius __RADIUS__)"}') return end
+    if not ent then rcon.print(jenc({error="no "..__ENAME__.." near "..__POSLIT__.." (radius "..tostring(__RADIUS__)..")"},0)) return end
   end
   local proto=ent.prototype
   for _,k in ipairs(__RATTRS__) do
@@ -116,7 +117,7 @@ local ok,err=pcall(function()
     if o1 and v~=nil then out.runtime[k]=san(v,0) end
   end
   for _,g in ipairs(__RGETS__) do
-    local o2,v=pcall(function() return ent[g](ent) end)
+    local o2,v=pcall(function() return ent[g]() end)
     if o2 and v~=nil then out.runtime[g]=san(v,0) end
   end
   for _,k in ipairs(__PATTRS__) do
@@ -129,13 +130,13 @@ local ok,err=pcall(function()
   end
   rcon.print(jenc(out,0))
 end)
-if not ok then rcon.print('{"error":'..jesc(tostring(err))..'}') end
+if not ok then rcon.print(jenc({error=tostring(err)},0)) end
 end
 """
 
 
 def lua_str(s: str) -> str:
-    """Lua string literal (LuaJIT-safe: no \\u escapes; UTF-8 passes through)."""
+    """Lua string literal (LuaJIT-safe: no \\u escapes; UTF-8 passes)."""
     out = ['"']
     for ch in s:
         if ch == '"':
@@ -143,16 +144,11 @@ def lua_str(s: str) -> str:
         elif ch == '\\':
             out.append('\\\\')
         elif ord(ch) < 32:
-            out.append('\\%d' % ord(ch))
+            out.append('\\%03d' % ord(ch))
         else:
             out.append(ch)
     out.append('"')
     return "".join(out)
-
-
-def lua_raw_text(s: str) -> str:
-    """Escape for embedding in a single-quoted Lua string (error messages)."""
-    return s.replace("\\", "\\\\").replace("'", "\\'")
 
 
 def lua_list(names: list[str]) -> str:
@@ -170,16 +166,15 @@ def build_probe_script(plan: dict, name: str, x: float, y: float,
     script = _LUA_PROBE
     repl = {
         "__SURF__": surf_expr,
-        "__SURF_TXT__": lua_raw_text(surf_name),
+        "__SURFLIT__": lua_str(surf_name),
         "__ENAME__": lua_str(name),
-        "__ENAME_TXT__": lua_raw_text(name),
         "__X__": lua_num(x),
         "__Y__": lua_num(y),
         "__RADIUS__": str(PROBE_RADIUS),
         "__LIMIT__": str(PROBE_LIMIT),
         "__UNIT__": str(int(unit_number)) if unit_number is not None
         else "nil",
-        "__POS__": f"{x:g},{y:g}",
+        "__POSLIT__": lua_str(f"{x:g},{y:g}"),
         "__RATTRS__": lua_list(plan["runtime_attrs"]),
         "__RGETS__": lua_list(plan["runtime_getters"]),
         "__PATTRS__": lua_list(plan["proto_attrs"]),
