@@ -1881,6 +1881,37 @@ class TestServer(unittest.TestCase):
         # path (AND across keys, including explicit name).
         self.assertIn("if type_set or prefix then", ps_lua)
         self.assertGreater(ps_lua.index("candidates = filtered"), iz)
+        # #717 (consultant review #722): get_flow_count's `name` takes the
+        # FlowStatisticsID directly (string OR {name, quality}); there is
+        # NO top-level quality parameter — Factorio silently ignores
+        # unknown keys, so {name=id.name, quality=id.quality} would
+        # double-count the normal rate for every extra quality tier.
+        # Pin the passthrough; forbid the expansion shape.
+        ai_body = ps_lua[ps_lua.index("local function aggregate_item"):]
+        ai_body = ai_body[:ai_body.index("\nend")]
+        self.assertIn("name = id,", ai_body)
+        self.assertNotIn("id.name", ai_body)
+        self.assertNotIn("id.quality", ai_body)
+        self.assertNotIn("quality =", ai_body)
+        # #717 fix (verified root cause): the quality tables are
+        # QUALITY-FIRST — input_quality_counts[quality][item] = count
+        # (live engine probe). The item-first misread made
+        # history_candidates return quality names ("normal") as items and
+        # flow_ids_for_item build {name=<quality>} ids, so get_input_count
+        # threw "Unknown item name: normal" and EVERY broad query failed.
+        self.assertNotIn(
+            "tbl[item_name]",
+            ps_lua,
+            "quality tables are quality-first: never index tbl by item",
+        )
+        fi = ps_lua[ps_lua.index("local function flow_ids_for_item"):]
+        fi = fi[:fi.index("\nend")]
+        self.assertIn("for qname, per_item in pairs(tbl)", fi)
+        self.assertIn("per_item[item_name]", fi)
+        hc = ps_lua[ps_lua.index("local function history_candidates"):]
+        hc = hc[:hc.index("\nend")]
+        self.assertIn("for _, per_quality in pairs(tbl)", hc)
+        self.assertIn("for item_name in pairs(per_quality)", hc)
         # No character spawn path.
         self.assertIsNone(
             re.search(r"require\([\"']agent[\"']\)", ps_lua),

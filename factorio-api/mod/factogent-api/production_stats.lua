@@ -17,7 +17,11 @@
 -- - Quality-aware (Space Age): when stats.input_quality_counts /
 --   output_quality_counts exist, sum normal + every non-zero quality via
 --   {name=..., quality=...} flow ids; fall back to plain string ids when
---   both are nil (base-only save without the quality mod).
+--   both are nil (base-only save without the quality mod). The quality
+--   tables are QUALITY-FIRST (engine probe #717):
+--   input_quality_counts[quality][item] = count. get_flow_count's `name`
+--   takes the FlowStatisticsID directly (string OR {name, quality});
+--   there is NO top-level quality parameter (consultant review #722).
 
 local util = require("util")
 
@@ -110,6 +114,8 @@ end
 --- Flow ids to sum for one item on one surface: normal + every non-zero
 --- quality present in the quality-count tables. nil when the stats object
 --- carries no quality tables (base-only fallback -> caller uses string id).
+--- Quality tables are QUALITY-FIRST (engine probe #717):
+--- tbl[quality][item] = count.
 local function flow_ids_for_item(stats, item_name)
   local tables = quality_tables(stats)
   if #tables == 0 then
@@ -117,13 +123,14 @@ local function flow_ids_for_item(stats, item_name)
   end
   local quals = { normal = true }
   for _, tbl in ipairs(tables) do
-    local per_item = tbl[item_name]
-    if type(per_item) == "table" then
-      for qname, count in pairs(per_item) do
-        if type(qname) == "string" and qname ~= "" then
-          if type(count) ~= "number" or count > 0 then
-            quals[qname] = true
-          end
+    for qname, per_item in pairs(tbl) do
+      if type(qname) == "string" and qname ~= ""
+        and type(per_item) == "table" then
+        local count = per_item[item_name]
+        -- Only non-nil counts: a missing item entry under this quality
+        -- means "no flow", not "include every quality".
+        if count ~= nil and (type(count) ~= "number" or count > 0) then
+          quals[qname] = true
         end
       end
     end
@@ -138,8 +145,8 @@ local function flow_ids_for_item(stats, item_name)
   return ids
 end
 
---- Candidate item names with flow history: union of quality-count table keys
---- across surfaces (present pairs only — no O(items x qualities) scan).
+--- Candidate item names with flow history: union of the per-quality item
+--- keys (quality-first tables: tbl[quality][item]) across surfaces.
 --- any_tables=false when no surface carries quality tables (base-only save):
 --- the caller then falls back to a prototype-filtered scan.
 local function history_candidates(stats_entries)
@@ -149,10 +156,14 @@ local function history_candidates(stats_entries)
   for _, entry in ipairs(stats_entries) do
     for _, tbl in ipairs(quality_tables(entry.stats)) do
       any_tables = true
-      for item_name in pairs(tbl) do
-        if type(item_name) == "string" and not seen[item_name] then
-          seen[item_name] = true
-          names[#names + 1] = item_name
+      for _, per_quality in pairs(tbl) do
+        if type(per_quality) == "table" then
+          for item_name in pairs(per_quality) do
+            if type(item_name) == "string" and not seen[item_name] then
+              seen[item_name] = true
+              names[#names + 1] = item_name
+            end
+          end
         end
       end
     end
@@ -196,6 +207,10 @@ local function aggregate_item(stats_entries, item_name, precision_index)
         + (stats.get_input_count(id) or 0)
       row.consumed_total = row.consumed_total
         + (stats.get_output_count(id) or 0)
+      -- #717 (consultant review #722): get_flow_count's `name` takes the
+      -- FlowStatisticsID directly (string OR {name, quality}); there is
+      -- NO top-level quality parameter (unknown keys are silently
+      -- ignored), so pass `id` through for both id shapes.
       local in_rate = stats.get_flow_count({
         category = "input",
         name = id,

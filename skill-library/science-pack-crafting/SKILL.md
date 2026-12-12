@@ -31,7 +31,7 @@ You already need packs of a chosen `name` produced by an assembling machine (not
 7. **Poll** — **`get_entity_inventory`** / **`observe`** / **`observe_counts`** until `output` holds the pack `name`. Crafting is real-time; no same-tick products. Bound the wait; if empty, check power, recipe, input, and blocked output.
 8. **`take`** packs from `output` into character main (omit `count` to take all available packs, capped at 1000), or leave them for inserters feeding labs. Lab **place / feed / `set_research`** stays in **`lab-research-automation`** — this skill stops at packs in machine output or held main.
 
-Live throughput check: **`get_production_stats`** (`type="tool"`) verifies pack production vs lab consumption rates (`produced_per_sec` vs `consumed_per_sec`, cumulative `consumed_total`).
+Live throughput check: **`get_production_stats`** (`type="item"`) verifies pack production vs lab consumption rates (`produced_per_sec` vs `consumed_per_sec`, cumulative `consumed_total`).
 
 Do **not** mint per-pack sibling skills. Same procedure on any surface; planet-unique quirks belong in `*-unique-properties` skills.
 

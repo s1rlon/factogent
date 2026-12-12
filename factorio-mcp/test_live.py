@@ -5142,8 +5142,10 @@ class TestLive(unittest.TestCase):
                 ):
                     self.assertIn(key, row)
 
-            # type="tool": seeded science pack shows up with its total.
-            body = call_ok({"type": "tool"})
+            # type="item" (Factorio 2.1 engine probe #717: science packs are
+            # prototype type "item", NOT "tool"): seeded science pack shows
+            # up with its total.
+            body = call_ok({"type": "item"})
             pack_row = next(
                 (
                     row
@@ -5152,9 +5154,9 @@ class TestLive(unittest.TestCase):
                 ),
                 None,
             )
-            self.assertIsNotNone(pack_row, "seeded tool row missing")
+            self.assertIsNotNone(pack_row, "seeded item row missing")
             self.assertGreaterEqual(pack_row["produced_total"], 5)
-            self.assertEqual(pack_row.get("type"), "tool")
+            self.assertEqual(pack_row.get("type"), "item")
 
             # Explicit name: seeded item present with non-zero produced_total;
             # requested items always return even at zero flow (pinned #717
@@ -5169,13 +5171,13 @@ class TestLive(unittest.TestCase):
             self.assertEqual(body["items"][0]["name"], "wood")
 
             # #721 review fix: include_zero=true + filter scans prototypes —
-            # zero-flow tool items are returned too (matched at least the
-            # history-only call; every row is a tool).
-            body_hist = call_ok({"type": "tool"})
-            body_zero = call_ok({"type": "tool", "include_zero": True})
+            # zero-flow items are returned too (matched at least the
+            # history-only call; every row is type "item").
+            body_hist = call_ok({"type": "item"})
+            body_zero = call_ok({"type": "item", "include_zero": True})
             self.assertGreaterEqual(body_zero["matched"], body_hist["matched"])
             for row in body_zero["items"]:
-                self.assertEqual(row.get("type"), "tool")
+                self.assertEqual(row.get("type"), "item")
 
             # #721 review nit: type/prefix ANDs with explicit name (wood is
             # not type=tool → empty result).
