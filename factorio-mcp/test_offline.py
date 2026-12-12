@@ -2982,6 +2982,98 @@ class TestServer(unittest.TestCase):
         self.assertTrue(failed.get("isError", False))
         self.assertEqual(failed["content"][0]["text"], "rcon unreachable")
 
+    def test_rcon_args_lua_escape_unicode_json(self) -> None:
+        """JSON \\u escapes are Lua-doubled before single-quote embed (#601 / #200 item 1)."""
+        import json
+        import unittest.mock as mock
+
+        import mcp_chat
+        import mcp_rcon
+        from mcp_rcon import _lua_escape_json_for_single_quotes, _remote_call_cmd
+
+        # Truncate path: formatter still emits Unicode ellipsis (U+2026).
+        long_msg = mcp_chat.format_chat_message("x" * 200)
+        self.assertTrue(long_msg.endswith("…"))
+        dumped = json.dumps({"message": long_msg}, separators=(",", ":"))
+        self.assertIn("\\u2026", dumped)
+        self.assertNotIn("\\\\u2026", dumped)
+
+        escaped = _lua_escape_json_for_single_quotes(dumped)
+        self.assertIn("\\\\u2026", escaped)
+        # Raw single-backslash \\u must not remain as a Lua-visible escape.
+        self.assertNotRegex(escaped, r"(?<!\\)\\u2026")
+
+        args_expr = f"helpers.json_to_table('{escaped}')"
+        cmd = _remote_call_cmd("announce", args_expr)
+        self.assertIn("\\\\u2026", cmd)
+        self.assertIn("/silent-command", cmd)
+
+        # Explicit Unicode (em dash) also becomes \\u via ensure_ascii=True.
+        unicode_dump = json.dumps({"message": "status — ok"}, separators=(",", ":"))
+        self.assertIn("\\u2014", unicode_dump)
+        unicode_escaped = _lua_escape_json_for_single_quotes(unicode_dump)
+        self.assertIn("\\\\u2014", unicode_escaped)
+
+        # remote_call_with_args must emit the doubled form on the wire.
+        captured: list[str] = []
+
+        class _FakeClient:
+            def __init__(self, *args, **kwargs) -> None:  # noqa: ANN002,ANN003
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args) -> None:  # noqa: ANN002
+                return None
+
+            def command(self, cmd: str) -> str:
+                captured.append(cmd)
+                return '{"ok":true}'
+
+        with mock.patch.object(mcp_rcon, "load_password", return_value="pw"):
+            with mock.patch.object(mcp_rcon, "RconClient", _FakeClient):
+                out = mcp_rcon.remote_call_with_args("announce", dumped)
+        self.assertEqual(out, '{"ok":true}')
+        self.assertEqual(len(captured), 1)
+        self.assertIn("\\\\u2026", captured[0])
+        self.assertIn("helpers.json_to_table(", captured[0])
+
+    def test_chat_unicode_and_truncate_decode_ok(self) -> None:
+        """chat long/Unicode paths still call announce and decode {ok:true} (#601)."""
+        import json
+        import unittest.mock as mock
+
+        import mcp_actions
+        import mcp_chat
+
+        long_msg = mcp_chat.format_chat_message("a" * 200)
+        self.assertTrue(long_msg.endswith("…"))
+
+        with mock.patch.object(
+            mcp_actions,
+            "remote_call_with_args",
+            return_value='{"ok":true}',
+        ) as rcon:
+            result = mcp_actions.call_chat_tool({"message": "a" * 200})
+        rcon.assert_called_once()
+        self.assertEqual(rcon.call_args.args[0], "announce")
+        payload = json.loads(rcon.call_args.args[1])
+        self.assertEqual(payload["message"], long_msg)
+        self.assertTrue(payload["message"].endswith("…"))
+        self.assertFalse(result.get("isError", False))
+        self.assertTrue(json.loads(result["content"][0]["text"]).get("ok"))
+
+        with mock.patch.object(
+            mcp_actions,
+            "remote_call_with_args",
+            return_value='{"ok":true}',
+        ) as rcon:
+            result = mcp_actions.call_chat_tool({"message": "gate cleared — continue"})
+        payload = json.loads(rcon.call_args.args[1])
+        self.assertIn("—", payload["message"])
+        self.assertFalse(result.get("isError", False))
+
 
 if __name__ == "__main__":
     unittest.main()
