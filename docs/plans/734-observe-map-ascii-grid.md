@@ -9,9 +9,10 @@
 
 | Queue | Role |
 |---|---|
-| [#732](https://github.com/s1rlon/factogent/issues/732) | Current **`active-plan`** (live `drop_target`/`pickup_target`/`belt_neighbours` on `observe` + `place`/`rotate`/`flip`; plan PR [#738](https://github.com/s1rlon/factogent/pull/738)). |
+| [#66](https://github.com/s1rlon/factogent/issues/66) | Current sole **`active-plan`** foundation (3-tier `agent.chunk_visibility`: `uncharted` / `charted` / `visible`; plan PR [#741](https://github.com/s1rlon/factogent/pull/741)). `observe_map` reuses `agent.chunk_visibility`: `uncharted` → `??`; `charted` (mapped-fog) → static terrain/ore/buildings only (hide ground piles `**`, moving enemies, and live `status`/`drop_target` in legend; mark `visibility: "charted"`); `visible` → full live detail. |
+| [#732](https://github.com/s1rlon/factogent/issues/732) | **`parallel`** (live `drop_target`/`pickup_target`/`belt_neighbours` on `observe` + `place`/`rotate`/`flip`; plan PR [#738](https://github.com/s1rlon/factogent/pull/738)). |
 | [#733](https://github.com/s1rlon/factogent/issues/733) | **`parallel`** (`place_preview` snapped bounds, projected ports, `cover_tile`/`drop_at` filters; plan PR [#739](https://github.com/s1rlon/factogent/pull/739)). |
-| **#734 (this plan)** | **`parallel`** — adds a new standalone read-only Lua module (`observe_map.lua`) + MCP tool (`observe_map`). Independent of #732/#733; if #732 lands first, legend rows can also include `drop_target` (or read `ent.drop_target` under `pcall` directly). |
+| **#734 (this plan)** | **`parallel`** — adds a new standalone read-only Lua module (`observe_map.lua`) + MCP tool (`observe_map`). |
 
 ## Goal
 
