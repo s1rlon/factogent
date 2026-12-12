@@ -18,7 +18,7 @@ No model, provider, endpoint, or key is committed. The local model (preference: 
 
 ## OpenCode session
 
-1. Start the headless Factorio server (`factorio-api/scripts/start-server.sh`).
+1. Start the headless Factorio server: `FACTOGENT_PLAY=1 factorio-api/scripts/start-server.sh` — play mode creates with a **random map seed** at fresh create (consultant-joinable worlds stay unspoiled; QA/dev default `284042001` unchanged, #698); resume of an existing save is untouched — delete `.cache/saves/agent.zip` for a fresh random world.
 2. From this directory:
 
 ```bash

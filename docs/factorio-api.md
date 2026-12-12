@@ -9,10 +9,10 @@ Bridge between Factorio and its local clients: the Factorio MCP server (`factori
 | `factorio-api/mod/factogent-api/` | Factorio mod; `remote` interface name `factogent` (domain modules: `control.lua` entry + `util`/`agent`/`announce`/`observe_common`/`observe_entity_detail`/`observe`/`observe_counts`/`inspect_terrain`/`find_nearest`/`place_preview`/`place`/`place_cannot_place`/`ground_items`/`move`/`mine`/`pickup_items`/`craft`/`craft_stats`/`craft_queue`/`inventory`/`entity_inventory`/`research`/`set_recipe`/`rotate_flip`/`item`/`tick`) |
 | `factorio-api/mod/mod-list.json` | Enables official mods + `factogent-api` (Factorio may rewrite whitespace on server start — content matters, formatting does not) |
 | `factorio-api/rcon_client.py` | Stdlib Source-RCON client |
-| `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost; creates saves with peaceful biters; `FACTOGENT_FRESH_SAVE=1` deletes disposable saves before create (refuses while RCON live) |
+| `factorio-api/scripts/start-server.sh` | Local headless server + RCON on localhost; creates saves with peaceful biters; `FACTOGENT_FRESH_SAVE=1` deletes disposable saves before create (refuses while RCON live); `FACTOGENT_PLAY=1` creates with a random seed at `--create` only (consultant-joinable play launches, #698) — QA default `284042001` unchanged |
 | `factorio-api/scripts/reset-qa-world.sh` | Operator wipe of `.cache/saves/agent.zip` + `_autosave*.zip` for QA fresh baseline ([#284](https://github.com/s1rlon/factogent/issues/284)); refuses while RCON live; does not start Factorio |
 | `factorio-api/scripts/fresh-save-lib.sh` | Shared live-RCON refuse + disposable-save delete helpers |
-| `factorio-api/map-gen-settings.dev.json` | Map-gen for `--create`: `peaceful_mode: true` until combat [#97](https://github.com/s1rlon/factogent/issues/97); fixed **`seed`: `284042001`** so wipe+recreate maps are identical for QA **and** scripted/`FACTOGENT_LIVE` tests with stable coords ([#284](https://github.com/s1rlon/factogent/issues/284); scripts also pass `--map-gen-seed`) |
+| `factorio-api/map-gen-settings.dev.json` | Map-gen for `--create`: `peaceful_mode: true` until combat [#97](https://github.com/s1rlon/factogent/issues/97); fixed **`seed`: `284042001`** so wipe+recreate maps are identical for QA **and** scripted/`FACTOGENT_LIVE` tests with stable coords ([#284](https://github.com/s1rlon/factogent/issues/284); scripts also pass `--map-gen-seed`; play mode `FACTOGENT_PLAY=1` overrides it with a random seed at create, #698) |
 
 ## Remote API
 
