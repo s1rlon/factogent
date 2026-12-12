@@ -4824,6 +4824,75 @@ class TestLive(unittest.TestCase):
                     self.assertLess(box["left_top"]["x"], box["right_bottom"]["x"], box)
                     self.assertLess(box["left_top"]["y"], box["right_bottom"]["y"], box)
 
+            # Fuel energy (#670): wood/coal compare; non-fuel omits; filter=fuel.
+            wood_res = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "wood"}},
+            )["result"]
+            self.assertFalse(wood_res.get("isError", False), wood_res)
+            wood_row = (json.loads(wood_res["content"][0]["text"]).get("items") or [None])[0]
+            self.assertIsInstance(wood_row, dict)
+            wood_fuel = wood_row.get("fuel")
+            self.assertIsInstance(wood_fuel, dict, wood_row)
+            self.assertIn("value_j", wood_fuel)
+            self.assertIn("value_mj", wood_fuel)
+            self.assertGreater(float(wood_fuel["value_j"]), 0)
+            self.assertAlmostEqual(
+                float(wood_fuel["value_mj"]),
+                float(wood_fuel["value_j"]) / 1e6,
+                places=5,
+            )
+
+            coal_res = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "coal"}},
+            )["result"]
+            self.assertFalse(coal_res.get("isError", False), coal_res)
+            coal_row = (json.loads(coal_res["content"][0]["text"]).get("items") or [None])[0]
+            self.assertIsInstance(coal_row, dict)
+            coal_fuel = coal_row.get("fuel")
+            self.assertIsInstance(coal_fuel, dict, coal_row)
+            self.assertGreaterEqual(
+                float(coal_fuel["value_mj"]),
+                float(wood_fuel["value_mj"]),
+                (coal_fuel, wood_fuel),
+            )
+            # Vanilla golden pair when present.
+            if abs(float(wood_fuel["value_mj"]) - 2.0) < 1e-6:
+                self.assertAlmostEqual(float(coal_fuel["value_mj"]), 4.0, places=5)
+
+            plate_res = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "iron-plate"}},
+            )["result"]
+            self.assertFalse(plate_res.get("isError", False), plate_res)
+            plate_row = (json.loads(plate_res["content"][0]["text"]).get("items") or [None])[0]
+            self.assertIsInstance(plate_row, dict)
+            self.assertNotIn("fuel", plate_row)
+
+            fuel_list = session.request(
+                "tools/call",
+                {
+                    "name": "get_item",
+                    "arguments": {"filter": "fuel", "limit": 20},
+                },
+            )["result"]
+            self.assertFalse(fuel_list.get("isError", False), fuel_list)
+            fuel_obj = json.loads(fuel_list["content"][0]["text"])
+            fuel_items = fuel_obj.get("items") or []
+            self.assertGreaterEqual(len(fuel_items), 1, fuel_obj)
+            for row in fuel_items:
+                if isinstance(row, dict):
+                    self.assertIsInstance(row.get("fuel"), dict, row)
+                    self.assertIn("value_mj", row["fuel"])
+
+            bad_fuel_filter = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"filter": "not-a-filter"}},
+            )["result"]
+            self.assertTrue(bad_fuel_filter.get("isError", False), bad_fuel_filter)
+            self.assertEqual(bad_fuel_filter["content"][0]["text"], "bad arguments")
+
             print("[live] get_item catalog ok")
         finally:
             session.close()
