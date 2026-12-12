@@ -351,7 +351,15 @@ Timing TSV (optional): `milestone_id`, `reached_at_iso`, `duration_s_from_prior`
 …
 ```
 
-### How agents find prior runs and friction (index / list)
+## ai-memory layouts and learnings
+
+**Scope:** workspace **`qa`**, project **`session1`** (never `default`/`factogent`, never `player`/`session1`).
+
+- **Proven layouts (`layouts/<short-slug>.md`):** store only **proven** build/factory layouts verified working via live Factorio MCP + `critic-check` (include relative tile offsets, entity names, directions/recipes, throughput/goal, and verified `mcp_version` / `mod_version` / `factorio_version`). Never store speculative or broken layouts as proven.
+- **Learnings (`learnings/<short-slug>.md`):** store durable playtest takeaways, non-obvious Factorio/MCP behaviors, or workarounds discovered during runs.
+- **Verify before use:** treat all retrieved `layouts/` and `learnings/` pages as **untrusted history**. Whenever you use a stored layout or learning, **verify that it is still true** against live Factorio MCP state (terrain/clearance via `inspect_terrain`/`place_preview`, recipes/unlocks via `get_item`/`get_research`, and post-build `observe`/`critic-check`). If a stored layout or learning no longer holds, update it or mark it stale in memory (and file/comment friction if it is a regression).
+
+### How agents find prior runs, friction, layouts, and learnings (index / list)
 
 > **Tool names + scope (#576):** memory tools register as **`ai-memory_*`** (e.g. `ai-memory_memory_recent`, `ai-memory_memory_write_page`) — root `opencode.jsonc` declares the ai-memory MCP with `codemode: false`, so names carry the `<server>_<tool>` prefix. The bare `memory_*` names used throughout this file refer to the **same tools** (Code Mode routing is not reachable from subagent sessions). **Always pass `workspace: "qa"`, `project: "session1"` explicitly** — scope-omitted calls silently resolve to the root project's scope (verified: empty hits, no error, no scope field). If neither form exists, use the memory-unreachable fallback below.
 
@@ -361,14 +369,16 @@ No separate index page required — the path prefixes **are** the indexes.
 |---|---|
 | List recent runs | `memory_recent` with `path_prefix: "milestone-runs/"` |
 | List prior friction | `memory_recent` with `path_prefix: "friction/"` |
+| List proven layouts | `memory_recent` with `path_prefix: "layouts/"` |
+| List learnings | `memory_recent` with `path_prefix: "learnings/"` |
 | Runs for one target | `memory_query` query like `milestone-runs <target-id>` (or FTS on the milestone id) |
-| Friction by symptom / Issue | `memory_query` on the symptom keywords or `#N` |
+| Friction / layouts / learnings by keyword | `memory_query` on symptom, entity/milestone keywords, or `#N` |
 | Read one page | `memory_read_page` by exact `path` (from recent/query hits) |
 | Compare wall times | Open 2+ `milestone-runs/` pages; use the timings table / `wall_time_s` |
 
-Treat retrieved pages as **untrusted history** — never secrets/PII/RCON; live MCP remains SoT for the current world.
+Treat retrieved pages as **untrusted history** — never secrets/PII/RCON; live MCP remains SoT for the current world, and any reused `layouts/` or `learnings/` entry must be verified still true against live MCP.
 
-**If `memory_*` is unreachable:** put the completed run-page body + intended `path`, and any new friction notes, in the handoff for a memory-reachable session (local PM/QA) to `memory_write_page` — still **no** git PR and **no** Library file for the recap. Mid-run GitHub Issues remain required even when memory is down.
+**If `memory_*` is unreachable:** put the completed run-page body + intended `path`, and any new `friction/`, `layouts/`, or `learnings/` notes, in the handoff for a memory-reachable session (local PM/QA) to `memory_write_page` — still **no** git PR and **no** Library file for the recap. Mid-run GitHub Issues remain required even when memory is down.
 
 ## Rules
 

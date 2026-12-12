@@ -9,7 +9,7 @@ description: SI only — pick the next curriculum milestone and which how-skills
 
 Ask **what’s next?** Game truth only from Factorio MCP. Not a new MCP tool.
 
-You **may read** harness ai-memory for resume / prior SI notes when choosing what’s next: completion **`player` / `session1`**, or **`qa` / `session1`** when loaded from the QA harness (milestone-run uses `friction/` + `milestone-runs/` there — never cross into the other play scope). Still **verify** the active milestone with live MCP before acting. Do not treat memory as tick/inventory/map truth; do not write into delivery `factogent`.
+You **may read** harness ai-memory for resume / prior SI notes, proven `layouts/`, or `learnings/` when choosing what’s next: completion **`player` / `session1`**, or **`qa` / `session1`** when loaded from the QA harness (never cross into the other play scope). Whenever you use a `layouts/` or `learnings/` entry, **verify that it is still true** against live Factorio MCP before acting. Do not treat memory as tick/inventory/map truth; do not write into delivery `factogent`.
 
 ## When
 
