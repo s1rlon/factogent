@@ -2408,6 +2408,72 @@ class TestServer(unittest.TestCase):
         self.assertIn("#627", move_tool["description"])
         self.assertIn("no corridor chart", move_tool["description"])
 
+    def test_cliff_pocket_escape_contract(self) -> None:
+        """Static guard (#630 escape): unreachable (cliffs) + one walk escape; no teleport."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        memory = (ROOT / "docs" / "memory.md").read_text(encoding="utf-8")
+        skill = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        nauvis = (
+            ROOT / "skill-library" / "nauvis-unique-properties" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        staging = (
+            ROOT / "docs" / "staging-cliff-pocket-escape.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn('move.UNREACHABLE_CLIFFS = "unreachable (cliffs)"', move_lua)
+        self.assertIn("move.CLIFF_NEAR_RADIUS = 16", move_lua)
+        self.assertIn("move.CLIFF_ESCAPE_RADIUS = 24", move_lua)
+        self.assertIn("move.CLIFF_ESCAPE_CANDIDATE_CAP = 16", move_lua)
+        self.assertIn("function move.find_cliffs_near", move_lua)
+        self.assertIn("function move.has_nearby_cliffs", move_lua)
+        self.assertIn("function move.find_cliff_escape_stand", move_lua)
+        self.assertIn('type = "cliff"', move_lua)
+        # Escape helper: bounded samples; soft ensure; validate_goal; no teleport.
+        esc_fn = move_lua.find("function move.find_cliff_escape_stand")
+        esc_end = move_lua.find("function move.ensure_pathable_start", esc_fn)
+        self.assertGreater(esc_end, esc_fn)
+        esc_body = move_lua[esc_fn:esc_end]
+        self.assertIn("CLIFF_ESCAPE_CANDIDATE_CAP", esc_body)
+        self.assertIn("CLIFF_ESCAPE_RADIUS", esc_body)
+        self.assertIn("move.validate_goal", esc_body)
+        self.assertIn("ensure_chunks_generated", esc_body)
+        self.assertNotIn("character.teleport", esc_body)
+        # #626 unstick radius unchanged; still sole travel-forbidden teleport.
+        self.assertIn("move.PATH_START_UNSTICK_RADIUS = 2.0", move_lua)
+        self.assertEqual(move_lua.count("character.teleport("), 1)
+        self.assertNotIn("character.teleport(goal)", move_lua)
+        # cancel_jobs clears escape flag.
+        self.assertIn("storage.agent_cliff_escape_attempted = nil", move_lua)
+        # tick: one escape repath then named/bare unreachable.
+        self.assertIn("move.find_cliff_escape_stand", tick_lua)
+        self.assertIn("move.UNREACHABLE_CLIFFS", tick_lua)
+        self.assertIn("agent_cliff_escape_attempted", tick_lua)
+        self.assertIn('storage.agent_last_error = "unreachable"', tick_lua)
+        # Docs / skills / MCP / memory index (#680).
+        self.assertIn("unreachable (cliffs)", docs_api)
+        self.assertIn("CLIFF_ESCAPE_RADIUS", docs_api)
+        self.assertIn("unreachable (cliffs)", readme)
+        self.assertIn("staging-cliff-pocket-escape.md", memory)
+        self.assertIn("decisions/cliff-pocket-escape.md", memory)
+        self.assertIn("staging-cliff-visibility.md", memory)
+        self.assertIn("decisions/cliff-visibility.md", memory)
+        self.assertIn("unreachable (cliffs)", skill)
+        self.assertIn("walk escape", skill.lower())
+        self.assertIn("unreachable (cliffs)", nauvis)
+        self.assertIn("unreachable (cliffs)", staging)
+        self.assertIn("bounded walk escape", staging)
+        move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
+        self.assertIn("unreachable (cliffs)", move_tool["description"])
+        self.assertIn("walk escape", move_tool["description"])
+        self.assertIn("#630", move_tool["description"])
+
     def test_tree_mine_duration_contract(self) -> None:
         """Static guard (#390 / #474): default 10s, tree floor, quiet deplete, name error."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"

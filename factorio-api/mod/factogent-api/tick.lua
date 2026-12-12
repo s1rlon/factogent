@@ -58,15 +58,57 @@ function tick.register()
         )
         return
       end
+      -- Cliff-pocket: name cliffs + at most one bounded walk escape (#630).
+      local cliffs_near = (
+        character
+        and character.valid
+        and move.has_nearby_cliffs(character, surface)
+      )
+      if (
+        cliffs_near
+        and character
+        and character.valid
+        and not storage.agent_cliff_escape_attempted
+      ) then
+        local escape = move.find_cliff_escape_stand(character, surface)
+        if escape then
+          storage.agent_cliff_escape_attempted = true
+          storage.agent_path_try_again = 0
+          storage.agent_pending_mine = nil
+          storage.agent_pending_move = escape
+          storage.agent_path_request_id = move.request_walk(
+            character,
+            surface,
+            force,
+            escape
+          )
+          util.flog(
+            "cliff escape repath id="
+              .. tostring(storage.agent_path_request_id)
+              .. " stand="
+              .. tostring(escape.x)
+              .. ","
+              .. tostring(escape.y)
+          )
+          return
+        end
+      end
+      local named_cliffs = cliffs_near or storage.agent_cliff_escape_attempted
       storage.agent_pending_mine = nil
       storage.agent_pending_move = nil
       storage.agent_path_try_again = 0
-      storage.agent_last_error = "unreachable"
+      storage.agent_cliff_escape_attempted = nil
+      if named_cliffs then
+        storage.agent_last_error = move.UNREACHABLE_CLIFFS
+      else
+        storage.agent_last_error = "unreachable"
+      end
       return
     end
     local goal = storage.agent_pending_move or { x = 0, y = 0 }
     storage.agent_pending_move = nil
     storage.agent_path_try_again = 0
+    storage.agent_cliff_escape_attempted = nil
     storage.agent_walk = {
       path = event.path,
       index = 1,

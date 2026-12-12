@@ -1851,6 +1851,143 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_cliff_pocket_escape_named_unreachable(self) -> None:
+        """#630 escape: cliff-pocket path fail → unreachable (cliffs) and/or walk out.
+
+        Live gate seed: ``284042001``. Fixture teleports into the QA cliff pocket
+        (~(480,-15)), issues ``move`` toward an outside standable goal, then asserts
+        either walk displacement toward exit or ``last_error=unreachable (cliffs)``
+        (not bare ``unreachable``). A later open-grass hop must still path.
+        Soft-skip when no cliffs exist near the pocket.
+        """
+        import time
+
+        session = McpSession()
+        try:
+            session.initialize()
+
+            def _agent() -> dict:
+                st = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                self.assertFalse(st["result"].get("isError"), st)
+                return json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
+
+            def _wait_settled(max_loops: int = 60) -> dict:
+                cur = _agent()
+                for _ in range(max_loops):
+                    if not cur.get("moving"):
+                        return cur
+                    time.sleep(0.4)
+                    cur = _agent()
+                return cur
+
+            # Warm spawn, then fixture-teleport into known cliff pocket (QA seed).
+            warm = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2.0, "y": 0.0}},
+            )["result"]
+            self.assertFalse(warm.get("isError"), warm)
+            _wait_settled(max_loops=30)
+
+            pocket_x, pocket_y = 480.08, -15.48
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local force=game.forces['player'];"
+                f"local px,py={pocket_x},{pocket_y};"
+                "s.request_to_generate_chunks({x=px,y=py},2);"
+                "s.force_generate_chunk_requests();"
+                "local cliffs=s.find_entities_filtered{position={x=px,y=py},"
+                "radius=16,type='cliff'};"
+                "if #cliffs<1 then rcon.print('none'); return end;"
+                "local ch=nil;"
+                "for _,e in pairs(s.find_entities_filtered{name='character',"
+                "force=force}) do ch=e; break end;"
+                "if not ch then rcon.print('nochar'); return end;"
+                "ch.teleport({x=px,y=py});"
+                "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                "local cx=math.floor(px/32); local cy=math.floor(py/32);"
+                "for dx=-2,2 do for dy=-2,2 do "
+                "storage.agent_explored_chunks[s.name..':'..(cx+dx)..':'..(cy+dy)]=true "
+                "end end;"
+                "storage.agent_character_position={x=ch.position.x,y=ch.position.y};"
+                "rcon.print(string.format('ok %d',#cliffs))"
+            )
+            pocket_out = _rcon_exec(f"/silent-command {lua}").strip()
+            if not pocket_out.startswith("ok"):
+                print(f"[live] cliff pocket fixture skip ({pocket_out!r})")
+                return
+            print(f"[live] cliff pocket fixture {pocket_out}")
+
+            before = _agent()
+            before_pos = before.get("position") or {}
+            bx = float(before_pos.get("x", pocket_x))
+            by = float(before_pos.get("y", pocket_y))
+
+            # Outside goal east of the pocket (standable grass beyond cliff band).
+            outside_x, outside_y = 515.5, 35.5
+            move_out = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": outside_x, "y": outside_y}},
+            )["result"]
+            self.assertFalse(move_out.get("isError"), move_out)
+            payload = json.loads(move_out["content"][0]["text"])
+            self.assertEqual(payload.get("status"), "moving")
+
+            after = _wait_settled(max_loops=80)
+            after_pos = after.get("position") or {}
+            ax = float(after_pos.get("x", bx))
+            ay = float(after_pos.get("y", by))
+            err = after.get("last_error")
+            moved = ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5 > 1.0
+            print(
+                f"[live] pocket settle pos=({ax},{ay}) moved={moved} "
+                f"last_error={err!r}"
+            )
+            if not moved:
+                self.assertEqual(
+                    err,
+                    "unreachable (cliffs)",
+                    "zero-displacement pocket fail must name cliffs",
+                )
+            else:
+                # Escape walk or partial progress — must not settle bare unreachable.
+                self.assertNotEqual(err, "unreachable")
+
+            # Post fail/escape: open charted hop near current stand must path.
+            hop_x = ax + 4.0
+            hop_y = ay
+            hop = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": hop_x, "y": hop_y}},
+            )["result"]
+            if hop.get("isError"):
+                hop_x = ax - 4.0
+                hop = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": hop_x, "y": hop_y}},
+                )["result"]
+            self.assertFalse(hop.get("isError"), hop)
+            hop_payload = json.loads(hop["content"][0]["text"])
+            self.assertIn(hop_payload.get("status"), ("moving", "arrived"))
+            hop_after = _wait_settled(max_loops=40)
+            hop_pos = hop_after.get("position") or {}
+            hop_err = hop_after.get("last_error")
+            hx = float(hop_pos.get("x", ax))
+            hy = float(hop_pos.get("y", ay))
+            hop_moved = ((hx - ax) ** 2 + (hy - ay) ** 2) ** 0.5 > 0.5
+            arrived = hop_payload.get("status") == "arrived"
+            print(
+                f"[live] post-pocket hop pos=({hx},{hy}) moved={hop_moved} "
+                f"arrived={arrived} last_error={hop_err!r}"
+            )
+            self.assertTrue(
+                arrived or hop_moved or hop_err not in ("unreachable",),
+                "permanent soft-brick after cliff pocket settle",
+            )
+            if hop_err == "unreachable" and not hop_moved and not arrived:
+                self.fail("permanent soft-brick: hop accept→unreachable@0")
+        finally:
+            session.close()
+
     def test_find_nearest_charted_only(self) -> None:
         """#367: charted nearest; fog miss empty; uncharted candidates ignored.
 

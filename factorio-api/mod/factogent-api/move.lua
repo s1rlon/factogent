@@ -19,6 +19,12 @@ move.PATH_START_UNSTICK_PRECISION = 0.25
 -- Start→goal corridor lateral radius in chunks before request_path (#627).
 -- Binding 0–1; 1 lets the pathfinder meander around local obstacles.
 move.CORRIDOR_LATERAL_CHUNK_RADIUS = 1
+-- Cliff-pocket path fail (#630 escape): nearby cliffs → named unreachable + one walk escape.
+move.CLIFF_NEAR_RADIUS = 16
+move.CLIFF_ESCAPE_RADIUS = 24
+move.CLIFF_ESCAPE_CANDIDATE_CAP = 16
+-- Stable async last_error when cliffs enclose the start (#630).
+move.UNREACHABLE_CLIFFS = "unreachable (cliffs)"
 
 function move.stop_walking(character)
   if character and character.valid then
@@ -39,6 +45,7 @@ function move.cancel_jobs(character)
   storage.agent_pending_mine = nil
   storage.agent_pending_move = nil
   storage.agent_path_try_again = 0
+  storage.agent_cliff_escape_attempted = nil
   storage.agent_last_error = nil
 end
 
@@ -164,6 +171,127 @@ function move.path_start_is_clear(character, surface)
     end
   end
   return true
+end
+
+-- Cliff entities within radius of position (type=cliff; may be empty).
+function move.find_cliffs_near(surface, position, radius)
+  if not surface or not surface.valid or type(position) ~= "table" then
+    return {}
+  end
+  if type(position.x) ~= "number" or type(position.y) ~= "number" then
+    return {}
+  end
+  local r = radius
+  if type(r) ~= "number" or r < 0 then
+    r = move.CLIFF_NEAR_RADIUS
+  end
+  return surface.find_entities_filtered({
+    position = { x = position.x, y = position.y },
+    radius = r,
+    type = "cliff",
+  }) or {}
+end
+
+function move.has_nearby_cliffs(character, surface)
+  if not character or not character.valid or not surface or not surface.valid then
+    return false
+  end
+  local cliffs = move.find_cliffs_near(surface, character.position, move.CLIFF_NEAR_RADIUS)
+  for _, ent in pairs(cliffs) do
+    if ent and ent.valid then
+      return true
+    end
+  end
+  return false
+end
+
+-- One bounded walk-escape stand outside the local cliff cluster (#630).
+-- Prefer nearest stand farther from cliff centroid / outside cliff bbox than char.
+-- Cap ≤ CLIFF_ESCAPE_CANDIDATE_CAP samples in CLIFF_ESCAPE_RADIUS. No teleport.
+function move.find_cliff_escape_stand(character, surface)
+  if not character or not character.valid or not surface or not surface.valid then
+    return nil
+  end
+  local origin = { x = character.position.x, y = character.position.y }
+  local cliffs = move.find_cliffs_near(surface, origin, move.CLIFF_ESCAPE_RADIUS)
+  local cx, cy = 0, 0
+  local minx, miny = math.huge, math.huge
+  local maxx, maxy = -math.huge, -math.huge
+  local n = 0
+  for _, ent in pairs(cliffs) do
+    if ent and ent.valid then
+      local p = ent.position
+      cx = cx + p.x
+      cy = cy + p.y
+      if p.x < minx then
+        minx = p.x
+      end
+      if p.y < miny then
+        miny = p.y
+      end
+      if p.x > maxx then
+        maxx = p.x
+      end
+      if p.y > maxy then
+        maxy = p.y
+      end
+      n = n + 1
+    end
+  end
+  if n == 0 then
+    return nil
+  end
+  cx = cx / n
+  cy = cy / n
+  local char_dx = origin.x - cx
+  local char_dy = origin.y - cy
+  local char_cent2 = char_dx * char_dx + char_dy * char_dy
+  local char_outside = (
+    origin.x < minx or origin.x > maxx or origin.y < miny or origin.y > maxy
+  )
+
+  local best = nil
+  local best_d2 = math.huge
+  local samples = 0
+  -- 8 bearings × up to 2 radii (12 + 24) = 16 candidates (binding cap).
+  local radii = { move.CLIFF_ESCAPE_RADIUS * 0.5, move.CLIFF_ESCAPE_RADIUS }
+  for _, rad in ipairs(radii) do
+    for i = 0, 7 do
+      if samples >= move.CLIFF_ESCAPE_CANDIDATE_CAP then
+        break
+      end
+      samples = samples + 1
+      local angle = (i / 8) * (2 * math.pi)
+      local cand = {
+        x = origin.x + rad * math.cos(angle),
+        y = origin.y + rad * math.sin(angle),
+      }
+      -- Soft-ensure neighborhood; do not god-chart.
+      agent.ensure_chunks_generated(surface, cand, move.VALIDATE_GENERATE_CHUNK_RADIUS)
+      if move.validate_goal(surface, cand, character) then
+        local dx = cand.x - cx
+        local dy = cand.y - cy
+        local cent2 = dx * dx + dy * dy
+        local outside = (
+          cand.x < minx or cand.x > maxx or cand.y < miny or cand.y > maxy
+        )
+        local better = (cent2 > char_cent2) or (outside and not char_outside)
+        if better then
+          local odx = cand.x - origin.x
+          local ody = cand.y - origin.y
+          local d2 = odx * odx + ody * ody
+          if d2 < best_d2 then
+            best_d2 = d2
+            best = cand
+          end
+        end
+      end
+    end
+    if samples >= move.CLIFF_ESCAPE_CANDIDATE_CAP then
+      break
+    end
+  end
+  return best
 end
 
 -- Ensure pathfinder start is standable before request_path (#626).
