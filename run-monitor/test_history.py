@@ -17,6 +17,7 @@ from history import (
     MAX_HISTORY_RUNS,
     SCHEMA_VERSION,
     RunHistoryStore,
+    _sanitize_run,
     allocate_run_id,
     format_timing_tsv,
 )
@@ -543,6 +544,52 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
         self.assertEqual(len(info["crafting"]["items"]), 10)
         self.assertEqual(info["crafting"]["items"][0], {"recipe": "item-0", "count": 1})
         self.assertEqual(info["crafting"]["items"][9], {"recipe": "item-9", "count": 10})
+
+
+class TestRunSeedPersistence(unittest.TestCase):
+    def test_sanitize_run_keeps_seed_int_strips_unknown_and_null_round_trips(self) -> None:
+        run = _sample_run("2026-12-11T10:42:00Z")
+        run["seed"] = 1234567
+        run["rcon_host"] = "must-be-stripped"
+        run["seed_source"] = "not-persisted-derivable"
+        cleaned = _sanitize_run(run)
+        self.assertIsNotNone(cleaned)
+        assert cleaned is not None
+        self.assertEqual(cleaned["seed"], 1234567)
+        self.assertNotIn("rcon_host", cleaned)
+        self.assertNotIn("seed_source", cleaned)
+
+        null_run = _sample_run("2026-12-11T10:42:01Z")
+        null_run["seed"] = None
+        cleaned_null = _sanitize_run(null_run)
+        self.assertIsNotNone(cleaned_null)
+        assert cleaned_null is not None
+        self.assertIsNone(cleaned_null["seed"])
+
+    def test_seed_round_trips_and_pre_change_rows_load_null(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store_path = Path(tmp) / "history.json"
+            store = RunHistoryStore(store_path)
+            run = _sample_run("2026-12-11T10:42:00Z")
+            run["seed"] = 1234567
+            self.assertTrue(store.save_active(run))
+
+            reloaded = RunHistoryStore(store_path)
+            active = reloaded.get_active()
+            self.assertIsNotNone(active)
+            assert active is not None
+            self.assertEqual(active["seed"], 1234567)
+            # #705 is an additive optional field: SCHEMA_VERSION stays 1.
+            self.assertEqual(SCHEMA_VERSION, 1)
+
+            # Pre-change row (no seed key at all) loads as seed None.
+            raw = json.loads(store_path.read_text(encoding="utf-8"))
+            del raw["active_run"]["seed"]
+            store_path.write_text(json.dumps(raw), encoding="utf-8")
+            legacy = RunHistoryStore(store_path).get_active()
+            self.assertIsNotNone(legacy)
+            assert legacy is not None
+            self.assertIsNone(legacy["seed"])
 
 
 class TestHistoryHttpAndCli(unittest.TestCase):

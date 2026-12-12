@@ -351,6 +351,8 @@ class RunState:
         self._connection_error: str | None = "waiting for first poll"
         self._mcp_version: str | None = None
         self._mod_version: str | None = None
+        self._seed: int | None = None
+        self._seed_source: str | None = None
 
         self._records: dict[str, dict[str, Any]] = self._make_empty_records()
 
@@ -512,6 +514,7 @@ class RunState:
             "target": self._target,
             "mcp_version": self._mcp_version,
             "mod_version": self._mod_version,
+            "seed": self._seed,
             "max_tick": self._max_tick,
             "last_reach_epoch": round(self._last_reach_at, 3),
             "researched": list(self._researched_all),
@@ -538,6 +541,12 @@ class RunState:
                 self._mcp_version = poll.mcp_version
             if poll.mod_version is not None or poll.connected:
                 self._mod_version = poll.mod_version
+            # mod_version convention (#705): an RCON-down poll never wipes the
+            # last-known seed; a connected poll's null is an honest overwrite.
+            if poll.seed is not None or poll.connected:
+                self._seed = poll.seed
+            if poll.seed_source is not None or poll.connected:
+                self._seed_source = poll.seed_source
 
             if poll.connected:
                 self._apply_connected_poll(poll, ts_now, prev_updated_at)
@@ -796,6 +805,8 @@ class RunState:
                 "error": self._connection_error,
                 "mcp_version": self._mcp_version,
                 "mod_version": self._mod_version,
+                "seed": self._seed,
+                "seed_source": self._seed_source,
             },
             "progress": {
                 "reached": reached_count,

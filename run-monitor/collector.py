@@ -38,6 +38,8 @@ class PollResult:
     error: str | None = None
     mcp_version: str | None = None
     mod_version: str | None = None
+    seed: int | None = None
+    seed_source: str | None = None
     state: dict[str, Any] | None = None
     inventory: dict[str, Any] | None = None
     research: dict[str, Any] | None = None
@@ -156,6 +158,8 @@ def collect_snapshot(
     client = mcp_actions if actions is None else actions
     mcp_version: str | None = None
     mod_version: str | None = None
+    seed: int | None = None
+    seed_source: str | None = None
     try:
         ping_res = client.call_tool("ping")
         # Extract mcp_version even if ping reports rcon="not connected".
@@ -166,6 +170,15 @@ def collect_snapshot(
             raw_ping_obj = None
         if isinstance(raw_ping_obj, dict) and isinstance(raw_ping_obj.get("mcp_version"), str):
             mcp_version = raw_ping_obj["mcp_version"]
+        # Seed extraction (#705): same before-_check_ping pattern as mcp_version, so
+        # the launcher-recorded seed (#703/#707) survives the RCON-down error path.
+        # Bool-guarded int guard in _check_ping style; legacy payloads lack the keys.
+        if isinstance(raw_ping_obj, dict):
+            raw_seed = raw_ping_obj.get("seed")
+            if isinstance(raw_seed, int) and not isinstance(raw_seed, bool):
+                seed = raw_seed
+            if isinstance(raw_ping_obj.get("seed_source"), str):
+                seed_source = raw_ping_obj["seed_source"]
 
         mcp_version, mod_version = _check_ping(ping_res)
 
@@ -217,6 +230,8 @@ def collect_snapshot(
             error=None,
             mcp_version=mcp_version,
             mod_version=mod_version,
+            seed=seed,
+            seed_source=seed_source,
             state=state,
             inventory=inventory,
             research=research,
@@ -230,6 +245,8 @@ def collect_snapshot(
             error=str(exc),
             mcp_version=mcp_version,
             mod_version=mod_version,
+            seed=seed,
+            seed_source=seed_source,
         )
     except Exception:
         return PollResult(
@@ -237,4 +254,6 @@ def collect_snapshot(
             error="poll failed",
             mcp_version=mcp_version,
             mod_version=mod_version,
+            seed=seed,
+            seed_source=seed_source,
         )

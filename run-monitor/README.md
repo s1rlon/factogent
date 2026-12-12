@@ -44,8 +44,8 @@ Open `http://127.0.0.1:8765` in your browser. The UI auto-refreshes every `2s`.
 ## HTTP API (read-only)
 
 - `GET` / `HEAD /` — self-contained dashboard UI (`run-monitor/index.html`).
-- `GET` / `HEAD /api/snapshot` — live sanitized run state, health status, `run_id`, `max_tick`, `history_count`, `store_enabled`, milestone rows (with `tick` and `game_time_s`), agent/crafting queue, inventory, factory, and MCP trace tail.
-- `GET` / `HEAD /api/history` — sanitized `{active_run, runs, store_enabled}` JSON including preformatted `timing_tsv` per run.
+- `GET` / `HEAD /api/snapshot` — live sanitized run state, health status, `run_id`, `max_tick`, `history_count`, `store_enabled`, milestone rows (with `tick` and `game_time_s`), agent/crafting queue, inventory, factory, MCP trace tail, and `connection.seed` / `connection.seed_source` (map seed from the launcher-recorded sidecar via `ping`; `null` when unknown — never invented).
+- `GET` / `HEAD /api/history` — sanitized `{active_run, runs, store_enabled}` JSON including preformatted `timing_tsv` per run and per-run `seed` (`int | null`; pre-#705 rows load as `null`).
 - All mutating HTTP methods (`POST`, `PUT`, `DELETE`, `PATCH`, …) return `405 Method Not Allowed` (`Allow: GET, HEAD`).
 
 ## Health states (priority order)

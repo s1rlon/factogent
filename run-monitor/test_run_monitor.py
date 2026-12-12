@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from collector import PollResult, collect_snapshot, milestones_for_target, validate_target
+from history import RunHistoryStore
 from serve import MonitorPoller, create_server, main as serve_main
 from state import (
     STATUS_ACTIVE,
@@ -53,7 +54,13 @@ class FakeActions:
     ) -> None:
         self.calls: list[tuple[str, Any]] = []
         self._ping = ping if ping is not None else _tool_ok(
-            {"ok": "pong", "mcp_version": "0.3.32", "mod_version": "0.3.37"}
+            {
+                "ok": "pong",
+                "mcp_version": "0.3.32",
+                "mod_version": "0.3.37",
+                "seed": 1234567,
+                "seed_source": "launcher-recorded",
+            }
         )
         self._state = state if state is not None else _tool_ok(
             {
@@ -160,6 +167,8 @@ def _connected_poll(
     checks: list[dict[str, Any]] | None = None,
     last_error: str | None = None,
     counts: dict[str, int] | None = None,
+    seed: int | None = None,
+    seed_source: str | None = None,
 ) -> PollResult:
     agent: dict[str, Any] = {
         "position": {"x": x, "y": y},
@@ -173,6 +182,8 @@ def _connected_poll(
         error=None,
         mcp_version="0.3.32",
         mod_version="0.3.37",
+        seed=seed,
+        seed_source=seed_source,
         state={
             "tick": tick,
             "speed": 1.0,
@@ -224,6 +235,8 @@ class TestCollector(unittest.TestCase):
         self.assertFalse(result.connected)
         self.assertEqual(result.error, "rcon not connected")
         self.assertEqual(result.mcp_version, "0.3.32")
+        # #705: payload lacks the seed keys → honest None on the error path.
+        self.assertIsNone(result.seed)
         self.assertEqual([name for name, _ in actions.calls], ["ping"])
 
     def test_get_state_error_marks_disconnected(self) -> None:
@@ -262,6 +275,65 @@ class TestCollector(unittest.TestCase):
             call_map["observe_counts"],
             {"x": 10.5, "y": -4.0, "radius": 64, "force": "player"},
         )
+
+    def test_seed_present_flows_to_poll_result(self) -> None:
+        # #705: default FakeActions ping carries seed/seed_source (#703/#707 shape).
+        result = collect_snapshot(target="iron-plates-held", actions=FakeActions())
+        self.assertTrue(result.connected)
+        self.assertEqual(result.seed, 1234567)
+        self.assertEqual(result.seed_source, "launcher-recorded")
+
+    def test_legacy_ping_payload_without_seed_keys_yields_none(self) -> None:
+        # Backward compat: a pre-#703 ping payload without the keys → None/None, no crash.
+        actions = FakeActions(
+            ping=_tool_ok({"ok": "pong", "mcp_version": "0.3.32", "mod_version": "0.3.37"})
+        )
+        result = collect_snapshot(target="iron-plates-held", actions=actions)
+        self.assertTrue(result.connected)
+        self.assertIsNone(result.seed)
+        self.assertIsNone(result.seed_source)
+
+    def test_seed_null_and_bool_payloads_yield_none(self) -> None:
+        # Null seed (no sidecar / type-B) stays null; the bool guard rejects True
+        # (isinstance(True, int) is True in Python, so it must be excluded).
+        for bad in (None, True):
+            with self.subTest(seed=bad):
+                actions = FakeActions(
+                    ping=_tool_ok(
+                        {
+                            "ok": "pong",
+                            "mcp_version": "0.3.32",
+                            "mod_version": "0.3.37",
+                            "seed": bad,
+                            "seed_source": None,
+                        }
+                    )
+                )
+                result = collect_snapshot(target="iron-plates-held", actions=actions)
+                self.assertTrue(result.connected)
+                self.assertIsNone(result.seed)
+                self.assertIsNone(result.seed_source)
+
+    def test_seed_survives_rcon_down_error_path(self) -> None:
+        # Extraction runs before _check_ping (the mcp_version pattern): a seed in
+        # the RCON-down payload (#335, sidecar is file-read) is carried on the error return.
+        actions = FakeActions(
+            ping=_tool_ok(
+                {
+                    "ok": "pong",
+                    "mcp_version": "0.3.32",
+                    "mod_version": None,
+                    "rcon": "not connected",
+                    "seed": 1234567,
+                    "seed_source": "launcher-recorded",
+                }
+            )
+        )
+        result = collect_snapshot(target="iron-plates-held", actions=actions)
+        self.assertFalse(result.connected)
+        self.assertEqual(result.error, "rcon not connected")
+        self.assertEqual(result.seed, 1234567)
+        self.assertEqual(result.seed_source, "launcher-recorded")
 
 
 class TestTraceTailer(unittest.TestCase):
@@ -638,6 +710,80 @@ class TestRunState(unittest.TestCase):
             )
             self.assertEqual(snap2["factory"]["entity_counts"], [])
             self.assertEqual(snap2["factory"]["total_entities"], 0)
+
+
+class TestSeedDisplayAndPersistence(unittest.TestCase):
+    def test_seed_held_in_connection_across_rcon_down_and_null_overwrite(self) -> None:
+        st = RunState(target="iron-plates-held", started_at=1000.0)
+        no_trace = TraceSnapshot(False, [], 0, 0, None, None)
+
+        snap1 = st.update(
+            _connected_poll(tick=10, seed=1234567, seed_source="launcher-recorded"),
+            no_trace,
+            now=1001.0,
+        )
+        self.assertEqual(snap1["connection"]["seed"], 1234567)
+        self.assertEqual(snap1["connection"]["seed_source"], "launcher-recorded")
+
+        # RCON-down poll (no seed) must NOT wipe the last-known seed (mod_version convention).
+        snap2 = st.update(PollResult(connected=False, error="rcon down"), no_trace, now=1002.0)
+        self.assertEqual(snap2["connection"]["seed"], 1234567)
+        self.assertEqual(snap2["connection"]["seed_source"], "launcher-recorded")
+
+        # A connected poll's honest null seed overwrites (null authoritative while connected).
+        snap3 = st.update(_connected_poll(tick=20), no_trace, now=1003.0)
+        self.assertIsNone(snap3["connection"]["seed"])
+        self.assertIsNone(snap3["connection"]["seed_source"])
+
+    def test_seed_reaches_run_record_and_history_row(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store_path = Path(tmp) / "history.json"
+            store = RunHistoryStore(store_path)
+            st = RunState(target="iron-plates-held", started_at=1000.0, history=store)
+            no_trace = TraceSnapshot(False, [], 0, 0, None, None)
+            st.update(
+                _connected_poll(
+                    tick=600,
+                    checks=[{"ok": True, "check": "agent-alive", "detail": {}}],
+                    seed=1234567,
+                    seed_source="launcher-recorded",
+                ),
+                no_trace,
+                now=1010.0,
+            )
+            active = store.get_active()
+            self.assertIsNotNone(active)
+            assert active is not None
+            self.assertEqual(active["seed"], 1234567)
+
+            archived = store.archive_active()
+            self.assertIsNotNone(archived)
+            assert archived is not None
+            self.assertEqual(archived["seed"], 1234567)
+            # Reloaded from disk: the seed survives the round trip.
+            reloaded = RunHistoryStore(store_path)
+            self.assertEqual(reloaded.list_runs()[0]["seed"], 1234567)
+
+    def test_seed_null_is_honest_in_connection_and_history(self) -> None:
+        # Type-B / no sidecar: connected with null seed → connection null + history row null.
+        with tempfile.TemporaryDirectory() as tmp:
+            store = RunHistoryStore(Path(tmp) / "history.json")
+            st = RunState(target="iron-plates-held", started_at=1000.0, history=store)
+            no_trace = TraceSnapshot(False, [], 0, 0, None, None)
+            snap = st.update(
+                _connected_poll(
+                    tick=600,
+                    checks=[{"ok": True, "check": "agent-alive", "detail": {}}],
+                ),
+                no_trace,
+                now=1010.0,
+            )
+            self.assertIsNone(snap["connection"]["seed"])
+            self.assertIsNone(snap["connection"]["seed_source"])
+            archived = store.archive_active()
+            self.assertIsNotNone(archived)
+            assert archived is not None
+            self.assertIsNone(archived["seed"])
 
 
 class TestHttpServer(unittest.TestCase):
