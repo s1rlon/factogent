@@ -151,7 +151,7 @@ The root `opencode.jsonc` is tracked and the LAN hostname/IP must never go into 
 3. **Start the forwarder** (port 27015 must be free — stop any local `start-server.sh` first): `setsid nohup python3 .cache/rcon-forward.py &`.
 4. **Respawn the MCP** per §4b (API disconnect/connect) so the child reconnects via the forwarder and reloads the checkout's code.
 5. **run-monitor needs no env** on this path — it defaults to `127.0.0.1` through the forwarder: `python3 run-monitor/serve.py --target <milestone-id>`. (§3's explicit `FACTOGENT_RCON_*` env remains the direct-LAN path from an operator machine.)
-6. **Verify:** `factorio_ping` → `mcp_version`/`mod_version` match the checkout pins (+ `seed_source: launcher-recorded` on a Compose-created save); run-monitor `/api/snapshot` reports `ACTIVE`.
+6. **Verify:** `factorio_ping` → `mcp_version`/`mod_version` match the checkout pins; run-monitor `/api/snapshot` reports `ACTIVE`. Note: on the forwarder path `seed_source` reflects the dev-box-local seed sidecar (the last locally-created save), **not** the LAN world — not a LAN-world check.
 
 ### 3. Start human run monitor against the LAN server
 From the operator machine that can reach `RCON_BIND:RCON_PORT`:
