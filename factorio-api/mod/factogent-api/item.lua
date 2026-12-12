@@ -13,6 +13,7 @@ local FILTER_NAMES = {
   locked = true,
   placeable = true,
   ["hand-craftable"] = true,
+  fuel = true,
 }
 
 local RECIPES_CAP = 8
@@ -303,7 +304,57 @@ local function matches_filters(row, filters)
   if filters.locked and row.locked then
     return true
   end
+  if filters.fuel and row.fuel ~= nil then
+    return true
+  end
   return false
+end
+
+-- Sparse fuel catalog (#670): Factorio 2.1 fuel_categories (not 1.1 fuel_category).
+local function fuel_categories_list(iproto)
+  local cats = iproto.fuel_categories
+  if not cats then
+    return nil
+  end
+  local names = {}
+  for i = 1, #cats do
+    local cat = cats[i]
+    if type(cat) == "string" and cat ~= "" then
+      names[#names + 1] = cat
+    end
+  end
+  if #names == 0 then
+    for cat, enabled in pairs(cats) do
+      if type(cat) == "string" and cat ~= "" and enabled then
+        names[#names + 1] = cat
+      end
+    end
+  end
+  if #names == 0 then
+    return nil
+  end
+  table.sort(names)
+  return names
+end
+
+local function build_fuel(iproto)
+  local value_j = iproto.fuel_value
+  if type(value_j) ~= "number" or value_j <= 0 then
+    return nil
+  end
+  local fuel = {
+    value_j = value_j,
+    value_mj = value_j / 1000000,
+  }
+  local categories = fuel_categories_list(iproto)
+  if categories then
+    fuel.categories = categories
+  end
+  local burnt = iproto.burnt_result
+  if burnt and burnt.name then
+    fuel.burnt_result = burnt.name
+  end
+  return fuel
 end
 
 local function build_item_row(iname, iproto, force, product_index, unlock_index, char_cats)
@@ -371,6 +422,11 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   local move_speed = move_speed_modifiers.from_item_prototype(iproto)
   if move_speed ~= nil then
     row.move_speed = move_speed
+  end
+  -- Fuel energy (#670); omit whole object for non-fuels.
+  local fuel = build_fuel(iproto)
+  if fuel ~= nil then
+    row.fuel = fuel
   end
   return row
 end

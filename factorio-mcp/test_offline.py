@@ -246,6 +246,20 @@ class TestServer(unittest.TestCase):
             )
             item_filter = get_item_schema["properties"]["filter"]
             self.assertIn("oneOf", item_filter)
+            item_filter_enums = {
+                token
+                for branch in item_filter["oneOf"]
+                for token in (
+                    branch.get("enum")
+                    or (branch.get("items") or {}).get("enum")
+                    or []
+                )
+            }
+            self.assertIn("fuel", item_filter_enums)
+            array_branch = next(
+                b for b in item_filter["oneOf"] if b.get("type") == "array"
+            )
+            self.assertEqual(array_branch.get("maxItems"), 5)
             self.assertEqual(get_item_schema["properties"]["limit"].get("maximum"), 100)
             set_research_schema = tool_map["set_research"]["inputSchema"]
             self.assertEqual(set_research_schema["required"], ["name"])
@@ -1593,8 +1607,20 @@ class TestServer(unittest.TestCase):
         self.assertIn("proto.categories", item_lua)
         self.assertIn('proto.has_category("crafting")', item_lua)
         self.assertIn("primary_recipe_category", item_lua)
-        for filt in ("unlocked", "locked", "placeable", "hand-craftable"):
+        for filt in ("unlocked", "locked", "placeable", "hand-craftable", "fuel"):
             self.assertIn(filt, item_lua)
+        self.assertIn("fuel_value", item_lua)
+        self.assertIn("value_mj", item_lua)
+        self.assertIn("value_j", item_lua)
+        self.assertIn("fuel_categories", item_lua)
+        self.assertIn("burnt_result", item_lua)
+        self.assertIn("row.fuel", item_lua)
+        self.assertIn("function build_fuel", item_lua)
+        # Factorio 2.1 uses fuel_categories; do not rely on sole 1.1 fuel_category.
+        self.assertIsNone(
+            re.search(r"iproto\.fuel_category\b", item_lua),
+            "item.lua must use fuel_categories, not 1.1 fuel_category",
+        )
         self.assertIn('util.err_result("unknown item")', item_lua)
         self.assertIn('util.err_result("bad arguments")', item_lua)
         self.assertNotIn("ensure_agent_character", item_lua)
@@ -1634,6 +1660,17 @@ class TestServer(unittest.TestCase):
         self.assertIn("move_speed", get_item_tool["description"])
         self.assertIn("walking_speed_modifier", get_item_tool["description"])
         self.assertIn("movement_bonus", get_item_tool["description"])
+        self.assertIn("value_mj", get_item_tool["description"])
+        self.assertIn("value_j", get_item_tool["description"])
+        self.assertIn("fuel", get_item_tool["description"])
+        import mcp_constants as consts
+
+        self.assertIn("fuel", consts._ITEM_FILTER_ENUM)
+        filter_schema = get_item_tool["inputSchema"]["properties"]["filter"]
+        array_branch = next(
+            b for b in filter_schema["oneOf"] if b.get("type") == "array"
+        )
+        self.assertEqual(array_branch.get("maxItems"), 5)
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         self.assertIn("fluid_ports_by_direction", docs_api)
         self.assertIn("items_move", docs_api)
@@ -1647,12 +1684,16 @@ class TestServer(unittest.TestCase):
         self.assertIn("move_speed", docs_api)
         self.assertIn("walking_speed_modifier", docs_api)
         self.assertIn("movement_bonus", docs_api)
+        self.assertIn("value_mj", docs_api)
+        self.assertIn("fuel_categories", docs_api)
         self.assertNotIn('"wire_reach"', docs_api)
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         self.assertIn("orientation", readme)
         self.assertIn("fluid_ports_by_direction", readme)
         self.assertIn("electric_pole", readme)
         self.assertIn("move_speed", readme)
+        self.assertIn("value_mj", readme)
+        self.assertIn("`fuel`", readme)
 
     def test_place_direction_string_contract(self) -> None:
         """Static guard: place.direction is Factorio 2.1 string names."""
@@ -2741,6 +2782,31 @@ class TestServer(unittest.TestCase):
                 }
             ],
         }
+        coal = {
+            "ok": True,
+            "filter": ["fuel"],
+            "matched": 1,
+            "returned": 1,
+            "has_more": False,
+            "next_offset": None,
+            "items": [
+                {
+                    "name": "coal",
+                    "stack_size": 50,
+                    "place_result": None,
+                    "place_cost": None,
+                    "unlocked": False,
+                    "locked": False,
+                    "hand_craftable": False,
+                    "fuel": {
+                        "value_j": 4000000,
+                        "value_mj": 4,
+                        "categories": ["chemical"],
+                    },
+                    "recipes": [],
+                }
+            ],
+        }
         furnace = {
             "ok": True,
             "filter": ["placeable"],
@@ -2769,15 +2835,22 @@ class TestServer(unittest.TestCase):
                 }
             ],
         }
-        for payload in (gear, furnace):
+        for payload in (gear, furnace, coal):
             result = mod._decode_action_result(json.dumps(payload))
             self.assertFalse(result.get("isError", False))
             parsed = json.loads(result["content"][0]["text"])
             self.assertEqual(parsed["matched"], 1)
             row = parsed["items"][0]
             self.assertIn("recipes", row)
-            self.assertIsInstance(row["recipes"][0]["ingredients"], list)
-            self.assertIn("unlock_path", row["recipes"][0])
+            if row["name"] != "coal":
+                self.assertIsInstance(row["recipes"][0]["ingredients"], list)
+                self.assertIn("unlock_path", row["recipes"][0])
+        coal_row = json.loads(
+            mod._decode_action_result(json.dumps(coal))["content"][0]["text"]
+        )["items"][0]
+        self.assertEqual(coal_row["fuel"]["value_mj"], 4)
+        self.assertEqual(coal_row["fuel"]["value_j"], 4000000)
+        self.assertEqual(coal_row["fuel"]["categories"], ["chemical"])
         unknown = mod._decode_action_result(
             json.dumps({"ok": False, "error": "unknown item"})
         )

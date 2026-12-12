@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.62"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.63"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -73,8 +73,9 @@ SERVER_INSTRUCTIONS = (
     "locked/researched/available — each row has prerequisites + science_cost and "
     "optional research_trigger for 2.1 / Space Age unlocks); queue "
     "with set_research; poll get_state.forces[] or get_research for progress. "
-    "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable, "
+    "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable/fuel, "
     "prefix, or exact name); each row has unlock_path + craft recipes + place_cost; "
+    "fuels may include sparse fuel (value_j / value_mj / categories / burnt_result); "
     "placeables may include collision_box/selection_box plus orientation "
     "(fluid_ports_by_direction, inserter pickup/drop, belt items_move, electric_pole "
     "supply_area_distance/maximum_wire_distance) so clearance, place.direction, and pole "
@@ -165,6 +166,7 @@ _ITEM_FILTER_ENUM = (
     "locked",
     "placeable",
     "hand-craftable",
+    "fuel",
 )
 
 _ENTITY_INV_WRITE_BASE: dict[str, Any] = {
@@ -649,14 +651,15 @@ TOOLS: list[dict[str, Any]] = [
             "Exact name returns one row (unknown item if missing). List mode "
             "requires filter and/or prefix (no full-catalog dump); page with "
             "offset/limit (default 50, max 100). Filters: unlocked, locked, "
-            "placeable, hand-craftable (OR). Rows include recipes (cap 8), "
+            "placeable, hand-craftable, fuel (OR). Rows include recipes (cap 8), "
             "place_result/place_cost, tile_width/tile_height when placeable, "
             "optional collision_box/selection_box (left_top/right_bottom), "
             "optional orientation (fluid_ports_by_direction, inserter pickup/drop, "
             "belt items_move=place_direction, electric_pole supply_area_distance/"
             "supply_area_span/maximum_wire_distance), optional move_speed for "
             "place_as_tile (walking_speed_modifier) or movement-bonus equipment "
-            "(movement_bonus), unlock_path. "
+            "(movement_bonus), optional sparse fuel (value_j Joules, value_mj, "
+            "categories, burnt_result) when fuel_value > 0, unlock_path. "
             "Compose get_research for tech prereqs; not live craftable counts."
         ),
         "inputSchema": {
@@ -668,8 +671,9 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "filter": {
                     "description": (
-                        "Item filter: unlocked, locked, placeable, or "
-                        "hand-craftable (string or short array; OR within filter)."
+                        "Item filter: unlocked, locked, placeable, "
+                        "hand-craftable, or fuel (string or short array; OR "
+                        "within filter)."
                     ),
                     "oneOf": [
                         {
@@ -683,7 +687,7 @@ TOOLS: list[dict[str, Any]] = [
                                 "enum": list(_ITEM_FILTER_ENUM),
                             },
                             "minItems": 1,
-                            "maxItems": 4,
+                            "maxItems": 5,
                             "uniqueItems": True,
                         },
                     ],
