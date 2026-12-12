@@ -25,6 +25,10 @@ move.CLIFF_ESCAPE_RADIUS = 24
 move.CLIFF_ESCAPE_CANDIDATE_CAP = 16
 -- Stable async last_error when cliffs enclose the start (#630).
 move.UNREACHABLE_CLIFFS = "unreachable (cliffs)"
+-- Stuck-gate nearby blocker naming (#642). Distinct from path-fail UNREACHABLE_CLIFFS.
+move.STUCK_NEAR_RADIUS = 2
+move.STUCK_NEAR_ENTITY_CAP = 16
+move.STUCK_ERROR_MAX = 120
 
 function move.stop_walking(character)
   if character and character.valid then
@@ -203,6 +207,164 @@ function move.has_nearby_cliffs(character, surface)
     end
   end
   return false
+end
+
+-- Rock-like simple-entity name (#642): huge-rock / big-rock / rock-* / *rock*.
+function move.is_rock_like_name(name)
+  if type(name) ~= "string" or name == "" then
+    return false
+  end
+  if name == "huge-rock" or name == "big-rock" then
+    return true
+  end
+  if string.sub(name, 1, 5) == "rock-" then
+    return true
+  end
+  return string.find(name, "rock", 1, true) ~= nil
+end
+
+-- Skip non-blockers for stuck naming (character, piles, ghosts, corpses/stumps, resources).
+function move.stuck_skip_entity(ent, character)
+  if not ent or not ent.valid then
+    return true
+  end
+  if character and ent == character then
+    return true
+  end
+  local t = ent.type
+  if t == "item-entity" or t == "resource" or t == "corpse" then
+    return true
+  end
+  if t == "entity-ghost" or t == "tile-ghost" then
+    return true
+  end
+  local name = ent.name or ""
+  if string.find(name, "-stump", 1, true) then
+    return true
+  end
+  local mask = ent.prototype and ent.prototype.collision_mask
+  local layers = mask and mask.layers
+  if not layers or not (layers.player or layers.train or layers.is_object) then
+    return true
+  end
+  return false
+end
+
+-- Class priority for stuck naming: tree > rock > cliff > other (#642).
+-- Returns class_key ("tree"|"rock"|"cliff"|"other") or nil when skipped.
+function move.stuck_entity_class(ent)
+  if not ent or not ent.valid then
+    return nil
+  end
+  local t = ent.type
+  if t == "tree" then
+    return "tree"
+  end
+  if t == "cliff" then
+    return "cliff"
+  end
+  if (
+    t == "simple-entity"
+    or t == "simple-entity-with-owner"
+    or t == "simple-entity-with-force"
+  ) and move.is_rock_like_name(ent.name) then
+    return "rock"
+  end
+  if move.is_rock_like_name(ent.name) then
+    return "rock"
+  end
+  return "other"
+end
+
+local STUCK_CLASS_PRIORITY = {
+  tree = 1,
+  rock = 2,
+  cliff = 3,
+  other = 4,
+}
+
+function move.format_stuck_error(class_key, prototype)
+  if class_key == "cliff" then
+    return "stuck (cliffs)"
+  end
+  if class_key == "tree" or class_key == "rock" then
+    local base = "stuck (" .. class_key .. ")"
+    if type(prototype) == "string" and prototype ~= "" then
+      local with = "stuck (" .. class_key .. " " .. prototype .. ")"
+      if #with <= move.STUCK_ERROR_MAX then
+        return with
+      end
+    end
+    return base
+  end
+  local name = prototype
+  if type(name) ~= "string" or name == "" then
+    name = "entity"
+  end
+  local msg = "stuck (" .. name .. ")"
+  if #msg > move.STUCK_ERROR_MAX then
+    return string.sub(msg, 1, move.STUCK_ERROR_MAX)
+  end
+  return msg
+end
+
+-- Nearby colliding blocker → named stuck last_error; bare "stuck" when none (#642).
+-- Type priority over nearest; within class pick nearest. Cap ≤ STUCK_NEAR_ENTITY_CAP.
+-- Does not call find_cliff_escape_stand / path-fail escape.
+function move.stuck_last_error(character, surface)
+  if not character or not character.valid or not surface or not surface.valid then
+    return "stuck"
+  end
+  local origin = character.position
+  local ents = surface.find_entities_filtered({
+    position = { x = origin.x, y = origin.y },
+    radius = move.STUCK_NEAR_RADIUS,
+  }) or {}
+  local best = nil
+  local best_prio = math.huge
+  local best_d2 = math.huge
+  local considered = 0
+  -- Nearest-first collection into the cap set, then classify by type priority.
+  local ranked = {}
+  for _, ent in pairs(ents) do
+    if not move.stuck_skip_entity(ent, character) then
+      local dx = ent.position.x - origin.x
+      local dy = ent.position.y - origin.y
+      local d2 = dx * dx + dy * dy
+      ranked[#ranked + 1] = { ent = ent, d2 = d2 }
+    end
+  end
+  table.sort(ranked, function(a, b)
+    return a.d2 < b.d2
+  end)
+  for i = 1, #ranked do
+    if considered >= move.STUCK_NEAR_ENTITY_CAP then
+      break
+    end
+    considered = considered + 1
+    local ent = ranked[i].ent
+    local d2 = ranked[i].d2
+    local class_key = move.stuck_entity_class(ent)
+    if class_key then
+      local prio = STUCK_CLASS_PRIORITY[class_key] or 99
+      if prio < best_prio or (prio == best_prio and d2 < best_d2) then
+        best_prio = prio
+        best_d2 = d2
+        best = { class_key = class_key, name = ent.name }
+      end
+    end
+  end
+  if not best then
+    -- Cliff class may also come from typed find at stuck radius (reuse helper).
+    local cliffs = move.find_cliffs_near(surface, origin, move.STUCK_NEAR_RADIUS)
+    for _, ent in pairs(cliffs) do
+      if ent and ent.valid and not move.stuck_skip_entity(ent, character) then
+        return move.format_stuck_error("cliff", ent.name)
+      end
+    end
+    return "stuck"
+  end
+  return move.format_stuck_error(best.class_key, best.name)
 end
 
 -- One bounded walk-escape stand outside the local cliff cluster (#630).

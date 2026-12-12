@@ -233,8 +233,14 @@ function tick.register()
             move.stop_walking(character)
             storage.agent_walk = nil
             storage.agent_pending_mine = nil
-            storage.agent_last_error = "stuck"
-            util.flog("walk stuck tick=" .. tostring(game.tick))
+            -- Named stuck when a local collider is nearby (#642); bare stuck fallback.
+            storage.agent_last_error = move.stuck_last_error(character, surface)
+            util.flog(
+              "walk stuck tick="
+                .. tostring(game.tick)
+                .. " err="
+                .. tostring(storage.agent_last_error)
+            )
           end
         end
       end
