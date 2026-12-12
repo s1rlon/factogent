@@ -20,6 +20,9 @@ from predicates import (
     check_lab_research_running,
     evaluate_milestone,
 )
+from sustained import evaluate_sustained
+
+GREEN_PACK = "logistic-science-pack"
 
 
 def _inv(**counts: int) -> dict[str, Any]:
@@ -63,6 +66,107 @@ def _research(*, researched: bool = False, current: str | None = None, progress:
             }
         ],
     }
+
+
+def _tech(current: str, ingredients: list) -> dict:
+    """get_research payload whose current tech costs ``ingredients``."""
+    tech = {
+        "name": current, "researched": False, "current": True,
+        "science_cost": {"ingredients": ingredients},
+    }
+    return {
+        "ok": True, "current_research": current,
+        "research_progress": 0.5, "technologies": [tech],
+    }
+
+
+def _green_tech() -> dict:
+    """Current tech whose science cost includes logistic-science-pack."""
+    return _tech("steel-processing", [
+        {"name": "automation-science-pack", "amount": 1},
+        {"name": "logistic-science-pack", "amount": 1},
+    ])
+
+
+GREEN_FACTORY = [
+    {"name": "assembling-machine-1", "force": "player", "status": "working"},
+    {"name": "transport-belt", "force": "player"},
+    {"name": "inserter", "force": "player"},
+    {"name": "lab", "force": "player", "status": "working"},
+]
+
+
+def _window(
+    *,
+    lab_name: str = "lab",
+    lab_type: str | None = "lab",
+    times: tuple[float, float] = (1000.0, 1060.0),
+    lab_statuses: tuple[str, str] = ("working", "working"),
+    positions: tuple[tuple[float, float], tuple[float, float]] = (
+        (0.5, 0.5), (0.5, 0.5)),
+    unit_numbers: tuple[Any, Any] = (7, 7),
+    research: dict | None = None,
+) -> list:
+    """Synthetic 2-sample ≥60 s sustained window (#687 v2 fake samples)."""
+    research = _green_tech() if research is None else research
+    out: list[dict] = []
+    for i, t in enumerate(times):
+        px, py = positions[i]
+        row: dict[str, Any] = {
+            "name": lab_name, "force": "player",
+            "status": lab_statuses[i], "position": {"x": px, "y": py},
+        }
+        if lab_type is not None:
+            row["type"] = lab_type
+        inv = {
+            "position": {"x": px, "y": py},
+            "unit_number": unit_numbers[i],
+            "inventories": {
+                "input": {"items": [{"name": GREEN_PACK, "count": 2}]}
+            },
+        }
+        out.append(
+            {
+                "t": t,
+                "observe": _obs(entities=[row]),
+                "entity_inventories": {lab_name: inv},
+                "research": research,
+            }
+        )
+    return out
+
+
+def _prod_stats(
+    *,
+    pack: str = GREEN_PACK,
+    consumed: float = 0.5,
+    window: str = "1m",
+) -> dict:
+    """Synthetic get_production_stats envelope (window-end 1m read)."""
+    return {
+        "ok": True,
+        "window": window,
+        "items": [
+            {
+                "name": pack,
+                "consumed_per_sec": consumed,
+            }
+        ],
+    }
+
+
+def _logistic_check(**over: Any) -> Any:
+    """logistic gate with a passing synthetic window as defaults."""
+    samples = _window()
+    kwargs: dict[str, Any] = {
+        "observe": _obs(entities=GREEN_FACTORY),
+        "research": _green_tech(),
+        "entity_inventories": samples[-1]["entity_inventories"],
+        "production_stats": _prod_stats(),
+        "samples": samples,
+    }
+    kwargs.update(over)
+    return evaluate_milestone("logistic-science-automated", **kwargs)
 
 
 class TestCriticPredicates(unittest.TestCase):
@@ -385,107 +489,183 @@ class TestCriticPredicates(unittest.TestCase):
         self.assertFalse(evaluate_milestone("red-science-automated", observe=_obs(entities=no_belt)).ok)
 
     def test_logistic_science_automated(self) -> None:
-        factory = [
-            {"name": "assembling-machine-1", "force": "player", "status": "working"},
-            {"name": "transport-belt", "force": "player"},
-            {"name": "inserter", "force": "player"},
-            {"name": "lab", "force": "player", "status": "working"},
-        ]
-        # Pass via lab input logistic-science-pack.
-        self.assertTrue(
-            evaluate_milestone(
-                "logistic-science-automated",
-                observe=_obs(entities=factory),
-                entity_inventories={
-                    "lab": {
-                        "inventories": {
-                            "input": {"items": [{"name": "logistic-science-pack", "count": 2}]}
-                        }
-                    }
-                },
-            ).ok
+        # Pass: structure + synthetic 2-sample ≥60 s window (same bound
+        # lab-family entity, powered in every sample) + target pack in the
+        # bound lab's `input` inventory + direct 1m rate read
+        # (consumed_per_sec > 0) + active green-pack tech.
+        result = _logistic_check()
+        self.assertTrue(result.ok, result.detail)
+        sustained_detail = result.detail["sustained"]["detail"]
+        self.assertEqual(sustained_detail["bound_lab"]["name"], "lab")
+        self.assertTrue(sustained_detail["powered_every_sample"])
+
+        # Missing samples → fail closed (belt-only / hand-craft stockpiles
+        # no longer satisfy the gate).
+        no_samples = _logistic_check(
+            samples=None,
+            inventory=_inv(**{GREEN_PACK: 10}),
+            entity_inventories={"assembling-machine-1": {"inventories": {
+                "output": {"items": [{"name": GREEN_PACK, "count": 1}]}
+            }}},
         )
-        # Pass via assembler output logistic-science-pack.
-        self.assertTrue(
-            evaluate_milestone(
-                "logistic-science-automated",
-                observe=_obs(entities=factory),
-                entity_inventories={
-                    "assembling-machine-1": {
-                        "inventories": {
-                            "output": {"items": [{"name": "logistic-science-pack", "count": 1}]}
-                        }
-                    }
-                },
-            ).ok
-        )
-        # Pass via green-pack tech actively progressing or researched.
-        green_tech = {
-            "ok": True,
-            "current_research": "steel-processing",
-            "research_progress": 0.2,
-            "technologies": [
-                {
-                    "name": "steel-processing",
-                    "researched": False,
-                    "current": True,
-                    "science_cost": {
-                        "ingredients": [
-                            {"name": "automation-science-pack", "amount": 1},
-                            {"name": "logistic-science-pack", "amount": 1},
-                        ]
-                    },
-                }
-            ],
-        }
-        self.assertTrue(
-            evaluate_milestone(
-                "logistic-science-automated",
-                observe=_obs(entities=factory),
-                research=green_tech,
-            ).ok
+        self.assertFalse(no_samples.ok)
+        self.assertEqual(
+            no_samples.detail["sustained"]["reason"], "missing samples"
         )
 
-        # Reject red-only tech progress or hand-craft-only green packs in character inventory.
-        red_only_tech = {
-            "ok": True,
-            "current_research": "logistics",
-            "research_progress": 0.5,
-            "technologies": [
-                {
-                    "name": "logistics",
-                    "researched": False,
-                    "current": True,
-                    "science_cost": {
-                        "ingredients": [{"name": "automation-science-pack", "amount": 1}]
-                    },
-                }
-            ],
-        }
+        # < 2 samples / span < 60 s → fail.
+        samples = _window()
+        self.assertFalse(_logistic_check(samples=samples[:1]).ok)
         self.assertFalse(
-            evaluate_milestone(
-                "logistic-science-automated",
-                observe=_obs(entities=factory),
+            _logistic_check(samples=_window(times=(1000.0, 1030.0))).ok
+        )
+        # Lab row missing mid-window → fail.
+        missing_lab = _window()
+        missing_lab[1]["observe"] = _obs(entities=[])
+        self.assertFalse(_logistic_check(samples=missing_lab).ok)
+        # Lab replaced mid-window (position change) → fail.
+        self.assertFalse(
+            _logistic_check(
+                samples=_window(positions=((0.5, 0.5), (10.5, 10.5)))
+            ).ok
+        )
+        # One unpowered sample → fail.
+        self.assertFalse(
+            _logistic_check(
+                samples=_window(lab_statuses=("working", "no_power"))
+            ).ok
+        )
+        # Pack absent from the bound lab's input inventory → fail.
+        self.assertFalse(
+            _logistic_check(
+                entity_inventories={"lab": {"inventories": {
+                    "input": {"items": []}}}},
+            ).ok
+        )
+        # Rate 0 (stalled lab) / wrong window / missing read → fail.
+        self.assertFalse(
+            _logistic_check(production_stats=_prod_stats(consumed=0.0)).ok
+        )
+        self.assertFalse(
+            _logistic_check(production_stats=_prod_stats(window="5s")).ok
+        )
+        no_stats = _logistic_check(production_stats=None)
+        self.assertFalse(no_stats.ok)
+        self.assertIn(
+            "production_stats", no_stats.detail["sustained"]["reason"]
+        )
+
+        # Current = empty-ingredients trigger tech → fail (rate 0 by design).
+        trigger_tech = _tech("electronics", [])
+        self.assertFalse(
+            _logistic_check(
+                research=trigger_tech, samples=_window(research=trigger_tech)
+            ).ok
+        )
+        # Current = the pack's own red-cost unlock tech → fail by construction.
+        unlock_tech = _tech(
+            GREEN_PACK, [{"name": "automation-science-pack", "amount": 1}]
+        )
+        self.assertFalse(
+            _logistic_check(
+                research=unlock_tech, samples=_window(research=unlock_tech)
+            ).ok
+        )
+        # Red-only current tech + hand-craft inventory, with a synthetic
+        # window on the red tech → still rejected.
+        red_only_tech = _tech(
+            "logistics", [{"name": "automation-science-pack", "amount": 1}]
+        )
+        self.assertFalse(
+            _logistic_check(
                 research=red_only_tech,
-                inventory=_inv(**{"logistic-science-pack": 10}),
+                inventory=_inv(**{GREEN_PACK: 10}),
+                samples=_window(research=red_only_tech),
             ).ok
         )
-        # Reject ghost assembler, no_recipe assembler, or unpowered lab.
-        no_recipe = [{"name": "assembling-machine-1", "force": "player", "status": "no_recipe"}, *factory[1:]]
+        # Structure rejects: no_recipe assembler / unpowered lab in the
+        # top-level snapshot.
+        no_recipe = [
+            {
+                "name": "assembling-machine-1",
+                "force": "player",
+                "status": "no_recipe",
+            },
+            *GREEN_FACTORY[1:],
+        ]
+        self.assertFalse(_logistic_check(observe=_obs(entities=no_recipe)).ok)
+        unpowered_lab = [
+            *GREEN_FACTORY[:-1],
+            {"name": "lab", "force": "player", "status": "no_power"},
+        ]
         self.assertFalse(
-            evaluate_milestone(
-                "logistic-science-automated",
-                observe=_obs(entities=no_recipe),
-                research=green_tech,
-            ).ok
+            _logistic_check(observe=_obs(entities=unpowered_lab)).ok
         )
-        unpowered_lab = [*factory[:-1], {"name": "lab", "force": "player", "status": "no_power"}]
+
+    def test_logistic_science_automated_biolab(self) -> None:
+        # #719: biolab worlds — lab-family binding by role (biolab carries
+        # entity type "lab"); entity_inventories keyed by the bound lab's
+        # name; the observe_counts fallback counts both names.
+        samples = _window(lab_name="biolab")
+        biolab_factory = [
+            {"name": "assembling-machine-1", "force": "player",
+             "status": "working"},
+            {"name": "transport-belt", "force": "player"},
+            {"name": "inserter", "force": "player"},
+            {"name": "biolab", "type": "lab", "force": "player",
+             "status": "working"},
+        ]
+        base = {
+            "observe": _obs(entities=biolab_factory),
+            "research": _green_tech(),
+            "entity_inventories": samples[-1]["entity_inventories"],
+            "production_stats": _prod_stats(),
+            "samples": samples,
+        }
+        result = evaluate_milestone("logistic-science-automated", **base)
+        self.assertTrue(result.ok, result.detail)
+        self.assertEqual(
+            result.detail["sustained"]["detail"]["bound_lab"]["name"],
+            "biolab",
+        )
+
+        # Name fallback for snapshots without `type` (#719).
+        fallback = dict(base, samples=_window(lab_name="biolab", lab_type=None))
+        self.assertTrue(
+            evaluate_milestone("logistic-science-automated", **fallback).ok
+        )
+
+        # observe_counts fallback counts any of ("lab", "biolab").
+        counts = dict(
+            base,
+            observe=_obs(entities=biolab_factory[:3]),
+            observe_counts={"counts": {"biolab": 1}},
+        )
+        self.assertTrue(
+            evaluate_milestone("logistic-science-automated", **counts).ok
+        )
+
+    def test_logistic_science_automated_input_key_regression(self) -> None:
+        # v1 bug regression: a lab payload keyed `output` must NOT satisfy
+        # pack presence — labs expose the `input` key only (#687).
+        output_only = {"lab": {"inventories": {"output": {"items": [
+            {"name": GREEN_PACK, "count": 5}
+        ]}}}}
+        result = _logistic_check(entity_inventories=output_only)
+        self.assertFalse(result.ok)
+        self.assertIn("input", result.detail["sustained"]["reason"])
+
+    def test_sustained_window_rules(self) -> None:
+        # Direct helper check: non-numeric t fails closed (the 60 s
+        # boundary itself is the default pass window above).
+        bad_t = _window()
+        bad_t[1]["t"] = None
         self.assertFalse(
-            evaluate_milestone(
-                "logistic-science-automated",
-                observe=_obs(entities=unpowered_lab),
-                research=green_tech,
-            ).ok
+            evaluate_sustained(
+                bad_t, pack=GREEN_PACK,
+                entity_inventories=_window()[-1]["entity_inventories"],
+                production_stats=_prod_stats(),
+            )["ok"]
         )
 
     def test_steel_smelting_online(self) -> None:

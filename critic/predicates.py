@@ -233,6 +233,8 @@ def evaluate_milestone(
     observe_counts: Any = None,
     entity_inventories: dict[str, Any] | None = None,
     research: Any = None,
+    samples: Any = None,
+    production_stats: Any = None,
 ) -> CheckResult:
     if milestone_id == "agent-alive":
         return check_agent_alive(state)
@@ -291,6 +293,8 @@ def evaluate_milestone(
             entity_inventories=entity_inventories,
             research=research,
             state=state,
+            samples=samples,
+            production_stats=production_stats,
         )
     if milestone_id == "steel-smelting-online":
         return check_steel_smelting_online(

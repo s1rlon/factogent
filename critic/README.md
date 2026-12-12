@@ -18,7 +18,7 @@ Live-state milestone checks over Factorio MCP JSON. Pure functions → `{ok, che
 | `steam-power-online` | player-force `offshore-pump`, `boiler`, `steam-engine`, electric pole + `working` or `steam` fluidbox (#459) |
 | `assembler-producing` | player-force configured, powered assembling machine + inserter + `working`/`full_output` or non-empty `output` (#459) |
 | `red-science-automated` | player-force configured assembling machine + belt + inserter + powered `lab` + live flow/research progress (#459) |
-| `logistic-science-automated` | player-force configured assembling machine + belt + inserter + powered `lab` + `logistic-science-pack` in assembler `output`/lab `input` or green-pack tech progress (#461) |
+| `logistic-science-automated` | player-force configured assembler + belt (presence-only) + inserter + **same** bound lab-family entity (`lab`/`biolab`, role bind, position/unit_number joined) powered across a 2-sample ≥60 s window AND target pack in that lab's `input` inventory AND `get_production_stats{name=pack, window="1m"}` `consumed_per_sec > 0` AND current research requires the pack (non-empty `science_cost.ingredients` incl. the pack; the pack's own unlock tech does NOT count) (#687) |
 | `steel-smelting-online` | player-force active `boiler` + inserter + active furnace + `steel-plate` in furnace `output` (#461) |
 | `chemical-science-automated` | player-force `pumpjack` + `oil-refinery` + `chemical-plant` (live fluid/working) + configured assembler + powered `lab` + `chemical-science-pack` flow/blue-tech (#462) |
 | `defense-automated` | player-force `stone-wall`/`gate` + automated turret (inserter-fed gun, powered laser, or fueled flamethrower) (#462) |
@@ -26,7 +26,18 @@ Live-state milestone checks over Factorio MCP JSON. Pure functions → `{ok, che
 | `rocket-silo-active` | player-force powered `rocket-silo` working or fed rocket-part ingredients (`processing-unit` / `low-density-structure` / `rocket-fuel`) (#464) |
 | `space-science-online` | player-force `space-platform-hub` or `surface_count >= 2` + `space-science-pack` in `lab`/container or white-science tech active/researched (#464) |
 
-`evaluate_milestone(id, state=…, inventory=…, observe=…, research=…)`. Player: SI skill **`critic-check`**. Automation predicates live in [`critic/automation.py`](automation.py), [`critic/midgame.py`](midgame.py), and [`critic/nauvis_exit.py`](nauvis_exit.py). Smokes: `factorio-mcp/smoke_goal_critic.py`, `factorio-mcp/smoke_red_science.py`, `factorio-mcp/smoke_lab_research.py`, `factorio-mcp/smoke_assembler_place.py`. Planned Slice 5 predicates live in [`docs/milestones.md`](../docs/milestones.md).
+`evaluate_milestone(id, state=…, inventory=…, observe=…, observe_counts=…, entity_inventories=…, research=…, samples=…, production_stats=…)`. The `samples=` / `production_stats=` window inputs are consumed only by sustained gates (`logistic-science-automated`); other ids ignore them. Player: SI skill **`critic-check`**. Automation predicates live in [`critic/automation.py`](automation.py), [`critic/midgame.py`](midgame.py), and [`critic/nauvis_exit.py`](nauvis_exit.py); window helpers in [`critic/sustained.py`](sustained.py). Smokes: `factorio-mcp/smoke_goal_critic.py`, `factorio-mcp/smoke_red_science.py`, `factorio-mcp/smoke_lab_research.py`, `factorio-mcp/smoke_assembler_place.py`. Planned Slice 5 predicates live in [`docs/milestones.md`](../docs/milestones.md).
+
+**Verifier CLI** (`critic/verify_milestone.py`, #687) — the canonical gate execution path. Snapshot JSON in → `{ok, check, detail}` out; exit 0 on `ok=true`, 1 otherwise. Unknown id / malformed JSON fail closed.
+
+```bash
+python3 critic/verify_milestone.py logistic-science-automated '<snapshot-json>'
+# snapshot keys: state, inventory, observe, observe_counts,
+#   entity_inventories, research, production_stats, samples —
+#   samples: 2 samples ≥60 s apart ({t, observe} each);
+#   production_stats: the single get_production_stats 1m read at
+#   window end (consumed by sustained gates only)
+```
 
 ```bash
 python3 -m unittest discover -s critic -v

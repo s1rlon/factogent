@@ -8,10 +8,11 @@ from entities import _force_ok, counts_name, entity_present
 from inventory import item_count
 from research import (
     lab_input_pack_count,
-    pack_research_active_or_done,
+    pack_tech_current,
     research_progress_value,
 )
 from result import CheckResult
+from sustained import LAB_FAMILY, evaluate_sustained, lab_family_rows
 
 ELECTRIC_POLES = (
     "small-electric-pole",
@@ -238,7 +239,42 @@ def check_logistic_science_automated(
     entity_inventories: dict[str, Any] | None = None,
     research: Any = None,
     state: Any = None,
+    samples: Any = None,
+    production_stats: Any = None,
 ) -> CheckResult:
+    """Green-science gate: structure ∧ sustained window ∧ target tech (#687 v2).
+
+    One bound cell: configured assembler + belt (**presence-only**) +
+    inserter + **that same bound lab-family entity** (`lab`/`biolab` —
+    role bind: observe row ``type == "lab"``, name fallback, #719),
+    bound and **powered across a 2-sample ≥60 s window** (position
+    join; ``unit_number`` corroborated where the payload carries it).
+    The old OR-branch slot reads are removed — sustained evidence
+    replaces slot snapshots.
+
+    Sustained conjuncts (``critic/sustained.py``): target pack present
+    in the bound lab's **input** inventory at window end (labs expose
+    ``input`` = ``defines.inventory.lab_input`` only via MCP — no
+    ``output`` key; v1's output-key read was blind) AND the pack's
+    consumption rate non-zero via ONE direct
+    ``get_production_stats{name=<pack>, window="1m"}`` read
+    (``consumed_per_sec > 0``; the engine trailing-minute window IS the
+    60 s window; lab pack burn is flow-stat **output**/consumed —
+    never swap). No Δ / fallback / restock machinery. Rate is
+    force-level (summed across surfaces) — bounded by the other
+    conjuncts (per-lab rate needs a mod change, out of scope).
+
+    Belt slots are **not read** (deliberate, #687): sustained lab
+    evidence replaces slot snapshots; packs on a belt satisfy the gate
+    only through the bound lab's window evidence. Top-level lab
+    presence is a family check (``observe_counts`` fallback counts both
+    names — #719). Target tech reads the window's **end** state
+    (sample B's ``research`` when samples carry it, else top-level
+    research): ``current_research`` non-nil and
+    ``science_cost.ingredients`` non-empty incl. the pack — trigger
+    techs (empty ingredients → rate 0) and the pack's own red-cost
+    unlock tech fail by construction.
+    """
     assemblers = _player_entities(observe, ASSEMBLERS)
     configured = [
         row for row in assemblers if row.get("status") not in UNREADY_ASSEMBLER_STATUSES
@@ -246,24 +282,40 @@ def check_logistic_science_automated(
     belt = _any_present(observe, observe_counts, BELTS)
     inserter = _any_present(observe, observe_counts, INSERTERS)
 
-    labs = _player_entities(observe, ("lab",))
-    if labs:
-        powered_labs = [row for row in labs if row.get("status") != "no_power"]
-        lab_ok = bool(powered_labs)
-    else:
-        lab_ok = counts_name(observe_counts, "lab")
-
-    lab_packs = lab_input_pack_count(entity_inventories, GREEN_PACK)
-    asm_output_items = _slot_items(
-        entity_inventories, (*ASSEMBLERS, "assembling-machine"), "output"
+    entities = observe.get("entities") if isinstance(observe, dict) else None
+    labs = lab_family_rows(entities)
+    powered_labs = [row for row in labs if row.get("status") != "no_power"]
+    lab_ok = bool(powered_labs) or (
+        not labs
+        and any(counts_name(observe_counts, name) for name in LAB_FAMILY)
     )
-    asm_packs = item_count(asm_output_items, GREEN_PACK)
-    green_research = pack_research_active_or_done(
-        research=research, state=state, pack=GREEN_PACK
-    )
-    live_green = lab_packs >= 1 or asm_packs >= 1 or green_research
 
-    ok = bool(configured and belt and inserter and lab_ok and live_green)
+    # Target-pack tech gate reads the window's END state when samples
+    # carry per-sample research, else the top-level snapshot research.
+    final_research = research
+    if isinstance(samples, list) and samples:
+        last = samples[-1]
+        if isinstance(last, dict) and isinstance(last.get("research"), dict):
+            final_research = last["research"]
+    target_tech = pack_tech_current(
+        research=final_research, state=state, pack=GREEN_PACK
+    )
+
+    sustained = evaluate_sustained(
+        samples,
+        pack=GREEN_PACK,
+        entity_inventories=entity_inventories,
+        production_stats=production_stats,
+    )
+
+    ok = bool(
+        configured
+        and belt
+        and inserter
+        and lab_ok
+        and sustained["ok"]
+        and target_tech
+    )
     return CheckResult(
         ok=ok,
         check="logistic-science-automated",
@@ -272,9 +324,8 @@ def check_logistic_science_automated(
             "belt": belt,
             "inserter": inserter,
             "powered_lab": lab_ok,
-            "lab_packs": lab_packs,
-            "assembler_packs": asm_packs,
-            "green_research": green_research,
+            "sustained": sustained,
+            "target_pack_tech": target_tech,
         },
     )
 

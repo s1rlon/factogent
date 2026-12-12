@@ -14,8 +14,8 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 ## Workflow
 
 1. Identify the milestone id under test (from SI / `goal-stack`).
-2. Run the matching live reads below — no memory short-circuit. Charted remote **`get_entity_inventory`** is enough to poll machine inventories (including other surfaces when charted); no need to stand next to every machine.
-3. Return pass only when the Pass column holds; otherwise fail closed.
+2. Run the matching live reads below — no memory short-circuit. Charted remote **`get_entity_inventory`** is enough to poll machine inventories (including other surfaces when charted); no need to stand next to every machine. For `logistic-science-automated`, also assemble the sampling window: **2 samples ≥60 s apart** (`samples`: each `{t, observe}` at t0 / t0+60, showing the same bound lab-family entity powered) plus **ONE `get_production_stats{name=<target pack>, window="1m"}` read at window end** (top-level `production_stats`).
+3. **Execute the verifier** — build the snapshot JSON from the listed reads and run `python3 critic/verify_milestone.py <id> '<snapshot-json>'` (harness cwd variants `python3 ../critic/verify_milestone.py *` are allowlisted). The verdict is the script's `ok` + `detail`; the table below is the read-list guide only, never the gate. Unknown id → the script fails closed.
 
 | Milestone | Reads | Pass |
 |---|---|---|
@@ -33,7 +33,7 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 | `steam-power-online` | `observe` / `observe_counts` (+ optional `get_entity_inventory`) | player-force `offshore-pump`, `boiler`, `steam-engine`, electric pole + `status == "working"` or `steam` in `fluidboxes` |
 | `assembler-producing` | `observe` / `observe_counts` (+ `get_entity_inventory`) | player-force assembling machine (`status` not `no_recipe`/`no_power`) + inserter + `status` in `working`/`full_output` or non-empty `output` |
 | `red-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | configured assembling machine + belt + inserter + powered `lab` + live flow (`lab` `working`, `automation-science-pack` in assembler `output`/lab `input`, or `research_progress > 0`) |
-| `logistic-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | configured assembling machine + belt + inserter + powered `lab` + `logistic-science-pack` in assembler `output`/lab `input` or green-pack tech active/researched |
+| `logistic-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` / `get_production_stats` + 2-sample ≥60 s `samples` window | configured assembler + belt + inserter + **same** bound lab-family entity (`lab`/`biolab`, position/unit_number joined) powered across a 2-sample ≥60 s window AND target pack present in that lab's `input` inventory AND `get_production_stats{name=pack, window="1m"}` `consumed_per_sec > 0` AND current research requires the target pack (non-empty `science_cost.ingredients` incl. the pack; the pack's own unlock tech does NOT count — it costs red) |
 | `steel-smelting-online` | `observe` / `observe_counts` / `get_entity_inventory` | active `boiler` (not `no_fuel`/`no_fluid`) + inserter + active furnace (not `no_power`/`no_fuel`) + `steel-plate` in furnace `output` |
 | `chemical-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | `pumpjack` + `oil-refinery` + `chemical-plant` (live `working`/fluidbox) + configured assembler + powered `lab` + `chemical-science-pack` in assembler `output`/lab `input` or blue-pack tech active/researched |
 | `defense-automated` | `observe` / `observe_counts` | player-force `stone-wall`/`gate` + automated turret (`gun-turret` + inserter, powered `laser-turret`, or fueled/working `flamethrower-turret`) |
