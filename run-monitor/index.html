@@ -1238,7 +1238,10 @@
         if (conn.connected) {
           rconEl.className = "meta-badge meta-ok";
           const ver = conn.mod_version ? " (mod " + conn.mod_version + ")" : "";
-          rconEl.textContent = "RCON: connected" + ver;
+          // Seed next to the mod version only when known (#705); null/absent
+          // stays hidden — an honest unknown, never invented.
+          const seedPart = typeof conn.seed === "number" ? " · seed " + conn.seed : "";
+          rconEl.textContent = "RCON: connected" + ver + seedPart;
         } else {
           rconEl.className = "meta-badge meta-err";
           rconEl.textContent = "RCON: disconnected";
@@ -1810,6 +1813,11 @@
         if (typeof run.max_tick === "number") {
           const gSec = Math.round((run.max_tick / 60) * 10) / 10;
           addMeta("Max Tick", Number(run.max_tick).toLocaleString() + " (" + fmtDuration(gSec) + ")");
+        }
+        // Per-run seed badge only when known (#705) — the cross-run comparison
+        // surface; hidden for null (honest unknown, type-B monitors).
+        if (typeof run.seed === "number") {
+          addMeta("Seed", String(run.seed));
         }
         addMeta("Target", run.target || "Auto");
         addMeta("Store", historyData && historyData.store_enabled ? "Persistent" : "Disabled");

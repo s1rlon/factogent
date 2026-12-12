@@ -141,6 +141,9 @@ def _sanitize_run(raw: Any) -> dict[str, Any] | None:
         "target": _clean_str(raw.get("target")),
         "mcp_version": _clean_str(raw.get("mcp_version")),
         "mod_version": _clean_str(raw.get("mod_version")),
+        # Additive optional field (#705): no SCHEMA_VERSION bump — pre-change rows
+        # lack the key and load as seed None via _clean_int.
+        "seed": _clean_int(raw.get("seed")),
         "max_tick": _clean_int(raw.get("max_tick")),
         "last_reach_epoch": round(last_reach_epoch, 3),
         "researched": sorted(researched_set),
