@@ -1,0 +1,34 @@
+# PR contract checks — PR size target + line-length warnings.
+# Contract: pm/AGENTS.md section 4 + docs/process.md.
+# Offline: git diff only. No Factorio / RCON / network / secrets.
+name: PR contract
+
+on:
+  pull_request:
+
+jobs:
+  pr-contract:
+    name: PR size + line length
+    runs-on: ubuntu-latest
+    steps:
+      # v6+ required: this repo uses Git objectFormat sha256 (checkout@v4 inits sha1).
+      # fetch-depth: 0 so origin/<base-ref> is available for the diff.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Runs first: always exits 0, so warnings appear even on oversized PRs.
+      - name: Line-length warnings (non-blocking)
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python3 scripts/check_pr_contract.py lines "origin/$BASE_REF"
+
+      # Failing check: at/over 1000 net churn lines -> split the PR.
+      - name: PR size (under 1000 lines net churn)
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python3 scripts/check_pr_contract.py size "origin/$BASE_REF"

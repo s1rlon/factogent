@@ -12,7 +12,7 @@ When a local/PM session can reach ai-memory MCP, create or patch that page with 
 
 # Prefer domain modules over megafiles
 
-**Decision:** Keep source files and packages **domain-shaped**: split catch-all megafiles into focused modules, keep layouts consistent across tools, and use helpers to cut duplication. This is standing **file/module shape** policy. It **complements** (does not replace) the delivery-loop PR-size rule (aim ≪ 500 lines net; reject ~5000+ dumps).
+**Decision:** Keep source files and packages **domain-shaped**: split catch-all megafiles into focused modules, keep layouts consistent across tools, and use helpers to cut duplication. This is standing **file/module shape** policy. It **complements** (does not replace) the delivery-loop PR-size rule (aim under 1000 lines net; reject ~5000+ dumps).
 
 **Why:** Megafiles are hard to edit, review, and extend safely even when a PR stays under the line budget. Domain modules keep diffs local, make ownership obvious, and reduce merge/conflict noise. Helpers beat copy-paste without creating a repo-root kitchen-sink package (tools already live in their own top-level dirs). Rejected: “one big `control.lua` / `server.py` forever” and “shared misc at the repo root.”
 

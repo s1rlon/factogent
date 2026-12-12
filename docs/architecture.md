@@ -85,7 +85,7 @@ There is no `repl/` or `agent/`, and no Node/TS harness. The in-process code-exe
 
 ## Code structure (module shape)
 
-Complements the **PR-size** rule (aim ≪ 500 lines net; see [`workflow.md`](workflow.md)): that bound is about **review churn**. This section is about **file/module shape** so the tree stays editable between PRs.
+Complements the **PR-size** rule (aim under 1000 lines net, CI-enforced; see [`workflow.md`](workflow.md)): that bound is about **review churn**. This section is about **file/module shape** so the tree stays editable between PRs.
 
 - **No megafiles.** Do not grow catch-all sources that are hard to navigate or edit. Prefer **domain-based modules** (one concern per file or small cluster) over a single kitchen-sink module.
 - **Consistent layout.** Within a tool package, keep the same shape: entrypoint, domain modules, helpers, tests — match peer tools when practical.

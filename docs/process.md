@@ -18,7 +18,8 @@ Standing process notes. The **canonical delivery loop** is **[`workflow.md`](wor
 - Features go through a **PR reviewed by a different agent** than the author (`review/AGENTS.md`). See [`workflow.md`](workflow.md) for the full loop and Verdict rules.
 - **Agents never merge** PRs (or push straight to `main`). After review, the **consultant** merges.
 - Prefer a bot/generic commit identity if scrubbing author PII from history matters for this clone.
-- **PR size** (≪ 500 lines net) and **module shape** are separate constraints — keep PRs small **and** avoid megafiles / prefer domain modules ([`architecture.md`](architecture.md#code-structure-module-shape)).
+- **PR size** (under 1000 lines net, CI-enforced) and **module shape** are separate constraints — keep PRs small **and** avoid megafiles / prefer domain modules ([`architecture.md`](architecture.md#code-structure-module-shape)).
+- **Source line length** (soft contract): try to keep new/changed code lines (`.py` / `.lua` / `.js`) **under 80 chars**; Markdown prose and generated files exempt. Reviewer flags are non-blocking; CI emits warnings only ([`.github/workflows/pr-contract.yml`](../.github/workflows/pr-contract.yml)).
 
 ## Conventional commits
 
