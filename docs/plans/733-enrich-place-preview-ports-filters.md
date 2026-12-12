@@ -9,8 +9,9 @@
 
 | Queue | Role |
 |---|---|
-| [#732](https://github.com/s1rlon/factogent/issues/732) | Current **`active-plan`** (live `drop_target`/`pickup_target`/`belt_neighbours` on `observe` + `place`/`rotate`/`flip`; plan PR [#738](https://github.com/s1rlon/factogent/pull/738)). |
-| **#733 (this plan)** | Read-only pre-placement port/footprint preview + `cover_tile`/`drop_at` scan filters on `place_preview`. Labeled **`parallel`** — touches `place_preview.lua` / `placeable_orientation.lua` (orthogonal to `observe_entity_detail.lua` / `place.lua` / `rotate_flip.lua` in #732). |
+| [#66](https://github.com/s1rlon/factogent/issues/66) | Current sole **`active-plan`** foundation (3-tier `agent.chunk_visibility`: `uncharted` / `charted` / `visible`; plan PR [#741](https://github.com/s1rlon/factogent/pull/741)). `place_preview` port/resource lookups reuse `agent.chunk_visibility` (`uncharted` → omitted; `charted`/`visible` → static layout + ore; never reveal moving enemies/piles). |
+| [#732](https://github.com/s1rlon/factogent/issues/732) | **`parallel`** (live `drop_target`/`pickup_target`/`belt_neighbours` on `observe` + `place`/`rotate`/`flip`; plan PR [#738](https://github.com/s1rlon/factogent/pull/738)). |
+| **#733 (this plan)** | Read-only pre-placement port/footprint preview + `cover_tile`/`drop_at` scan filters on `place_preview`. Labeled **`parallel`** — touches `place_preview.lua` / `placeable_orientation.lua`. |
 
 ## Goal
 
