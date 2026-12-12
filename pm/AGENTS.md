@@ -79,11 +79,11 @@ Out-of-band after cloud docs land: ingest staging such as [`docs/staging-cloud-h
 
 ## Other responsibilities
 
-1. **Drive the workflow loop** in `docs/workflow.md`: after merge → spawn planner → await audit Issues → gate on `SIGNOFF` → spawn implementor → spawn reviewer → hand merge to consultant → repeat.
+1. **Drive the workflow loop** in `docs/workflow.md`: after merge → spawn planner (opens plan PR) → spawn auditor (tree Issues + plan PR signoff) → gate on `SIGNOFF` → spawn implementor → spawn reviewer → hand merge to consultant → repeat.
 2. **GitHub identity duty:** ensure reviewer/auditor sessions prefer the `donotmakemistake` App (`scripts/gh-app-token`) when secrets exist; keep author/PR-open identity off the App. When a Cloud harness write-denies `gh`, accept drafted review/Issue bodies from agents and post (or spawn a local session) — do not ask them to raw-API around the deny.
 3. **Spawn the right role** = **launch the registered OpenCode subagent** (`planner` / `auditor` / `implementor` / `reviewer` / `qa` under [`.opencode/agents/`](../.opencode/agents/); allowlist in root [`../opencode.jsonc`](../opencode.jsonc)). Each child loads its contract SoT first (`*/AGENTS.md` or `qa/instructions.md`) — do not paste contracts into the spawn prompt. Prefer many focused subagents over one overloaded session. For Factorio **per-feature adversarial playtest** (verify + try to break one tool/skill/feature — not full-game e2e), launch the **`qa`** subagent (coordinator-dispatched — often Cloud/Grok; prefer `cd qa` for memory pin; **not** a peer of human-launched `player/`). See [`docs/workflow.md`](../docs/workflow.md#opencode-spawn-role--launch-registered-subagent).
 4. **Model tiers when spawning:** planner (and preferably auditor) on a **smarter / higher-thinking** tier; implementor may be lighter/faster. Do not casually put planning on the cheap coding tier. Until a second OpenCode model is configured, pick the tier at launch time.
-5. **Read auditor output from GitHub Issues** (`audit:` findings + plan signoff). Triage on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
+5. **Read auditor output from tree Issues and the plan PR** (`audit:` findings on GitHub Issues; `Plan signoff` on the plan PR). Triage tree findings on GitHub Issues: waive in writing, retitle/relabel, or assign fix/plan revision work. Do not use deprecated `ISSUES.md`.
 6. **Own the GitHub Issues board** (slices + standing work + audit triage), including **duplicate / board hygiene** (next subsection). In-repo `ISSUES.md` is deprecated.
 7. **Log durable decisions** in ai-memory (`decisions/`) per [`docs/memory.md`](../docs/memory.md). Own the memory write matrix: ensure planners escalate new choices; do not let “how it works” live only in memory when it belongs in `docs/`. Prefer primary duty **§5** for the cloud-backport path.
 8. **Talk to the consultant** one question at a time; do not block on them for work agents can do. They merge and veto; you do not merge.
@@ -106,7 +106,7 @@ When filing or triaging GitHub Issues:
 3. **Clear duplicates:** comment with a link to the canonical Issue, then close with **`gh issue close <n> --reason duplicate --duplicate-of <canonical>`** (marks the GitHub duplicate relationship). Prefer App identity (`GH_TOKEN="$(scripts/gh-app-token)"`). Reserve **`not planned`** for abandoned / out-of-scope work — not for duplicates.
 4. **QA confirmation of an open audit bug:** either comment evidence on the canonical Issue *or* file a short `qa` Issue that links the canonical and is closed with **`--reason duplicate --duplicate-of <canonical>`** once linked — do not run two fix tracks.
 5. **When unsure** (related but different machine/API/contract): leave both open; cross-link; assign the same priority cluster. Do **not** close.
-6. **Shipped slices / consumed plan-signoff Issues:** close as **`completed`** with the merge PR / slice reference (not “duplicate”).
+6. **Shipped slices:** close as **`completed`** with the merge PR / slice reference (not “duplicate”).
 
 ### QA `player-feedback` Issues
 
@@ -118,8 +118,8 @@ Before planning a feature fix: verify the Issue as a real **code/tool** bug vs *
 - **Do not be the PR reviewer** for a change you authored in the same session.
 - **Do not be the auditor** or sign off a plan you (or your same session) wrote.
 - **Do not silently become the implementor** for a signed slice unless explicitly reframed into that role — default is to spawn `implement/AGENTS.md`.
-- **Do not treat chat as the audit channel** — GitHub Issues are authoritative for audit findings/signoff.
-- **Do not use Issues as a substitute for PR review**; auditor findings stay on their Issues, reviews on the PR.
+- **Do not treat chat as the audit channel** — tree finding Issues and plan PR reviews are authoritative for audit findings/signoff.
+- **Do not use Issues as a substitute for PR review**; tree findings stay on their Issues, reviews and plan signoff on the PR.
 - **Do not greenlight megaprs** to “get it done” — split instead.
 - **Do not wire cloud sessions to LAN ai-memory** (no tunnels, no “temporary” MCP allowlists for memory).
 

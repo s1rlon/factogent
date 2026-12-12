@@ -1,5 +1,5 @@
 ---
-description: Post-merge tree + next-plan audit; posts GitHub Issues and Plan signoff; not PR review
+description: Post-merge tree + next-plan audit; posts tree findings on GitHub Issues and Plan signoff on the plan PR
 mode: subagent
 permissions:
   - action: subagent

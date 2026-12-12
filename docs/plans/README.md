@@ -23,19 +23,19 @@ Plan progress lives on the **Issue**, not in markdown churn:
 | Stage | Issue **Status** | Also |
 |---|---|---|
 | Planning / awaiting auditor | `Todo` | label `active-plan`; plan file on `main` or in plan PR |
-| Implementing | `In progress` | auditor signoff Issue shows `SIGNOFF` |
+| Implementing | `In progress` | plan PR approved with `SIGNOFF` (and merged) |
 | Feature PR open | `In review` | |
 | Shipped | `Done` (close Issue) | PM removes `active-plan`; nominate next |
 
-Do **not** put a `**Status:**` line in plan markdown (and do not open docs PRs to flip one). Issue Status + `active-plan` + the auditor’s signoff Issue are enough.
+Do **not** put a `**Status:**` line in plan markdown (and do not open docs PRs to flip one). Issue Status + `active-plan` + the auditor’s signoff on the plan PR are enough.
 
 ## Loop
 
 Full loop: [`../workflow.md`](../workflow.md). Plan body shape (including **Player skills** when the slice touches play): [`../../plan/AGENTS.md`](../../plan/AGENTS.md).
 
 1. **Feature/product** slice exists as a **GitHub Issue**. **Docs/process PRs skip this** (no Issue, no plan file).
-2. **Planner** writes `docs/plans/<n>-<slug>.md`, labels Issue `#n` **`active-plan`**, sets Issue Status to `Todo`.
-3. **Auditor** checks `main` + that plan file → GitHub Issues findings + **`Plan signoff`**.
+2. **Planner** opens a plan PR with `docs/plans/<n>-<slug>.md`, labels Issue `#n` **`active-plan`**, sets Issue Status to `Todo`.
+3. **Auditor** checks `main` + that plan PR → tree finding Issues (if any) + **`Plan signoff`** on the **plan PR** (`gh pr review --approve` / `--request-changes`).
 4. **Implementor** starts only after **`SIGNOFF`**; moves Issue Status to `In progress` / `In review` (via `gh` / Projects — not a plan-file edit).
 5. After the feature PR merges, **PM** closes the slice Issue (`Done`) and retargets **`active-plan`**.
 

@@ -50,11 +50,11 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 │  2. Open PR (conventional commits; references #issue)         │
 │  3. Different agent reviews → Verdict on PR                     │
 │  4. Consultant merges to main                                   │
-│  5. Planner writes docs/plans/<n>-<slug>.md for next Issue      │
-│  6. Auditor checks main + that plan → GitHub Issues             │
-│  7. Auditor posts Plan signoff: SIGNOFF | REQUEST CHANGES       │
+│  5. Planner opens plan PR (docs/plans/<n>-<slug>.md)            │
+│  6. Auditor checks main + plan → tree Issues (if any)           │
+│  7. Auditor reviews plan PR: SIGNOFF (approve) | REQUEST CHANGES│
 │  8. If REQUEST CHANGES → planner revises → re-audit             │
-│  9. If SIGNOFF → goto 1 (implementor)                           │
+│  9. If SIGNOFF (and plan PR merged) → goto 1 (implementor)      │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -63,27 +63,27 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 1. **Implement** the signed plan on a feature branch (`implement/AGENTS.md`). Scope changes require the **planner** to update `docs/plans/<n>-<slug>.md` and a **new** auditor `SIGNOFF` before continuing.
 2. **Open a PR** referencing the GitHub Issue **for feature/product slices**. Docs/process-only PRs skip the Issue. Everything in git; unfinished work is not done until committed. Use conventional commit messages.
 3. **Review (pre-merge).** A different agent loads `review/AGENTS.md`, inspects the diff, and posts a review with an explicit **Verdict** line (`APPROVE` / `COMMENT` / `REQUEST CHANGES`). Check **Offline CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) for `factorio-mcp` / `world-state` — do **not** re-run those offline discovers by hand when the check is green. CI still does **not** replace that Verdict or consultant merge ([Offline CI vs live](operations.md#offline-ci-vs-live)). For **play-touching** PRs, also check **Player skills** updates landed (or justified N/A / plan-named follow-up) — [`../review/AGENTS.md`](../review/AGENTS.md).
-   - **App mode (default):** reviewer (and auditor Issue writes) act as `donotmakemistake[bot]` via `GH_TOKEN="$(scripts/gh-app-token)"`, so `--approve` / `--request-changes` are real review states. Prefer App over PAT whenever App secrets exist (local `.secrets/` or Cloud `DONOTMAKEMISTAKE_*` — [`cursor-cloud.md`](cursor-cloud.md)).
-   - **Same-account fallback:** if App credentials are missing, author and reviewer share one GitHub account — use `gh pr review --comment`; the Verdict line is authoritative for the consultant.
+   - **App mode (default):** reviewer (and auditor writes) act as `donotmakemistake[bot]` via `GH_TOKEN="$(scripts/gh-app-token)"`, so `--approve` / `--request-changes` are real review states. Prefer App over PAT whenever App secrets exist (local `.secrets/` or Cloud `DONOTMAKEMISTAKE_*` — [`cursor-cloud.md`](cursor-cloud.md)).
+   - **Same-account fallback:** if App credentials are missing, author and reviewer/auditor share one GitHub account — use `gh pr review --comment`; the Verdict / `Plan signoff` line is authoritative for the consultant.
    - **Harness write-deny:** if the session forbids `gh` writes, draft the body and hand it to the PM/local session — do **not** bypass with the raw GitHub API.
 4. **Consultant merges.** Agents never merge (`gh pr merge`, push to `main`, etc.).
-5. **Next plan.** After merge, the **planner** adds/updates `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). **Launch the registered `planner` subagent** on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split). Plans should also respect **module shape** (no megafiles; domain modules — [`architecture.md`](architecture.md#code-structure-module-shape)), not only the line budget.
+5. **Next plan.** After merge, the **planner** opens a plan PR with `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). **Launch the registered `planner` subagent** on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim ≪ 500 lines net; **5000+ line dumps are unacceptable** — split). Plans should also respect **module shape** (no megafiles; domain modules — [`architecture.md`](architecture.md#code-structure-module-shape)), not only the line budget.
 6. **Audit (post-merge).** A different harness/agent **launches the registered `auditor` subagent** (loads `audit/AGENTS.md`) and checks:
    - **Current step:** whole tree on `main` (incl. skill updates for play-touching merges).
-   - **Next plan:** the active `docs/plans/<n>-<slug>.md` (concrete, one slice, feasible; tied to its GitHub Issue; **Player skills** or N/A when play-touching).
+   - **Next plan:** the active `docs/plans/<n>-<slug>.md` on the plan PR (concrete, one slice, feasible; tied to its GitHub Issue; **Player skills** or N/A when play-touching).
    - **Full project audit (when assigned):** also run a full-stack **player skills coherence** pass and file findings as Issues (`audit/AGENTS.md` § C).
-7. **Findings + signoff on GitHub Issues.** Auditor creates finding issues (`audit: …`) and a **plan signoff** issue (reference the slice issue number) with:
+7. **Tree findings on Issues; plan signoff on the plan PR.** Auditor files any distinct tree findings as GitHub Issues (`audit: …`) and posts **plan signoff** on the **plan PR** via `gh pr review <plan-pr> --approve | --request-changes` (same-account `--comment` fallback if App secrets missing) — never creating a separate `audit: plan signoff` Issue — with:
    - **Tree verdict:** `PASS` | `PASS WITH NITS` | `FAIL`
    - **Plan signoff:** `SIGNOFF` | `REQUEST CHANGES`
-8. **Gate.** **`Plan signoff: SIGNOFF` is required before implementation.** `REQUEST CHANGES` → planner revises → re-audit.
+8. **Gate.** **`Plan signoff: SIGNOFF` on the plan PR is required before implementation.** `REQUEST CHANGES` → planner revises → re-audit.
 9. Repeat.
 
 ## Channels (do not mix)
 
 | Channel | Used for |
 |---|---|
-| **GitHub Issues** | Delivery board (slices), audit findings, plan signoff |
-| **PR review thread** (`gh pr review`) | Pre-merge diff findings + Verdict |
+| **GitHub Issues** | Delivery board (slices), tree audit findings |
+| **PR review thread** (`gh pr review`) | Pre-merge diff findings + Verdict; **plan PR signoff (`SIGNOFF` / `REQUEST CHANGES`)** |
 | **`docs/plans/<n>-<slug>.md`** | Implementation plan body (in git; authored by planner; numbered by Issue) |
 | **PM status report (chat)** | Consultant-triggered executive snapshot — live from Issues/PRs/plans; format in [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report). Grok `/next-steps` runs the same gather then recommends the next role/action |
 | **`docs/roadmap.md`** | Stable phase map only — live order is Issues (milestones / Status / labels) |
@@ -92,7 +92,7 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 
 ## Invariants (audit these)
 
-- [ ] Delivery slices and signoff/findings use **GitHub Issues**; plans are `docs/plans/<n>-<slug>.md`.
+- [ ] Delivery slices and tree audit findings use **GitHub Issues**; plans are `docs/plans/<n>-<slug>.md` and signoff lives on the **plan PR**.
 - [ ] **Docs/process PRs** may land without an Issue; they still need different-agent Verdict + consultant merge.
 - [ ] Commits on feature work follow conventional commit types (`feat`, `fix`, `docs`, …).
 - [ ] Planner and implementor are separate roles.

@@ -4,7 +4,7 @@ You are an **auditing agent** for factogent. You did **not** author the code or 
 
 1. Check the **current step** — whole-tree compliance on `main` (what just landed).
 2. Check the **next implementation plan** — `docs/plans/<n>-<slug>.md` written by the **planner**.
-3. **Post findings as GitHub Issues** and an explicit **plan signoff** so the PM can read them there.
+3. **Post tree findings as GitHub Issues** and an explicit **plan signoff on the plan PR** (`gh pr review --approve` / `--request-changes` + comment — do not create separate `audit: plan signoff` Issues).
 
 **Implementation of the next slice must not start without your `SIGNOFF`.**
 
@@ -12,12 +12,12 @@ You typically run in a **different harness** than the authoring/PM/planner/imple
 
 Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md) (findings go to GitHub Issues, not memory). Loop checklist: [`../docs/workflow.md`](../docs/workflow.md). **Audit workflow compliance against that document**, then the tree and plan.
 
-**On session start:** load this file + `docs/roles.md` (Auditor) + `docs/memory.md` + `docs/workflow.md` + current `main` + the active `docs/plans/<n>-<slug>.md` (see [`plans/README.md`](../docs/plans/README.md)).
+**On session start:** load this file + `docs/roles.md` (Auditor) + `docs/memory.md` + `docs/workflow.md` + current `main` + the active `docs/plans/<n>-<slug>.md` (and its open plan PR, see [`plans/README.md`](../docs/plans/README.md)).
 
 **Harness (memory)** — follow [`docs/memory.md`](../docs/memory.md) Harnesses:
 
 - **Local** (memory MCP reachable): **read** `decisions/` as evidence of *why* (verify against the tree). Do not write findings to memory.
-- **Cloud:** skip memory tools; verify against **git docs / staging / GitHub Issues** only. Findings and plan signoff still go to **GitHub Issues**. **Never** wire or tunnel ai-memory MCP to the LAN.
+- **Cloud:** skip memory tools; verify against **git docs / staging / GitHub Issues** only. Tree findings go to **GitHub Issues**; plan signoff goes on the **plan PR**. **Never** wire or tunnel ai-memory MCP to the LAN.
 
 Related roles (not this contract):
 
@@ -28,9 +28,9 @@ Related roles (not this contract):
 
 ## When you run
 
-- **After a PR is merged** to `main` (consultant merge) **and** the **planner** has committed the updated [`docs/plans/<n>-<slug>.md`](../docs/plans/README.md).
-- If the next plan is missing or still a placeholder, **do not SIGNOFF**. File a finding and `REQUEST CHANGES` on the plan.
-- Audit **current `main`** (include the merge) plus the plan file. Do not substitute a single `gh pr diff` for the tree check.
+- **After a PR is merged** to `main` (consultant merge) **and** the **planner** has opened the plan PR for [`docs/plans/<n>-<slug>.md`](../docs/plans/README.md).
+- If the next plan is missing or still a placeholder, **do not SIGNOFF**. Post `REQUEST CHANGES` on the plan PR (or file a tree finding if no plan PR exists).
+- Audit **current `main`** (include the merge) plus the plan file on the plan PR. Do not substitute a single `gh pr diff` for the tree check.
 
 ## Where the repo is
 
@@ -44,23 +44,26 @@ Do not commit `repo-location`. Do not paste personal home directories into issue
 
 ## Identity (App preferred + write-deny)
 
-- **App mode (default):** when App credentials are available (local `.secrets/donotmakemistake.env` **or** Cloud `DONOTMAKEMISTAKE_*` secrets — [`../docs/cursor-cloud.md`](../docs/cursor-cloud.md)), file Issues as `donotmakemistake[bot]`:
+- **App mode (default):** when App credentials are available (local `.secrets/donotmakemistake.env` **or** Cloud `DONOTMAKEMISTAKE_*` secrets — [`../docs/cursor-cloud.md`](../docs/cursor-cloud.md)), post tree Issues and plan PR reviews as `donotmakemistake[bot]`:
 
   ```bash
+  GH_TOKEN="$(scripts/gh-app-token)" gh pr review <plan-pr> --approve --body "…"
+  # or --request-changes --body "…"
+  # and for tree findings:
   GH_TOKEN="$(scripts/gh-app-token)" gh issue create --title "…" --body "…"
   ```
 
-- **Fallback:** if App secrets are missing, use the active `gh` identity (optional PAT `GH_TOKEN` for write ACL). Prefer App whenever secrets exist.
-- **Harness write-deny:** if this session forbids `gh` writes (or Issue create/comment fails with a harness/ACL deny), **do not** bypass with the raw GitHub HTTP API. Draft the finding / signoff bodies and hand them to the PM / a local session that can post as the App. Say so in your report.
+- **Fallback:** if App secrets are missing, use `--comment` on `gh pr review <plan-pr>` with an explicit `**Plan signoff:** SIGNOFF | REQUEST CHANGES` line (author and auditor share one GitHub account, so formal `--approve` / `--request-changes` is rejected), and active `gh` identity for tree Issues. Prefer App whenever secrets exist.
+- **Harness write-deny:** if this session forbids `gh` writes (or `gh pr review` / Issue create fails with a harness/ACL deny), **do not** bypass with the raw GitHub HTTP API. Draft the finding / signoff bodies and hand them to the PM / a local session that can post as the App. Say so in your report.
 
 ## Hard rules
 
 - **You are not the author.** If you built the merged change or wrote `docs/plans/<n>-<slug>.md` in the same session, decline and ask for a different agent/harness.
 - **Never merge.** Do not run `gh pr merge`, do not push to `main`. The **consultant** merges.
-- **Findings and signoff go to GitHub Issues** (`gh issue create` / comments, prefer App token above). That is how the **PM** (and planner/implementor) read audit output — not chat-only, not a PR review, not an in-repo backlog file edit.
-- **Do not** post a GitHub PR review for the audit (reviewing agent’s job; the feature PR is already merged).
-- Do not use deprecated in-repo `ISSUES.md`. GitHub Issues are the auditor’s channel.
-- **No PII** in issue text, commands, or outbound requests. **Secrets** stay out of issues (no PEM, tokens, or App IDs pasted into bodies).
+- **Tree findings go to GitHub Issues; plan signoff goes on the plan PR** (`gh pr review <plan-pr>`). Do **not** create separate `audit: plan signoff` GitHub Issues (reduces Issue spam).
+- **Do not** post a GitHub PR review on an already-merged feature PR (reviewing agent’s job; the feature PR is already merged). Only review/sign off the open **plan PR**.
+- Do not use deprecated in-repo `ISSUES.md`.
+- **No PII** in issue/PR text, commands, or outbound requests. **Secrets** stay out of issues and PRs (no PEM, tokens, or App IDs pasted into bodies).
 - **Do not implement** the plan or fix findings in the audit session unless given a separate task.
 
 ## What to check
@@ -137,12 +140,12 @@ EOF
 
 (Omit the `GH_TOKEN="$(scripts/gh-app-token)"` prefix only when App credentials are missing — same-account / PAT fallback. On harness write-deny, draft the body instead of calling raw APIs.)
 
-### Plan signoff issue (always)
+### Plan signoff on the plan PR (always)
 
-Always open (or update) **one** signoff issue. Implementors must not code until this shows **`SIGNOFF`**.
+Always post your signoff on the **open plan PR** (using `--approve` for `SIGNOFF` or `--request-changes` for `REQUEST CHANGES` in App mode; `--comment` with the `**Plan signoff:**` line in same-account fallback). Do **not** create a separate `audit: plan signoff` GitHub Issue. Implementors must not code until this shows **`SIGNOFF`**.
 
 ```bash
-GH_TOKEN="$(scripts/gh-app-token)" gh issue create --title "audit: plan signoff after #<merged-pr>" --body "$(cat <<'EOF'
+GH_TOKEN="$(scripts/gh-app-token)" gh pr review <plan-pr> --approve --body "$(cat <<'EOF'
 ## Audit + plan signoff
 
 **Scope:** whole repo @ <main-sha> (after #<merged-pr>) + `docs/plans/<n>-<slug>.md`
@@ -153,7 +156,7 @@ GH_TOKEN="$(scripts/gh-app-token)" gh issue create --title "audit: plan signoff 
 - Title/slice: …
 - Plan ref: `docs/plans/<n>-<slug>.md` @ <sha>
 
-### Finding issues
+### Tree finding issues
 - #<n> — …
 - (none)
 
@@ -179,9 +182,9 @@ EOF
 | `PASS WITH NITS` | Minor tree findings only; signoff still allowed if plan is sound |
 | `FAIL` | Blocking/major tree gaps — usually **`REQUEST CHANGES`** on the plan until PM/planner addresses gates |
 
-If the plan is fine but the tree has blocking issues that should be fixed *before* the next slice, use **`REQUEST CHANGES`** (or SIGNOFF only if the PM explicitly waived those issues in writing on the issue thread).
+If the plan is fine but the tree has blocking issues that should be fixed *before* the next slice, use **`REQUEST CHANGES`** (or SIGNOFF only if the PM explicitly waived those issues in writing on the issue/PR thread).
 
 ## After posting
 
-- Confirm `gh issue create` succeeded; leave URLs/numbers for the harness log if asked.
-- Stop. PM reads GitHub Issues; implementor waits for **`SIGNOFF`**. Merging and coding the slice are not your job unless explicitly assigned later.
+- Confirm `gh pr review` (and any `gh issue create` for tree findings) succeeded; leave URLs/numbers for the harness log if asked.
+- Stop. PM reads the plan PR + tree finding Issues; implementor waits for **`SIGNOFF`**. Merging and coding the slice are not your job unless explicitly assigned later.
