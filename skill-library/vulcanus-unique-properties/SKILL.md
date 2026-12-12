@@ -1,11 +1,11 @@
 ---
 name: vulcanus-unique-properties
-description: How Vulcanus-only Factorio facts work via MCP — lava offshore pumps, calcite, tungsten/big mining drill, foundry metallurgy, acid neutralisation, Vulcanus power quirks; no shared-mechanic clones.
+description: How Vulcanus-only Factorio facts work via MCP — lava offshore pumps, calcite, tungsten/big mining drill, acid neutralisation, Vulcanus power quirks; foundry metallurgy how → smelting-and-furnaces; no shared-mechanic clones.
 ---
 
 # Vulcanus unique properties
 
-**Surface-unique** how-skill for **Vulcanus only** (#418 / #375). Covers planetary properties that differ from shared mechanics — not a clone of belts, inserters, assemblers, pipes, poles, or mining tutorials. Compose surface-agnostic skills for those (`setup-mining-drill`, `fluid-pipe-networks`, `craft-place-crafting-machine`, `inserter-mechanics`, `belt-lanes-and-splitters`, `power-poles-and-steam`, …). Act only through Factorio MCP (`factorio_*`).
+**Surface-unique** how-skill for **Vulcanus only** (#418 / #375). Covers planetary properties that differ from shared mechanics — not a clone of belts, inserters, assemblers, pipes, poles, mining, or furnace/foundry smelting tutorials. Compose surface-agnostic skills for those (`setup-mining-drill`, `fluid-pipe-networks`, `craft-place-crafting-machine`, `inserter-mechanics`, `belt-lanes-and-splitters`, `power-poles-and-steam`, **`smelting-and-furnaces`**, …). Act only through Factorio MCP (`factorio_*`).
 
 **Parameters** (caller supplies; this skill does not pick goals):
 
@@ -46,22 +46,20 @@ Character is on **Vulcanus** (or procedures that only apply under Vulcanus surfa
 
 ### Foundry metallurgy
 
-13. Place a **`foundry`** (craft+place via **`craft-place-crafting-machine`** / inventory **`place`** once unlocked). Confirm size and power need with **`get_item`** / **`observe`** — foundries are large electric machines; compose power from existing pole/steam skills, do not fake a grid here.
-14. **`set_recipe`** on the foundry to a live metallurgy recipe (examples to confirm live, not invent): `molten-iron-from-lava`, `molten-copper-from-lava`, casting recipes, `tungsten-plate`, …. Lava→molten recipes need **lava** fluid + **calcite** item and output molten metal fluid + **stone** byproduct — clear stone from the machine or it stalls (read **`get_entity_inventory`** / observe status).
-15. Pipe lava in and molten metal out with `fluid-pipe-networks`. Feed calcite with **`insert`** / inserters (`inserter-mechanics`). Verify molten fluid **`name`** on fluidboxes; never invent molten amounts.
+13. Foundry place / **`set_recipe`** / lava+calcite→molten / casting / stone-byproduct stalls → compose **`smelting-and-furnaces`** (foundry subsection). This skill supplies Vulcanus feed context only: lava offshore-pump (above), calcite mining (above), and pipe/inserter compose — do **not** re-teach foundry smelting here.
 
 ### Acid neutralisation (steam + water)
 
-16. Sulfuric acid on Vulcanus comes from **acid geysers** (resource / pumpjack fluid — confirm entity and fluid names live via **`observe`** / **`get_item`**, not assumptions). Pipe acid with `fluid-pipe-networks`; do not clone oil-processing tutorials here.
-17. In a **`chemical-plant`** (assembling-machine), **`set_recipe`** `acid-neutralisation` when unlocked (`get_research` / `get_item`). Inputs: **calcite** item + **sulfuric-acid** fluid → output fluid **`steam`**. This recipe is **Vulcanus surface-conditioned** — off-planet it stays locked even if ingredients exist.
-18. For **water**, use a **separate** chemical-plant with **`set_recipe`** `steam-condensation` (steam → water). Do **not** assume the neutralisation outlet is already water — verify each machine’s fluidboxes.
-19. For **power**, pipe acid-neutralisation **steam** to **`steam-turbine`** (or **`steam-engine`** if turbines are still locked — confirm with **`get_research`** / **`get_item`**). MCP may omit steam temperature (#381); treat live fluid `name=steam` + consumer `status` as the verify path. Startup needs some other power (e.g. solar / engines already running) before electric inserters and chem plants can bootstrap the loop — verify with **`get_state`** / observe, do not invent a free battery.
+14. Sulfuric acid on Vulcanus comes from **acid geysers** (resource / pumpjack fluid — confirm entity and fluid names live via **`observe`** / **`get_item`**, not assumptions). Pipe acid with `fluid-pipe-networks`; do not clone oil-processing tutorials here.
+15. In a **`chemical-plant`** (assembling-machine), **`set_recipe`** `acid-neutralisation` when unlocked (`get_research` / `get_item`). Inputs: **calcite** item + **sulfuric-acid** fluid → output fluid **`steam`**. This recipe is **Vulcanus surface-conditioned** — off-planet it stays locked even if ingredients exist.
+16. For **water**, use a **separate** chemical-plant with **`set_recipe`** `steam-condensation` (steam → water). Do **not** assume the neutralisation outlet is already water — verify each machine’s fluidboxes.
+17. For **power**, pipe acid-neutralisation **steam** to **`steam-turbine`** (or **`steam-engine`** if turbines are still locked — confirm with **`get_research`** / **`get_item`**). MCP may omit steam temperature (#381); treat live fluid `name=steam` + consumer `status` as the verify path. Startup needs some other power (e.g. solar / engines already running) before electric inserters and chem plants can bootstrap the loop — verify with **`get_state`** / observe, do not invent a free battery.
 
 ### Vulcanus power quirks
 
-20. **Solar** on Vulcanus is much stronger than Nauvis (live prototype / wiki-scale fact: 4× Nauvis solar on the surface) — place **`solar-panel`** and verify production via observe / power consumers running; do not invent MW numbers.
-21. There is **no** ocean water for Nauvis-style offshore water pumps. Water is produced via acid-neutralisation → steam-condensation (above). Nauvis coast steam procedure stays in `power-poles-and-steam` (#403) — do not duplicate it for water shores here.
-22. Shared pole / belt / inserter / assembler how stays in surface-agnostic skills. This skill only documents Vulcanus-unique fluid sources, drills, foundry recipes, and acid-steam power.
+18. **Solar** on Vulcanus is much stronger than Nauvis (live prototype / wiki-scale fact: 4× Nauvis solar on the surface) — place **`solar-panel`** and verify production via observe / power consumers running; do not invent MW numbers.
+19. There is **no** ocean water for Nauvis-style offshore water pumps. Water is produced via acid-neutralisation → steam-condensation (above). Nauvis coast steam procedure stays in `power-poles-and-steam` (#403) — do not duplicate it for water shores here.
+20. Shared pole / belt / inserter / assembler / furnace+foundry how stays in surface-agnostic skills (`smelting-and-furnaces` for metallurgy). This skill only documents Vulcanus-unique fluid sources, drills, and acid-steam power.
 
 ## Errors
 
@@ -85,4 +83,4 @@ Optional: note a failed lava-shore facing or acid/steam pipe mistake in player a
 
 ## Out of scope
 
-Shared belts/inserters/pipes/steam/lab (other skills). Other planets’ unique skills. Goals / next steps / strategy. Invented fluid-write or demolisher MCP tools.
+Shared belts/inserters/pipes/steam/lab (other skills). Foundry/furnace smelting how (`smelting-and-furnaces`). Other planets’ unique skills. Goals / next steps / strategy. Invented fluid-write or demolisher MCP tools.

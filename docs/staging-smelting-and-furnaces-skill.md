@@ -11,8 +11,8 @@ When a local/PM session can reach ai-memory MCP, create that page with the body 
 
 # One parameterized smelting-and-furnaces skill
 
-**Decision:** Furnace place/power and furnace smelting ship as **one** OpenCode client skill (`smelting-and-furnaces`) parameterized by furnace `name`, `input`, and `product` (optional compose of `setup-mining-drill` for ore; electric power via `power-poles-and-steam`), not separate `smelt-in-stone-furnace` / `burner-*-plates` / `smelt-ore-to-plates` / `steel-and-furnaces` skills.
+**Decision:** Furnace place/power, furnace smelting, and **foundry metallurgy how** ship as **one** OpenCode client skill (`smelting-and-furnaces`) parameterized by machine `name`, `input`, `product`, and foundry `recipe` (optional compose of `setup-mining-drill` for ore; electric power via `power-poles-and-steam`; Vulcanus lava/calcite/acid surface facts stay in `vulcanus-unique-properties`), not separate `smelt-in-stone-furnace` / `burner-*-plates` / `smelt-ore-to-plates` / `steel-and-furnaces` skills.
 
-**Why:** Completes #182 smelting consolidation per consultant: iron/copper plates, steel-plate, brick, and furnace tiers reuse one how-only surface. Keeps skill-library growth linear with mechanics, not product or furnace-tier count.
+**Why:** Completes #182 smelting consolidation per consultant: iron/copper plates, steel-plate, brick, furnace tiers, and Vulcanus foundry casting/molten loops reuse one how-only surface. Keeps skill-library growth linear with mechanics, not product or machine-tier count.
 
-**Consequences:** Allowlists and callers rename once; remove the superseded skill dirs (no permanent wrappers). How-only — no goals or strategy in the skill body.
+**Consequences:** Allowlists and callers rename once; remove the superseded skill dirs (no permanent wrappers). `vulcanus-unique-properties` cross-links foundry how here and keeps lava-shore / calcite / tungsten / acid-steam uniqueness. How-only — no goals or strategy in the skill body.
