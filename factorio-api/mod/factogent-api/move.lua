@@ -209,18 +209,26 @@ function move.has_nearby_cliffs(character, surface)
   return false
 end
 
--- Rock-like simple-entity name (#642): huge-rock / big-rock / rock-* / *rock*.
+-- Rock-like name for simple-entity rocks (#642): exact / rock-* / *-rock / *-rock-*.
+-- Hyphen-bounded "rock" only — never bare substring (rejects rocket-silo / rocket-turret).
 function move.is_rock_like_name(name)
   if type(name) ~= "string" or name == "" then
     return false
   end
-  if name == "huge-rock" or name == "big-rock" then
+  if name == "huge-rock" or name == "big-rock" or name == "rock" then
     return true
   end
   if string.sub(name, 1, 5) == "rock-" then
     return true
   end
-  return string.find(name, "rock", 1, true) ~= nil
+  if string.sub(name, -5) == "-rock" then
+    return true
+  end
+  -- Mid-token (e.g. sand-rock-big); %-rock%- is not a substring of "rocket".
+  if string.find(name, "%-rock%-") then
+    return true
+  end
+  return false
 end
 
 -- Skip non-blockers for stuck naming (character, piles, ghosts, corpses/stumps, resources).
@@ -263,14 +271,13 @@ function move.stuck_entity_class(ent)
   if t == "cliff" then
     return "cliff"
   end
+  -- Rock class only on simple-entity(+owner/force) + rock-like name — not any
+  -- colliding entity whose name contains "rock" (would catch rocket-*).
   if (
     t == "simple-entity"
     or t == "simple-entity-with-owner"
     or t == "simple-entity-with-force"
   ) and move.is_rock_like_name(ent.name) then
-    return "rock"
-  end
-  if move.is_rock_like_name(ent.name) then
     return "rock"
   end
   return "other"

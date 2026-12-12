@@ -2501,6 +2501,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("function move.stuck_last_error", move_lua)
         self.assertIn("function move.format_stuck_error", move_lua)
         self.assertIn("function move.stuck_entity_class", move_lua)
+        self.assertIn("function move.is_rock_like_name", move_lua)
         self.assertIn('return "stuck (cliffs)"', move_lua)
         self.assertIn('"stuck ("', move_lua)
         self.assertIn('return "stuck"', move_lua)
@@ -2508,6 +2509,41 @@ class TestServer(unittest.TestCase):
         self.assertIn('class_key == "tree"', move_lua)
         self.assertIn('class_key == "rock"', move_lua)
         self.assertIn('class_key == "cliff"', move_lua)
+        # Rock matcher: hyphen-bounded only — not bare "rock" substring (rocket-*).
+        rock_fn = move_lua.find("function move.is_rock_like_name")
+        rock_end = move_lua.find("function move.stuck_skip_entity", rock_fn)
+        self.assertGreater(rock_end, rock_fn)
+        rock_body = move_lua[rock_fn:rock_end]
+        self.assertNotIn('string.find(name, "rock", 1, true)', rock_body)
+        self.assertIn('string.sub(name, 1, 5) == "rock-"', rock_body)
+        self.assertIn('string.sub(name, -5) == "-rock"', rock_body)
+        self.assertIn('%-rock%-', rock_body)
+        self.assertIn("rocket", rock_body.lower())
+
+        def _is_rock_like_name(name: str) -> bool:
+            """Mirror move.is_rock_like_name (hyphen-bounded; rejects rocket-*)."""
+            if name in ("huge-rock", "big-rock", "rock"):
+                return True
+            if name.startswith("rock-") or name.endswith("-rock"):
+                return True
+            return "-rock-" in name
+
+        self.assertTrue(_is_rock_like_name("huge-rock"))
+        self.assertTrue(_is_rock_like_name("big-rock"))
+        self.assertTrue(_is_rock_like_name("rock-huge"))
+        self.assertTrue(_is_rock_like_name("sand-rock-big"))
+        self.assertFalse(_is_rock_like_name("rocket-silo"))
+        self.assertFalse(_is_rock_like_name("rocket-turret"))
+        self.assertFalse(_is_rock_like_name("iron-chest"))
+        # Rock class only via simple-entity(+owner/force); no unrestricted name branch.
+        class_fn = move_lua.find("function move.stuck_entity_class")
+        class_end = move_lua.find("local STUCK_CLASS_PRIORITY", class_fn)
+        self.assertGreater(class_end, class_fn)
+        class_body = move_lua[class_fn:class_end]
+        self.assertEqual(class_body.count("move.is_rock_like_name"), 1)
+        self.assertIn('t == "simple-entity"', class_body)
+        self.assertIn("simple-entity-with-owner", class_body)
+        self.assertIn("simple-entity-with-force", class_body)
         # Type priority tree > rock > cliff > other (not nearest-wins alone).
         self.assertIn("STUCK_CLASS_PRIORITY", move_lua)
         self.assertIn("tree = 1", move_lua)
