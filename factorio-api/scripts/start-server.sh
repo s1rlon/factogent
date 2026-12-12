@@ -36,6 +36,19 @@ gen_password() {
   fi
 }
 
+gen_random_seed() {
+  # Random map seed in [2, 2^31-1] for play mode (#698). Not 0 — Factorio's
+  # "random" sentinel in map-gen JSON; not 1 — see map-gen-settings.dev.json.
+  # Modulo bias is negligible for a game seed (~2^-31 collision across creates).
+  local hex
+  if command -v openssl >/dev/null 2>&1; then
+    hex="$(openssl rand -hex 4)"
+  else
+    hex="$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  fi
+  echo $(( 16#$hex % 2147483646 + 2 ))
+}
+
 mkdir -p "$CACHE/saves"
 
 if [[ ! -x "$FACTORIO/bin/x64/factorio" ]]; then
@@ -118,8 +131,18 @@ if [[ ! -f "$SAVE" ]]; then
     log "missing map-gen settings at $MAP_GEN_SETTINGS"
     exit 1
   fi
-  # Peaceful biters + fixed seed for all demos/tests until combat (#97). Applies only at --create.
-  log "creating save $SAVE (peaceful_mode + seed=${MAP_GEN_SEED} from map-gen-settings.dev.json)"
+  # Seed resolution at --create only (#698): explicit FACTOGENT_MAP_GEN_SEED wins;
+  # play mode (FACTOGENT_PLAY=1 — consultant-joinable launches) generates a random
+  # seed; QA/dev default stays fixed. Peaceful biters until combat (#97). Resume
+  # never reaches here — Factorio bakes the seed into the map.
+  if [[ -n "${FACTOGENT_MAP_GEN_SEED:-}" ]]; then
+    log "creating save $SAVE (peaceful_mode + seed=${MAP_GEN_SEED} from FACTOGENT_MAP_GEN_SEED)"
+  elif [[ "${FACTOGENT_PLAY:-}" == "1" ]]; then
+    MAP_GEN_SEED="$(gen_random_seed)"
+    log "creating save $SAVE (play mode: peaceful_mode + random seed=${MAP_GEN_SEED})"
+  else
+    log "creating save $SAVE (peaceful_mode + seed=${MAP_GEN_SEED} from map-gen-settings.dev.json)"
+  fi
   "$FACTORIO/bin/x64/factorio" \
     --mod-directory "$MOD_DIR" \
     --map-gen-settings "$MAP_GEN_SETTINGS" \
