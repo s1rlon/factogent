@@ -22,6 +22,7 @@ Run **every** `docker compose` command (`up`, `down`, `logs`, `ps`, …) from th
 | Mount | Purpose |
 |---|---|
 | Named volume `factogent-data` → `/factorio/data` | `saves/agent.zip`, rendered `server-settings.json`, `rcon.password` (mode 600), console log |
+| Host `${RUN_DATA_DIR:-./run-data}` → `/factorio/run-data` (bind mount; optional `.env` knob — see `.env.example`) | `map-seed` sidecar the entrypoint writes at save create — **host-readable by design** so an MCP on the docker host reports it via `FACTOGENT_SEED_FILE` (#703). Survives `docker volume rm` — wipe parity below |
 | `../mod` → `/factorio/mods` (read-only) | `mod-list.json` + `factogent-api`; DLC mods come from the headless image |
 | `../map-gen-settings.dev.json` (read-only) | Peaceful map-gen + fixed **`seed` `284042001`**; used only when creating the save |
 
@@ -52,6 +53,8 @@ docker compose down
 docker volume rm compose_factogent-data   # name may be prefixed by the project directory
 docker compose up -d --build
 ```
+
+**Seed sidecar wipe parity (#703):** the bind-mounted run-data dir **survives** `docker volume rm` — a full world wipe also removes `${RUN_DATA_DIR}` (at minimum `map-seed`) so `ping` returns to `seed: null` until the next create. A subsequent `up` recreates the save and rewrites the sidecar (self-heals), but until then ping would report the stale seed.
 
 Alternatively, with the stack stopped, delete only `saves/agent.zip` (and `_autosave*.zip`) inside the volume and `up` again so create-if-absent runs. Destructive for demo hosts — prefer volume wipe when the whole data dir can go. Local/Cloud headless QA uses `factorio-api/scripts/reset-qa-world.sh` / `FACTOGENT_FRESH_SAVE=1` instead of Compose `down -v`.
 

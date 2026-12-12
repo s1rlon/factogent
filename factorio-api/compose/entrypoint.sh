@@ -6,6 +6,12 @@ set -euo pipefail
 
 FACTORIO_BIN="${FACTORIO_BIN:-/opt/factorio/bin/x64/factorio}"
 DATA_DIR="${DATA_DIR:-/factorio/data}"
+# Run-data dir for the ping seed sidecar (#703). One name, two sides of the same
+# bind mount: docker-compose.yml interpolates ${RUN_DATA_DIR:-./run-data} on the
+# HOST (mount source, .env knob) while this default is the CONTAINER-side mount
+# target. Compose does not pass RUN_DATA_DIR into the container env, so the two
+# uses never collide; the host-readable mount is the docker-host-MCP route.
+RUN_DATA_DIR="${RUN_DATA_DIR:-/factorio/run-data}"
 MOD_DIR="${MOD_DIR:-/factorio/mods}"
 MAP_GEN_SETTINGS="${MAP_GEN_SETTINGS:-/factorio/map-gen-settings.dev.json}"
 # Must match map-gen-settings.dev.json "seed" (CLI overrides JSON). Not 1 — see that file.
@@ -75,6 +81,12 @@ if [[ ! -f "$SAVE" ]]; then
     --map-gen-settings "$MAP_GEN_SETTINGS" \
     --map-gen-seed "$MAP_GEN_SEED" \
     --create "$SAVE"
+  # Compose parity with start-server.sh (#703): record the create's seed in the
+  # bind-mounted run-data dir so an MCP on the docker host can report it via
+  # FACTOGENT_SEED_FILE. Fixed seed only — compose has no play mode (separate
+  # follow-up); FACTOGENT_PLAY is deliberately ignored. Resume untouched.
+  mkdir -p "$RUN_DATA_DIR"
+  printf '%s\n' "$MAP_GEN_SEED" >"$RUN_DATA_DIR/map-seed"
 else
   log "using existing save $SAVE (map-gen changes need wipe of the data volume to apply)"
 fi

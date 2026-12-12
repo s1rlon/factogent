@@ -53,8 +53,24 @@ Env (same as `factorio-api`):
 | `FACTOGENT_ANNOUNCE` | unset/`0` (off) for bare Python / Offline CI. Set to `1` to print write-tool calls into Factorio chat via `factogent.announce` (`[factogent] <tool> <args>`). Silent for `ping` / `get_state` / `observe*` / heavy reads. OpenCode local MCP configs set `environment.FACTOGENT_ANNOUNCE=1` ([#356](https://github.com/s1rlon/factogent/issues/356)); restart the MCP process after config changes. |
 | `FACTOGENT_TRACE_LOG` | unset/`0` (off) for bare Python / Offline CI. Set to `1` to append one redacted, bounded UTF-8 JSONL line per `tools/call` to `<repo-root>/.cache/mcp-events.jsonl`, or pass an explicit file path (relative paths resolve against `cwd`). Human-only observability (zero agent visibility / no MCP tool; write errors log a warning and never fail tool calls). OpenCode local MCP configs set `environment.FACTOGENT_TRACE_LOG=1` ([#482](https://github.com/s1rlon/factogent/issues/482)); restart the MCP process after config changes. |
 | `FACTOGENT_LOG_LEVEL` | `WARNING` (logs → stderr only) |
+| `FACTOGENT_SEED_FILE` | unset — explicit path to the launcher-recorded seed sidecar (e.g. compose run-data on a docker host: `<host run-data>/map-seed`). Wins over `FACTOGENT_CACHE` (#703). |
+| `FACTOGENT_CACHE` | `<repo>/.cache` — default seed-sidecar location `<cache>/map-seed`, the path `start-server.sh` / compose entrypoint write at create (#703). |
 
 Stdout is JSON-RPC only. Logs go to stderr.
+
+## Ping seed source + topology (#703)
+
+`ping` reports `seed` + `seed_source: "launcher-recorded"` from a sidecar the **launcher** writes at save create (Factorio 2.1 exposes no Lua path to the seed; console `/seed` disables achievements — never used). One rule: `FACTOGENT_SEED_FILE` wins, else `${FACTOGENT_CACHE:-<repo>/.cache}/map-seed`. Missing/malformed/unreadable → `seed: null`, `seed_source: null` — honest unknown, never invented.
+
+Session types per [`pm/skills/start-factorio-session/SKILL.md`](../pm/skills/start-factorio-session/SKILL.md) (the SoT for session types):
+
+| Session type | Where MCP/harness runs | Seed source | `ping.seed` |
+|---|---|---|---|
+| **A / C** — QA milestone-run / per-feature (local `start-server.sh`) | co-located with the launcher (LXC / repo host) | `$CACHE/map-seed` (default path, no config) | recorded seed (null before first create) |
+| **B** — live observe / join-and-watch (dedicated LAN **Compose** host) | **canonical: operator machine** over LAN RCON | none — no filesystem route into the container | **null — expected and honest, not a bug** |
+| **B** — same compose world | **on the docker host itself** | entrypoint → `/factorio/run-data/map-seed` = host `${RUN_DATA_DIR}/map-seed` (bind mount) | recorded seed with `FACTOGENT_SEED_FILE=<host run-data>/map-seed` |
+
+The type-B operator-machine **null** is by design: the MCP runs where the harness runs. An HTTP seed publisher (third-machine route) is future / out-of-scope.
 
 ## Tools
 
@@ -62,7 +78,7 @@ OpenCode exposes them as `factorio_<tool>` (`<server>_<tool>`).
 
 | Tool | Input | Result |
 |---|---|---|
-| `ping` | — | compact JSON `{"ok":"pong","mcp_version":"<SERVER_INFO.version>","mod_version":"<loaded factogent-api>"}` — `mcp_version` = **running** MCP process; `mod_version` = Factorio-loaded mod (`script.active_mods`, not a Python re-read of `info.json`). Plain-`pong` mods → `mod_version: null` (QA drift). When RCON is unreachable, still **succeeds** with `mcp_version`, `mod_version: null`, and `rcon: "not connected"` (no hang / no `isError` — [#335](https://github.com/s1rlon/factogent/issues/335)). Ping does not hard-fail on pin mismatch. |
+| `ping` | — | compact JSON `{"ok":"pong","mcp_version":"<SERVER_INFO.version>","mod_version":"<loaded factogent-api>"}` — `mcp_version` = **running** MCP process; `mod_version` = Factorio-loaded mod (`script.active_mods`, not a Python re-read of `info.json`). Plain-`pong` mods → `mod_version: null` (QA drift). When RCON is unreachable, still **succeeds** with `mcp_version`, `mod_version: null`, and `rcon: "not connected"` (no hang / no `isError` — [#335](https://github.com/s1rlon/factogent/issues/335)). Every success path also carries `seed` + `seed_source` (int\|null / str\|null): the **launcher-recorded** sidecar seed (`FACTOGENT_SEED_FILE`, else `FACTOGENT_CACHE`/map-seed) — null when absent/malformed/**no filesystem route**; provenance of the last create, **not live game truth**, never console-read (#703; topology: [Ping seed source + topology](#ping-seed-source--topology-703)). Ping does not hard-fail on pin mismatch. |
 | `get_state` | — | compact JSON (`tick`, `speed`, `surface_count`, `player_count`, `forces`, optional capped `agent`) |
 | `get_inventory` | — | `{ok, unit_number, tick, inventories}` **full** five character inventories (every stack) or `isError` — not the capped `get_state` snippet |
 | `get_entity_inventory` | `x`, `y` (required); optional `name`, `surface` | `{ok, name, position, unit_number, tick, inventories}` with present `fuel`/`input`/`output` or `isError` — **charted FoW-only** (map-range / cross-surface); deny `uncharted`; no spawn; no `module` |

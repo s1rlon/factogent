@@ -563,6 +563,28 @@ class TestLive(unittest.TestCase):
             self.assertEqual(ping_body["ok"], "pong")
             self.assertEqual(ping_body["mcp_version"], version_pins()["mcp"])
             self.assertEqual(ping_body["mod_version"], version_pins()["mod"])
+            # Seed sidecar fields (#703): present on every success path; types
+            # int|null / str|null; consistent with the configured sidecar when
+            # present. Read-only — no console command (achievements).
+            self.assertIn("seed", ping_body)
+            self.assertIn("seed_source", ping_body)
+            seed = ping_body["seed"]
+            self.assertTrue(seed is None or isinstance(seed, int), ping_body)
+            self.assertEqual(
+                ping_body["seed_source"],
+                "launcher-recorded" if seed is not None else None,
+            )
+            seed_file = os.environ.get("FACTOGENT_SEED_FILE", "").strip()
+            if not seed_file:
+                cache = os.environ.get("FACTOGENT_CACHE", "").strip()
+                base = cache or os.path.join(str(ROOT), ".cache")
+                seed_file = os.path.join(base, "map-seed")
+            try:
+                with open(seed_file, encoding="utf-8") as fh:
+                    recorded = int(fh.read().strip())
+            except (OSError, ValueError):
+                recorded = None
+            self.assertEqual(seed, recorded, "ping seed disagrees with sidecar file")
             state = session.request("tools/call", {"name": "get_state", "arguments": {}})
             self.assertFalse(state["result"].get("isError", False))
             self.assertIsInstance(json.loads(state["result"]["content"][0]["text"])["tick"], int)

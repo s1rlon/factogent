@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
+from pathlib import Path
 from typing import Any
 
 from mcp_constants import (
@@ -32,6 +34,7 @@ from mcp_rcon import (
 __all__ = [
     "ACTION_TOOLS",
     "tool_result",
+    "read_recorded_seed",
     "ping_success_payload",
     "ping_ok",
     "decode_ping_result",
@@ -56,6 +59,28 @@ def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
+def read_recorded_seed() -> int | None:
+    """Launcher-recorded map seed from the sidecar file (#703), or None.
+
+    One rule: ``FACTOGENT_SEED_FILE`` wins; else ``${FACTOGENT_CACHE:-<repo>/.cache}/map-seed``
+    (the start-server.sh default path). Any OSError/ValueError (missing,
+    unreadable, malformed) → None — never invented, never console-read, never
+    an RCON touch. The sidecar records the seed of the **last create**; it is
+    provenance, not live game truth.
+    """
+    override = os.environ.get("FACTOGENT_SEED_FILE", "").strip()
+    if override:
+        path = Path(override)
+    else:
+        cache = os.environ.get("FACTOGENT_CACHE", "").strip()
+        base = Path(cache) if cache else Path(__file__).resolve().parent.parent / ".cache"
+        path = base / "map-seed"
+    try:
+        return int(path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+
+
 def ping_success_payload(
     mod_version: str | None = None,
     *,
@@ -66,11 +91,17 @@ def ping_success_payload(
     Plain-`pong` compat (#224/#266): omit mod_version or pass None → JSON null so QA
     treats missing loaded-mod identity as a blocking drift finding when RCON worked.
     RCON-down path (#335): pass rcon=RCON_NOT_CONNECTED; still ok=pong + mcp_version.
+    Every success path also carries seed + seed_source (#703): the launcher-recorded
+    sidecar seed when present, else null/null — this one construction site covers
+    plain-pong, JSON-pong, and the RCON-down path. Ping never hard-fails on the sidecar.
     """
+    seed = read_recorded_seed()
     body: dict[str, Any] = {
         "ok": "pong",
         "mcp_version": str(SERVER_INFO["version"]),
         "mod_version": mod_version,
+        "seed": seed,
+        "seed_source": "launcher-recorded" if seed is not None else None,
     }
     if rcon is not None:
         body["rcon"] = rcon
