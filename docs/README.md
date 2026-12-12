@@ -13,6 +13,7 @@ How this project works, end to end. Start here.
 | [milestones.md](milestones.md) | Play-capability milestone ladder (bootstrap → Nauvis exit → Space Age victory) |
 | [architecture.md](architecture.md) | Player harness (local Factorio MCP + `player/`), control style, planned tools |
 | [factorio-api.md](factorio-api.md) | Game bridge (Lua mod + RCON client) |
+| [factorio-lua-api.md](factorio-lua-api.md) | **Factorio 2.x Lua API URL map** (`lua-api.factorio.com/latest/` classes, concepts, defines, JSON schemas, 2.1 gotchas) |
 | [operations.md](operations.md) | Install Factorio, run the dev server, smoke tests |
 | [cursor-cloud.md](cursor-cloud.md) | Cursor Cloud env (`.cursor/`), secrets, **no ai-memory** |
 | [process.md](process.md) | Conventional commits, Issues board, privacy |

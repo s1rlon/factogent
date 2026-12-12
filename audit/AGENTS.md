@@ -19,6 +19,10 @@ Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`
 - **Local** (memory MCP reachable): **read** `decisions/` as evidence of *why* (verify against the tree). Do not write findings to memory.
 - **Cloud:** skip memory tools; verify against **git docs / staging / GitHub Issues** only. Tree findings go to **GitHub Issues**; plan signoff goes on the **plan PR**. **Never** wire or tunnel ai-memory MCP to the LAN.
 
+## Factorio Lua API reference
+
+Official docs entry point: <https://lua-api.factorio.com/latest/> — the source of truth for Factorio 2.x Lua API facts (object methods, fields, signatures, enums, `defines.*`). URL map (which page/JSON to fetch for what): [`../docs/factorio-lua-api.md`](../docs/factorio-lua-api.md). Verify engine/API claims in plans and tree audits against the official docs there; never accept API shapes from memory.
+
 Related roles (not this contract):
 
 - PR-diff pre-merge review → [`../review/AGENTS.md`](../review/AGENTS.md)
