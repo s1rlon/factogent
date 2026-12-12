@@ -742,7 +742,7 @@ TOOLS: list[dict[str, Any]] = [
             "2.1 flow statistics: produced_per_sec / consumed_per_sec for "
             "the window (5s/1m/10m/1h, default 1m) plus cumulative "
             "produced_total / consumed_total. Filter by exact name, "
-            "prototype type (e.g. 'tool' for science packs), and/or "
+            "prototype type (e.g. 'item' for science packs), and/or "
             "case-sensitive prefix (AND across keys, including name); "
             "surface 'all' (default) sums every "
             "surface or name one. include_zero (default false) keeps "
@@ -767,7 +767,7 @@ TOOLS: list[dict[str, Any]] = [
                     **_STRING_OR_STRING_ARRAY,
                     "description": (
                         "LuaItemPrototype.type filter (string or short "
-                        "array, OR within key; e.g. 'tool' for science "
+                        "array, OR within key; e.g. 'item' for science "
                         "packs)."
                     ),
                 },
