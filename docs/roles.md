@@ -56,12 +56,12 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 3. Current `main` + active `docs/plans/<n>-<slug>.md`
 4. Root [`../AGENTS.md`](../AGENTS.md) + relevant `docs/`
 
-**Done when:** finding Issues (if any) + plan signoff Issue posted on GitHub (`SIGNOFF` or `REQUEST CHANGES`); play-touching plans/impls checked for **Player skills**; full-project audits also include skills coherence findings when assigned.
+**Done when:** tree finding Issues (if any) filed + plan signoff posted on the **plan PR** (`gh pr review --approve` / `--request-changes` with `SIGNOFF` or `REQUEST CHANGES`, never a separate signoff Issue); play-touching plans/impls checked for **Player skills**; full-project audits also include skills coherence findings when assigned.
 
 ### Implementor
 
 1. [`../implement/AGENTS.md`](../implement/AGENTS.md)
-2. Signed `docs/plans/<n>-<slug>.md` + the signoff Issue (`Plan signoff: SIGNOFF`)
+2. Signed `docs/plans/<n>-<slug>.md` + its plan PR review showing `Plan signoff: SIGNOFF`
 3. Touched tool docs / [`architecture.md`](architecture.md); **harness branch:** local → **read** relevant `decisions/`; cloud → git/Issues only + stage *why* for PM ([`memory.md`](memory.md))
 
 **Done when:** PR opened that matches the plan, docs updated for any behavior change, planned **Player skills** updates shipped in the same PR (or only the plan-named follow-up Issue), size still reviewable, handed to reviewer. **No merge.** Do not journal the impl into memory.

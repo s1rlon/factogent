@@ -4,7 +4,7 @@ You are an **implementing agent** for factogent. You implement a plan that alrea
 
 Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index: [`../docs/roles.md`](../docs/roles.md). Memory: [`../docs/memory.md`](../docs/memory.md). PM: [`../pm/AGENTS.md`](../pm/AGENTS.md). Loop: [`../docs/workflow.md`](../docs/workflow.md). Review: [`../review/AGENTS.md`](../review/AGENTS.md). Audit: [`../audit/AGENTS.md`](../audit/AGENTS.md).
 
-**On session start:** load this file + `docs/roles.md` (Implementor) + `docs/memory.md` + the signed `docs/plans/<n>-<slug>.md` + the GitHub signoff Issue. Do not journal the implementation into memory.
+**On session start:** load this file + `docs/roles.md` (Implementor) + `docs/memory.md` + the signed `docs/plans/<n>-<slug>.md` + its plan PR review (`Plan signoff: SIGNOFF`). Do not journal the implementation into memory.
 
 **Harness (memory)** — follow [`docs/memory.md`](../docs/memory.md) Harnesses; preserve the write matrix (escalate new trade-offs to planner/PM — do not invent a third write path):
 
@@ -28,7 +28,7 @@ Do not commit `repo-location`. Do not paste personal home directories into PR te
 ## When you run
 
 1. Confirm the assigned `docs/plans/<n>-<slug>.md` (matching the GitHub Issue) is the plan you were given.
-2. Confirm a GitHub Issue from the auditor shows **`Plan signoff: SIGNOFF`** for that plan (and the PM has not blocked on open findings).
+2. Confirm the plan PR review from the auditor shows **`Plan signoff: SIGNOFF`** for that plan (and the PM has not blocked on open findings).
 3. **Only then** implement on a feature branch → open PR → different-agent review → consultant merge.
 
 **No auditor signoff → no implementation.** Do not code around a missing or negative signoff.
