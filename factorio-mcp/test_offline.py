@@ -242,7 +242,7 @@ class TestServer(unittest.TestCase):
             self.assertFalse(get_item_schema.get("additionalProperties", True))
             self.assertEqual(
                 set(get_item_schema["properties"].keys()),
-                {"name", "filter", "prefix", "offset", "limit"},
+                {"name", "filter", "type", "prefix", "offset", "limit"},
             )
             item_filter = get_item_schema["properties"]["filter"]
             self.assertIn("oneOf", item_filter)
@@ -1623,6 +1623,8 @@ class TestServer(unittest.TestCase):
         )
         self.assertIn("type = iproto.type", item_lua)
         self.assertIn("place_result_type", item_lua)
+        self.assertIn("normalize_types", item_lua)
+        self.assertIn("type_set", item_lua)
         # hand_craftable must not be gated on recipe enabled/unlocked state (#692).
         self.assertIsNone(
             re.search(
