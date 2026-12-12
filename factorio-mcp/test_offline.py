@@ -1241,7 +1241,7 @@ class TestServer(unittest.TestCase):
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         skill_smelt = (
-            ROOT / "skill-library" / "smelt-ore-to-plates" / "SKILL.md"
+            ROOT / "skill-library" / "smelting-and-furnaces" / "SKILL.md"
         ).read_text(encoding="utf-8")
         self.assertIn("omit = all available", docs_api)
         self.assertIn("#523", docs_api)

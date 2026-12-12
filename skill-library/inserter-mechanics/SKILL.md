@@ -29,7 +29,7 @@ Need an inserter handoff between machines, chests, and/or belts — including bu
 7. **Insertion limits (live stop)** — inserters do **not** always fill the whole destination. Fuel targets (furnaces, boilers, burner machines, …) typically stop around a small fuel buffer; recipe machines and labs stop after a short craft/research buffer. **Poll** destination inventories; if flow stalls with items still on the belt, check whether the destination already holds its automatic limit (or is full / wrong item) before re-placing.
 8. **Chest stop** — inserters stop when the destination cannot accept more (full inventory or blocked slots). There is **no** MCP chest-slot-limit control yet — treat fullness as a live **`get_entity_inventory`** / observe fact, not a GUI action.
 
-Cross-link fuel **`insert`** patterns from `setup-mining-drill` / `smelt-ore-to-plates` without duplicating plate loops. Do **not** mint `burner-inserter-*` or per-tier tip skill IDs.
+Cross-link fuel **`insert`** patterns from `setup-mining-drill` / `smelting-and-furnaces` without duplicating plate loops. Do **not** mint `burner-inserter-*` or per-tier tip skill IDs.
 
 ## Errors
 

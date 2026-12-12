@@ -73,4 +73,4 @@ Optional: note a failed machine/recipe pairing in player ai-memory (`player` / `
 
 ## Out of scope
 
-Goals / which science or silo step is next. Crude extraction and basic refining how (`oil-processing-basics`). Pipe topology tutorials (`fluid-pipe-networks`). Science-pack assembly (`science-pack-crafting`). Steel/furnace smelting (`steel-and-furnaces`). Rocket silo / launch (`rocket-silo-and-launch`). Planet-unique recipes (surface-unique skills).
+Goals / which science or silo step is next. Crude extraction and basic refining how (`oil-processing-basics`). Pipe topology tutorials (`fluid-pipe-networks`). Science-pack assembly (`science-pack-crafting`). Steel/furnace smelting (`smelting-and-furnaces`). Rocket silo / launch (`rocket-silo-and-launch`). Planet-unique recipes (surface-unique skills).

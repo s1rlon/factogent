@@ -26,7 +26,7 @@ Extend read-only **`get_item`** so every **fuel** item row carries sparse protot
 | `get_state.agent.inventory` ([`agent.inventory_summary`](../../factorio-api/mod/factogent-api/agent.lua)) | **Missing.** Capped `{name, count}` only. |
 | `observe` / `observe_counts` | **Missing.** May show entity `status: "no_fuel"`; item-on-ground `stack.{name,count}`; no prototype MJ. |
 | MCP `get_item` description ([`mcp_constants.py`](../../factorio-mcp/mcp_constants.py)) | Lists place/recipe/`move_speed`/`orientation` — **no** fuel. Filters: `unlocked` / `locked` / `placeable` / `hand-craftable` only. |
-| Skills | Qualitative (“prefer coal when wood is scarce”) in `setup-mining-drill`, `smelt-ore-to-plates`, `inserter-mechanics`, `power-poles-and-steam`, `steel-and-furnaces`. **No** MJ numbers; **no** “compare via `get_item`”. |
+| Skills | Qualitative (“prefer coal when wood is scarce”) in `setup-mining-drill`, `smelting-and-furnaces`, `inserter-mechanics`, `power-poles-and-steam`. **No** MJ numbers; **no** “compare via `get_item`”. |
 
 **Root cause:** catalog never remotes `LuaItemPrototype.fuel_value` / `fuel_categories` / `burnt_result`. Live inventories correctly stay count-only; energy belongs on the prototype browser.
 
@@ -106,10 +106,9 @@ Ship in the **same** implement PR (how-only; surface-agnostic):
 | Skill | Update |
 |---|---|
 | `setup-mining-drill` | Teach: when choosing among held fuels, **`get_item`** each candidate and compare **`fuel.value_mj`** (coal usually beats wood on vanilla — verify live, do not hardcode). Keep insert/`fuel` key mechanics. |
-| `smelt-ore-to-plates` | Same compare note for furnace fuel choice. |
+| `smelting-and-furnaces` | Same compare note for burner furnace fuel choice. |
 | `inserter-mechanics` | Replace bare “prefer coal when wood is scarce” with compare-via-`get_item` (still allow scarcity/availability as a live inventory check). |
 | `power-poles-and-steam` | Boiler fuel: same `get_item` compare before `insert` `fuel`. |
-| `steel-and-furnaces` | Same one-liner for burner furnace fuel. |
 
 Do **not** invent a new `fuel-energy` skill ID. Allowlist/README: only touch if a skill ID changes (it should not). N/A for observe/move skills.
 

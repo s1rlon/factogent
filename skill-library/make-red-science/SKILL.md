@@ -11,7 +11,7 @@ Hold ≥1 **`automation-science-pack`**. Hand-craft is OK once the recipe is **f
 
 | Param | Meaning |
 |---|---|
-| plates | Need enough `iron-plate` + `copper-plate` (compose **`smelt-ore-to-plates`** when short). |
+| plates | Need enough `iron-plate` + `copper-plate` (compose **`smelting-and-furnaces`** when short). |
 | pack | Target item — `automation-science-pack` (confirm live via **`get_item`**). |
 
 ## When
@@ -21,7 +21,7 @@ Need red science packs in character inventory and the pack recipe may still be l
 ## Workflow
 
 1. **`get_inventory`** — need enough `iron-plate` + `copper-plate` for unlock crafts and the pack (prefer full inventory). Never invent.
-2. Missing plates → **`smelt-ore-to-plates`** (`ore=iron-ore`/`product=iron-plate` or `ore=copper-ore`/`product=copper-plate`). Smelting enough plates also advances early **`research_trigger`** techs (`steam-power`, `electronics`) — those complete **instantly** when their trigger is met; no **`set_research`**.
+2. Missing plates → **`smelting-and-furnaces`** (`input=iron-ore`/`product=iron-plate` or `input=copper-ore`/`product=copper-plate`; `name=stone-furnace`). Smelting enough plates also advances early **`research_trigger`** techs (`steam-power`, `electronics`) — those complete **instantly** when their trigger is met; no **`set_research`**.
 3. **`craft`** `automation-science-pack`. Prefer **plates-only** once unlocked — the engine autocrafts `iron-gear-wheel` intermediates (`allow_intermediates`; general hand-craft how → **`hand-craft`**). Do **not** treat `iron-stick` as an early probe (it stays locked mid-game).
 4. If craft returns **`recipe locked`**: after `electronics`, craft `copper-cable` → `electronic-circuit` → gears / `transport-belt` as needed → craft a **`lab` item** (holding/completing the item meets tech `automation-science-pack`’s **`research_trigger`** and researches it instantly — confirm with **`get_research`**; never `set_research` that tech). Then retry pack craft. Poll **`get_craft_queue`** / **`get_inventory`**.
 5. Confirm pack in main via **`get_inventory`**.
@@ -33,8 +33,8 @@ Vanilla ids: `copper-cable`, `electronic-circuit`, `iron-gear-wheel`, `transport
 | MCP / mod text | What to do |
 |---|---|
 | `recipe locked` | Force recipe disabled — unlock via 2.1 trigger path (craft `lab` after `electronics`), not by gathering more of the same ingredients |
-| `not hand-craftable` | Furnace/smelting (or other non-hand) recipe name — use **`smelt-ore-to-plates`** |
-| `missing ingredients` | Recipe enabled + hand-craftable but inventory short — gather via **`smelt-ore-to-plates`** |
+| `not hand-craftable` | Furnace/smelting (or other non-hand) recipe name — use **`smelting-and-furnaces`** |
+| `missing ingredients` | Recipe enabled + hand-craftable but inventory short — gather via **`smelting-and-furnaces`** |
 | `unknown recipe` / `bad arguments` | Wrong id / args |
 
 No same-tick assumptions.
