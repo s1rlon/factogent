@@ -12,7 +12,7 @@ Place and run a **furnace** (any vanilla furnace tier) and smelt **`steel-plate`
 | Param | Meaning |
 |---|---|
 | `name` | Furnace item / entity id — confirm live via **`get_item`** (`stone-furnace`, `steel-furnace`, `electric-furnace`, …). |
-| product | Smelt product to take — this skill’s primary product is `steel-plate` (input `iron-plate`). Early ore→plate loops stay in `smelt-in-stone-furnace` / plate skills. |
+| product | Smelt product to take — this skill’s primary product is `steel-plate` (input `iron-plate`). Early ore→plate loops stay in **`smelt-ore-to-plates`**. |
 
 ## When
 
@@ -26,13 +26,13 @@ Need a furnace placed or powered, or need `steel-plate` from held / available `i
 4. **Clear footprint** — compose **`coordinates-and-terrain`**: furnaces are usually **even 2×2** — **`place` `x,y` is the integer entity center**, not the NW tile. **`observe`** / **`move`** within build distance but stand **outside** the pad; leave space matching live **`tile_width`/`tile_height`**. Avoid **living** trees, rocks, water, and existing machines. Felled-tree `*-stump` corpses (**`chop-tree`**) are **buildable** and do **not** block **`place`**. Poll **`get_state.agent.position`** / `moving` until settled.
 5. **`place`** `name=<name>` (item-cost). Confirm player-force furnace via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count).
 6. **Power the furnace:**
-   - **Burner** (`stone-furnace`, `steel-furnace`, …) — **`insert`** fuel (`inventory`: `fuel`, `item`: `wood` or `coal`). Omit `count` dumps all held fuel (≤1000); pass explicit `count` when sharing across burners. Prefer coal when wood is scarce. Confirm with **`get_entity_inventory`**. Cross-link fuel patterns from `smelt-in-stone-furnace` without rewriting the ore→plate loop.
+   - **Burner** (`stone-furnace`, `steel-furnace`, …) — **`insert`** fuel (`inventory`: `fuel`, `item`: `wood` or `coal`). Omit `count` dumps all held fuel (≤1000); pass explicit `count` when sharing across burners. Prefer coal when wood is scarce. Confirm with **`get_entity_inventory`**. Cross-link fuel patterns from **`smelt-ore-to-plates`** without rewriting the ore→plate loop.
    - **Electric** (`electric-furnace`) — needs electricity; **no** fuel `insert`. Compose skill **`power-poles-and-steam`** (steam island + poles) so the furnace shares a live electric network with a generator. Do **not** duplicate steam/pole place steps here; do **not** invent free power.
 7. **Load input** — **`insert`** `item=iron-plate`, `inventory=input` (for steel). Furnaces auto-pick the smelting recipe from input — there is **no** furnace **`set_recipe`**. Never `insert` into furnace `output` — crafter output is take-only (`cannot insert`).
 8. **Poll** — **`get_entity_inventory`** (and optionally **`observe_counts`**) until `output` has `steel-plate`. Furnaces are real-time; do not assume same-tick products. Bound the wait; if empty after a long poll, check fuel/power/input and reload.
 9. **`take`** `steel-plate` from `output` into character main — omit `count` to take all available plates (capped at 1000).
 
-Cross-link early iron/copper plate loops to `smelt-in-stone-furnace` / `burner-iron-plates` / `burner-copper-plates`. Cross-link electric power to **`power-poles-and-steam`** only — no nested steam tutorial in this skill.
+Cross-link early iron/copper plate loops to **`smelt-ore-to-plates`**. Cross-link electric power to **`power-poles-and-steam`** only — no nested steam tutorial in this skill.
 
 ## Errors
 
@@ -54,4 +54,4 @@ Optional: note a failed place tile or power gap in player ai-memory (`player` / 
 
 ## Out of scope
 
-Ore→`iron-plate` / `copper-plate` burner loops (existing plate / `smelt-in-stone-furnace` skills). Steam island / pole construction details (`power-poles-and-steam`). Assembler `set_recipe` (#253). Belt/inserter feed lines (`machine-to-machine-feed` / inserter / belt skills). Foundry or planet-unique smelting (surface-unique skills).
+Ore→`iron-plate` / `copper-plate` loops (`smelt-ore-to-plates`). Steam island / pole construction details (`power-poles-and-steam`). Assembler `set_recipe` (#253). Belt/inserter feed lines (`machine-to-machine-feed` / inserter / belt skills). Foundry or planet-unique smelting (surface-unique skills).

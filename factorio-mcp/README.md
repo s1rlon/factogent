@@ -203,7 +203,7 @@ Exit `0` only when `assembling-machine-placed` passes (and prior milestones incl
 
 ## Red science smoke (#13 / #227)
 
-No-LLM proof of the local phase-0 gate (compose existing MCP tools; OpenCode skills `burner-copper-plates` / `make-red-science` are not MCP tools):
+No-LLM proof of the local phase-0 gate (compose existing MCP tools; OpenCode skills `smelt-ore-to-plates` / `make-red-science` are not MCP tools):
 
 ```text
 ensure iron + copper plates (2.1 trigger counts)

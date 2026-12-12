@@ -15,4 +15,4 @@ When a local/PM session can reach ai-memory MCP, create that page with the body 
 
 **Why:** Consultant (#182): skills felt too entity-specific; electric and later drills should reuse the same how-only surface. Keeps skill-library growth linear with mechanics, not entity count.
 
-**Consequences:** Allowlists and callers must rename once; plate skills pass `entity=burner-mining-drill` until a later consolidation; electric use still needs real power in-world (no cheat). Ground-dump stall + belt/chest (not furnace) cover guidance from #263 stays in the skill body.
+**Consequences:** Allowlists and callers must rename once; plate path composes `setup-mining-drill` with `entity=burner-mining-drill` via `smelt-ore-to-plates` (#182 remainder); electric use still needs real power in-world (no cheat). Ground-dump stall + belt/chest (not furnace) cover guidance from #263 stays in the skill body.

@@ -61,4 +61,4 @@ Optional: note failed craft sequences in player ai-memory (`player` / `session1`
 
 ## Out of scope
 
-Goals / what to craft next (SI / `goal-stack`). Assembler / chem plant production (`craft-place-crafting-machine`, `set_recipe`, `advanced-crafting-intermediates`, `science-pack-crafting`). Furnace smelting (`smelt-in-stone-furnace` / `steel-and-furnaces`). 2.1 red-pack lab unlock narrative beyond the shared craft mechanics (`make-red-science`). Non-blocking concurrent activity while the queue drains (#359) — compose other skills; do not busy-wait as the only pattern.
+Goals / what to craft next (SI / `goal-stack`). Assembler / chem plant production (`craft-place-crafting-machine`, `set_recipe`, `advanced-crafting-intermediates`, `science-pack-crafting`). Furnace smelting (`smelt-ore-to-plates` / `steel-and-furnaces`). 2.1 red-pack lab unlock narrative beyond the shared craft mechanics (`make-red-science`). Non-blocking concurrent activity while the queue drains (#359) — compose other skills; do not busy-wait as the only pattern.
