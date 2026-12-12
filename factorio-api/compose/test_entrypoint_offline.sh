@@ -3,9 +3,9 @@
 # docker required: a stub binary records argv, and every entrypoint path is
 # env-overridable (FACTORIO_BIN / DATA_DIR / RUN_DATA_DIR / MAP_GEN_SETTINGS /
 # SETTINGS_TEMPLATE / MOD_DIR), so the test stays in tmp dirs — the demo host and
-# real volumes are never touched. Cases: A default create → sidecar 284042001 /
+# real volumes are never touched. Cases: A default create → sidecar 1111111111 /
 # B explicit FACTOGENT_MAP_GEN_SEED=777 → sidecar 777 / C resume → sidecar
-# unchanged / D play ignored: FACTOGENT_PLAY=1 still 284042001 (compose is
+# unchanged / D play ignored: FACTOGENT_PLAY=1 still 1111111111 (compose is
 # fixed-seed only — guards the no-play-mode boundary against future drift).
 set -euo pipefail
 
@@ -66,13 +66,13 @@ sidecar() {
   cat "$RUN_DIR_CASE/map-seed" 2>/dev/null || true
 }
 
-# Case A: default create — fixed seed 284042001 recorded in argv + sidecar.
+# Case A: default create — fixed seed 1111111111 recorded in argv + sidecar.
 setup_case default
 out="$(run_entrypoint "$ENTRYPOINT")" || fail "case A: entrypoint.sh exited non-zero"
 grep -q -- "--create" "$RECORD" || fail "case A: expected a --create invocation"
-grep -q -- "--map-gen-seed 284042001" "$RECORD" || fail "case A: recorded argv lacks --map-gen-seed 284042001: $(cat "$RECORD")"
-[[ "$(sidecar)" == "284042001" ]] || fail "case A: sidecar map-seed != 284042001: '$(sidecar)'"
-pass "case A: default create records seed 284042001 (+ sidecar)"
+grep -q -- "--map-gen-seed 1111111111" "$RECORD" || fail "case A: recorded argv lacks --map-gen-seed 1111111111: $(cat "$RECORD")"
+[[ "$(sidecar)" == "1111111111" ]] || fail "case A: sidecar map-seed != 1111111111: '$(sidecar)'"
+pass "case A: default create records seed 1111111111 (+ sidecar)"
 
 # Case B: explicit FACTOGENT_MAP_GEN_SEED wins and lands in the sidecar.
 setup_case override
@@ -98,8 +98,8 @@ pass "case C: resume untouched (sidecar unchanged)"
 # with FACTOGENT_PLAY=1 the seed stays the fixed default.
 setup_case play
 out="$(run_entrypoint FACTOGENT_PLAY=1 "$ENTRYPOINT")" || fail "case D: exited non-zero"
-grep -q -- "--map-gen-seed 284042001" "$RECORD" || fail "case D: play mode changed the seed: $(cat "$RECORD")"
-[[ "$(sidecar)" == "284042001" ]] || fail "case D: sidecar map-seed != 284042001 under FACTOGENT_PLAY=1: '$(sidecar)'"
-pass "case D: FACTOGENT_PLAY=1 ignored — fixed seed 284042001 (+ sidecar)"
+grep -q -- "--map-gen-seed 1111111111" "$RECORD" || fail "case D: play mode changed the seed: $(cat "$RECORD")"
+[[ "$(sidecar)" == "1111111111" ]] || fail "case D: sidecar map-seed != 1111111111 under FACTOGENT_PLAY=1: '$(sidecar)'"
+pass "case D: FACTOGENT_PLAY=1 ignored — default seed 1111111111 (+ sidecar)"
 
 pass "all checks passed"

@@ -14,8 +14,9 @@ DATA_DIR="${DATA_DIR:-/factorio/data}"
 RUN_DATA_DIR="${RUN_DATA_DIR:-/factorio/run-data}"
 MOD_DIR="${MOD_DIR:-/factorio/mods}"
 MAP_GEN_SETTINGS="${MAP_GEN_SETTINGS:-/factorio/map-gen-settings.dev.json}"
-# Must match map-gen-settings.dev.json "seed" (CLI overrides JSON). Not 1 — see that file.
-MAP_GEN_SEED="${FACTOGENT_MAP_GEN_SEED:-284042001}"
+# Must match map-gen-settings.dev.json "seed" (CLI overrides JSON). All-1s default
+# 1111111111; coordinate-stable QA/scripted runs pin baseline 284042001 via the env.
+MAP_GEN_SEED="${FACTOGENT_MAP_GEN_SEED:-1111111111}"
 SETTINGS_TEMPLATE="${SETTINGS_TEMPLATE:-/opt/factorio/server-settings.template.json}"
 SAVE="${DATA_DIR}/saves/agent.zip"
 SETTINGS="${DATA_DIR}/server-settings.json"

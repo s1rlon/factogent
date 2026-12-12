@@ -11,7 +11,7 @@ Coordinator-only runbook for bringing up the right services, env flags, and moni
 
 | Session type | Factorio server | World baseline | Human monitor (`run-monitor/`) | MCP env | Who plays |
 |---|---|---|---|---|---|
-| **A. QA `milestone-run`** (local / Cloud) | Local `factorio-api/scripts/start-server.sh` (or in-VM localhost on Cloud) | **Fresh wipe mandatory** (`seed 284042001`) unless mission explicitly reuses a save | **Start `run-monitor/serve.py`** (`--target <id>` or no flag for full ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | Coordinator-dispatched `qa` worker (Local Grok CLI / OpenCode `qa` / Cloud Grok) |
+| **A. QA `milestone-run`** (local / Cloud) | Local `factorio-api/scripts/start-server.sh` (or in-VM localhost on Cloud) | **Fresh wipe mandatory** (default seed `1111111111`) unless mission explicitly reuses a save | **Start `run-monitor/serve.py`** (`--target <id>` or no flag for full ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | Coordinator-dispatched `qa` worker (Local Grok CLI / OpenCode `qa` / Cloud Grok) |
 | **B. Live observe / join-and-watch** | **Dedicated LAN Linux host via Docker Compose only** (`factorio-api/compose/`) — *never* LXC `start-server.sh` | Fresh volume wipe if clean baseline needed; else resume | **Start `run-monitor/serve.py`** pointed at LAN `FACTOGENT_RCON_HOST` | **`FACTOGENT_ANNOUNCE=1`** + **`FACTOGENT_TRACE_LOG=1`** | No-LLM demo script, local `qa`, or human-launched `player/` |
 | **C. QA `per-feature`** *(contrast)* | Local `start-server.sh` or in-VM Cloud | Fresh wipe unless mission opts into fixture save (fixture RCON OK) | Optional | `FACTOGENT_TRACE_LOG=1` optional | `qa` worker (mode `per-feature`) |
 
@@ -36,7 +36,7 @@ Require a concrete `target_milestone` ID from `goal-stack/milestones.py` / `docs
 Stop any running local Factorio first (`kill -TERM <pid>` — both wipe helpers refuse while RCON answers), then recreate cleanly:
 
 ```bash
-# Option 1: cold wipe + start in one step (creates fresh save with seed 284042001)
+# Option 1: cold wipe + start in one step (creates fresh save with default seed 1111111111)
 FACTOGENT_FRESH_SAVE=1 factorio-api/scripts/start-server.sh
 
 # Option 2: explicit wipe, then start
