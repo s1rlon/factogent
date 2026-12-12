@@ -22,6 +22,11 @@ from predicates import evaluate_milestone  # noqa: E402
 
 OBSERVE_RADIUS = 64
 OBSERVE_LIMIT = 100
+# Server-side force filter for the factory section (#706): display-only, so the
+# collector pins the read to force "player" — ambient rows (ores, trees, rocks)
+# and enemy forces never enter the observe / observe_counts page. Safe constant:
+# the orphan-character architecture always puts the agent on force "player".
+OBSERVE_FORCE = "player"
 _NO_AGENT_ERR = "no agent character"
 
 
@@ -189,7 +194,7 @@ def collect_snapshot(
         except (TypeError, ValueError):
             x, y = 0.0, 0.0
 
-        obs_args = {"x": x, "y": y, "radius": OBSERVE_RADIUS}
+        obs_args = {"x": x, "y": y, "radius": OBSERVE_RADIUS, "force": OBSERVE_FORCE}
         observe = _decode_tool_json(
             client.call_action_tool("observe", {**obs_args, "offset": 0, "limit": OBSERVE_LIMIT}),
             "observe",

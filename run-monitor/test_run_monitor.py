@@ -253,13 +253,14 @@ class TestCollector(unittest.TestCase):
 
         call_map = {name: args for name, args in actions.calls}
         self.assertEqual(call_map["get_research"], {"filter": ["researched", "current"]})
+        # #706: force passthrough on both observe reads (shared obs_args).
         self.assertEqual(
             call_map["observe"],
-            {"x": 10.5, "y": -4.0, "radius": 64, "offset": 0, "limit": 100},
+            {"x": 10.5, "y": -4.0, "radius": 64, "force": "player", "offset": 0, "limit": 100},
         )
         self.assertEqual(
             call_map["observe_counts"],
-            {"x": 10.5, "y": -4.0, "radius": 64},
+            {"x": 10.5, "y": -4.0, "radius": 64, "force": "player"},
         )
 
 
@@ -555,6 +556,88 @@ class TestRunState(unittest.TestCase):
         self.assertNotIn("password", raw.lower())
         self.assertNotIn("rcon_host", raw.lower())
         self.assertNotIn("rcon_port", raw.lower())
+
+    def test_factory_force_filter_payload_is_machines_only(self) -> None:
+        # #706: under force=player the server returns machines only — ores, trees,
+        # and rocks never appear; resource_counts never feeds entity_counts.
+        st = RunState(target="iron-plates-held", started_at=1000.0)
+        actions = FakeActions(
+            observe=_tool_ok(
+                {
+                    "ok": True,
+                    "entities": [
+                        {"name": "burner-mining-drill", "force": "player", "ghost": False},
+                        {"name": "stone-furnace", "force": "player", "ghost": False},
+                    ],
+                    "resources": [{"name": "iron-ore", "amount": 500}],
+                    "matched": 2,
+                    "resource_matched": 1,
+                    "has_more": False,
+                    "resource_has_more": False,
+                }
+            ),
+            observe_counts=_tool_ok(
+                {
+                    "ok": True,
+                    "matched": 3,
+                    "counts": {"burner-mining-drill": 1, "stone-furnace": 2},
+                    "status_counts": {"working": 2, "no_fuel": 1},
+                    "resource_counts": {"iron-ore": 12},
+                }
+            ),
+        )
+        poll = collect_snapshot(target="iron-plates-held", actions=actions)
+        with tempfile.TemporaryDirectory() as tmp:
+            tailer = TraceTailer(Path(tmp) / "mcp-events.jsonl")
+            snap = st.update(poll, tailer.poll(now=1005.0), now=1005.0)
+
+        factory = snap["factory"]
+        entity_names = [row["name"] for row in factory["entity_counts"]]
+        # Sorted by (-count, name): stone-furnace ×2 before burner-mining-drill ×1.
+        self.assertEqual(entity_names, ["stone-furnace", "burner-mining-drill"])
+        self.assertNotIn("tree-04", entity_names)
+        self.assertNotIn("big-rock", entity_names)
+        self.assertNotIn("iron-ore", entity_names)
+        self.assertEqual(factory["total_entities"], 3)
+
+    def test_factory_empty_counts_yield_no_machine_chips(self) -> None:
+        # #706 empty-case consistency: drives the existing
+        # "No player machines detected nearby" branch (string unchanged).
+        st = RunState(target="iron-plates-held", started_at=1000.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            trace = TraceTailer(Path(tmp) / "mcp-events.jsonl").poll(now=1005.0)
+
+            snap = st.update(
+                collect_snapshot(
+                    target="iron-plates-held",
+                    actions=FakeActions(
+                        observe_counts=_tool_ok(
+                            {"ok": True, "matched": 0, "counts": {}, "status_counts": {}, "resource_counts": {}}
+                        )
+                    ),
+                ),
+                trace,
+                now=1005.0,
+            )
+            self.assertEqual(snap["factory"]["entity_counts"], [])
+            self.assertEqual(snap["factory"]["total_entities"], 0)
+
+            # Fresh world under force=player: only the agent character row,
+            # excluded from chips by the ambient filter (defense-in-depth).
+            snap2 = st.update(
+                collect_snapshot(
+                    target="iron-plates-held",
+                    actions=FakeActions(
+                        observe_counts=_tool_ok(
+                            {"ok": True, "matched": 1, "counts": {"character": 1}, "status_counts": {}, "resource_counts": {}}
+                        )
+                    ),
+                ),
+                trace,
+                now=1006.0,
+            )
+            self.assertEqual(snap2["factory"]["entity_counts"], [])
+            self.assertEqual(snap2["factory"]["total_entities"], 0)
 
 
 class TestHttpServer(unittest.TestCase):
