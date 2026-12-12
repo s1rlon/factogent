@@ -16,7 +16,7 @@ Not a peer primary of completion `player/` and not a second human play agent. Th
 | Memory pin | `player` / `session1` | `qa` / `session1` (`milestone-runs/` + `friction/`) |
 | Cloud Factorio | **Forbidden** | **Ready** on [`.cursor/environment.json`](../.cursor/environment.json) (in-VM RCON only) |
 
-`qa/opencode.jsonc` is the reviewable allowlist SoT; Grok/Cloud/root-subagent paths must not exceed it. Root `.opencode/agents/qa.md` mirrors that allowlist for coordinator dispatch (`mode: subagent`). Cwd `mode: "primary"` here is only a **secondary** `cd qa && opencode` entrypoint — **not** a peer product agent to `player`.
+`qa/opencode.jsonc` is the reviewable allowlist SoT; Grok/Cloud/root-subagent paths must not exceed it. Root `.opencode/agents/qa.md` carries the **identical** allowlist for coordinator dispatch (`mode: all` — same agent ID `qa`, so the two definitions merge; `all` keeps dispatch working and lets `default_agent` here resolve to a primary agent). Cwd `mode: "primary"` here is only a **secondary** `cd qa && opencode` entrypoint — **not** a peer product agent to `player`.
 
 ## Contents
 

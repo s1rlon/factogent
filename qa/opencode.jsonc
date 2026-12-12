@@ -1,8 +1,12 @@
 {
   "$schema": "https://opencode.ai/config.json",
   // Allowlist SoT for the qa worker. Coordinator OpenCode spawn uses root
-  // `.opencode/agents/qa.md` (mode: subagent). This cwd config is the secondary
-  // `cd qa && opencode` entrypoint — not a peer primary of human-launched player.
+  // `.opencode/agents/qa.md` (mode: all — same agent ID `qa`, so it merges with
+  // the agents.qa entry here; keep the permission lists in this file and the
+  // wrapper IDENTICAL: OpenCode appends rules across merge layers behind a
+  // leading deny-*, so identical lists make the merged result order-independent).
+  // This cwd config is the secondary `cd qa && opencode` entrypoint — not a peer
+  // primary of human-launched player.
   // Deny-* first; re-allow only the surfaces below. OpenCode `read` is a separate
   // action from `shell` — contract + version-pin loads need explicit read allows
   // (#228 / #270). Do not add shell * / cat / PR-merge / wipe-server.
@@ -37,6 +41,9 @@
         // registers tools as ai-memory_<tool>; memory_* alone never matches.
         { "action": "ai-memory_*", "resource": "*", "effect": "allow" },
         { "action": "skill", "resource": "*", "effect": "allow" },
+        // Coordinator runbook skill, never attached to this cwd entrypoint —
+        // kept identical to .opencode/agents/qa.md (merge order-independence).
+        { "action": "skill", "resource": "start-factorio-session", "effect": "deny" },
         { "action": "read", "resource": "qa/*", "effect": "allow" },
         { "action": "read", "resource": "instructions.md", "effect": "allow" },
         { "action": "read", "resource": "README.md", "effect": "allow" },
@@ -92,7 +99,10 @@
         { "action": "shell", "resource": "gh issue view --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view * -R s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue view -R s1rlon/factogent *", "effect": "allow" },
-        { "action": "shell", "resource": "python3 ../factorio-api/rcon_client.py *", "effect": "allow" }
+        { "action": "shell", "resource": "python3 ../factorio-api/rcon_client.py *", "effect": "allow" },
+        // Root-relative form for root-launched subagents (cwd = repo root);
+        // kept identical to .opencode/agents/qa.md (merge order-independence).
+        { "action": "shell", "resource": "python3 factorio-api/rcon_client.py *", "effect": "allow" }
       ]
     }
   }
