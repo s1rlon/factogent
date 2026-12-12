@@ -133,7 +133,7 @@ cd factorio-api/compose
 docker compose up -d --build
 ```
 
-- For a clean fresh map: `docker compose down`, delete the data volume (`docker volume rm <project>_factogent-data`), then `docker compose up -d --build`.
+- For a clean fresh map: **save-only wipe** per ai-memory `procedures/lan-compose-fresh-save-wipe.md` (`docker compose down` → delete only `/data/saves/agent.zip` + `_autosave*.zip` inside the named volume → `up -d`). Never `docker volume rm` — the entrypoint rotates `rcon.password` on fresh volume init and silently breaks MCP auth.
 - Read RCON password out-of-band on the host (`docker compose exec factorio cat /factorio/data/rcon.password` — never paste in chat/docs/git).
 
 ### 2. Confirm desktop observer client prep
@@ -141,6 +141,17 @@ Remind the consultant if anything changed since last session:
 - Desktop Factorio version matches server `FACTORIO_VERSION` (default `2.1.25`) with Space Age DLC mods enabled (`elevated-rails`, `quality`, `recycler`, `space-age`).
 - Desktop `factogent-api` mod matches server `info.json` version (GitHub Releases zip or Windows `factorio-api/scripts/install-factogent-api-mod.cmd`).
 - Direct-connect to `<demo-host>:34197` on the consultant's own character (AI controls the orphan **Clanker** character; map chart tag `Clanker`).
+
+### 2b. Point MCP + run-monitor at the LAN stack (RCON forwarder)
+
+The root `opencode.jsonc` is tracked and the LAN hostname/IP must never go into git, so the `factorio` MCP cannot be configured with the LAN RCON target. The standard path is the **demo-only forwarder** `.cache/rcon-forward.py` (gitignored; forwards `127.0.0.1:27015` → `FACTOGENT_RCON_TARGET`, default the LAN host's published RCON):
+
+1. **Fresh LAN world:** save-only wipe per ai-memory `procedures/lan-compose-fresh-save-wipe.md` (keeps `rcon.password` + `server-settings.json` in the volume; do NOT `docker volume rm` — the entrypoint rotates the password and silently breaks MCP auth).
+2. **Sync the password out-of-band** to the dev box: on the LAN host `docker compose exec -T factorio cat /factorio/data/rcon.password` → dev-box `.cache/rcon.password` (mode 600). MCP, `run-monitor/`, and `rcon_client.py` all read that file by default; never print it.
+3. **Start the forwarder** (port 27015 must be free — stop any local `start-server.sh` first): `setsid nohup python3 .cache/rcon-forward.py &`.
+4. **Respawn the MCP** per §4b (API disconnect/connect) so the child reconnects via the forwarder and reloads the checkout's code.
+5. **run-monitor needs no env** on this path — it defaults to `127.0.0.1` through the forwarder: `python3 run-monitor/serve.py --target <milestone-id>`. (§3's explicit `FACTOGENT_RCON_*` env remains the direct-LAN path from an operator machine.)
+6. **Verify:** `factorio_ping` → `mcp_version`/`mod_version` match the checkout pins (+ `seed_source: launcher-recorded` on a Compose-created save); run-monitor `/api/snapshot` reports `ACTIVE`.
 
 ### 3. Start human run monitor against the LAN server
 From the operator machine that can reach `RCON_BIND:RCON_PORT`:
