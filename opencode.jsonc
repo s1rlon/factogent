@@ -58,6 +58,7 @@
     { "action": "subagent", "resource": "implementor", "effect": "allow" },
     { "action": "subagent", "resource": "reviewer", "effect": "allow" },
     { "action": "subagent", "resource": "qa", "effect": "allow" },
+    { "action": "subagent", "resource": "pm", "effect": "allow" },
     { "action": "factorio_*", "resource": "*", "effect": "deny" },
     { "action": "factorio_ping", "resource": "*", "effect": "allow" },
     { "action": "shell", "resource": "gh pr merge *", "effect": "deny" },

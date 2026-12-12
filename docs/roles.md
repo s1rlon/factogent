@@ -10,7 +10,7 @@ Every agent session for a named role **must load that role’s contract first** 
 
 | Role | Contract | OpenCode subagent | Does | Does not |
 |---|---|---|---|---|
-| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | (coordinator / primary session) | Keep docs current; sequence small PRs; **launch registered role subagents** (incl. **`qa`**); triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | `pm` (also coordinator / primary session) | Keep docs current; sequence small PRs; **launch registered role subagents** (incl. **`qa`**); triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
 | **Consultant** | (human; this doc + root `AGENTS.md`) | — | Merge PRs; veto; environment/secrets; judgment | Default implementer |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | `planner` | Write `docs/plans/<n>-<slug>.md` after merge (stronger model); **Player skills** (or N/A) when slice touches play | Implement the slice; self-signoff |
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan + skill gate; full-project skills coherence when assigned; GitHub Issues + `Plan signoff` | PR review; merge; implement |
