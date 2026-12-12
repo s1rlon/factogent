@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.66"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.67"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -649,9 +649,10 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Browse item prototypes with unlock path + craft/build cost. "
             "Exact name returns one row (unknown item if missing). List mode "
-            "requires filter and/or prefix (no full-catalog dump); page with "
+            "requires filter, type, and/or prefix (no full-catalog dump); page with "
             "offset/limit (default 50, max 100). Filters: unlocked, locked, "
-            "placeable, hand-craftable, fuel (OR). Rows include type (item "
+            "placeable, hand-craftable, fuel (OR); type filters LuaItemPrototype.type "
+            "(string or short array, OR within key). Rows include type (item "
             "prototype type), recipes (cap 8), "
             "place_result/place_result_type/place_cost, tile_width/tile_height when placeable, "
             "optional collision_box/selection_box (left_top/right_bottom), "
@@ -692,6 +693,14 @@ TOOLS: list[dict[str, Any]] = [
                             "uniqueItems": True,
                         },
                     ],
+                },
+                "type": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": (
+                        "Item prototype type filter (LuaItemPrototype.type, e.g. "
+                        "'item', 'tool', 'ammo', 'gun', 'module'; string or short "
+                        "array, OR within key)."
+                    ),
                 },
                 "prefix": {
                     "type": "string",
