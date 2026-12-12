@@ -22,6 +22,7 @@ local inspect_terrain = require("inspect_terrain")
 local find_nearest = require("find_nearest")
 local place_preview = require("place_preview")
 local item = require("item")
+local production_stats = require("production_stats")
 local tick = require("tick")
 
 local function register_interface()
@@ -223,6 +224,15 @@ local function register_interface()
       local ok, result = pcall(item.get, args or {})
       if not ok then
         util.flog("get_item pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    get_production_stats = function(args)
+      local ok, result = pcall(production_stats.get, args or {})
+      if not ok then
+        util.flog("get_production_stats pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

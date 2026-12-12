@@ -67,6 +67,7 @@ class TestServer(unittest.TestCase):
                     "craft",
                     "get_research",
                     "get_item",
+                    "get_production_stats",
                     "set_research",
                     "set_recipe",
                     "rotate",
@@ -95,6 +96,9 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_research"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_item"]["annotations"]["readOnlyHint"])
+            self.assertTrue(
+                tool_map["get_production_stats"]["annotations"]["readOnlyHint"]
+            )
             inv_schema = tool_map["get_inventory"]["inputSchema"]
             self.assertEqual(inv_schema.get("properties"), {})
             self.assertFalse(inv_schema.get("additionalProperties", True))
@@ -264,6 +268,38 @@ class TestServer(unittest.TestCase):
             )
             self.assertEqual(array_branch.get("maxItems"), 5)
             self.assertEqual(get_item_schema["properties"]["limit"].get("maximum"), 100)
+            ps_schema = tool_map["get_production_stats"]["inputSchema"]
+            self.assertFalse(ps_schema.get("additionalProperties", True))
+            self.assertNotIn("required", ps_schema)
+            self.assertEqual(
+                set(ps_schema["properties"].keys()),
+                {
+                    "name",
+                    "type",
+                    "prefix",
+                    "window",
+                    "surface",
+                    "include_zero",
+                    "offset",
+                    "limit",
+                },
+            )
+            self.assertEqual(
+                ps_schema["properties"]["window"]["enum"],
+                ["5s", "1m", "10m", "1h"],
+            )
+            self.assertEqual(
+                ps_schema["properties"]["limit"].get("maximum"), 100
+            )
+            # Pinned #717 include_zero decision: explicit name always returns
+            # requested items even with zero flow (documented in description).
+            ps_desc = tool_map["get_production_stats"]["description"]
+            self.assertIn("explicit name", ps_desc)
+            self.assertIn("zero flow", ps_desc)
+            self.assertIn(
+                "always return",
+                ps_schema["properties"]["include_zero"]["description"],
+            )
             set_research_schema = tool_map["set_research"]["inputSchema"]
             self.assertEqual(set_research_schema["required"], ["name"])
             self.assertFalse(set_research_schema.get("additionalProperties", True))
@@ -1789,6 +1825,99 @@ class TestServer(unittest.TestCase):
         self.assertIn("move_speed", readme)
         self.assertIn("value_mj", readme)
         self.assertIn("`fuel`", readme)
+
+    def test_production_stats_lua_contract(self) -> None:
+        """Static guard: production_stats.lua dot-calls flow stats; #717."""
+        import re
+
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        ps_lua = (mod_dir / "production_stats.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+
+        # Engine API facts (#687 probes): dot-calls only; input = produced,
+        # output = consumed (lab pack burn increments OUTPUT); rates are
+        # items/min -> /60 per-second.
+        self.assertIn("get_item_production_statistics", ps_lua)
+        self.assertIn("stats.get_flow_count", ps_lua)
+        self.assertIn("stats.get_input_count", ps_lua)
+        self.assertIn("stats.get_output_count", ps_lua)
+        self.assertIsNone(
+            re.search(
+                r"stats:(get_flow_count|get_input_count|get_output_count)",
+                ps_lua,
+            ),
+            "LuaFlowStatistics methods must be dot-called (colon fails: "
+            "self is not auto-bound)",
+        )
+        self.assertIn('category = "input"', ps_lua)
+        self.assertIn('category = "output"', ps_lua)
+        self.assertIn("/ 60", ps_lua)
+        # Window map: never USE one_second (removed in Factorio 2.1.25);
+        # the header comment may warn about it, code must not access it.
+        self.assertNotIn(".one_second", ps_lua)
+        self.assertNotIn('["one_second"]', ps_lua)
+        for win in ("five_seconds", "one_minute", "ten_minutes", "one_hour"):
+            self.assertIn(win, ps_lua)
+        # Quality-aware summing with clean base-only fallback.
+        self.assertIn("input_quality_counts", ps_lua)
+        self.assertIn("output_quality_counts", ps_lua)
+        # Pinned #717 decision: explicit name always returns requested items
+        # even with zero flow (include_zero ignored for explicit names).
+        self.assertIn("EXPLICIT_NAME_INCLUDES_ZERO", ps_lua)
+        # No character spawn path.
+        self.assertIsNone(
+            re.search(r"require\([\"']agent[\"']\)", ps_lua),
+            "production_stats must not pull agent (no spawn path)",
+        )
+        self.assertNotIn("ensure_agent_character", ps_lua)
+        # Error taxonomy per plan.
+        self.assertIn('util.err_result("bad arguments")', ps_lua)
+        self.assertIn('util.err_result("unknown item")', ps_lua)
+        self.assertIn('util.err_result("unknown surface")', ps_lua)
+        # control.lua registration (pcall-wrapped).
+        self.assertIn('require("production_stats")', control_lua)
+        self.assertIn("get_production_stats", control_lua)
+
+        mod = load_server()
+        self.assertIn("get_production_stats", mod.ACTION_TOOLS)
+        self.assertIn("get_production_stats", mod.SERVER_INSTRUCTIONS)
+        tool = next(t for t in mod.TOOLS if t["name"] == "get_production_stats")
+        self.assertTrue(tool["annotations"]["readOnlyHint"])
+
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("get_production_stats", docs_api)
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("get_production_stats", readme)
+        player_instructions = (ROOT / "player" / "instructions.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("get_production_stats", player_instructions)
+
+    def test_production_stats_empty_list_normalization(self) -> None:
+        """Lua {} empty lists decode to [] on get_production_stats payloads."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "window": "1m",
+                "surface": "all",
+                "surfaces": {},
+                "matched": 0,
+                "offset": 0,
+                "returned": 0,
+                "has_more": False,
+                "items": {},
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["surfaces"], [])
+        self.assertEqual(parsed["items"], [])
 
     def test_place_direction_string_contract(self) -> None:
         """Static guard: place.direction is Factorio 2.1 string names."""

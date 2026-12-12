@@ -241,6 +241,20 @@ def _normalize_item_lists(obj: dict[str, Any]) -> None:
             _normalize_empty_list_field(recipe, "unlock_path")
 
 
+def _normalize_production_stats_lists(obj: dict[str, Any]) -> None:
+    """Normalize empty Lua {} lists on get_production_stats payloads."""
+    _normalize_empty_list_field(obj, "items")
+    _normalize_empty_list_field(obj, "surfaces")
+    items = obj.get("items")
+    if not isinstance(items, list):
+        return
+    for row in items:
+        if not isinstance(row, dict):
+            continue
+        _normalize_empty_list_field(row, "name")
+        _normalize_empty_list_field(row, "type")
+
+
 def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     """Decode a {ok,...} JSON result from the mod into a tool result dict."""
     obj, err = _parse_ok_envelope(raw, fn=fn)
@@ -250,9 +264,11 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     # observe detail pages; harmless no-ops for other action tools.
     _normalize_empty_list_field(obj, "entities")
     _normalize_empty_list_field(obj, "resources")
-    # get_research / get_item lists (also no-op when keys absent).
+    # get_research / get_item / get_production_stats lists (also no-op when
+    # keys absent).
     _normalize_research_lists(obj)
     _normalize_item_lists(obj)
+    _normalize_production_stats_lists(obj)
     return tool_result(json.dumps(obj, separators=(",", ":")))
 
 
