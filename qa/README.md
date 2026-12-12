@@ -67,14 +67,14 @@ Feedback / friction via skill **`file-player-feedback`** (#184 / #605) — **ded
 ```text
 mode: milestone-run
 target_milestone: assembling-machine-placed
-# optional: fresh_world: true (default); seed 284042001
+# optional: fresh_world: true (default); seed 1111111111
 ```
 
 Coordinator/operator: wipe+recreate Factorio (below), dispatch `qa` with that mission text, ensure the `ai-memory_*` tools (#576 direct registration) reach `qa` / `session1`.
 
 ### 1. Local Grok CLI (~80% of QA runtime)
 
-Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds; do not widen the QA shell for `rm` / `start-server`. Recreate uses fixed map-gen seed **`284042001`** (`factorio-api/map-gen-settings.dev.json` + `--map-gen-seed`) so coords stay stable across wipes for bug reports and for programmatic/scripted live tests (not only agent-driven QA).
+Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds; do not widen the QA shell for `rm` / `start-server`. Recreate uses the fixed default map-gen seed **`1111111111`** (`factorio-api/map-gen-settings.dev.json` + `--map-gen-seed`) so coords stay stable across wipes; coordinate-stable scripted live tests pin the QA baseline `284042001` via `FACTOGENT_MAP_GEN_SEED`.
 
 ```bash
 # After TERM (or when no Factorio is up):

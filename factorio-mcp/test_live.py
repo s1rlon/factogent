@@ -4,6 +4,10 @@
 Headless-safe: actor SoT is the mod-owned orphan character (#341). Optional map
 blip is a force chart tag text ``Clanker``. A connected Clanker client is not
 required for writes.
+
+Hard-coded positions assume the **QA baseline seed `284042001`** — create the
+live world with ``FACTOGENT_MAP_GEN_SEED=284042001`` (the launcher default is
+the all-1s ``1111111111``, not coordinate-compatible with these fixtures).
 """
 
 from __future__ import annotations
@@ -2611,8 +2615,9 @@ class TestLive(unittest.TestCase):
     def test_dense_tree_mine_selected_entity(self) -> None:
         """#632: dense dry-hairy-tree mine gains wood (entity select, not neighbor).
 
-        Prefers a hairy tree with another living tree within ~2 tiles. Seed
-        ``284042001``. Falls back to any dense living pair when no hairy found.
+        Prefers a hairy tree with another living tree within ~2 tiles. QA
+        baseline seed ``284042001``. Falls back to any dense living pair
+        when no hairy found.
         """
         import math
         import time

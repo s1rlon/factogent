@@ -2,7 +2,7 @@
 # Offline test for start-server.sh map-seed modes (#698) + ping seed sidecar (#703).
 # No Factorio required: a stub binary records argv, and FACTOGENT_ROOT /
 # FACTOGENT_CACHE keep the test off the real .cache/ save and map-gen settings.
-# Cases: A QA regression (fixed 284042001) / B play-mode randomness / C env
+# Cases: A default seed (1111111111) / B play-mode randomness / C env
 # precedence / D resume untouched — A/B/C also assert $CACHE/map-seed equals the
 # resolved seed; D asserts a pre-existing sidecar is byte-identical after resume.
 # FACTOGENT_FRESH_SAVE stays unset so the RCON-refuse path is not exercised.
@@ -51,14 +51,14 @@ run_start() {
     env "$@" 2>&1
 }
 
-# Case A: QA regression — default run still creates with fixed seed 284042001.
+# Case A: default seed — fresh run creates with the all-1s default 1111111111.
 setup_case qa
 out="$(run_start "$START_SERVER")" || fail "case A: start-server.sh exited non-zero"
 grep -q -- "--create" "$RECORD" || fail "case A: expected a --create invocation"
-grep -q -- "--map-gen-seed 284042001" "$RECORD" || fail "case A: recorded argv lacks --map-gen-seed 284042001: $(cat "$RECORD")"
-grep -q "284042001" <<<"$out" || fail "case A: stderr lacks 284042001"
-[[ "$(cat "$CACHE_DIR/map-seed")" == "284042001" ]] || fail "case A: sidecar map-seed != 284042001: $(cat "$CACHE_DIR/map-seed" 2>/dev/null)"
-pass "case A: default create keeps seed 284042001 (+ sidecar)"
+grep -q -- "--map-gen-seed 1111111111" "$RECORD" || fail "case A: recorded argv lacks --map-gen-seed 1111111111: $(cat "$RECORD")"
+grep -q "1111111111" <<<"$out" || fail "case A: stderr lacks 1111111111"
+[[ "$(cat "$CACHE_DIR/map-seed")" == "1111111111" ]] || fail "case A: sidecar map-seed != 1111111111: $(cat "$CACHE_DIR/map-seed" 2>/dev/null)"
+pass "case A: default create keeps seed 1111111111 (+ sidecar)"
 
 # Case B: play mode — FACTOGENT_PLAY=1 creates with a random seed in
 # [2, 2^31-1], logged to stderr; two creates differ (stub leaves no agent.zip,
@@ -68,7 +68,7 @@ out="$(run_start FACTOGENT_PLAY=1 "$START_SERVER")" || fail "case B: first run e
 seed1="$(sed -n 's/.*--map-gen-seed \([0-9]\+\).*/\1/p' "$RECORD" | head -n1)"
 [[ "$seed1" =~ ^[0-9]+$ ]] || fail "case B: seed is not an integer: '$seed1' (record: $(cat "$RECORD"))"
 (( seed1 >= 2 && seed1 <= 2147483647 )) || fail "case B: seed $seed1 outside [2, 2^31-1]"
-(( seed1 != 284042001 )) || fail "case B: seed equals QA default 284042001"
+(( seed1 != 1111111111 )) || fail "case B: seed equals default 1111111111"
 grep -q "random seed=$seed1" <<<"$out" || fail "case B: seed $seed1 not logged to stderr"
 grep -q -- "--create" "$RECORD" || fail "case B: expected a --create invocation"
 [[ "$(cat "$CACHE_DIR/map-seed")" == "$seed1" ]] || fail "case B: sidecar map-seed != $seed1: $(cat "$CACHE_DIR/map-seed" 2>/dev/null)"
