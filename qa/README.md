@@ -24,7 +24,7 @@ Not a peer primary of completion `player/` and not a second human play agent. Th
 |---|---|
 | `instructions.md` | Client-neutral playtest contract (`per-feature` + `milestone-run`) |
 | `opencode.jsonc` | OpenCode: Factorio MCP + `skill-library`; sole agent `qa` |
-| `.ai-memory.toml` | Nearest-marker pin: workspace `qa` / project `session1` (`milestone-runs/`, `friction/`) |
+| `.ai-memory.toml` | Nearest-marker pin: workspace `qa` / project `session1` (`milestone-runs/`, `friction/`, `layouts/`, `learnings/`) |
 
 ## RCON / MCP
 

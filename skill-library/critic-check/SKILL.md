@@ -51,7 +51,7 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 
 ## Memory
 
-Do **not** use memory as pass. Optional: note a false-positive approach in player ai-memory (`player` / `session1`) after a live fail — still re-check MCP next time. Never write into delivery `factogent`.
+Do **not** use memory as pass. Optional: store a false-positive trap in **`learnings/`** within the current harness scope (`player` / `session1` or `qa` / `session1`) after a live fail — and always verify any reused `learnings/` or `layouts/` entry against live MCP next time. Never write into delivery `factogent`.
 
 ## Out of scope
 
