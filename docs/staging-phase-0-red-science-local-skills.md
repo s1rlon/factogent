@@ -9,7 +9,9 @@
 
 # Phase-0 red science via local OpenCode skills
 
-**Decision:** Local phase-0 red-science gate = allowlisted OpenCode client skills (`burner-copper-plates`, `make-red-science`) plus `goal-stack/` / `critic/` extensions through `automation-science-held`, proven by a no-LLM MCP smoke. Hand-craft of packs is OK for the gate. Lab feed, research writes, Windows validation, and belt/assembler factory automation are separate Issues.
+**Decision:** Local phase-0 red-science gate = allowlisted OpenCode client skills (plate path + `make-red-science`) plus `goal-stack/` / `critic/` extensions through `automation-science-held`, proven by a no-LLM MCP smoke. Hand-craft of packs is OK for the gate. Lab feed, research writes, Windows validation, and belt/assembler factory automation are separate Issues.
+
+**Note (post-#182):** furnace/plate/steel skills consolidated to parameterized `smelting-and-furnaces` (was `burner-*-plates` / `smelt-in-stone-furnace` / `smelt-ore-to-plates` / `steel-and-furnaces`).
 
 **Why:** Matches #13’s local-only done-when; reuses #10/#12 lockdown and exposure; keeps one game API; avoids bundling a lab-inventory mod bump into the curriculum gate PR.
 

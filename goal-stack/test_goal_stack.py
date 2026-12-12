@@ -98,7 +98,7 @@ class TestGoalStack(unittest.TestCase):
         self.assertIn("science-pack-crafting", green_auto.burner_skills)
         steel = get_milestone("steel-smelting-online")
         self.assertIsNotNone(steel)
-        self.assertIn("steel-and-furnaces", steel.burner_skills)
+        self.assertIn("smelting-and-furnaces", steel.burner_skills)
         chem = get_milestone("chemical-science-automated")
         self.assertIsNotNone(chem)
         self.assertIn("oil-processing-basics", chem.burner_skills)

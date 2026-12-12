@@ -25,8 +25,7 @@ Need concrete tiles/items or engine intermediates already chosen by the caller (
    - **`engine-unit`** is typically **`advanced-crafting`** — hand craft cannot make it; **`assembling-machine-1`** (and higher) can once unlocked.
    - **`concrete`** and **`electric-engine-unit`** are typically **`crafting-with-fluid`** — need an assembler with fluidboxes (usually **`assembling-machine-2`+**). Aiming `set_recipe` at a machine that lacks the category → **`cannot set recipe`**. Compose **`craft-place-crafting-machine`** with `name=<assembler>` when the machine is not already placed.
 3. **`get_inventory`** — ensure the assembler item (if placing), item ingredients, pipes / poles as needed. Craft/gather first; never invent. Cross-link:
-   - `steel-plate` → **`steel-and-furnaces`**
-   - `stone-brick` → furnace smelt of `stone` (`smelt-in-stone-furnace` / `steel-and-furnaces` patterns)
+   - `steel-plate` / `stone-brick` → **`smelting-and-furnaces`** (`input` / `product` live)
    - `iron-ore`, gears, pipes, circuits → mine / craft / plate skills as needed
    - Lubricant / oil fluids → **`oil-processing-basics`** + **`fluid-pipe-networks`** when present
 4. **Place / aim** — **`observe`** / **`move`** within reach of a player-force assembling-machine (or place one). Confirm with **`observe`** / **`observe_counts`** (ghosts / enemy force do not count). Assemblers need **electricity** — compose **`power-poles-and-steam`** / poles; do **not** invent free power.
@@ -62,4 +61,4 @@ Optional: note a failed fluid port or wrong assembler tier in player ai-memory (
 
 ## Out of scope
 
-Rocket-silo place/feed/launch (`rocket-silo-and-launch`). Oil/chem production details beyond consuming lubricant (`oil-processing-basics`). Pipe graph construction details (`fluid-pipe-networks`). Steam/pole construction (`power-poles-and-steam`). Furnace steel/brick loops (`steel-and-furnaces` / `smelt-in-stone-furnace`). Assembler craft+place alone (`craft-place-crafting-machine`). Tile-painting GUI (placing concrete as floor) if MCP has no tile-write — craft the **item**; do not invent tile tools. Goals / when to unlock silo tech.
+Rocket-silo place/feed/launch (`rocket-silo-and-launch`). Oil/chem production details beyond consuming lubricant (`oil-processing-basics`). Pipe graph construction details (`fluid-pipe-networks`). Steam/pole construction (`power-poles-and-steam`). Furnace steel/brick loops (`smelting-and-furnaces`). Assembler craft+place alone (`craft-place-crafting-machine`). Tile-painting GUI (placing concrete as floor) if MCP has no tile-write — craft the **item**; do not invent tile tools. Goals / when to unlock silo tech.

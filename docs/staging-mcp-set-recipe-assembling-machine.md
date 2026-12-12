@@ -7,4 +7,4 @@
 
 **Why:** Factorio 2.1 documents `set_recipe` as AssemblingMachine-only; furnaces select recipes from input ([furnace recipe selection](https://lua-api.factorio.com/latest/auxiliary/furnace-recipe-selection.html)). Issue #253’s “/ furnaces” title must not invent a non-API write. After #290 craft+place, assemblers sit in `no_recipe` until this primitive exists — blocking automated science.
 
-**Consequences:** One write tool + mod/MCP version bump; play path composes `set_recipe` then `insert` on assemblers; furnace skills (`smelt-in-stone-furnace`) unchanged; rotate (#254), modules (#163), and assembler-fed science curriculum stay follow-ups.
+**Consequences:** One write tool + mod/MCP version bump; play path composes `set_recipe` then `insert` on assemblers; furnace skill (`smelting-and-furnaces`) unchanged; rotate (#254), modules (#163), and assembler-fed science curriculum stay follow-ups.
