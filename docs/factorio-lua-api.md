@@ -37,6 +37,12 @@ Use this when planning, implementing, reviewing, or auditing `factorio-api/mod/f
 
 ## High-signal Factorio 2.1 gotchas (check docs first)
 
+- **`find_entities(area?)` vs `find_entities_filtered{filter}`.** `LuaSurface.find_entities` takes only an optional `area` (BoundingBox) — it has **no** `name`/`radius` filter. Find by name with `find_entities_filtered{name=…, position=…, radius=…, limit=…}` (all `EntitySearchFilters` keys optional; there is **no** `unit_number` key — scan with `limit` and filter `e.unit_number` yourself). Call it **dot-style** — `surface.find_entities_filtered{…}`; a colon-call passes self as a 2nd argument and fails Factorio's arity check ("Expected 1 argument but 2 were given", verified 2.1.25).
+- **`wooden-power-pole` was renamed `small-electric-pole`** in Factorio 2.x — the old name fails in `create_entity` / `find_entities_filtered{name=…}`.
+- **`get_health()` does not exist** — use `get_health_ratio()` (returns `nil` for entities without health).
+- **`to_be_deconstructed()` is a zero-arg method**, not an attribute: `e:to_be_deconstructed()` → boolean.
+- **Prototype getters must be dot-called:** `proto.get_supply_area_distance()` — their only optional param is `quality`, so a colon-call `proto:get_x()` shifts the receiver into it. Runtime `LuaEntity`/`LuaControl` getters keep normal colon-calls (`e:get_health_ratio()`).
+- **`rcon.print(table)` fails on tables containing string values** — console probes must serialize explicitly (a bounded JSON writer, or `helpers.table_to_json` on pre-sanitized tables) before printing.
 - **Follow concept links for parameter tables.** Factorio silently ignores unknown keys in table arguments (e.g. `LuaFlowStatistics::get_flow_count` takes `name :: FlowStatisticsID`, not a separate top-level `quality` key — passing `quality` at top level silently queries `"normal"` quality). Always open the `concepts/<Concept>.html` page for any non-primitive parameter type.
 - **Check key ordering on nested dictionaries.** For example, `LuaFlowStatistics.input_quality_counts` and `output_quality_counts` are **quality-first** (`dictionary[quality -> dictionary[item -> count]]`), not item-first.
 - **Strict userdata indexing.** Indexing a missing/unsupported key on a C++ `LuaObject` raises a Lua error instead of returning `nil`. Guard optional or mod/version-dependent property reads with `pcall`.
