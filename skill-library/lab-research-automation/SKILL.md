@@ -39,6 +39,8 @@ You hold (or can craft) the required pack item(s) and can craft/place a `lab`, a
 
 The same MCP loop applies to later **pack/lab** techs: re-read live `science_cost`, feed those packs, `set_research` the chosen `name`. Re-check **`research_trigger`** first so you do not queue lab research for a trigger tech. Do **not** mint per-tech sibling skills.
 
+Live pack throughput: **`get_production_stats`** (`type="tool"`, `window="1m"`) reports per-item `produced_per_sec` / `consumed_per_sec` and cumulative `consumed_total` for science packs — read lab burn rates directly, no RCON probes.
+
 ## Errors
 
 | MCP / mod text | What to do |

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.68"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.69"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -41,7 +41,8 @@ PLACE_DIRECTION_NAMES = (
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, inspect_terrain, find_nearest, "
-    "place_preview, get_craft_queue, get_research, get_item) and "
+    "place_preview, get_craft_queue, get_research, get_item, "
+    "get_production_stats) and "
     "write (place, insert, take, mine, pickup_items, craft, set_research, set_recipe, "
     "rotate, flip, move, chat) on "
     "the visible mod-managed agent character. "
@@ -105,7 +106,11 @@ SERVER_INSTRUCTIONS = (
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters. "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
-    "until has_more and resource_has_more are false for positions/ghosts."
+    "until has_more and resource_has_more are false for positions/ghosts. "
+    "Read live production/consumption throughput (science/sec, item rates + "
+    "totals) with get_production_stats (window 5s/1m/10m/1h; surface 'all' "
+    "default; name/type/prefix filters; explicit name always returns the "
+    "requested items even at zero flow)."
 )
 
 ERR_UNREACHABLE = "rcon unreachable"
@@ -145,6 +150,7 @@ ACTION_TOOLS = frozenset(
         "craft",
         "get_research",
         "get_item",
+        "get_production_stats",
         "set_research",
         "set_recipe",
         "rotate",
@@ -723,6 +729,86 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "maximum": 100,
                     "description": "List-mode page size (default 50, max 100).",
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "get_production_stats",
+        "description": (
+            "Read live item production/consumption throughput from Factorio "
+            "2.1 flow statistics: produced_per_sec / consumed_per_sec for "
+            "the window (5s/1m/10m/1h, default 1m) plus cumulative "
+            "produced_total / consumed_total. Filter by exact name, "
+            "prototype type (e.g. 'tool' for science packs), and/or "
+            "case-sensitive prefix (AND across keys, including name); "
+            "surface 'all' (default) sums every "
+            "surface or name one. include_zero (default false) keeps "
+            "all-zero rows; an explicit name always returns the requested "
+            "items even with zero flow (include_zero ignored for explicit "
+            "names). Page with offset/limit (default 50, max 100). Does "
+            "not spawn the character. Errors: bad arguments, unknown item, "
+            "unknown surface."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": (
+                        "Exact item prototype id(s) (string or short array; "
+                        "OR within key). Requested items are always "
+                        "returned, even with zero flow."
+                    ),
+                },
+                "type": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": (
+                        "LuaItemPrototype.type filter (string or short "
+                        "array, OR within key; e.g. 'tool' for science "
+                        "packs)."
+                    ),
+                },
+                "prefix": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": (
+                        "Item name must start with this (case-sensitive)."
+                    ),
+                },
+                "window": {
+                    "type": "string",
+                    "enum": ["5s", "1m", "10m", "1h"],
+                    "description": (
+                        "Averaging window for *_per_sec (default 1m)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": (
+                        "Surface name or 'all' (default 'all' = sum across "
+                        "all surfaces)."
+                    ),
+                },
+                "include_zero": {
+                    "type": "boolean",
+                    "description": (
+                        "Keep all-zero rows (default false). Ignored when "
+                        "name is explicit — requested items always return."
+                    ),
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Page offset (default 0).",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Page size (default 50, max 100).",
                 },
             },
             "additionalProperties": False,

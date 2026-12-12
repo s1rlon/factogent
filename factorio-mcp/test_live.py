@@ -203,6 +203,26 @@ def _item_production_input_count(item: str) -> int:
     return int(out.strip())
 
 
+def _seed_production_input_count(item: str, count: int) -> None:
+    """Test-only fixture: credit force production input count (seeded flow).
+
+    Uses the same on_flow credit path as craft_stats (#235) so
+    get_production_stats produced_total rises without a real craft.
+    """
+    safe = item.replace("'", "")
+    lua = (
+        "local force=game.forces['player'];"
+        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        "if force and surf then "
+        "force.get_item_production_statistics(surf)"
+        f".on_flow('{safe}', {int(count)});"
+        "end;"
+        "rcon.print('ok')"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"seed production input count failed: {out!r}"
+
+
 def _recipe_enabled(recipe: str) -> bool:
     """Test-only: whether force recipe is enabled."""
     safe = recipe.replace("'", "")
@@ -5071,6 +5091,104 @@ class TestLive(unittest.TestCase):
             self.assertEqual(bad_fuel_filter["content"][0]["text"], "bad arguments")
 
             print("[live] get_item catalog ok")
+        finally:
+            session.close()
+
+    def test_get_production_stats(self) -> None:
+        """#717: read-only flow stats — rates, totals, filters, error paths."""
+        session = McpSession()
+        try:
+            session.initialize()
+
+            def call_ok(args: dict) -> dict:
+                res = session.request(
+                    "tools/call",
+                    {"name": "get_production_stats", "arguments": args},
+                )["result"]
+                self.assertFalse(res.get("isError", False), res)
+                return json.loads(res["content"][0]["text"])
+
+            def call_err(args: dict, want: str) -> None:
+                res = session.request(
+                    "tools/call",
+                    {"name": "get_production_stats", "arguments": args},
+                )["result"]
+                self.assertTrue(res.get("isError", False), (args, res))
+                self.assertEqual(res["content"][0]["text"], want)
+
+            # Seed known flows so produced_total is non-zero (test fixture;
+            # same on_flow credit path as craft_stats #235).
+            _seed_production_input_count("iron-gear-wheel", 7)
+            _seed_production_input_count("automation-science-pack", 5)
+
+            # Envelope defaults: window 1m, surface all, every surface listed.
+            body = call_ok({"window": "1m"})
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["window"], "1m")
+            self.assertEqual(body["surface"], "all")
+            self.assertIsInstance(body["surfaces"], list)
+            self.assertGreaterEqual(len(body["surfaces"]), 1)
+            self.assertEqual(body["offset"], 0)
+            self.assertFalse(body["has_more"])
+            names = [row["name"] for row in body["items"]]
+            self.assertEqual(names, sorted(names))
+            for row in body["items"]:
+                for key in (
+                    "name",
+                    "produced_per_sec",
+                    "consumed_per_sec",
+                    "produced_total",
+                    "consumed_total",
+                ):
+                    self.assertIn(key, row)
+
+            # type="tool": seeded science pack shows up with its total.
+            body = call_ok({"type": "tool"})
+            pack_row = next(
+                (
+                    row
+                    for row in body["items"]
+                    if row["name"] == "automation-science-pack"
+                ),
+                None,
+            )
+            self.assertIsNotNone(pack_row, "seeded tool row missing")
+            self.assertGreaterEqual(pack_row["produced_total"], 5)
+            self.assertEqual(pack_row.get("type"), "tool")
+
+            # Explicit name: seeded item present with non-zero produced_total;
+            # requested items always return even at zero flow (pinned #717
+            # include_zero decision — presence is the deterministic part).
+            body = call_ok({"name": "iron-gear-wheel"})
+            row = next(
+                r for r in body["items"] if r["name"] == "iron-gear-wheel"
+            )
+            self.assertGreaterEqual(row["produced_total"], 7)
+            body = call_ok({"name": "wood"})
+            self.assertEqual(len(body["items"]), 1)
+            self.assertEqual(body["items"][0]["name"], "wood")
+
+            # #721 review fix: include_zero=true + filter scans prototypes —
+            # zero-flow tool items are returned too (matched at least the
+            # history-only call; every row is a tool).
+            body_hist = call_ok({"type": "tool"})
+            body_zero = call_ok({"type": "tool", "include_zero": True})
+            self.assertGreaterEqual(body_zero["matched"], body_hist["matched"])
+            for row in body_zero["items"]:
+                self.assertEqual(row.get("type"), "tool")
+
+            # #721 review nit: type/prefix ANDs with explicit name (wood is
+            # not type=tool → empty result).
+            body = call_ok({"name": "wood", "type": "tool"})
+            self.assertEqual(body["items"], [])
+
+            # Error paths per plan.
+            call_err({"window": "2s"}, "bad arguments")
+            call_err({"surface": "no-such-surface"}, "unknown surface")
+            call_err({"name": "not-a-real-item"}, "unknown item")
+            call_err({"include_zero": True}, "bad arguments")
+
+            print("[live] get_production_stats ok")
         finally:
             session.close()
 
