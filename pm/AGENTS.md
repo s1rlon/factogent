@@ -38,9 +38,12 @@ Docs are part of delivery, not a cleanup pass after a megapr.
 ### 2. Plan future work as a sequence of small PRs
 
 - Maintain a clear near-term sequence as **GitHub Issues** (milestones / Status / labels). The active slice carries label **`active-plan`**; its plan file is `docs/plans/<n>-<slug>.md` (no `docs/plans/next.md`).
+- **Derive and verify the current short-term target** when sequencing Issues: the next rung on the [`docs/milestones.md`](docs/milestones.md) ladder, its Issue/plan references, and any immediate prerequisite fix that gates it. Keep the durable target page truthful and record frontier moves in it (next subsection).
 - Decide **what each upcoming Issue/PR contains** (paths, APIs, docs, tests) and **what it must not**.
 - Slice so each PR is **one coherent change** a reviewer can finish in one sitting.
 - Prefer more PRs over one “finish the subsystem” PR.
+
+**Current short-term target (durable page).** The agreed current target lives on a **pinned ai-memory page `current-target.md`** (workspace `default` / project `factogent`; tier `semantic`; pinned): the next curriculum rung on the `docs/milestones.md` ladder + its Issue/plan references + the immediate prerequisite fix gating trustworthy verification, if one gates it. **The PM updates it** whenever the frontier moves or a prerequisite changes; every session sees it at start, and status reports quote it. It records the agreed target — status reports still gather the live frontier/board and reconcile against it.
 
 ### 3. Conventional commits
 
@@ -151,7 +154,8 @@ When the consultant asks for **status**, **status report**, **where are we**, **
 2. `gh pr list --json number,title,reviewDecision,isDraft` (open); use `gh pr view` when needed — note which await review vs await consultant merge.
 3. `gh issue list` (open) — slices vs `audit` / findings vs plan-signoff; note **milestone**, **Status**, and priority labels (not `docs/roadmap.md` tables).
 4. Active plan: open Issue with label **`active-plan`**, its Issue **Status**, and `docs/plans/<n>-*.md` (no plan-file Status line).
-5. Derive **loop position**: `need plan` | `need audit/signoff` | `need implement` | `need review` | `need merge` | `blocked`.
+5. **Current short-term target:** read the pinned ai-memory page **`current-target.md`** (when MCP reachable) and reconcile it with the `docs/milestones.md` frontier + board — quote the page’s target; if it is stale, report the corrected target and update the page.
+6. Derive **loop position**: `need plan` | `need audit/signoff` | `need implement` | `need review` | `need merge` | `blocked`.
 
 ### Reply template (fixed sections, keep short)
 
@@ -159,7 +163,8 @@ When the consultant asks for **status**, **status report**, **where are we**, **
 2. **Open PRs:** number + title + waiting on review|merge (or “none”).
 3. **Active plan:** path + status + signoff state (`SIGNOFF` / `REQUEST CHANGES` / none).
 4. **Blockers:** open `audit:` / `REQUEST CHANGES` / merge waits (or “none”).
-5. **Next:** one recommended action for the consultant or which role to spawn.
+5. **Current short-term target:** next rung on the `docs/milestones.md` ladder (from `current-target.md`) + its Issue/plan references + the immediate prerequisite fix if one gates it (or “unknown — reconcile frontier/board”).
+6. **Next:** one recommended action for the consultant or which role to spawn.
 
 Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathers the same live SoT, formats this status report, then recommends the next role/action. Still do not merge; still do not spawn implementor/reviewer/auditor unless the consultant also asks to start that step.
 
@@ -169,6 +174,7 @@ Grok coordinator shortcut: `/next-steps` (`.grok/workflows/next-steps.js`) gathe
 - [ ] Near-term sequence is explicit on GitHub Issues (milestones + Status + priority labels) + `docs/plans/<n>-<slug>.md`; next PR scope is reviewably small.
 - [ ] Know which workflow step the repo is in (need plan? need signoff? need implement? need review? need consultant merge?).
 - [ ] Status-report requests follow the **Status report** section (live gather + fixed template).
+- [ ] Current short-term target is truthful: pinned ai-memory page `current-target.md` matches the `docs/milestones.md` frontier + board; frontier moves and prerequisite changes are recorded there.
 - [ ] Open `audit:` Issues triaged; no silent ignore of `REQUEST CHANGES`.
 - [ ] Clear Issue duplicates detected and closed (or left open when unsure) per **Duplicate / board hygiene Issues**.
 - [ ] QA `player-feedback` Issues verified (code/tool vs model/skill misuse) before planning a feature fix; close or how-only skill/docs when WAI.

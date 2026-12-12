@@ -86,7 +86,7 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 | **GitHub Issues** | Delivery board (slices), tree audit findings |
 | **PR review thread** (`gh pr review`) | Pre-merge diff findings + Verdict; **plan PR signoff (`SIGNOFF` / `REQUEST CHANGES`)** |
 | **`docs/plans/<n>-<slug>.md`** | Implementation plan body (in git; authored by planner; numbered by Issue) |
-| **PM status report (chat)** | Consultant-triggered executive snapshot — live from Issues/PRs/plans; format in [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report). Grok `/next-steps` runs the same gather then recommends the next role/action |
+| **PM status report (chat)** | Consultant-triggered executive snapshot — live from Issues/PRs/plans + current short-term target (pinned ai-memory `current-target.md`); format in [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report). Grok `/next-steps` runs the same gather then recommends the next role/action |
 | **`docs/roadmap.md`** | Stable phase map only — live order is Issues (milestones / Status / labels) |
 | **ai-memory `decisions/`** | Why choices were made — see [`memory.md`](memory.md) |
 | **`ISSUES.md`** | **Deprecated** — do not use for new work |
@@ -99,6 +99,7 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 - [ ] Planner and implementor are separate roles.
 - [ ] Planner sessions use a stronger / higher-thinking model preference than implementor sessions.
 - [ ] Docs match claimed behavior.
+- [ ] PM keeps the pinned ai-memory page `current-target.md` (current short-term target) truthful as the `docs/milestones.md` frontier moves; status reports quote it.
 - [ ] Planned/landed PRs stay **reviewably small** (no ~5000+ line dumps).
 - [ ] New code keeps **module shape**: no catch-all megafiles; domain modules + helpers ([`architecture.md`](architecture.md#code-structure-module-shape)).
 - [ ] No feature implementation without **`Plan signoff: SIGNOFF`** for that issue’s plan file.

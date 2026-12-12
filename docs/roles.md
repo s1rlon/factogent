@@ -10,13 +10,13 @@ Every agent session for a named role **must load that role’s contract first** 
 
 | Role | Contract | OpenCode subagent | Does | Does not |
 |---|---|---|---|---|
-| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | `pm` (also coordinator / primary session) | Keep docs current; sequence small PRs; **launch registered role subagents** (incl. **`qa`**); triage audit Issues; own GitHub Issues board; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | `pm` (also coordinator / primary session) | Keep docs current; sequence small PRs; **launch registered role subagents** (incl. **`qa`**); triage audit Issues; own GitHub Issues board; keep the pinned `current-target.md` short-term target page truthful; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
 | **Consultant** | (human; this doc + root `AGENTS.md`) | — | Merge PRs; veto; environment/secrets; judgment | Default implementer |
 | **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | `planner` | Write `docs/plans/<n>-<slug>.md` after merge (stronger model); **Player skills** (or N/A) when slice touches play | Implement the slice; self-signoff |
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan + skill gate; full-project skills coherence when assigned; GitHub Issues + `Plan signoff` | PR review; merge; implement |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | `implementor` | Code a **SIGNOFF**’d plan; keep PR small; update docs + planned skills with behavior | Write the plan; review own PR; merge |
 | **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | `reviewer` | Pre-merge PR diff + Verdict; play-touching PRs check **Player skills** landed (or N/A / plan follow-up) | Merge; implement fixes in-session |
-| **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Playtest: **`per-feature`** (verify + break; fixture RCON OK) or **`milestone-run`** (named gate; RCON verify-only / no world-changing cheat; friction Issues + `qa`/`session1` `friction/` + one `milestone-runs/` page); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
+| **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Playtest: **`per-feature`** (verify + break; fixture RCON OK) or **`milestone-run`** (mission quotes the current target from `current-target.md` or names `target_milestone` explicitly; RCON verify-only / no world-changing cheat; friction Issues + `qa`/`session1` `friction/` + one `milestone-runs/` page against that gate); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
 | **Player** | [`../player/instructions.md`](../player/instructions.md) | — (human **primary** harness) | Local completion play via `player/opencode.jsonc` | Delivery-loop role; Cloud play |
 
 Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. PM is not the default stand-in for those roles. **`qa`** is coordinator-dispatched like other subagents; only **`player`** is the human primary play harness.
@@ -30,7 +30,7 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 3. open GitHub Issues (slices + `audit:`) + active `docs/plans/<n>-<slug>.md`
 4. [`overview.md`](overview.md); issue board; root [`../AGENTS.md`](../AGENTS.md)
 
-**Done when:** next step in the loop is assigned to the right role; docs match reality; upcoming PR scopes stay reviewable; new durable choices have `decisions/` pages (or cloud staging awaiting PM backport); status-report requests follow [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report) (live gather + fixed template).
+**Done when:** next step in the loop is assigned to the right role; docs match reality; upcoming PR scopes stay reviewable; new durable choices have `decisions/` pages (or cloud staging awaiting PM backport); the pinned `current-target.md` short-term target matches the milestones frontier + board; status-report requests follow [`../pm/AGENTS.md`](../pm/AGENTS.md#status-report) (live gather + fixed template).
 
 ### Consultant
 
