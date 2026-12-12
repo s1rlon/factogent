@@ -13,7 +13,7 @@ Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index:
 
 ## Factorio Lua API reference
 
-Official docs entry point: <https://lua-api.factorio.com/latest/> — the source of truth for Factorio 2.x Lua API facts (object methods, fields, signatures, enums, `defines.*`). Look API data up there when writing plans (engine assumptions belong in the plan with the doc cited); live probes complement the docs, but never guess API shapes from memory.
+Official docs entry point: <https://lua-api.factorio.com/latest/> — the source of truth for Factorio 2.x Lua API facts (object methods, fields, signatures, enums, `defines.*`). URL map (which page/JSON to fetch for what): [`../docs/factorio-lua-api.md`](../docs/factorio-lua-api.md). Look API data up there when writing plans (engine assumptions belong in the plan with the doc cited); live probes complement the docs, but never guess API shapes from memory.
 
 ## Model / harness (binding preference)
 

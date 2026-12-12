@@ -8,7 +8,7 @@ Read the root [`../AGENTS.md`](../AGENTS.md) for project-wide rules. Role index:
 
 ## Factorio Lua API reference
 
-Official docs entry point: <https://lua-api.factorio.com/latest/> — the source of truth for Factorio 2.x Lua API facts (object methods, fields, signatures, enums, `defines.*`). Judge engine/API claims in a diff against the official docs there (live-probe evidence complements, it does not replace the doc check); never accept API shapes from memory.
+Official docs entry point: <https://lua-api.factorio.com/latest/> — the source of truth for Factorio 2.x Lua API facts (object methods, fields, signatures, enums, `defines.*`). URL map (which page/JSON to fetch for what): [`../docs/factorio-lua-api.md`](../docs/factorio-lua-api.md). Judge engine/API claims in a diff against the official docs there (live-probe evidence complements, it does not replace the doc check); never accept API shapes from memory.
 
 ## Where the repo is
 
