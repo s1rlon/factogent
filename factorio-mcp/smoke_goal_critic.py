@@ -80,6 +80,7 @@ def evaluate_ordered(
             observe_counts=snapshots.get("observe_counts"),
             entity_inventories=snapshots.get("entity_inventories"),
             research=snapshots.get("research"),
+            samples=snapshots.get("samples"),
         )
         results.append(check.as_dict())
         if not check.ok or (stop_at is not None and milestone.id == stop_at):

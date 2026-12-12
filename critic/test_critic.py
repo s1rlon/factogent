@@ -20,6 +20,9 @@ from predicates import (
     check_lab_research_running,
     evaluate_milestone,
 )
+from sustained import evaluate_sustained
+
+GREEN_PACK = "logistic-science-pack"
 
 
 def _inv(**counts: int) -> dict[str, Any]:
@@ -63,6 +66,88 @@ def _research(*, researched: bool = False, current: str | None = None, progress:
             }
         ],
     }
+
+
+def _green_tech() -> dict:
+    """Current tech whose science cost includes logistic-science-pack."""
+    return {
+        "ok": True,
+        "current_research": "steel-processing",
+        "research_progress": 0.2,
+        "technologies": [
+            {
+                "name": "steel-processing",
+                "researched": False,
+                "current": True,
+                "science_cost": {
+                    "ingredients": [
+                        {"name": "automation-science-pack", "amount": 1},
+                        {"name": "logistic-science-pack", "amount": 1},
+                    ]
+                },
+            }
+        ],
+    }
+
+
+GREEN_FACTORY = [
+    {"name": "assembling-machine-1", "force": "player", "status": "working"},
+    {"name": "transport-belt", "force": "player"},
+    {"name": "inserter", "force": "player"},
+    {"name": "lab", "force": "player", "status": "working"},
+]
+
+
+def _window(
+    *,
+    flow=(5, 8, 11, 14),
+    pack_counts=(2, 2, 2, 2),
+    lab_statuses=("working", "working", "working", "working"),
+    times=(1000.0, 1020.0, 1040.0, 1060.0),
+    research: dict | None = None,
+    no_flow: bool = False,
+    unit_numbers=(7, 7, 7, 7),
+    positions=((0.5, 0.5), (0.5, 0.5), (0.5, 0.5), (0.5, 0.5)),
+) -> list:
+    """Synthetic ≥60 s sustained window (#687 fake samples)."""
+    research = _green_tech() if research is None else research
+    out: list[dict] = []
+    for i, t in enumerate(times):
+        px, py = positions[i]
+        sample = {
+            "t": t,
+            "observe": _obs(
+                entities=[
+                    {
+                        "name": "lab",
+                        "force": "player",
+                        "status": lab_statuses[i],
+                        "position": {"x": px, "y": py},
+                    }
+                ]
+            ),
+            "entity_inventories": {
+                "lab": {
+                    "position": {"x": px, "y": py},
+                    "unit_number": unit_numbers[i],
+                    "inventories": {
+                        "output": {
+                            "items": [
+                                {
+                                    "name": "logistic-science-pack",
+                                    "count": pack_counts[i],
+                                }
+                            ]
+                        }
+                    },
+                }
+            },
+            "research": research,
+        }
+        if not no_flow:
+            sample["flow_output"] = {"logistic-science-pack": flow[i]}
+        out.append(sample)
+    return out
 
 
 class TestCriticPredicates(unittest.TestCase):
@@ -385,68 +470,152 @@ class TestCriticPredicates(unittest.TestCase):
         self.assertFalse(evaluate_milestone("red-science-automated", observe=_obs(entities=no_belt)).ok)
 
     def test_logistic_science_automated(self) -> None:
-        factory = [
-            {"name": "assembling-machine-1", "force": "player", "status": "working"},
-            {"name": "transport-belt", "force": "player"},
-            {"name": "inserter", "force": "player"},
-            {"name": "lab", "force": "player", "status": "working"},
-        ]
-        # Pass via lab input logistic-science-pack.
+        # Pass: structure + synthetic 4-sample sustained window (moving
+        # flow-output counters, powered, target pack in lab output) +
+        # active green-pack tech.
+        result = evaluate_milestone(
+            "logistic-science-automated",
+            observe=_obs(entities=GREEN_FACTORY),
+            research=_green_tech(),
+            samples=_window(),
+        )
+        self.assertTrue(result.ok, result.detail)
+        self.assertEqual(
+            result.detail["sustained"]["detail"]["rate"]["channel"],
+            "flow_output",
+        )
+
+        # One flat interval tolerated while window delta stays > 0.
         self.assertTrue(
             evaluate_milestone(
                 "logistic-science-automated",
-                observe=_obs(entities=factory),
-                entity_inventories={
-                    "lab": {
-                        "inventories": {
-                            "input": {"items": [{"name": "logistic-science-pack", "count": 2}]}
-                        }
-                    }
-                },
+                observe=_obs(entities=GREEN_FACTORY),
+                research=_green_tech(),
+                samples=_window(flow=(5, 5, 11, 14)),
             ).ok
         )
-        # Pass via assembler output logistic-science-pack.
-        self.assertTrue(
+
+        # Missing samples → fail closed (belt-only / hand-craft stockpiles
+        # no longer satisfy the gate).
+        no_samples = evaluate_milestone(
+            "logistic-science-automated",
+            observe=_obs(entities=GREEN_FACTORY),
+            research=_green_tech(),
+            inventory=_inv(**{"logistic-science-pack": 10}),
+            entity_inventories={
+                "assembling-machine-1": {
+                    "inventories": {
+                        "output": {
+                            "items": [
+                                {"name": "logistic-science-pack", "count": 1}
+                            ]
+                        }
+                    }
+                }
+            },
+        )
+        self.assertFalse(no_samples.ok)
+        self.assertEqual(
+            no_samples.detail["sustained"]["reason"], "missing samples"
+        )
+
+        # Span < 60 s → fail.
+        self.assertFalse(
             evaluate_milestone(
                 "logistic-science-automated",
-                observe=_obs(entities=factory),
-                entity_inventories={
-                    "assembling-machine-1": {
-                        "inventories": {
-                            "output": {"items": [{"name": "logistic-science-pack", "count": 1}]}
-                        }
-                    }
-                },
+                observe=_obs(entities=GREEN_FACTORY),
+                research=_green_tech(),
+                samples=_window(times=(1000.0, 1010.0, 1020.0, 1030.0)),
             ).ok
         )
-        # Pass via green-pack tech actively progressing or researched.
-        green_tech = {
+        # < 4 samples → fail.
+        self.assertFalse(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=GREEN_FACTORY),
+                research=_green_tech(),
+                samples=_window(times=(1000.0, 1020.0, 1040.0))[:3],
+            ).ok
+        )
+        # Window rate delta = 0 (stalled lab) → fail.
+        stalled = evaluate_milestone(
+            "logistic-science-automated",
+            observe=_obs(entities=GREEN_FACTORY),
+            research=_green_tech(),
+            samples=_window(flow=(5, 5, 5, 5)),
+        )
+        self.assertFalse(stalled.ok)
+        self.assertIn("rate", str(stalled.detail["sustained"]["reason"]))
+        # Flat intervals beyond the restock tolerance → fail.
+        self.assertFalse(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=GREEN_FACTORY),
+                research=_green_tech(),
+                samples=_window(flow=(5, 5, 5, 11)),
+            ).ok
+        )
+        # One unpowered sample → fail.
+        self.assertFalse(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=GREEN_FACTORY),
+                research=_green_tech(),
+                samples=_window(
+                    lab_statuses=("working", "no_power", "working", "working")
+                ),
+            ).ok
+        )
+        # Current = empty-ingredients trigger tech → fail (rate 0 by design).
+        trigger_tech = {
             "ok": True,
-            "current_research": "steel-processing",
-            "research_progress": 0.2,
+            "current_research": "electronics",
+            "research_progress": 0.5,
             "technologies": [
                 {
-                    "name": "steel-processing",
+                    "name": "electronics",
+                    "researched": False,
+                    "current": True,
+                    "science_cost": {"ingredients": []},
+                }
+            ],
+        }
+        self.assertFalse(
+            evaluate_milestone(
+                "logistic-science-automated",
+                observe=_obs(entities=GREEN_FACTORY),
+                research=trigger_tech,
+                samples=_window(research=trigger_tech),
+            ).ok
+        )
+        # Current = the pack's own red-cost unlock tech → fail by construction.
+        unlock_tech = {
+            "ok": True,
+            "current_research": "logistic-science-pack",
+            "research_progress": 0.5,
+            "technologies": [
+                {
+                    "name": "logistic-science-pack",
                     "researched": False,
                     "current": True,
                     "science_cost": {
                         "ingredients": [
-                            {"name": "automation-science-pack", "amount": 1},
-                            {"name": "logistic-science-pack", "amount": 1},
+                            {"name": "automation-science-pack", "amount": 1}
                         ]
                     },
                 }
             ],
         }
-        self.assertTrue(
+        self.assertFalse(
             evaluate_milestone(
                 "logistic-science-automated",
-                observe=_obs(entities=factory),
-                research=green_tech,
+                observe=_obs(entities=GREEN_FACTORY),
+                research=unlock_tech,
+                samples=_window(research=unlock_tech),
             ).ok
         )
-
-        # Reject red-only tech progress or hand-craft-only green packs in character inventory.
+        # Red-only current tech + hand-craft inventory, with a synthetic
+        # window on the red tech → still rejected.
         red_only_tech = {
             "ok": True,
             "current_research": "logistics",
@@ -457,7 +626,9 @@ class TestCriticPredicates(unittest.TestCase):
                     "researched": False,
                     "current": True,
                     "science_cost": {
-                        "ingredients": [{"name": "automation-science-pack", "amount": 1}]
+                        "ingredients": [
+                            {"name": "automation-science-pack", "amount": 1}
+                        ]
                     },
                 }
             ],
@@ -465,28 +636,64 @@ class TestCriticPredicates(unittest.TestCase):
         self.assertFalse(
             evaluate_milestone(
                 "logistic-science-automated",
-                observe=_obs(entities=factory),
+                observe=_obs(entities=GREEN_FACTORY),
                 research=red_only_tech,
                 inventory=_inv(**{"logistic-science-pack": 10}),
+                samples=_window(research=red_only_tech),
             ).ok
         )
-        # Reject ghost assembler, no_recipe assembler, or unpowered lab.
-        no_recipe = [{"name": "assembling-machine-1", "force": "player", "status": "no_recipe"}, *factory[1:]]
+        # Structure rejects: no_recipe assembler / unpowered lab in the
+        # top-level snapshot.
+        no_recipe = [
+            {
+                "name": "assembling-machine-1",
+                "force": "player",
+                "status": "no_recipe",
+            },
+            *GREEN_FACTORY[1:],
+        ]
         self.assertFalse(
             evaluate_milestone(
                 "logistic-science-automated",
                 observe=_obs(entities=no_recipe),
-                research=green_tech,
+                research=_green_tech(),
+                samples=_window(),
             ).ok
         )
-        unpowered_lab = [*factory[:-1], {"name": "lab", "force": "player", "status": "no_power"}]
+        unpowered_lab = [
+            *GREEN_FACTORY[:-1],
+            {"name": "lab", "force": "player", "status": "no_power"},
+        ]
         self.assertFalse(
             evaluate_milestone(
                 "logistic-science-automated",
                 observe=_obs(entities=unpowered_lab),
-                research=green_tech,
+                research=_green_tech(),
+                samples=_window(),
             ).ok
         )
+
+    def test_logistic_science_automated_fallback_channel(self) -> None:
+        # Missing flow_output channel → lab pack-count delta fallback,
+        # surfaced in detail (not hidden).
+        result = evaluate_milestone(
+            "logistic-science-automated",
+            observe=_obs(entities=GREEN_FACTORY),
+            research=_green_tech(),
+            samples=_window(no_flow=True, pack_counts=(2, 2, 3, 4)),
+        )
+        self.assertTrue(result.ok, result.detail)
+        rate = result.detail["sustained"]["detail"]["rate"]
+        self.assertEqual(rate["channel"], "lab_pack_count")
+        self.assertGreater(rate["window_delta"], 0)
+
+    def test_sustained_window_rules(self) -> None:
+        # Direct helper checks: gap > 20 s and non-numeric t fail closed.
+        bad_gap = _window(times=(1000.0, 1020.0, 1040.0, 1080.0))
+        self.assertFalse(evaluate_sustained(bad_gap, pack=GREEN_PACK)["ok"])
+        bad_t = _window()
+        bad_t[2]["t"] = None
+        self.assertFalse(evaluate_sustained(bad_t, pack=GREEN_PACK)["ok"])
 
     def test_steel_smelting_online(self) -> None:
         entities = [

@@ -8,10 +8,11 @@ from entities import _force_ok, counts_name, entity_present
 from inventory import item_count
 from research import (
     lab_input_pack_count,
-    pack_research_active_or_done,
+    pack_tech_current,
     research_progress_value,
 )
 from result import CheckResult
+from sustained import evaluate_sustained
 
 ELECTRIC_POLES = (
     "small-electric-pole",
@@ -238,7 +239,34 @@ def check_logistic_science_automated(
     entity_inventories: dict[str, Any] | None = None,
     research: Any = None,
     state: Any = None,
+    samples: Any = None,
 ) -> CheckResult:
+    """Green-science gate: structure ∧ sustained window ∧ target tech (#687).
+
+    One bound cell: configured assembler + belt (**presence-only**) +
+    inserter + **that same powered lab**, joined across the window by
+    position (observe rows carry position; ``get_entity_inventory``
+    payloads add ``unit_number``, which corroborates identity where
+    present). Sustained evidence replaces the old progress-growth /
+    slot-snapshot OR-branch: the bound lab must hold the target pack in
+    its **output** inventory (``get_output_inventory()`` — probe
+    2026-12-12: lab consumption increments the flow-statistics OUTPUT
+    counter and lab ``input`` stays 0, so never gate on input) AND show a
+    non-zero research rate — Δ ``stats.get_output_count(pack)`` > 0 over
+    the window (dot-call binding: ``stats.get_output_count`` /
+    ``stats.get_input_count`` are dot-calls; colon-call errors "bad
+    self"). Structured reads inside the api mod go through
+    ``remote.call("factogent", …)`` — JSON args to ``factogent.*`` RCON
+    methods get mangled by Factorio command parsing.
+
+    Belt-slot resolution (deliberate, #687): belt slots are **not** read —
+    sustained lab evidence replaces slot snapshots; packs that moved to a
+    belt pass only through sustained lab evidence (belt stays
+    presence-only in the AND part). Fallback chain for the rate channel
+    (documented in ``critic/sustained.py``): flow-output delta → lab
+    pack-count delta → ``research_progress`` delta; the channel used is
+    surfaced in ``detail``.
+    """
     assemblers = _player_entities(observe, ASSEMBLERS)
     configured = [
         row for row in assemblers if row.get("status") not in UNREADY_ASSEMBLER_STATUSES
@@ -247,23 +275,32 @@ def check_logistic_science_automated(
     inserter = _any_present(observe, observe_counts, INSERTERS)
 
     labs = _player_entities(observe, ("lab",))
-    if labs:
-        powered_labs = [row for row in labs if row.get("status") != "no_power"]
-        lab_ok = bool(powered_labs)
-    else:
-        lab_ok = counts_name(observe_counts, "lab")
-
-    lab_packs = lab_input_pack_count(entity_inventories, GREEN_PACK)
-    asm_output_items = _slot_items(
-        entity_inventories, (*ASSEMBLERS, "assembling-machine"), "output"
+    powered_labs = [row for row in labs if row.get("status") != "no_power"]
+    lab_ok = bool(powered_labs) or (
+        not labs and counts_name(observe_counts, "lab")
     )
-    asm_packs = item_count(asm_output_items, GREEN_PACK)
-    green_research = pack_research_active_or_done(
-        research=research, state=state, pack=GREEN_PACK
-    )
-    live_green = lab_packs >= 1 or asm_packs >= 1 or green_research
 
-    ok = bool(configured and belt and inserter and lab_ok and live_green)
+    # Target-pack tech gate reads the window's END state when samples carry
+    # per-sample research, else the top-level snapshot research.
+    final_research = research
+    if isinstance(samples, list) and samples:
+        last = samples[-1]
+        if isinstance(last, dict) and isinstance(last.get("research"), dict):
+            final_research = last["research"]
+    target_tech = pack_tech_current(
+        research=final_research, state=state, pack=GREEN_PACK
+    )
+
+    sustained = evaluate_sustained(samples, pack=GREEN_PACK)
+
+    ok = bool(
+        configured
+        and belt
+        and inserter
+        and lab_ok
+        and sustained["ok"]
+        and target_tech
+    )
     return CheckResult(
         ok=ok,
         check="logistic-science-automated",
@@ -272,9 +309,8 @@ def check_logistic_science_automated(
             "belt": belt,
             "inserter": inserter,
             "powered_lab": lab_ok,
-            "lab_packs": lab_packs,
-            "assembler_packs": asm_packs,
-            "green_research": green_research,
+            "sustained": sustained,
+            "target_pack_tech": target_tech,
         },
     )
 

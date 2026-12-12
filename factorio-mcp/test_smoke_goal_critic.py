@@ -97,6 +97,65 @@ def _research_done() -> dict[str, Any]:
     }
 
 
+def _green_window() -> list[dict[str, Any]]:
+    """Synthetic ≥60 s window that passes logistic-science-automated (#687)."""
+    tech = {
+        "ok": True,
+        "current_research": "steel-processing",
+        "research_progress": 0.2,
+        "technologies": [
+            {
+                "name": "steel-processing",
+                "researched": False,
+                "current": True,
+                "science_cost": {
+                    "ingredients": [
+                        {"name": "automation-science-pack", "amount": 1},
+                        {"name": "logistic-science-pack", "amount": 1},
+                    ]
+                },
+            }
+        ],
+    }
+    samples: list[dict[str, Any]] = []
+    for i, t in enumerate((1000.0, 1020.0, 1040.0, 1060.0)):
+        samples.append(
+            {
+                "t": t,
+                "observe": _observe(
+                    entities=[
+                        {
+                            "name": "lab",
+                            "force": "player",
+                            "ghost": False,
+                            "status": "working",
+                            "position": {"x": 0.5, "y": 0.5},
+                        }
+                    ]
+                ),
+                "entity_inventories": {
+                    "lab": {
+                        "position": {"x": 0.5, "y": 0.5},
+                        "unit_number": 7,
+                        "inventories": {
+                            "output": {
+                                "items": [
+                                    {
+                                        "name": "logistic-science-pack",
+                                        "count": 2,
+                                    }
+                                ]
+                            }
+                        },
+                    }
+                },
+                "research": tech,
+                "flow_output": {"logistic-science-pack": 5 + i},
+            }
+        )
+    return samples
+
+
 class TestSmokeGoalCriticOffline(unittest.TestCase):
     def test_evaluate_ordered_pass(self) -> None:
         rows = smoke.evaluate_ordered(
@@ -152,6 +211,7 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                     },
                 },
                 "research": _research_done(),
+                "samples": _green_window(),
             }
         )
         self.assertEqual(len(rows), 21)

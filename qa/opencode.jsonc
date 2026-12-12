@@ -61,6 +61,9 @@
         // via the shell scanner. Comment + player-feedback list: qa/ only.
         { "action": "shell", "resource": "python3 skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },
         { "action": "shell", "resource": "python3 ../skill-library/file-player-feedback/create_issue.py *", "effect": "allow" },
+        // #687: read-only milestone verifier (snapshot JSON → {ok,check,detail}).
+        { "action": "shell", "resource": "python3 critic/verify_milestone.py *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 ../critic/verify_milestone.py *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create * --repo s1rlon/factogent *", "effect": "allow" },
         { "action": "shell", "resource": "gh issue create --repo=s1rlon/factogent *", "effect": "allow" },

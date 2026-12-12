@@ -122,7 +122,11 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(
         id="logistic-science-automated",
         title="Automated green science",
-        summary="Player-force configured assembling machine + belt + inserter + powered lab with live logistic-science-pack flow or green-tech research.",
+        summary=(
+            "Player-force configured assembler + belt + inserter + same "
+            "powered lab sustaining ≥60 s (pack in lab output + non-zero "
+            "rate) + active tech requiring the pack (#687)."
+        ),
         mcp_reads=("observe", "observe_counts", "get_entity_inventory", "get_research"),
         burner_skills=(
             "science-pack-crafting",
