@@ -242,17 +242,13 @@ def _normalize_item_lists(obj: dict[str, Any]) -> None:
 
 
 def _normalize_production_stats_lists(obj: dict[str, Any]) -> None:
-    """Normalize empty Lua {} lists on get_production_stats payloads."""
+    """Normalize empty Lua {} lists on get_production_stats payloads.
+
+    Only ``items`` and ``surfaces`` are list fields; row ``name``/``type``
+    are strings (dead row-level normalizers removed per #721 review).
+    """
     _normalize_empty_list_field(obj, "items")
     _normalize_empty_list_field(obj, "surfaces")
-    items = obj.get("items")
-    if not isinstance(items, list):
-        return
-    for row in items:
-        if not isinstance(row, dict):
-            continue
-        _normalize_empty_list_field(row, "name")
-        _normalize_empty_list_field(row, "type")
 
 
 def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:

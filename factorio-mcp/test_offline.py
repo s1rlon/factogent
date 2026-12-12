@@ -1864,6 +1864,23 @@ class TestServer(unittest.TestCase):
         # Pinned #717 decision: explicit name always returns requested items
         # even with zero flow (include_zero ignored for explicit names).
         self.assertIn("EXPLICIT_NAME_INCLUDES_ZERO", ps_lua)
+        # #721 review fix: include_zero=true populates candidates from
+        # prototypes (type/prefix filtered), not flow history — otherwise it
+        # was a no-op in the filtered modes where it is allowed.
+        self.assertIn("function prototype_candidates", ps_lua)
+        iz = ps_lua.index("elseif include_zero then")
+        iz_branch = ps_lua[iz:ps_lua.index("\n  else", iz)]
+        self.assertIn("prototype_candidates()", iz_branch)
+        self.assertNotIn("history_candidates(", iz_branch)
+        # #721 review fix: quality-table reads are pcall-guarded (the
+        # userdata __index raises for absent fields instead of nil).
+        qt = ps_lua[ps_lua.index("local function quality_tables"):]
+        qt = qt[:qt.index("\nend")]
+        self.assertIn("pcall", qt)
+        # #721 review nit: type/prefix filter applies to EVERY candidate
+        # path (AND across keys, including explicit name).
+        self.assertIn("if type_set or prefix then", ps_lua)
+        self.assertGreater(ps_lua.index("candidates = filtered"), iz)
         # No character spawn path.
         self.assertIsNone(
             re.search(r"require\([\"']agent[\"']\)", ps_lua),

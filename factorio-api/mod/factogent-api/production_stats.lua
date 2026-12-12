@@ -92,15 +92,17 @@ local function normalize_string_list(raw)
 end
 
 -- Quality-count tables present on a stats object (may be empty list).
+-- LuaFlowStatistics is a C++ LuaObject userdata whose __index RAISES for
+-- absent fields (it does not return nil), so pcall-guard both reads (#721).
 local function quality_tables(stats)
   local tables = {}
-  local in_q = stats.input_quality_counts
-  local out_q = stats.output_quality_counts
-  if in_q ~= nil then
-    tables[#tables + 1] = in_q
-  end
-  if out_q ~= nil then
-    tables[#tables + 1] = out_q
+  for _, key in ipairs({ "input_quality_counts", "output_quality_counts" }) do
+    local ok, tbl = pcall(function()
+      return stats[key]
+    end)
+    if ok and tbl ~= nil then
+      tables[#tables + 1] = tbl
+    end
   end
   return tables
 end
@@ -156,6 +158,18 @@ local function history_candidates(stats_entries)
     end
   end
   return any_tables, names
+end
+
+--- All item prototype names: base scan for include_zero=true and for the
+--- no-quality-tables fallback (base-only saves without quality tracking).
+local function prototype_candidates()
+  local names = {}
+  for item_name, iproto in pairs(prototypes.item) do
+    if type(item_name) == "string" and iproto then
+      names[#names + 1] = item_name
+    end
+  end
+  return names
 end
 
 --- Sum one item across the selected surfaces. Dot-calls only (#687):
@@ -350,24 +364,26 @@ function production_stats.get(args)
     end
   end
 
-  -- Candidate items: explicit names win; otherwise flow history (quality
-  -- tables) with a prototype scan fallback on base-only saves. type/prefix
-  -- filter candidates (AND across keys, as get_item).
+  -- Candidate items (#721 review): explicit names win; include_zero=true
+  -- scans prototypes so zero-flow items are returned under type/prefix
+  -- filters; otherwise use flow history (quality tables) with a prototype
+  -- scan fallback on base-only saves.
   local candidates
   if name_list then
     candidates = name_list
+  elseif include_zero then
+    candidates = prototype_candidates()
   else
     local any_tables, names = history_candidates(stats_entries)
     if any_tables then
       candidates = names
     else
-      candidates = {}
-      for item_name, iproto in pairs(prototypes.item) do
-        if type(item_name) == "string" and iproto then
-          candidates[#candidates + 1] = item_name
-        end
-      end
+      candidates = prototype_candidates()
     end
+  end
+  -- type/prefix filter applies to EVERY candidate path (AND across keys,
+  -- including explicit name — matches the documented filter semantics).
+  if type_set or prefix then
     local filtered = {}
     for _, item_name in ipairs(candidates) do
       local iproto = prototypes.item[item_name]

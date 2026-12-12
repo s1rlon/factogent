@@ -5168,6 +5168,20 @@ class TestLive(unittest.TestCase):
             self.assertEqual(len(body["items"]), 1)
             self.assertEqual(body["items"][0]["name"], "wood")
 
+            # #721 review fix: include_zero=true + filter scans prototypes —
+            # zero-flow tool items are returned too (matched at least the
+            # history-only call; every row is a tool).
+            body_hist = call_ok({"type": "tool"})
+            body_zero = call_ok({"type": "tool", "include_zero": True})
+            self.assertGreaterEqual(body_zero["matched"], body_hist["matched"])
+            for row in body_zero["items"]:
+                self.assertEqual(row.get("type"), "tool")
+
+            # #721 review nit: type/prefix ANDs with explicit name (wood is
+            # not type=tool → empty result).
+            body = call_ok({"name": "wood", "type": "tool"})
+            self.assertEqual(body["items"], [])
+
             # Error paths per plan.
             call_err({"window": "2s"}, "bad arguments")
             call_err({"surface": "no-such-surface"}, "unknown surface")
