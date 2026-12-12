@@ -19,8 +19,9 @@
 --   {name=..., quality=...} flow ids; fall back to plain string ids when
 --   both are nil (base-only save without the quality mod). The quality
 --   tables are QUALITY-FIRST (engine probe #717):
---   input_quality_counts[quality][item] = count. get_flow_count takes
---   quality as its OWN param field, never nested under name.
+--   input_quality_counts[quality][item] = count. get_flow_count's `name`
+--   takes the FlowStatisticsID directly (string OR {name, quality});
+--   there is NO top-level quality parameter (consultant review #722).
 
 local util = require("util")
 
@@ -206,39 +207,20 @@ local function aggregate_item(stats_entries, item_name, precision_index)
         + (stats.get_input_count(id) or 0)
       row.consumed_total = row.consumed_total
         + (stats.get_output_count(id) or 0)
-      -- #717: get_flow_count takes quality as its OWN field (engine
-      -- probe): a quality table id {name, quality} must be expanded into
-      -- name + quality, never nested as `name`. String ids keep quality
-      -- ABSENT.
-      local in_args
-      local out_args
-      if type(id) == "table" then
-        in_args = {
-          category = "input",
-          name = id.name,
-          quality = id.quality,
-          precision_index = precision_index,
-        }
-        out_args = {
-          category = "output",
-          name = id.name,
-          quality = id.quality,
-          precision_index = precision_index,
-        }
-      else
-        in_args = {
-          category = "input",
-          name = id,
-          precision_index = precision_index,
-        }
-        out_args = {
-          category = "output",
-          name = id,
-          precision_index = precision_index,
-        }
-      end
-      local in_rate = stats.get_flow_count(in_args) or 0
-      local out_rate = stats.get_flow_count(out_args) or 0
+      -- #717 (consultant review #722): get_flow_count's `name` takes the
+      -- FlowStatisticsID directly (string OR {name, quality}); there is
+      -- NO top-level quality parameter (unknown keys are silently
+      -- ignored), so pass `id` through for both id shapes.
+      local in_rate = stats.get_flow_count({
+        category = "input",
+        name = id,
+        precision_index = precision_index,
+      }) or 0
+      local out_rate = stats.get_flow_count({
+        category = "output",
+        name = id,
+        precision_index = precision_index,
+      }) or 0
       -- get_flow_count is items per minute -> per-second.
       row.produced_per_sec = row.produced_per_sec + in_rate / 60
       row.consumed_per_sec = row.consumed_per_sec + out_rate / 60

@@ -1881,30 +1881,18 @@ class TestServer(unittest.TestCase):
         # path (AND across keys, including explicit name).
         self.assertIn("if type_set or prefix then", ps_lua)
         self.assertGreater(ps_lua.index("candidates = filtered"), iz)
-        # #717 fix: get_flow_count takes quality as its OWN field (engine
-        # probe); a quality-table id {name, quality} must be expanded into
-        # name + quality, never nested as `name`. String ids keep quality
-        # ABSENT (no quality=nil).
+        # #717 (consultant review #722): get_flow_count's `name` takes the
+        # FlowStatisticsID directly (string OR {name, quality}); there is
+        # NO top-level quality parameter — Factorio silently ignores
+        # unknown keys, so {name=id.name, quality=id.quality} would
+        # double-count the normal rate for every extra quality tier.
+        # Pin the passthrough; forbid the expansion shape.
         ai_body = ps_lua[ps_lua.index("local function aggregate_item"):]
         ai_body = ai_body[:ai_body.index("\nend")]
-        self.assertIn("name = id.name", ai_body)
-        self.assertIn("quality = id.quality", ai_body)
-        # String-id branch keeps quality ABSENT (never quality=nil).
-        else_branch = ai_body[ai_body.index("else"):]
-        self.assertIn("name = id,", else_branch)
-        self.assertNotIn("quality", else_branch)
-        # No get_flow_count call may receive an inline table nesting
-        # `name = id` (the pre-fix shape).
-        self.assertIsNone(
-            re.search(
-                r"get_flow_count\(\{\s*category[^}]*?name = id\b",
-                ai_body,
-                re.DOTALL,
-            ),
-            "get_flow_count params must expand quality-table ids "
-            "(name=id.name + quality=id.quality), not nest the id "
-            "table as `name`",
-        )
+        self.assertIn("name = id,", ai_body)
+        self.assertNotIn("id.name", ai_body)
+        self.assertNotIn("id.quality", ai_body)
+        self.assertNotIn("quality =", ai_body)
         # #717 fix (verified root cause): the quality tables are
         # QUALITY-FIRST — input_quality_counts[quality][item] = count
         # (live engine probe). The item-first misread made
