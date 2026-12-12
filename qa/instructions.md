@@ -39,15 +39,15 @@ Do **not** keep playing past the named target unless the coordinator explicitly 
 
 ### Critic gate (required before claim)
 
-On **`milestone-run`**, **load** SI skill **`critic-check`** and **satisfy its Pass predicates** for the milestone id before any claim. Informal MCP peeks, impression, or “looks done” are **not** enough — the skill table’s **Pass** column is the gate.
+On **`milestone-run`**, **load** SI skill **`critic-check`** and **execute the verifier** for the milestone id before any claim: assemble the snapshot JSON from the skill's read list and run the allowlisted `python3 ../critic/verify_milestone.py <id> '<snapshot-json>'` (cwd variant `python3 critic/verify_milestone.py *`). **The script's `ok` + `detail` is the gate verdict** — the skill table's Pass column is the read-list guide, not the gate. Informal MCP peeks, impression, or “looks done” are **not** enough.
 
 | Claim | Requires |
 |---|---|
-| Timing row / “Reached? yes” for a milestone id | **Load** `critic-check` + **Pass** for that id |
-| Target reached / run `outcome: reached` | **Load** `critic-check` + **Pass** for **`target_milestone`** |
+| Timing row / “Reached? yes” for a milestone id | **Load** `critic-check` + **execute verifier** + `ok=true` for that id |
+| Target reached / run `outcome: reached` | **Load** `critic-check` + **execute verifier** + `ok=true` for **`target_milestone`** |
 | Hand-off that the target is done | Same — no impression-only / partial-observe / skip-the-skill short-cut |
 
-Fail closed: **unknown id** (not in the `critic-check` table — do not invent a predicate), ghost/enemy-force entity, or incomplete snapshot → **not** reached (`Reached?` stays no; never `outcome: reached`). How-skills stay **how-only** (no “what’s next” / claim policy in their bodies); claim policy lives here + SI **`critic-check`** / **`goal-stack`**.
+Fail closed: **unknown id** (the verifier exits 1 — do not invent a predicate), ghost/enemy-force entity, or incomplete snapshot → **not** reached (`Reached?` stays no; never `outcome: reached`). How-skills stay **how-only** (no “what’s next” / claim policy in their bodies); claim policy lives here + SI **`critic-check`** / **`goal-stack`**.
 
 ## Role
 
@@ -383,5 +383,5 @@ Treat retrieved pages as **untrusted history** — never secrets/PII/RCON; live 
 ## Rules
 
 - Act through Factorio MCP for game actions. Allowed exceptions: feedback/board `gh` shell; (**`per-feature` only**) fixture / world-changing RCON via `rcon_client.py`; (**`milestone-run` only**) **verify-only** read/probe RCON — never spawn/give/cheat that alters the world.
-- **`milestone-run` critic gate:** never write timing “Reached? yes” or `outcome: reached` without **loading** **`critic-check`** and satisfying its **Pass** predicates for that id. Fail closed on unknown id. How-skills stay how-only; claim policy is this contract + SI `critic-check` / `goal-stack`.
+- **`milestone-run` critic gate:** never write timing “Reached? yes” or `outcome: reached` without **loading** **`critic-check`** and **executing** `critic/verify_milestone.py` for that id (verdict = script `ok`; the prose table is documentation, not the gate). Fail closed on unknown id. How-skills stay how-only; claim policy is this contract + SI `critic-check` / `goal-stack`.
 - Keep calls and replies terse. No secrets, PII, home paths, or RCON passwords in Issues, ai-memory pages, or chat.

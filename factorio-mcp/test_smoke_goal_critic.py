@@ -97,6 +97,51 @@ def _research_done() -> dict[str, Any]:
     }
 
 
+def _green_window() -> list[dict[str, Any]]:
+    """Synthetic 2-sample ≥60 s window passing logistic (#687 v2)."""
+    tech = {
+        "ok": True,
+        "current_research": "steel-processing",
+        "research_progress": 0.2,
+        "technologies": [{
+            "name": "steel-processing",
+            "researched": False,
+            "current": True,
+            "science_cost": {"ingredients": [
+                {"name": "automation-science-pack", "amount": 1},
+                {"name": "logistic-science-pack", "amount": 1},
+            ]},
+        }],
+    }
+    lab_inv = {"lab": {"inventories": {"input": {"items": [
+        {"name": "logistic-science-pack", "count": 2}]}}}}
+    lab_row = {
+        "name": "lab", "type": "lab", "force": "player",
+        "status": "working", "position": {"x": 0.5, "y": 0.5},
+    }
+    return [
+        {
+            "t": t,
+            "observe": _observe(entities=[dict(lab_row)]),
+            "entity_inventories": lab_inv,
+            "research": tech,
+        }
+        for t in (1000.0, 1060.0)
+    ]
+
+
+def _prod_stats() -> dict[str, Any]:
+    """Synthetic get_production_stats 1m envelope (window-end read)."""
+    return {
+        "ok": True,
+        "window": "1m",
+        "items": [{
+            "name": "logistic-science-pack",
+            "consumed_per_sec": 0.5,
+        }],
+    }
+
+
 class TestSmokeGoalCriticOffline(unittest.TestCase):
     def test_evaluate_ordered_pass(self) -> None:
         rows = smoke.evaluate_ordered(
@@ -152,6 +197,8 @@ class TestSmokeGoalCriticOffline(unittest.TestCase):
                     },
                 },
                 "research": _research_done(),
+                "samples": _green_window(),
+                "production_stats": _prod_stats(),
             }
         )
         self.assertEqual(len(rows), 21)

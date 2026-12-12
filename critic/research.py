@@ -66,6 +66,38 @@ def _tech_requires_pack(row: dict[str, Any], pack: str) -> bool:
     return any(isinstance(ing, dict) and ing.get("name") == pack for ing in ingredients)
 
 
+def pack_tech_current(
+    *,
+    research: Any = None,
+    state: Any = None,
+    pack: str,
+) -> bool:
+    """True when the CURRENT research requires ``pack`` with non-empty cost.
+
+    ``current_research`` must be non-nil and the current technology's
+    ``science_cost.ingredients`` must be non-empty and include ``pack``.
+    2.1 trigger techs (empty ingredients → rate 0 by design) and the
+    pack's own red-cost unlock tech both fail by construction (#687).
+    """
+    cur = current_research_name(research=research, state=state)
+    if not cur or not isinstance(research, dict):
+        return False
+    for row in research.get("technologies") or []:
+        if not isinstance(row, dict) or row.get("name") != cur:
+            continue
+        cost = row.get("science_cost")
+        ingredients = (
+            cost.get("ingredients") if isinstance(cost, dict) else None
+        )
+        if not isinstance(ingredients, list) or not ingredients:
+            return False
+        return any(
+            isinstance(ing, dict) and ing.get("name") == pack
+            for ing in ingredients
+        )
+    return False
+
+
 def pack_research_active_or_done(
     *,
     research: Any = None,
