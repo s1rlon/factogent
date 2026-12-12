@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Offline test for start-server.sh map-seed modes (#698). No Factorio required:
-# a stub binary records argv, and FACTOGENT_ROOT / FACTOGENT_CACHE keep the test
-# off the real .cache/ save and map-gen settings. Cases: A QA regression (fixed
-# 284042001) / B play-mode randomness / C env precedence / D resume untouched.
+# Offline test for start-server.sh map-seed modes (#698) + ping seed sidecar (#703).
+# No Factorio required: a stub binary records argv, and FACTOGENT_ROOT /
+# FACTOGENT_CACHE keep the test off the real .cache/ save and map-gen settings.
+# Cases: A QA regression (fixed 284042001) / B play-mode randomness / C env
+# precedence / D resume untouched — A/B/C also assert $CACHE/map-seed equals the
+# resolved seed; D asserts a pre-existing sidecar is byte-identical after resume.
 # FACTOGENT_FRESH_SAVE stays unset so the RCON-refuse path is not exercised.
 set -euo pipefail
 
@@ -55,7 +57,8 @@ out="$(run_start "$START_SERVER")" || fail "case A: start-server.sh exited non-z
 grep -q -- "--create" "$RECORD" || fail "case A: expected a --create invocation"
 grep -q -- "--map-gen-seed 284042001" "$RECORD" || fail "case A: recorded argv lacks --map-gen-seed 284042001: $(cat "$RECORD")"
 grep -q "284042001" <<<"$out" || fail "case A: stderr lacks 284042001"
-pass "case A: default create keeps seed 284042001"
+[[ "$(cat "$CACHE_DIR/map-seed")" == "284042001" ]] || fail "case A: sidecar map-seed != 284042001: $(cat "$CACHE_DIR/map-seed" 2>/dev/null)"
+pass "case A: default create keeps seed 284042001 (+ sidecar)"
 
 # Case B: play mode — FACTOGENT_PLAY=1 creates with a random seed in
 # [2, 2^31-1], logged to stderr; two creates differ (stub leaves no agent.zip,
@@ -68,29 +71,35 @@ seed1="$(sed -n 's/.*--map-gen-seed \([0-9]\+\).*/\1/p' "$RECORD" | head -n1)"
 (( seed1 != 284042001 )) || fail "case B: seed equals QA default 284042001"
 grep -q "random seed=$seed1" <<<"$out" || fail "case B: seed $seed1 not logged to stderr"
 grep -q -- "--create" "$RECORD" || fail "case B: expected a --create invocation"
+[[ "$(cat "$CACHE_DIR/map-seed")" == "$seed1" ]] || fail "case B: sidecar map-seed != $seed1: $(cat "$CACHE_DIR/map-seed" 2>/dev/null)"
 out="$(run_start FACTOGENT_PLAY=1 "$START_SERVER")" || fail "case B: second run exited non-zero"
 seed2="$(sed -n 's/.*--map-gen-seed \([0-9]\+\).*/\1/p' "$RECORD" | tail -n1)"
 [[ "$seed2" =~ ^[0-9]+$ ]] || fail "case B: second seed is not an integer: '$seed2'"
 (( seed2 != seed1 )) || fail "case B: two creates reused seed $seed1"
-pass "case B: play mode creates with fresh random seeds ($seed1, $seed2)"
+[[ "$(cat "$CACHE_DIR/map-seed")" == "$seed2" ]] || fail "case B: sidecar map-seed != $seed2 after second create: $(cat "$CACHE_DIR/map-seed" 2>/dev/null)"
+pass "case B: play mode creates with fresh random seeds ($seed1, $seed2) (+ sidecar tracks)"
 
 # Case C: precedence — explicit FACTOGENT_MAP_GEN_SEED wins over play mode.
 setup_case precedence
 out="$(run_start FACTOGENT_PLAY=1 FACTOGENT_MAP_GEN_SEED=777 "$START_SERVER")" || fail "case C: exited non-zero"
 grep -q -- "--map-gen-seed 777" "$RECORD" || fail "case C: recorded argv lacks --map-gen-seed 777: $(cat "$RECORD")"
 grep -q "seed=777" <<<"$out" || fail "case C: seed 777 not logged"
-pass "case C: explicit FACTOGENT_MAP_GEN_SEED=777 wins over play mode"
+[[ "$(cat "$CACHE_DIR/map-seed")" == "777" ]] || fail "case C: sidecar map-seed != 777: $(cat "$CACHE_DIR/map-seed" 2>/dev/null)"
+pass "case C: explicit FACTOGENT_MAP_GEN_SEED=777 wins over play mode (+ sidecar)"
 
-# Case D: resume — existing save means no --create, even in play mode.
+# Case D: resume — existing save means no --create, even in play mode, and a
+# pre-existing sidecar stays byte-identical (#703: resume never rewrites).
 setup_case resume
 mkdir -p "$CACHE_DIR/saves"
 printf 'stub' >"$CACHE_DIR/saves/agent.zip"
+printf '987654321\n' >"$CACHE_DIR/map-seed"
 out="$(run_start FACTOGENT_PLAY=1 "$START_SERVER")" || fail "case D: exited non-zero"
 if grep -q -- "--create" "$RECORD"; then
   fail "case D: --create ran despite existing save: $(cat "$RECORD")"
 fi
 grep -q -- "--start-server" "$RECORD" || fail "case D: expected --start-server exec: $(cat "$RECORD")"
 grep -q "using existing save" <<<"$out" || fail "case D: resume log line missing"
-pass "case D: resume untouched in play mode"
+[[ "$(cat "$CACHE_DIR/map-seed")" == "987654321" ]] || fail "case D: resume rewrote sidecar map-seed: $(cat "$CACHE_DIR/map-seed")"
+pass "case D: resume untouched in play mode (sidecar unchanged)"
 
 pass "all checks passed"

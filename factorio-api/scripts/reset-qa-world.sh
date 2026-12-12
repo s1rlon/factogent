@@ -25,5 +25,8 @@ if factogent_rcon_appears_live "$RCON_HOST" "$RCON_PORT"; then
 fi
 
 factogent_delete_disposable_saves "$SAVES_DIR" "$SAVE"
-log "deleted disposable saves under .cache/saves/ (agent.zip + _autosave*.zip)"
+# The ping seed sidecar (#703) goes with the world: ping returns to null until
+# the next create records a fresh seed.
+rm -f -- "$CACHE/map-seed"
+log "deleted disposable saves under .cache/saves/ (agent.zip + _autosave*.zip) + map-seed sidecar"
 log "next: run factorio-api/scripts/start-server.sh (create path)"

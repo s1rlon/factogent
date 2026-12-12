@@ -25,6 +25,7 @@ mkdir -p "$SAVES"
 printf 'dummy' >"$SAVES/agent.zip"
 printf 'auto' >"$SAVES/_autosave1.zip"
 printf 'keep' >"$SAVES/other.zip"
+printf '12345\n' >"$CACHE/map-seed"   # ping seed sidecar (#703) — wipe must remove it
 
 # Pick a free high port unlikely to have a listener.
 TEST_PORT=37199
@@ -39,7 +40,8 @@ FACTOGENT_CACHE="$CACHE" FACTOGENT_RCON_PORT="$TEST_PORT" "$RESET"
 [[ ! -e "$SAVES/agent.zip" ]] || fail "agent.zip still present after wipe"
 [[ ! -e "$SAVES/_autosave1.zip" ]] || fail "_autosave1.zip still present after wipe"
 [[ -e "$SAVES/other.zip" ]] || fail "unrelated save was deleted"
-pass "wipe deletes agent.zip + autosaves only"
+[[ ! -e "$CACHE/map-seed" ]] || fail "map-seed sidecar still present after wipe (#703)"
+pass "wipe deletes agent.zip + autosaves only (+ map-seed sidecar)"
 
 # Live-refuse: keep a listener on TEST_PORT, assert reset exits non-zero and leaves files.
 printf 'dummy' >"$SAVES/agent.zip"

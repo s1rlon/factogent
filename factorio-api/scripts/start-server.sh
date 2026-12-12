@@ -148,6 +148,12 @@ if [[ ! -f "$SAVE" ]]; then
     --map-gen-settings "$MAP_GEN_SETTINGS" \
     --map-gen-seed "$MAP_GEN_SEED" \
     --create "$SAVE"
+  # Record the create's seed as the MCP ping sidecar (#703): the launcher is the
+  # only honest seed oracle (no Lua path; console /seed disables achievements).
+  # All three seed modes above flow through $MAP_GEN_SEED, so one write covers
+  # them. set -e: a failed --create leaves no sidecar → honest null. Resume never
+  # reaches here, so the sidecar always matches the save's baked-in seed.
+  printf '%s\n' "$MAP_GEN_SEED" >"$CACHE/map-seed"
 else
   log "using existing save $SAVE (map-gen changes need delete/recreate to apply; QA: reset-qa-world.sh or FACTOGENT_FRESH_SAVE=1)"
 fi

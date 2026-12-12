@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
 from typing import Any
+from unittest import mock
 
 from mcp_test_support import (
     ROOT,
@@ -313,74 +316,153 @@ class TestServer(unittest.TestCase):
             session.close()
 
     def test_ping_closed_port_hides_sentinel(self) -> None:
-        """RCON down: ping still succeeds with mcp_version + rcon not connected (#335)."""
+        """RCON down: ping still succeeds with mcp_version + rcon not connected (#335).
+
+        Also carries the seed fields (#703): null/null when the sidecar is absent —
+        FACTOGENT_SEED_FILE is pinned to a nonexistent tmp path for determinism.
+        """
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
-        session = McpSession(
-            env={
-                "FACTOGENT_RCON_HOST": "127.0.0.1",
-                "FACTOGENT_RCON_PORT": str(closed),
-                "FACTOGENT_RCON_PASSWORD": sentinel,
-            }
-        )
-        try:
-            session.initialize()
-            result = session.request("tools/call", {"name": "ping", "arguments": {}})["result"]
-            self.assertFalse(result.get("isError", False))
-            body = json.loads(result["content"][0]["text"])
-            pins = version_pins()
-            self.assertEqual(
-                body,
-                {
-                    "ok": "pong",
-                    "mcp_version": pins["mcp"],
-                    "mod_version": None,
-                    "rcon": "not connected",
-                },
+        with tempfile.TemporaryDirectory() as td:
+            session = McpSession(
+                env={
+                    "FACTOGENT_RCON_HOST": "127.0.0.1",
+                    "FACTOGENT_RCON_PORT": str(closed),
+                    "FACTOGENT_RCON_PASSWORD": sentinel,
+                    "FACTOGENT_SEED_FILE": os.path.join(td, "map-seed"),
+                }
             )
-            self.assertTrue(load_server()._ping_ok(result))
-        finally:
-            session.close()
-        self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
+            try:
+                session.initialize()
+                result = session.request("tools/call", {"name": "ping", "arguments": {}})["result"]
+                self.assertFalse(result.get("isError", False))
+                body = json.loads(result["content"][0]["text"])
+                pins = version_pins()
+                self.assertEqual(
+                    body,
+                    {
+                        "ok": "pong",
+                        "mcp_version": pins["mcp"],
+                        "mod_version": None,
+                        "rcon": "not connected",
+                        "seed": None,
+                        "seed_source": None,
+                    },
+                )
+                self.assertTrue(load_server()._ping_ok(result))
+            finally:
+                session.close()
+            self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_decode_ping_enriches_mcp_version(self) -> None:
-        """Ping enrich: plain pong compat + JSON mod_version merge (#224 / #266)."""
+        """Ping enrich: plain pong compat + JSON mod_version merge (#224 / #266).
+
+        Seed fields (#703) are null/null throughout: FACTOGENT_SEED_FILE is pinned
+        to a nonexistent tmp path so the full-dict assertions stay deterministic.
+        """
         mod = load_server()
         pins = version_pins()
-        # Pre-#266 mod: plain pong → null mod_version (QA treats as blocking drift).
-        result = mod._decode_ping_result("pong")
-        self.assertFalse(result.get("isError", False))
-        body = json.loads(result["content"][0]["text"])
-        self.assertEqual(
-            body,
-            {"ok": "pong", "mcp_version": pins["mcp"], "mod_version": None},
-        )
-        self.assertTrue(mod._ping_ok(result))
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(
+                os.environ, {"FACTOGENT_SEED_FILE": os.path.join(td, "map-seed")}
+            ):
+                # Pre-#266 mod: plain pong → null mod_version (QA treats as blocking drift).
+                result = mod._decode_ping_result("pong")
+                self.assertFalse(result.get("isError", False))
+                body = json.loads(result["content"][0]["text"])
+                self.assertEqual(
+                    body,
+                    {
+                        "ok": "pong",
+                        "mcp_version": pins["mcp"],
+                        "mod_version": None,
+                        "seed": None,
+                        "seed_source": None,
+                    },
+                )
+                self.assertTrue(mod._ping_ok(result))
 
-        # Current mod: JSON from Lua with loaded mod_version.
-        mod_json = json.dumps(
-            {"ok": "pong", "mod_version": pins["mod"]}, separators=(",", ":")
-        )
-        enriched = mod._decode_ping_result(mod_json)
-        self.assertFalse(enriched.get("isError", False))
-        enriched_body = json.loads(enriched["content"][0]["text"])
-        self.assertEqual(
-            enriched_body,
-            {
-                "ok": "pong",
-                "mcp_version": pins["mcp"],
-                "mod_version": pins["mod"],
-            },
-        )
-        self.assertTrue(mod._ping_ok(enriched))
+                # Current mod: JSON from Lua with loaded mod_version.
+                mod_json = json.dumps(
+                    {"ok": "pong", "mod_version": pins["mod"]}, separators=(",", ":")
+                )
+                enriched = mod._decode_ping_result(mod_json)
+                self.assertFalse(enriched.get("isError", False))
+                enriched_body = json.loads(enriched["content"][0]["text"])
+                self.assertEqual(
+                    enriched_body,
+                    {
+                        "ok": "pong",
+                        "mcp_version": pins["mcp"],
+                        "mod_version": pins["mod"],
+                        "seed": None,
+                        "seed_source": None,
+                    },
+                )
+                self.assertTrue(mod._ping_ok(enriched))
 
-        unexpected = mod._decode_ping_result("not-pong")
-        self.assertFalse(unexpected.get("isError", False))
-        self.assertEqual(unexpected["content"][0]["text"], "not-pong")
-        self.assertFalse(mod._ping_ok(unexpected))
+                unexpected = mod._decode_ping_result("not-pong")
+                self.assertFalse(unexpected.get("isError", False))
+                self.assertEqual(unexpected["content"][0]["text"], "not-pong")
+                self.assertFalse(mod._ping_ok(unexpected))
 
-        error_result = {"content": [{"type": "text", "text": "rcon unreachable"}], "isError": True}
-        self.assertFalse(mod._ping_ok(error_result))
+                error_result = {"content": [{"type": "text", "text": "rcon unreachable"}], "isError": True}
+                self.assertFalse(mod._ping_ok(error_result))
+
+    def test_ping_seed_sidecar_fields(self) -> None:
+        """Ping seed fields: sidecar present/absent/malformed + cache default (#703).
+
+        read_recorded_seed() rule: FACTOGENT_SEED_FILE wins; else
+        ${FACTOGENT_CACHE:-<repo>/.cache}/map-seed. Any OSError/ValueError →
+        None — never invented, never console-read.
+        """
+        mod = load_server()
+        with tempfile.TemporaryDirectory() as td:
+            seed_file = os.path.join(td, "map-seed")
+
+            # Absent sidecar → null/null.
+            with mock.patch.dict(os.environ, {"FACTOGENT_SEED_FILE": seed_file}):
+                payload = mod._ping_success_payload(None)
+            self.assertIsNone(payload["seed"])
+            self.assertIsNone(payload["seed_source"])
+
+            # Present → int + "launcher-recorded".
+            with open(seed_file, "w", encoding="utf-8") as fh:
+                fh.write("12345\n")
+            with mock.patch.dict(os.environ, {"FACTOGENT_SEED_FILE": seed_file}):
+                payload = mod._ping_success_payload(None)
+            self.assertEqual(payload["seed"], 12345)
+            self.assertEqual(payload["seed_source"], "launcher-recorded")
+
+            # Malformed → null/null (ping never hard-fails on the sidecar).
+            with open(seed_file, "w", encoding="utf-8") as fh:
+                fh.write("not-an-int\n")
+            with mock.patch.dict(os.environ, {"FACTOGENT_SEED_FILE": seed_file}):
+                payload = mod._ping_success_payload("0.3.69")
+            self.assertIsNone(payload["seed"])
+            self.assertIsNone(payload["seed_source"])
+
+            # Default cache path: no FACTOGENT_SEED_FILE → ${FACTOGENT_CACHE}/map-seed.
+            cache_dir = os.path.join(td, "cache-default")
+            os.makedirs(cache_dir)
+            with open(os.path.join(cache_dir, "map-seed"), "w", encoding="utf-8") as fh:
+                fh.write("999\n")
+            with mock.patch.dict(
+                os.environ,
+                {"FACTOGENT_SEED_FILE": "", "FACTOGENT_CACHE": cache_dir},
+            ):
+                payload = mod._ping_success_payload(None)
+            self.assertEqual(payload["seed"], 999)
+            self.assertEqual(payload["seed_source"], "launcher-recorded")
+
+            # FACTOGENT_SEED_FILE wins over FACTOGENT_CACHE (here: malformed wins → null).
+            with mock.patch.dict(
+                os.environ,
+                {"FACTOGENT_SEED_FILE": seed_file, "FACTOGENT_CACHE": cache_dir},
+            ):
+                payload = mod._ping_success_payload(None)
+            self.assertIsNone(payload["seed"])
+            self.assertIsNone(payload["seed_source"])
 
     def test_missing_remote_maps_to_mod_too_old(self) -> None:
         """Unknown factogent.<fn> → loaded mod too old — missing <fn> (#266)."""
