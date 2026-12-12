@@ -3,7 +3,7 @@
 **GitHub issue:** [#732](https://github.com/s1rlon/factogent/issues/732)  
 **After merge:** [#726](https://github.com/s1rlon/factogent/pull/726) @ `5169b05` on `main` (mod **0.3.71** / MCP **0.3.69**)
 
-(No `**Status:**` line — lifecycle is Issue Status + `active-plan` + auditor signoff.)
+(No `**Status:**` line — lifecycle is Issue Status + `parallel` + auditor signoff. Foundation dependency: [#66](https://github.com/s1rlon/factogent/issues/66) (`active-plan`, PR [#741](https://github.com/s1rlon/factogent/pull/741)) establishes 3-tier `agent.chunk_visibility`; live link fields below (`drop_target`, `drop_target_kind`, `pickup_target`, `belt_neighbours`, fluid `conn.target`) are emitted only on `"visible"` chunks and omitted when `visibility == "charted"`.)
 
 ## Goal
 
