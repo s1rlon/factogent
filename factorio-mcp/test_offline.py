@@ -1728,7 +1728,8 @@ class TestServer(unittest.TestCase):
         self.assertIn("WALK_STUCK_TICKS", util_lua)
         self.assertIn("WALK_PROGRESS_EPS", util_lua)
         self.assertIn("util.WALK_STUCK_TICKS = 300", util_lua)
-        self.assertIn('storage.agent_last_error = "stuck"', tick_lua)
+        # #642: stuck finish uses move.stuck_last_error (named or bare stuck).
+        self.assertIn("move.stuck_last_error(character, surface)", tick_lua)
         self.assertIn("move.cancel_jobs(nil)", tick_lua)
         self.assertIn('storage.agent_last_error = "no agent character"', tick_lua)
         self.assertIn("mine.find_job_target", tick_lua)
@@ -2473,6 +2474,126 @@ class TestServer(unittest.TestCase):
         self.assertIn("unreachable (cliffs)", move_tool["description"])
         self.assertIn("walk escape", move_tool["description"])
         self.assertIn("#630", move_tool["description"])
+
+    def test_move_stuck_stop_reasons_contract(self) -> None:
+        """Static guard (#642): named stuck last_error; type priority; escape distinct."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+        util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        memory = (ROOT / "docs" / "memory.md").read_text(encoding="utf-8")
+        skill = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        chop = (ROOT / "skill-library" / "chop-tree" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        staging = (
+            ROOT / "docs" / "staging-move-stop-reasons.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        self.assertIn("move.STUCK_NEAR_RADIUS = 2", move_lua)
+        self.assertIn("move.STUCK_NEAR_ENTITY_CAP = 16", move_lua)
+        self.assertIn("move.STUCK_ERROR_MAX = 120", move_lua)
+        self.assertIn("function move.stuck_last_error", move_lua)
+        self.assertIn("function move.format_stuck_error", move_lua)
+        self.assertIn("function move.stuck_entity_class", move_lua)
+        self.assertIn("function move.is_rock_like_name", move_lua)
+        self.assertIn('return "stuck (cliffs)"', move_lua)
+        self.assertIn('"stuck ("', move_lua)
+        self.assertIn('return "stuck"', move_lua)
+        # Class tokens used when formatting tree/rock / bare fallback.
+        self.assertIn('class_key == "tree"', move_lua)
+        self.assertIn('class_key == "rock"', move_lua)
+        self.assertIn('class_key == "cliff"', move_lua)
+        # Rock matcher: hyphen-bounded only — not bare "rock" substring (rocket-*).
+        rock_fn = move_lua.find("function move.is_rock_like_name")
+        rock_end = move_lua.find("function move.stuck_skip_entity", rock_fn)
+        self.assertGreater(rock_end, rock_fn)
+        rock_body = move_lua[rock_fn:rock_end]
+        self.assertNotIn('string.find(name, "rock", 1, true)', rock_body)
+        self.assertIn('string.sub(name, 1, 5) == "rock-"', rock_body)
+        self.assertIn('string.sub(name, -5) == "-rock"', rock_body)
+        self.assertIn('%-rock%-', rock_body)
+        self.assertIn("rocket", rock_body.lower())
+
+        def _is_rock_like_name(name: str) -> bool:
+            """Mirror move.is_rock_like_name (hyphen-bounded; rejects rocket-*)."""
+            if name in ("huge-rock", "big-rock", "rock"):
+                return True
+            if name.startswith("rock-") or name.endswith("-rock"):
+                return True
+            return "-rock-" in name
+
+        self.assertTrue(_is_rock_like_name("huge-rock"))
+        self.assertTrue(_is_rock_like_name("big-rock"))
+        self.assertTrue(_is_rock_like_name("rock-huge"))
+        self.assertTrue(_is_rock_like_name("sand-rock-big"))
+        self.assertFalse(_is_rock_like_name("rocket-silo"))
+        self.assertFalse(_is_rock_like_name("rocket-turret"))
+        self.assertFalse(_is_rock_like_name("iron-chest"))
+        # Rock class only via simple-entity(+owner/force); no unrestricted name branch.
+        class_fn = move_lua.find("function move.stuck_entity_class")
+        class_end = move_lua.find("local STUCK_CLASS_PRIORITY", class_fn)
+        self.assertGreater(class_end, class_fn)
+        class_body = move_lua[class_fn:class_end]
+        self.assertEqual(class_body.count("move.is_rock_like_name"), 1)
+        self.assertIn('t == "simple-entity"', class_body)
+        self.assertIn("simple-entity-with-owner", class_body)
+        self.assertIn("simple-entity-with-force", class_body)
+        # Type priority tree > rock > cliff > other (not nearest-wins alone).
+        self.assertIn("STUCK_CLASS_PRIORITY", move_lua)
+        self.assertIn("tree = 1", move_lua)
+        self.assertIn("rock = 2", move_lua)
+        self.assertIn("cliff = 3", move_lua)
+        self.assertIn("other = 4", move_lua)
+        # Stuck cliff detection may reuse find_cliffs_near at stuck radius only.
+        stuck_fn = move_lua.find("function move.stuck_last_error")
+        stuck_end = move_lua.find(
+            "function move.find_cliff_escape_stand", stuck_fn
+        )
+        self.assertGreater(stuck_end, stuck_fn)
+        stuck_body = move_lua[stuck_fn:stuck_end]
+        self.assertIn("STUCK_NEAR_RADIUS", stuck_body)
+        self.assertIn("STUCK_NEAR_ENTITY_CAP", stuck_body)
+        self.assertIn("move.find_cliffs_near", stuck_body)
+        self.assertNotIn("find_cliff_escape_stand", stuck_body)
+        self.assertNotIn("CLIFF_NEAR_RADIUS", stuck_body)
+        # #626 unstick + #682 escape / unreachable (cliffs) unchanged.
+        self.assertIn("move.PATH_START_UNSTICK_RADIUS = 2.0", move_lua)
+        self.assertEqual(move_lua.count("character.teleport("), 1)
+        self.assertIn('move.UNREACHABLE_CLIFFS = "unreachable (cliffs)"', move_lua)
+        self.assertIn("function move.find_cliff_escape_stand", move_lua)
+        self.assertIn("util.WALK_STUCK_TICKS = 300", util_lua)
+        # tick wires named helper; no bare literal assignment.
+        self.assertIn("move.stuck_last_error(character, surface)", tick_lua)
+        self.assertNotIn('storage.agent_last_error = "stuck"', tick_lua)
+        # Docs / skills / MCP / memory index (#684).
+        self.assertIn("stuck (tree)", docs_api)
+        self.assertIn("stuck (rock)", docs_api)
+        self.assertIn("stuck (cliffs)", docs_api)
+        self.assertIn("STUCK_NEAR_RADIUS", docs_api)
+        self.assertIn("unreachable (cliffs)", docs_api)
+        self.assertIn("stuck (tree", readme)
+        self.assertIn("staging-move-stop-reasons.md", memory)
+        self.assertIn("decisions/move-stop-reasons.md", memory)
+        self.assertIn("stuck (tree)", skill)
+        self.assertIn("stuck (rock)", skill)
+        self.assertIn("stuck (cliffs)", skill)
+        self.assertIn("≈9 tiles/s", skill)
+        # Honesty: do not teach 15–30× slow as normal walk rate.
+        self.assertIn("Do **not** treat fog crawl as a 15–30×", skill)
+        self.assertIn("stuck (tree)", chop)
+        self.assertIn("stuck (tree)", staging)
+        self.assertIn("#642", staging)
+        move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
+        self.assertIn("stuck (tree", move_tool["description"])
+        self.assertIn("#642", move_tool["description"])
+        self.assertIn("unreachable (cliffs)", move_tool["description"])
+        self.assertIn("running_speed", move_tool["description"])
 
     def test_tree_mine_duration_contract(self) -> None:
         """Static guard (#390 / #474): default 10s, tree floor, quiet deplete, name error."""

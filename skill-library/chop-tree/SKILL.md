@@ -66,6 +66,7 @@ Live deltas differ — a surprising `+2` / `+4` / `+6` is still a **successful c
 | `no resource` on `*-stump` | Expected — stumps are not trees; leave them (they are **buildable** corpses, not blockers) |
 | empty wood delta after settle | Wrong target, cancelled mid-mine, or out of range — re-search with **`type=tree`**; omit `duration` (short values floor to 10 on trees) |
 | `invalid destination` / walk errors | Often aimed at the **tree center** (or another entity blocker) — re-`observe`, pick a **clear stand beside** the tree (do not trust `inspect_terrain.walkable` alone under forests); then mine |
+| `stuck (tree)` after `move` | Walk ended in a tree-collision pocket — fell a **living** tree that collides the pocket, then re-`move`. Not a mine-duration bug. |
 
 No Lua, shell, or raw RCON. No goals / next milestones.
 

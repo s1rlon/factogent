@@ -102,6 +102,7 @@ Canonical staging bodies:
 - [`staging-move-long-fog-corridor.md`](staging-move-long-fog-corridor.md) → ingest as `decisions/move-long-fog-corridor.md` (Bresenham start→goal corridor generate before request_path; no corridor chart; #627).
 - [`staging-cliff-visibility.md`](staging-cliff-visibility.md) → ingest as `decisions/cliff-visibility.md` (FoW-gated cliff entities on `inspect_terrain` / observe `type=cliff`; #630 visibility half / [#637](https://github.com/s1rlon/factogent/pull/637)).
 - [`staging-cliff-pocket-escape.md`](staging-cliff-pocket-escape.md) → ingest as `decisions/cliff-pocket-escape.md` (`unreachable (cliffs)` + one bounded walk escape; no travel teleport; #630 escape half).
+- [`staging-move-stop-reasons.md`](staging-move-stop-reasons.md) → ingest as `decisions/move-stop-reasons.md` (stuck-gate names `stuck (tree|rock|cliffs|<name>)`; not a walk-speed bug; #642).
 
 ### PM detect / backport checklist
 
@@ -271,5 +272,6 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for move long-fog corridor generate (#627): [`staging-move-long-fog-corridor.md`](staging-move-long-fog-corridor.md) → `decisions/move-long-fog-corridor.md`
 - Staging for cliff visibility on inspect_terrain (#630 / [#637](https://github.com/s1rlon/factogent/pull/637)): [`staging-cliff-visibility.md`](staging-cliff-visibility.md) → `decisions/cliff-visibility.md`
 - Staging for cliff-pocket path escape (#630): [`staging-cliff-pocket-escape.md`](staging-cliff-pocket-escape.md) → `decisions/cliff-pocket-escape.md`
+- Staging for honest move stuck stop reasons (#642): [`staging-move-stop-reasons.md`](staging-move-stop-reasons.md) → `decisions/move-stop-reasons.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`
 - Staging for capability-gated play milestone ladder (#459): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) → `decisions/play-milestone-ladder.md`
