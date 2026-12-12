@@ -5909,6 +5909,45 @@ class TestLive(unittest.TestCase):
                     print(f"[live] place-ore teardown warn: {exc}")
             session.close()
 
+    def test_chat_unicode_and_truncate(self) -> None:
+        """chat ASCII / Unicode / truncate → {ok:true}; apostrophe still invalid (#601)."""
+        session = McpSession()
+        try:
+            session.initialize()
+
+            def call_chat(message: str) -> dict:
+                return session.request(
+                    "tools/call",
+                    {"name": "chat", "arguments": {"message": message}},
+                )["result"]
+
+            ascii_ok = call_chat("live ascii smoke")
+            self.assertFalse(ascii_ok.get("isError", False), ascii_ok)
+            self.assertTrue(json.loads(ascii_ok["content"][0]["text"]).get("ok"))
+
+            unicode_ok = call_chat("status — continue")
+            self.assertFalse(unicode_ok.get("isError", False), unicode_ok)
+            self.assertTrue(json.loads(unicode_ok["content"][0]["text"]).get("ok"))
+            self.assertNotEqual(
+                unicode_ok["content"][0]["text"],
+                "action reply was not JSON",
+            )
+
+            long_ok = call_chat("x" * 200)
+            self.assertFalse(long_ok.get("isError", False), long_ok)
+            self.assertTrue(json.loads(long_ok["content"][0]["text"]).get("ok"))
+            self.assertNotEqual(
+                long_ok["content"][0]["text"],
+                "action reply was not JSON",
+            )
+
+            bad = call_chat("don't")
+            self.assertTrue(bad.get("isError", False), bad)
+            self.assertEqual(bad["content"][0]["text"], "invalid arguments")
+            print("[live] chat ascii/unicode/truncate/apostrophe control ok")
+        finally:
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()

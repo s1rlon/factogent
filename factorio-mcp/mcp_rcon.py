@@ -88,16 +88,30 @@ def remote_call(fn: str) -> str:
     return out
 
 
+def _lua_escape_json_for_single_quotes(args_json: str) -> str:
+    """Double backslashes so JSON escapes survive Lua single-quoted strings (#601).
+
+    ``json.dumps`` (default ``ensure_ascii=True``) emits ``\\uXXXX`` / ``\\n`` /
+    ``\\\\``. Factorio Lua rejects ``\\u`` as an invalid escape; doubling each
+    ``\\`` keeps those as two-character sequences for ``helpers.json_to_table``.
+    ``ensure_ascii=False`` alone is not enough (``\\n`` / ``\\\\`` still break).
+    Callers still reject ``'`` via ``validate_args_json``.
+    """
+    return args_json.replace("\\", "\\\\")
+
+
 def remote_call_with_args(fn: str, args_json: str) -> str:
     """One RCON connection for argument-carrying calls; retry once on empty body.
 
     The JSON arg is single-quoted in the console command (JSON only uses double
     quotes), so this is safe as long as the arg contains no single quote.
-    Callers must validate that before calling here.
+    Callers must validate that before calling here. Backslashes are Lua-escaped
+    so ``\\u`` / ``\\n`` JSON escapes reach ``helpers.json_to_table`` intact.
     """
     password = load_password(None)  # may SystemExit → callers map to isError
     host, port = host_port()
-    args_expr = f"helpers.json_to_table('{args_json}')"
+    safe_json = _lua_escape_json_for_single_quotes(args_json)
+    args_expr = f"helpers.json_to_table('{safe_json}')"
     cmd = _remote_call_cmd(fn, args_expr)
     with RconClient(host, port, password) as client:
         out = client.command(cmd)
@@ -126,6 +140,7 @@ __all__ = [
     "remote_call",
     "remote_call_with_args",
     "validate_args_json",
+    "_lua_escape_json_for_single_quotes",
     "_remote_call_cmd",
     "LOG",
 ]
