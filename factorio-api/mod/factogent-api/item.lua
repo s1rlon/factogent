@@ -23,6 +23,7 @@ local LIMIT_MAX = 100
 local ALLOWED_KEYS = {
   name = true,
   filter = true,
+  type = true,
   prefix = true,
   offset = true,
   limit = true,
@@ -37,12 +38,12 @@ local function reject_unknown(args)
   return true
 end
 
-local function normalize_filters(raw)
+local function normalize_string_list(raw, allowed_set)
   if raw == nil then
     return nil, nil, nil
   end
   if type(raw) == "string" then
-    if raw == "" or not FILTER_NAMES[raw] then
+    if raw == "" or (allowed_set and not allowed_set[raw]) then
       return nil, nil, "bad arguments"
     end
     return { [raw] = true }, { raw }, nil
@@ -53,7 +54,7 @@ local function normalize_filters(raw)
   local set = {}
   local list = {}
   for _, token in pairs(raw) do
-    if type(token) ~= "string" or token == "" or not FILTER_NAMES[token] then
+    if type(token) ~= "string" or token == "" or (allowed_set and not allowed_set[token]) then
       return nil, nil, "bad arguments"
     end
     if not set[token] then
@@ -66,6 +67,14 @@ local function normalize_filters(raw)
   end
   table.sort(list)
   return set, list, nil
+end
+
+local function normalize_filters(raw)
+  return normalize_string_list(raw, FILTER_NAMES)
+end
+
+local function normalize_types(raw)
+  return normalize_string_list(raw, nil)
 end
 
 local function has_fluid(entries)
@@ -469,6 +478,11 @@ function item.get(args)
     return util.err_result(ferr)
   end
 
+  local type_set, type_list, terr = normalize_types(args.type)
+  if terr then
+    return util.err_result(terr)
+  end
+
   local name_filter = args.name
   if name_filter ~= nil then
     if type(name_filter) ~= "string" or name_filter == "" then
@@ -500,7 +514,7 @@ function item.get(args)
   end
   limit = math.min(limit, LIMIT_MAX)
 
-  if name_filter == nil and filters == nil and prefix == nil then
+  if name_filter == nil and filters == nil and type_set == nil and prefix == nil then
     return util.err_result("bad arguments")
   end
 
@@ -529,7 +543,7 @@ function item.get(args)
       char_cats
     )
     local items = {}
-    if matches_filters(row, filters) then
+    if (type_set == nil or type_set[iproto.type]) and matches_filters(row, filters) then
       if prefix == nil or string.sub(row.name, 1, #prefix) == prefix then
         items[1] = row
       end
@@ -537,6 +551,7 @@ function item.get(args)
     util.flog("get_item name=" .. name_filter .. " matched=" .. tostring(#items))
     return util.ok_result({
       filter = filter_list,
+      type = type_list,
       prefix = prefix,
       matched = #items,
       returned = #items,
@@ -549,7 +564,10 @@ function item.get(args)
   local matched_rows = {}
   for iname, iproto in pairs(prototypes.item) do
     if type(iname) == "string" and iproto then
-      if prefix == nil or string.sub(iname, 1, #prefix) == prefix then
+      if
+        (prefix == nil or string.sub(iname, 1, #prefix) == prefix)
+        and (type_set == nil or type_set[iproto.type])
+      then
         local row = build_item_row(iname, iproto, force, product_index, unlock_index, char_cats)
         if matches_filters(row, filters) then
           matched_rows[#matched_rows + 1] = row
@@ -572,6 +590,7 @@ function item.get(args)
   )
   local result = {
     filter = filter_list,
+    type = type_list,
     prefix = prefix,
     matched = matched,
     offset = offset,

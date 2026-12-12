@@ -4846,6 +4846,21 @@ class TestLive(unittest.TestCase):
             }
             self.assertIn("iron-gear-wheel", hand_names, hand_obj)
 
+            by_type = session.request(
+                "tools/call",
+                {
+                    "name": "get_item",
+                    "arguments": {"type": "tool", "limit": 20},
+                },
+            )["result"]
+            self.assertFalse(by_type.get("isError", False), by_type)
+            by_type_obj = json.loads(by_type["content"][0]["text"])
+            by_type_items = by_type_obj.get("items") or []
+            self.assertGreaterEqual(len(by_type_items), 1, by_type_obj)
+            for row in by_type_items:
+                if isinstance(row, dict):
+                    self.assertEqual(row.get("type"), "tool", row)
+
             # Early locked recipe item: assembler-1 needs automation tech unlock.
             locked = session.request(
                 "tools/call",
