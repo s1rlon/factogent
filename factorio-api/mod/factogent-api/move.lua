@@ -16,6 +16,9 @@ move.ALREADY_THERE_RADIUS = 1.0
 -- Mid-walk cancel recovery (#626): nearest stand within this radius (not travel).
 move.PATH_START_UNSTICK_RADIUS = 2.0
 move.PATH_START_UNSTICK_PRECISION = 0.25
+-- Start→goal corridor lateral radius in chunks before request_path (#627).
+-- Binding 0–1; 1 lets the pathfinder meander around local obstacles.
+move.CORRIDOR_LATERAL_CHUNK_RADIUS = 1
 
 function move.stop_walking(character)
   if character and character.valid then
@@ -215,6 +218,14 @@ end
 function move.request_walk(character, surface, force, goal)
   -- Shared pre-request_path ensure: begin_walk + PATH_TRY_AGAIN + mine.move (#626).
   move.ensure_pathable_start(character, surface)
+  -- Long-fog corridor generate before path (#627) — soft-fail; no chart/explore.
+  -- Covers standalone move, nested mine.move, and PATH_TRY_AGAIN.
+  agent.ensure_corridor_generated(
+    surface,
+    character.position,
+    goal,
+    move.CORRIDOR_LATERAL_CHUNK_RADIUS
+  )
   local box = character.prototype.collision_box
   return surface.request_path({
     bounding_box = {

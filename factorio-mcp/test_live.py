@@ -1267,6 +1267,155 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_move_long_fog_corridor(self) -> None:
+        """#627: long uncharted corridor must path (motion), not accept→unreachable.
+
+        Live gate seed: ``284042001``. Short hops to ~x≈200, then mission-scale
+        east fog leg (~1080). Require displacement toward the goal and no
+        immediate zero-displacement ``unreachable``. Full arrival optional.
+        Controls: short charted + ~64 fog hop; water sync-invalid; already_there;
+        mid-corridor ``inspect_terrain`` stays fogged (generate ≠ chart).
+        """
+        import time
+
+        session = McpSession()
+        try:
+            session.initialize()
+
+            def _agent() -> dict:
+                st = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                self.assertFalse(st["result"].get("isError"), st)
+                return json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
+
+            def _wait_settled(max_loops: int = 80) -> dict:
+                cur = _agent()
+                for _ in range(max_loops):
+                    if not cur.get("moving"):
+                        return cur
+                    time.sleep(0.4)
+                    cur = _agent()
+                return cur
+
+            def _move(x: float, y: float) -> dict:
+                return session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": x, "y": y}},
+                )["result"]
+
+            # Charted hops toward the Issue frontier (~x≈200).
+            for gx in (80.0, 200.0):
+                hop = _move(gx, 0.0)
+                self.assertFalse(hop.get("isError"), hop)
+                settled = _wait_settled()
+                pos = settled.get("position") or {}
+                print(
+                    f"[live] hop→{gx} pos=({pos.get('x')},{pos.get('y')}) "
+                    f"last_error={settled.get('last_error')!r}"
+                )
+                self.assertGreater(float(pos.get("x", 0)), gx - 5.0)
+
+            start = _agent()
+            spos = start.get("position") or {}
+            sx = float(spos.get("x", 0))
+            sy = float(spos.get("y", 0))
+            print(f"[live] long-fog start pos=({sx},{sy})")
+
+            # Small fog gap control (~64 tiles) should arrive.
+            small_goal = sx + 64.0
+            small = _move(small_goal, sy)
+            self.assertFalse(small.get("isError"), small)
+            small_payload = json.loads(small["content"][0]["text"])
+            self.assertEqual(small_payload.get("status"), "moving")
+            small_done = _wait_settled(max_loops=60)
+            small_pos = small_done.get("position") or {}
+            self.assertGreater(
+                float(small_pos.get("x", 0)),
+                sx + 40.0,
+                "small fog hop failed to progress",
+            )
+            print(
+                f"[live] +64 fog → ({small_pos.get('x')},{small_pos.get('y')}) "
+                f"last_error={small_done.get('last_error')!r}"
+            )
+            sx = float(small_pos.get("x", sx))
+            sy = float(small_pos.get("y", sy))
+
+            # Mission-scale fog leg: accept + displace; no immediate unreachable@0.
+            far_goal = 1080.0
+            far = _move(far_goal, 0.0)
+            self.assertFalse(far.get("isError"), far)
+            far_payload = json.loads(far["content"][0]["text"])
+            self.assertEqual(far_payload.get("status"), "moving")
+
+            progressed = False
+            mid_pos = small_pos
+            for _ in range(40):
+                time.sleep(0.4)
+                cur = _agent()
+                mid_pos = cur.get("position") or mid_pos
+                dx = float(mid_pos.get("x", sx)) - sx
+                if dx > 2.0:
+                    progressed = True
+                    break
+                if not cur.get("moving"):
+                    if cur.get("last_error") == "unreachable" and dx <= 0.5:
+                        self.fail(
+                            "long fog move accept→immediate unreachable with "
+                            f"zero displacement from ({sx},{sy})"
+                        )
+                    break
+            self.assertTrue(
+                progressed,
+                "long fog move made no progress toward goal "
+                f"(pos={mid_pos}, last_error={_agent().get('last_error')!r})",
+            )
+            print(
+                f"[live] long fog progressed to ({mid_pos.get('x')},{mid_pos.get('y')}) "
+                f"(full arrival optional)"
+            )
+
+            # Cancel the long walk so later controls are not fighting it.
+            cancel = _move(float(mid_pos.get("x", sx)), float(mid_pos.get("y", sy)))
+            self.assertFalse(cancel.get("isError"), cancel)
+            _wait_settled(max_loops=20)
+
+            # Mid-corridor tile that was never walked must stay fogged for inspect.
+            mid_x = 640.0
+            inspect = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {"x": mid_x, "y": 0.0, "radius": 2},
+                },
+            )["result"]
+            self.assertFalse(inspect.get("isError"), inspect)
+            inspect_payload = json.loads(inspect["content"][0]["text"])
+            charted = int(inspect_payload.get("charted_tiles") or 0)
+            self.assertEqual(
+                charted,
+                0,
+                "corridor generate must not auto-chart mid-corridor "
+                f"(inspect_terrain charted_tiles={charted})",
+            )
+            print(f"[live] mid-corridor inspect@{mid_x} charted_tiles=0 (FoW honest)")
+
+            # Sync controls still hold.
+            water = _move(-64.0, -57.0)
+            self.assertTrue(water.get("isError"), water)
+            self.assertEqual(water["content"][0]["text"], "invalid destination")
+            cur_pos = _agent().get("position") or mid_pos
+            short = _move(
+                float(cur_pos.get("x", 0)) + 0.5,
+                float(cur_pos.get("y", 0)),
+            )
+            self.assertFalse(short.get("isError"), short)
+            short_payload = json.loads(short["content"][0]["text"])
+            self.assertEqual(short_payload.get("status"), "arrived")
+            self.assertEqual(short_payload.get("reason"), "already_there")
+            print("[live] long-fog controls: water invalid + already_there OK")
+        finally:
+            session.close()
+
     def test_move_short_floor_and_stop_distance(self) -> None:
         """#508/#633: under-1 already_there; ≥1 paths; long walk not ~1–2 short.
 
