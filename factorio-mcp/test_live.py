@@ -4797,6 +4797,7 @@ class TestLive(unittest.TestCase):
                     self.assertIsInstance(cat, str, rec)
                     self.assertTrue(cat, rec)
             self.assertTrue(gear_row.get("hand_craftable") or gear_row.get("unlocked"))
+            self.assertEqual(gear_row.get("type"), "item")
 
             placeable = session.request(
                 "tools/call",
@@ -4806,7 +4807,9 @@ class TestLive(unittest.TestCase):
             place_obj = json.loads(placeable["content"][0]["text"])
             place_row = (place_obj.get("items") or [None])[0]
             self.assertIsInstance(place_row, dict)
+            self.assertEqual(place_row.get("type"), "item")
             self.assertEqual(place_row.get("place_result"), "stone-furnace")
+            self.assertEqual(place_row.get("place_result_type"), "furnace")
             cost = place_row.get("place_cost") or {}
             self.assertEqual(cost.get("name"), "stone-furnace")
             self.assertGreaterEqual(int(cost.get("amount") or 0), 1)
