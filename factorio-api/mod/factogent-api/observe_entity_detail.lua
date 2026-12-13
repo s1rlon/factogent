@@ -133,7 +133,7 @@ local function locked_or_set_filter(ent, index)
 end
 
 --- Nested box → connections summary (#500). One object per fluid box.
-local function fluidbox_summary(ent)
+local function fluidbox_summary(ent, include_live)
   local ok_count, count = pcall(function()
     return ent.fluids_count
   end)
@@ -158,13 +158,15 @@ local function fluidbox_summary(ent)
 
     local fluid_name = nil
     local fluid_amount = nil
-    local ok_fluid, fluid = pcall(function()
-      return ent.get_fluid(i)
-    end)
-    if ok_fluid and fluid and type(fluid.name) == "string" then
-      fluid_name = fluid.name
-      if type(fluid.amount) == "number" then
-        fluid_amount = fluid.amount
+    if include_live then
+      local ok_fluid, fluid = pcall(function()
+        return ent.get_fluid(i)
+      end)
+      if ok_fluid and fluid and type(fluid.name) == "string" then
+        fluid_name = fluid.name
+        if type(fluid.amount) == "number" then
+          fluid_amount = fluid.amount
+        end
       end
     end
 
@@ -352,7 +354,10 @@ local function belt_contents_summary(ent)
 end
 
 --- Mutate an observe detail row with orientation / ports / fluids / footprint.
-function observe_entity_detail.enrich(row, ent, ghost)
+--- Optional visibility ("visible" default | "charted") omits live transient
+--- fields (fluid name/amount, ground stack, belt_contents) under map fog (#66).
+function observe_entity_detail.enrich(row, ent, ghost, visibility)
+  local is_charted = visibility == "charted"
   -- Orientation: Factorio 2.1 string direction + mirroring (#363).
   local supports = false
   local ok_sup, sup = pcall(function()
@@ -407,7 +412,7 @@ function observe_entity_detail.enrich(row, ent, ghost)
     end
   end
 
-  local fluids = fluidbox_summary(ent)
+  local fluids = fluidbox_summary(ent, not is_charted)
   if fluids then
     row.fluidboxes = fluids
   end
@@ -454,6 +459,10 @@ function observe_entity_detail.enrich(row, ent, ghost)
   local move_speed = move_speed_modifiers.from_observe(ent, proto, ghost)
   if move_speed ~= nil then
     row.move_speed = move_speed
+  end
+
+  if is_charted then
+    return
   end
 
   -- Ground pile stack identity (#575) — before mining, not via get_entity_inventory.

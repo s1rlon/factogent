@@ -240,6 +240,10 @@ def _parse_entity(obj: Any) -> EntityRef:
     if "belt_contents" in data and data.get("belt_contents") is not None:
         belt_contents = _parse_belt_contents(data.get("belt_contents"))
 
+    visibility = data.get("visibility")
+    if visibility is not None and not isinstance(visibility, str):
+        raise WorldStateError("missing or invalid field: visibility")
+
     return EntityRef(
         name=name,
         position=_parse_position(data.get("position"), "position"),
@@ -262,6 +266,7 @@ def _parse_entity(obj: Any) -> EntityRef:
         move_speed=move_speed,
         stack=stack,
         belt_contents=belt_contents,
+        visibility=visibility,
     )
 
 

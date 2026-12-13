@@ -444,6 +444,44 @@ class ParseTests(unittest.TestCase):
         with self.assertRaises(WorldStateError):
             observation_from_result(bad)
 
+    def test_parse_visibility_optional(self) -> None:
+        """Optional #66 visibility field ('charted' under fog; None when visible)."""
+        payload = _canned_observe(with_resources=False)
+        payload["entities"] = [
+            {
+                "name": "stone-furnace",
+                "type": "furnace",
+                "position": {"x": 100.5, "y": 100.5},
+                "ghost": False,
+                "force": "player",
+                "visibility": "charted",
+            }
+        ]
+        payload["matched"] = 1
+        payload["returned"] = 1
+        obs = observation_from_result(payload)
+        self.assertEqual(obs.entities[0].visibility, "charted")
+        self.assertIsNone(obs.entities[0].status)
+        self.assertIsNone(obs.entities[0].health_ratio)
+        # Omitted when live-visible (backwards-compatible).
+        live = observation_from_result(_canned_observe(with_resources=False))
+        self.assertIsNone(live.entities[2].visibility)
+        # Non-string visibility rejected.
+        bad = _canned_observe(with_resources=False)
+        bad["entities"] = [
+            {
+                "name": "stone-furnace",
+                "type": "furnace",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+                "visibility": 123,
+            }
+        ]
+        bad["matched"] = 1
+        bad["returned"] = 1
+        with self.assertRaises(WorldStateError):
+            observation_from_result(bad)
+
     def test_reject_counts_on_detail(self) -> None:
         payload = _canned_observe()
         payload["counts"] = {"tree-01": 1}

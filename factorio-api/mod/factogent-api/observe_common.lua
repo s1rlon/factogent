@@ -1,9 +1,17 @@
 -- Shared area / filter / row helpers for observe and observe_counts.
 
 local util = require("util")
+local agent = require("agent")
 local observe_entity_detail = require("observe_entity_detail")
 
 local observe_common = {}
+
+local MOVING_UNIT_TYPES = {
+  ["unit"] = true,
+  ["spider-unit"] = true,
+  ["segmented-unit"] = true,
+  ["segment"] = true,
+}
 
 observe_common.RADIUS_DEFAULT = 16
 observe_common.RADIUS_MAX = 64
@@ -176,11 +184,24 @@ function observe_common.parse_area_args(args, allowed)
     end
   end
 
+  local chart_force = game.forces["player"]
+  if not chart_force then
+    return nil, "unknown force"
+  end
+
+  local agent_character = agent.find_agent_character(surface, chart_force)
+  if not agent_character then
+    agent_character = false
+  end
+
   return {
     x = x,
     y = y,
     radius = radius,
     surface = surface,
+    chart_force = chart_force,
+    agent_character = agent_character,
+    chunk_vis_cache = {},
     area = {
       { x - radius, y - radius },
       { x + radius, y + radius },
@@ -240,7 +261,43 @@ local function matches_set(set, value)
   return set[value] == true
 end
 
-function observe_common.entity_matches(ent, filters)
+local function chunk_visibility_at(filters, pos)
+  local cx = math.floor(pos.x / 32)
+  local cy = math.floor(pos.y / 32)
+  local key = cx .. "," .. cy
+  local cache = filters.chunk_vis_cache
+  local vis = cache[key]
+  if vis == nil then
+    vis = agent.chunk_visibility(
+      filters.chart_force,
+      filters.surface,
+      { x = cx, y = cy },
+      filters.agent_character
+    )
+    cache[key] = vis
+  end
+  return vis
+end
+
+function observe_common.entity_visibility(ent, filters)
+  return chunk_visibility_at(filters, ent.position)
+end
+
+local function is_hidden_under_fog(ent)
+  local etype = ent.type
+  if etype == "item-entity" then
+    return true
+  end
+  if MOVING_UNIT_TYPES[etype] then
+    local eforce = ent.force
+    if not eforce or eforce.name ~= "player" then
+      return true
+    end
+  end
+  return false
+end
+
+function observe_common.entity_matches(ent, filters, vis)
   if not matches_set(filters.name_set, ent.name) then
     return false
   end
@@ -270,6 +327,9 @@ function observe_common.entity_matches(ent, filters)
   end
 
   if filters.status_set then
+    if vis ~= nil and vis ~= "visible" then
+      return false
+    end
     local st = observe_common.status_name(ent)
     if st == nil or not matches_set(filters.status_set, st) then
       return false
@@ -305,8 +365,13 @@ function observe_common.collect_entities(filters)
   local ents = filters.surface.find_entities_filtered(query)
   local matched = {}
   for _, ent in pairs(ents) do
-    if ent.valid and observe_common.entity_matches(ent, filters) then
-      matched[#matched + 1] = ent
+    if ent.valid then
+      local vis = observe_common.entity_visibility(ent, filters)
+      local visible_ok = vis == "visible"
+        or (vis == "charted" and not is_hidden_under_fog(ent))
+      if visible_ok and observe_common.entity_matches(ent, filters, vis) then
+        matched[#matched + 1] = ent
+      end
     end
   end
   return matched
@@ -325,15 +390,22 @@ function observe_common.collect_resources(filters)
   local matched = {}
   for _, ent in pairs(ents) do
     if ent.valid then
-      if filters.resource_name_set == nil or filters.resource_name_set[ent.name] then
-        matched[#matched + 1] = ent
+      local vis = observe_common.entity_visibility(ent, filters)
+      if vis ~= "uncharted" then
+        if
+          filters.resource_name_set == nil
+          or filters.resource_name_set[ent.name]
+        then
+          matched[#matched + 1] = ent
+        end
       end
     end
   end
   return matched
 end
 
-function observe_common.entity_row(ent)
+function observe_common.entity_row(ent, visibility)
+  local vis = visibility or "visible"
   local ghost = observe_common.is_ghost(ent)
   local row = {
     name = ent.name,
@@ -347,15 +419,19 @@ function observe_common.entity_row(ent)
   if ent.force then
     row.force = ent.force.name
   end
-  local hr = ent.get_health_ratio and ent.get_health_ratio() or nil
-  if hr ~= nil then
-    row.health_ratio = hr
+  if vis == "charted" then
+    row.visibility = "charted"
+  else
+    local hr = ent.get_health_ratio and ent.get_health_ratio() or nil
+    if hr ~= nil then
+      row.health_ratio = hr
+    end
+    local st = observe_common.status_name(ent)
+    if st ~= nil then
+      row.status = st
+    end
   end
-  local st = observe_common.status_name(ent)
-  if st ~= nil then
-    row.status = st
-  end
-  observe_entity_detail.enrich(row, ent, ghost)
+  observe_entity_detail.enrich(row, ent, ghost, vis)
   return row
 end
 

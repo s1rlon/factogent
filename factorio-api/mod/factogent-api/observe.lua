@@ -14,7 +14,8 @@ function observe.run(args)
   local ents = common.collect_entities(filters)
   local entity_rows = {}
   for i, ent in ipairs(ents) do
-    entity_rows[i] = common.entity_row(ent)
+    local vis = common.entity_visibility(ent, filters)
+    entity_rows[i] = common.entity_row(ent, vis)
   end
   common.sort_named_rows(entity_rows)
 

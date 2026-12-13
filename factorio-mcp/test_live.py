@@ -3796,6 +3796,7 @@ class TestLive(unittest.TestCase):
 
             # Uncharted FoW entity → uncharted (no inventory leak).
             fog_x, fog_y = 2400.5, 2400.5
+            fog_cx, fog_cy = int(fog_x // 32), int(fog_y // 32)
             fog_lua = (
                 f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
                 f"local f=game.forces['player'];"
@@ -3825,7 +3826,37 @@ class TestLive(unittest.TestCase):
             self.assertTrue(fog_get.get("isError", False), fog_get)
             self.assertEqual(fog_get["content"][0]["text"], "uncharted")
 
-            # Cross-surface charted get when a second surface can be fixtured.
+            # #66: charted-but-fogged (outside 5x5 live window) → not visible.
+            mark_fog = _rcon_exec(
+                "/silent-command __factogent-api__ "
+                "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                f"storage.agent_explored_chunks['nauvis:{fog_cx}:{fog_cy}']=true;"
+                "rcon.print('marked')"
+            )
+            if "marked" in mark_fog:
+                charted_get = session.request(
+                    "tools/call",
+                    {
+                        "name": "get_entity_inventory",
+                        "arguments": {
+                            "x": fog_x,
+                            "y": fog_y,
+                            "name": "stone-furnace",
+                        },
+                    },
+                )["result"]
+                self.assertTrue(charted_get.get("isError", False), charted_get)
+                self.assertEqual(
+                    charted_get["content"][0]["text"], "not visible"
+                )
+                _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['nauvis:{fog_cx}:{fog_cy}']=nil "
+                    "end; rcon.print('cleared')"
+                )
+
+            # Cross-surface charted-but-not-visible get → not visible (#66).
             cross_name = "factogent-559-cross"
             cross_lua = (
                 f"local name='{cross_name}';"
@@ -3839,9 +3870,6 @@ class TestLive(unittest.TestCase):
                 "if e.valid then e.destroy() end end;"
                 "local e=s.create_entity{name='stone-furnace',"
                 "position={x=0.5,y=0.5},force=f,raise_built=false};"
-                # Mark explored in mod storage (console level storage ≠ mod — #248).
-                "local ok_mark=false;"
-                "if remote.interfaces['factogent'] then ok_mark=true end;"
                 "rcon.print(helpers.table_to_json({"
                 "ok=e and e.valid and true or false, surface=s.name}))"
             )
@@ -3851,7 +3879,6 @@ class TestLive(unittest.TestCase):
             except json.JSONDecodeError:
                 cross_info = {}
             if cross_info.get("ok"):
-                # Bookkeep explored via mod-context silent-command when supported.
                 mark = _rcon_exec(
                     "/silent-command __factogent-api__ "
                     "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
@@ -3871,7 +3898,10 @@ class TestLive(unittest.TestCase):
                             },
                         },
                     )["result"]
-                    self.assertFalse(cross_get.get("isError", False), cross_get)
+                    self.assertTrue(cross_get.get("isError", False), cross_get)
+                    self.assertEqual(
+                        cross_get["content"][0]["text"], "not visible"
+                    )
                     cross_ins = session.request(
                         "tools/call",
                         {
@@ -3888,12 +3918,11 @@ class TestLive(unittest.TestCase):
                         },
                     )["result"]
                     self.assertTrue(cross_ins.get("isError", False), cross_ins)
-                    # Character stays on nauvis → no character on entity surface or OOR.
                     self.assertIn(
                         cross_ins["content"][0]["text"],
                         ("out of range", "no agent character"),
                     )
-                    print("[live] cross-surface charted get ok; write denied")
+                    print("[live] cross-surface fogged get -> not visible; write denied")
                 else:
                     print(
                         "[live] cross-surface: could not mark mod explored "
@@ -3913,7 +3942,7 @@ class TestLive(unittest.TestCase):
 
             print(
                 f"[live] machine inventory furnace={furnace_pos} drill={drill_pos} "
-                "far-get/oor-write/uncharted ok"
+                "far-get/oor-write/uncharted/not-visible ok"
             )
         finally:
             for name, x, y in placed:
@@ -6466,6 +6495,227 @@ class TestLive(unittest.TestCase):
             self.assertEqual(bad["content"][0]["text"], "invalid arguments")
             print("[live] chat ascii/unicode/truncate/apostrophe control ok")
         finally:
+            session.close()
+
+    def test_observe_fow_3tier_visibility(self) -> None:
+        """#66/#657: 3-tier FoW (uncharted/charted/visible) + radar probe."""
+        import time
+
+        session = McpSession()
+        fx, fy = 2800.5, 2800.5
+        fcx, fcy = int(fx // 32), int(fy // 32)
+        near_pos: tuple[float, float] | None = None
+        try:
+            session.initialize()
+            state = json.loads(
+                session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]["content"][0]["text"]
+            )
+            apos = (state.get("agent") or {}).get("position") or {"x": 0, "y": 0}
+            nx = round(float(apos["x"]) + 6.0) + 0.5
+            ny = round(float(apos["y"]) + 6.0) + 0.5
+
+            # Fixture far uncharted chunk: furnace, belt, pile, biter, spawner.
+            setup_lua = (
+                f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local pf=game.forces['player']; local ef=game.forces['enemy'];"
+                f"s.request_to_generate_chunks({{x={fx},y={fy}}}, 1);"
+                f"s.force_generate_chunk_requests();"
+                f"for _,e in pairs(s.find_entities_filtered{{"
+                f"position={{x={fx},y={fy}}},radius=14}}) do "
+                f"if e.valid and e.type~='resource' then e.destroy() end end;"
+                f"s.create_entity{{name='stone-furnace',position={{x={fx},y={fy}}},"
+                f"force=pf,raise_built=false}};"
+                f"s.create_entity{{name='transport-belt',position={{x={fx+2},y={fy}}},"
+                f"force=pf,raise_built=false}};"
+                f"s.spill_item_stack{{position={{x={fx-2},y={fy}}},"
+                f"stack={{name='iron-plate',count=2}}}};"
+                f"s.create_entity{{name='small-biter',position={{x={fx},y={fy+3}}},"
+                f"force=ef,raise_built=false}};"
+                f"s.create_entity{{name='biter-spawner',position={{x={fx},y={fy-5}}},"
+                f"force=ef,raise_built=false}};"
+                f"s.create_entity{{name='iron-ore',position={{x={fx+4},y={fy}}},"
+                f"amount=500}};"
+                f"rcon.print('ok')"
+            )
+            self.assertIn("ok", _rcon_exec(f"/silent-command {setup_lua}"))
+
+            # 1. Uncharted: observe + observe_counts hide everything (#657).
+            u_obs = json.loads(
+                session.request(
+                    "tools/call",
+                    {
+                        "name": "observe",
+                        "arguments": {"x": fx, "y": fy, "radius": 12},
+                    },
+                )["result"]["content"][0]["text"]
+            )
+            self.assertEqual(u_obs["matched"], 0, u_obs)
+            self.assertEqual(u_obs.get("resources") or [], [], u_obs)
+            u_enemy = json.loads(
+                session.request(
+                    "tools/call",
+                    {
+                        "name": "observe",
+                        "arguments": {
+                            "x": fx,
+                            "y": fy,
+                            "radius": 12,
+                            "force": "enemy",
+                        },
+                    },
+                )["result"]["content"][0]["text"]
+            )
+            self.assertEqual(u_enemy["matched"], 0, u_enemy)
+            u_cnt = json.loads(
+                session.request(
+                    "tools/call",
+                    {
+                        "name": "observe_counts",
+                        "arguments": {"x": fx, "y": fy, "radius": 12},
+                    },
+                )["result"]["content"][0]["text"]
+            )
+            self.assertEqual(u_cnt["matched"], 0, u_cnt)
+
+            # 2. Charted-fogged: static layout only, no live transient fields.
+            mark = _rcon_exec(
+                "/silent-command __factogent-api__ "
+                "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                f"storage.agent_explored_chunks['nauvis:{fcx}:{fcy}']=true;"
+                "rcon.print('marked')"
+            )
+            if "marked" in mark:
+                c_obs = json.loads(
+                    session.request(
+                        "tools/call",
+                        {
+                            "name": "observe",
+                            "arguments": {"x": fx, "y": fy, "radius": 12},
+                        },
+                    )["result"]["content"][0]["text"]
+                )
+                ents = c_obs["entities"]
+                names = {e["name"] for e in ents}
+                self.assertIn("stone-furnace", names, ents)
+                self.assertIn("biter-spawner", names, ents)
+                self.assertNotIn("small-biter", names, ents)
+                self.assertNotIn("item-on-ground", names, ents)
+                for row in ents:
+                    self.assertEqual(row.get("visibility"), "charted", row)
+                    self.assertNotIn("status", row, row)
+                    self.assertNotIn("health_ratio", row, row)
+                    self.assertNotIn("belt_contents", row, row)
+                    self.assertNotIn("stack", row, row)
+                c_cnt = json.loads(
+                    session.request(
+                        "tools/call",
+                        {
+                            "name": "observe_counts",
+                            "arguments": {"x": fx, "y": fy, "radius": 12},
+                        },
+                    )["result"]["content"][0]["text"]
+                )
+                self.assertEqual(c_cnt["status_counts"], {}, c_cnt)
+                c_inv = session.request(
+                    "tools/call",
+                    {
+                        "name": "get_entity_inventory",
+                        "arguments": {
+                            "x": fx,
+                            "y": fy,
+                            "name": "stone-furnace",
+                        },
+                    },
+                )["result"]
+                self.assertTrue(c_inv.get("isError", False), c_inv)
+                self.assertEqual(c_inv["content"][0]["text"], "not visible")
+
+            # 3. Visible (inside Clanker 5x5 window): full live detail + inv ok.
+            near_lua = (
+                f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local pf=game.forces['player'];"
+                f"local pos=s.find_non_colliding_position("
+                f"'stone-furnace',{{x={nx},y={ny}}},16,1);"
+                f"if not pos then rcon.print('none'); return end;"
+                f"local e=s.create_entity{{name='stone-furnace',position=pos,"
+                f"force=pf,raise_built=false}};"
+                f"rcon.print(e and e.valid and (e.position.x..','..e.position.y) or 'none')"
+            )
+            near_out = _rcon_exec(f"/silent-command {near_lua}").strip()
+            if "," in near_out:
+                px_s, py_s = near_out.split(",", 1)
+                near_pos = (float(px_s), float(py_s))
+                v_obs = json.loads(
+                    session.request(
+                        "tools/call",
+                        {
+                            "name": "observe",
+                            "arguments": {
+                                "x": near_pos[0],
+                                "y": near_pos[1],
+                                "radius": 4,
+                                "name": "stone-furnace",
+                            },
+                        },
+                    )["result"]["content"][0]["text"]
+                )
+                self.assertGreaterEqual(v_obs["matched"], 1, v_obs)
+                v_row = v_obs["entities"][0]
+                self.assertNotIn("visibility", v_row, v_row)
+                self.assertIn("health_ratio", v_row, v_row)
+                v_inv = session.request(
+                    "tools/call",
+                    {
+                        "name": "get_entity_inventory",
+                        "arguments": {
+                            "x": near_pos[0],
+                            "y": near_pos[1],
+                            "name": "stone-furnace",
+                        },
+                    },
+                )["result"]
+                self.assertFalse(v_inv.get("isError", False), v_inv)
+
+            # 4. Informational headless radar probe (Step 1 / Risks).
+            radar_lua = (
+                f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local pf=game.forces['player'];"
+                f"s.create_entity{{name='electric-energy-interface',"
+                f"position={{x={fx-6},y={fy}}},force=pf,raise_built=false}};"
+                f"s.create_entity{{name='substation',"
+                f"position={{x={fx-4},y={fy}}},force=pf,raise_built=false}};"
+                f"s.create_entity{{name='radar',"
+                f"position={{x={fx-4},y={fy+3}}},force=pf,raise_built=false}};"
+                f"rcon.print('ok')"
+            )
+            _rcon_exec(f"/silent-command {radar_lua}")
+            time.sleep(0.5)
+            probe_vis = _rcon_exec(
+                f"/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local pf=game.forces['player'];"
+                f"rcon.print(tostring(pf.is_chunk_visible(s,{{x={fcx},y={fcy}}})))"
+            ).strip()
+            print(f"[live] #66 3-tier ok; headless radar is_chunk_visible={probe_vis}")
+        finally:
+            try:
+                _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['nauvis:{fcx}:{fcy}']=nil "
+                    "end; rcon.print('ok')"
+                )
+                _rcon_exec(
+                    f"/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    f"for _,e in pairs(s.find_entities_filtered{{"
+                    f"position={{x={fx},y={fy}}},radius=16}}) do "
+                    f"if e.valid then e.destroy() end end; rcon.print('ok')"
+                )
+                if near_pos:
+                    _destroy_nearby("stone-furnace", near_pos[0], near_pos[1])
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] #66 teardown warn: {exc}")
             session.close()
 
 

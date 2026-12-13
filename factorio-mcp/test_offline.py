@@ -1325,10 +1325,12 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("can_reach_entity", get_body)
         self.assertNotIn("find_agent_character", get_body)
         self.assertNotIn("ensure_agent_character", get_body)
-        self.assertIn("is_chunk_explored", charted_body)
+        self.assertIn("chunk_visibility", charted_body)
         self.assertIn('"uncharted"', charted_body)
+        self.assertIn('"not visible"', charted_body)
         self.assertNotIn("can_reach_entity", charted_body)
         self.assertNotIn("find_agent_character", charted_body)
+        self.assertNotIn("ensure_agent_character", charted_body)
         # insert/take keep entity-surface reach (gate lives in shared write resolve).
         self.assertIn("resolve_character_and_entity(args, true)", write_body)
         reach_fn = ei_lua.find("local function resolve_character_and_entity")
@@ -1382,24 +1384,28 @@ class TestServer(unittest.TestCase):
         self.assertIn("#528", readme)
         self.assertIn("omit `count` to take all available", skill_smelt)
         self.assertIn("Omit `count` to dump all held", skill_smelt)
-        # #559: charted remote get vs hand-reach writes in docs/skills/MCP prose.
+        # #559 / #66: live-visible remote get vs hand-reach writes in docs/skills/MCP.
         self.assertIn("uncharted", docs_api)
+        self.assertIn("not visible", docs_api)
         self.assertIn("#559", docs_api)
-        self.assertIn("is_chunk_explored", docs_api)
+        self.assertIn("chunk_visibility", docs_api)
         self.assertIn("uncharted", readme)
+        self.assertIn("not visible", readme)
         self.assertIn("#559", readme)
         mcp_mod = load_server()
         get_tool = next(
             t for t in mcp_mod.TOOLS if t["name"] == "get_entity_inventory"
         )
-        self.assertIn("charted", get_tool["description"].lower())
+        self.assertIn("live-visible", get_tool["description"].lower())
         self.assertIn("uncharted", get_tool["description"].lower())
+        self.assertIn("not visible", get_tool["description"].lower())
         self.assertNotIn("out of range", get_tool["description"].lower())
         skill_coords = (
             ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
         ).read_text(encoding="utf-8")
         self.assertIn("uncharted", skill_coords)
-        self.assertIn("FoW-only", skill_coords)
+        self.assertIn("not visible", skill_coords)
+        self.assertIn("3-tier FoW", skill_coords)
         self.assertIn("radar", skill_coords.lower())
         self.assertIn("roboport", skill_coords.lower())
         # Reach table must not group get with insert/take on one row.
@@ -3674,6 +3680,86 @@ class TestServer(unittest.TestCase):
         payload = json.loads(rcon.call_args.args[1])
         self.assertIn("—", payload["message"])
         self.assertFalse(result.get("isError", False))
+
+    def test_observe_fow_3tier_guards(self) -> None:
+        """Static guards for #66 3-tier FoW visibility across mod/MCP/docs."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        agent_lua = (mod_dir / "agent.lua").read_text(encoding="utf-8")
+        common_lua = (mod_dir / "observe_common.lua").read_text(
+            encoding="utf-8"
+        )
+        obs_lua = (mod_dir / "observe.lua").read_text(encoding="utf-8")
+        detail_lua = (mod_dir / "observe_entity_detail.lua").read_text(
+            encoding="utf-8"
+        )
+        counts_lua = (mod_dir / "observe_counts.lua").read_text(
+            encoding="utf-8"
+        )
+        # agent.lua: find-only 3-tier helpers, never ensure_agent_character.
+        live_idx = agent_lua.find("function agent.is_chunk_live_visible")
+        vis_idx = agent_lua.find("function agent.chunk_visibility")
+        next_idx = agent_lua.find("function agent.chart_starting_area")
+        self.assertGreater(live_idx, 0)
+        self.assertGreater(vis_idx, live_idx)
+        self.assertGreater(next_idx, vis_idx)
+        vis_block = agent_lua[live_idx:next_idx]
+        self.assertIn("is_chunk_visible", vis_block)
+        self.assertIn("find_agent_character", vis_block)
+        self.assertIn("is_chunk_explored", vis_block)
+        self.assertIn('"visible"', vis_block)
+        self.assertIn('"charted"', vis_block)
+        self.assertIn('"uncharted"', vis_block)
+        self.assertNotIn("ensure_agent_character", vis_block)
+        # observe_common.lua: player chart_force, find-only, memoized cache.
+        self.assertIn('require("agent")', common_lua)
+        self.assertIn('game.forces["player"]', common_lua)
+        self.assertIn("agent.chunk_visibility", common_lua)
+        self.assertIn("agent.find_agent_character", common_lua)
+        self.assertNotIn("ensure_agent_character", common_lua)
+        self.assertIn('"item-entity"', common_lua)
+        self.assertIn('"spider-unit"', common_lua)
+        self.assertIn('"segmented-unit"', common_lua)
+        self.assertIn('row.visibility = "charted"', common_lua)
+        self.assertIn("observe_entity_detail.enrich(row, ent, ghost, vis)", common_lua)
+        # observe.lua passes visibility into entity_row.
+        self.assertIn("common.entity_visibility(ent, filters)", obs_lua)
+        self.assertIn("common.entity_row(ent, vis)", obs_lua)
+        # observe_entity_detail.lua omits live fields when visibility=="charted".
+        self.assertIn("enrich(row, ent, ghost, visibility)", detail_lua)
+        self.assertIn('visibility == "charted"', detail_lua)
+        self.assertIn("fluidbox_summary(ent, not is_charted)", detail_lua)
+        # observe_counts.lua tallies status_counts only on visible chunks.
+        self.assertIn(
+            'common.entity_visibility(ent, filters) == "visible"',
+            counts_lua,
+        )
+        # MCP tool descriptions & instructions cover 3-tier visibility.
+        mcp_mod = load_server()
+        obs_tool = next(t for t in mcp_mod.TOOLS if t["name"] == "observe")
+        cnt_tool = next(
+            t for t in mcp_mod.TOOLS if t["name"] == "observe_counts"
+        )
+        self.assertIn("visibility='charted'", obs_tool["description"])
+        self.assertIn("3-tier FoW", obs_tool["description"])
+        self.assertIn("3-tier FoW", cnt_tool["description"])
+        self.assertIn("not visible", mcp_mod.SERVER_INSTRUCTIONS)
+        self.assertIn("3-tier FoW", mcp_mod.SERVER_INSTRUCTIONS)
+        # Docs & staging exist and are synced.
+        arch_md = (ROOT / "docs" / "architecture.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("Observe entity FoW filter remains #66", arch_md)
+        self.assertIn("agent.chunk_visibility", arch_md)
+        staging_md = (
+            ROOT / "docs" / "staging-observe-fow-filter.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("agent.chunk_visibility", staging_md)
+        self.assertIn('"not visible"', staging_md)
+        player_md = (ROOT / "player" / "instructions.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("3-tier FoW", player_md)
+        self.assertIn("not visible", player_md)
 
 
 if __name__ == "__main__":

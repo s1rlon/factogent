@@ -225,6 +225,47 @@ function agent.is_chunk_explored(force, surface, chunk)
   return map[explored_key(surface.name, cx, cy)] == true
 end
 
+-- Live vision predicate (#66): engine force.is_chunk_visible OR orphan
+-- character's 5×5 chunk window (find-only; never spawns character).
+-- Pass optional pre-fetched character (or false to skip lookup) per call.
+function agent.is_chunk_live_visible(force, surface, chunk, character)
+  if not surface or not chunk then
+    return false
+  end
+  local cx = chunk.x
+  local cy = chunk.y
+  if force and force.is_chunk_visible(surface, { x = cx, y = cy }) then
+    return true
+  end
+  local char = character
+  if char == nil and force then
+    char = agent.find_agent_character(surface, force)
+  end
+  if char and char.valid and char.surface == surface then
+    local char_cx = math.floor(char.position.x / CHUNK_SIZE)
+    local char_cy = math.floor(char.position.y / CHUNK_SIZE)
+    if
+      math.abs(cx - char_cx) <= VISION_CHART_CHUNK_RADIUS
+      and math.abs(cy - char_cy) <= VISION_CHART_CHUNK_RADIUS
+    then
+      return true
+    end
+  end
+  return false
+end
+
+-- Canonical 3-tier FoW visibility (#66): "uncharted" | "charted" | "visible".
+-- Strictly read-only / find-only (never spawns character).
+function agent.chunk_visibility(force, surface, chunk, character)
+  if agent.is_chunk_live_visible(force, surface, chunk, character) then
+    return "visible"
+  end
+  if agent.is_chunk_explored(force, surface, chunk) then
+    return "charted"
+  end
+  return "uncharted"
+end
+
 -- One-shot freeplay ±STARTING_CHART_DISTANCE starting chart around force spawn.
 -- Bookkeep (#468) then force.chart; soft-fail; once-per-save flag. Not continuous
 -- 5×5 vision and not the chart-tag ±16 pad (#366 / #341 / #591).
