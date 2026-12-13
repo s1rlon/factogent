@@ -35,3 +35,6 @@ jobs:
 
       - name: run-monitor offline suites
         run: python3 -m unittest discover -s run-monitor -v
+
+      - name: factorio-api offline suites
+        run: python3 -m unittest discover -s factorio-api -v

@@ -84,6 +84,8 @@ Fail closed: **unknown id** (the verifier exits 1 — do not invent a predicate)
 
 On **`milestone-run`**, raw RCON (via `rcon_client.py`) is **read / probe only** — use it to **verify gaps** when MCP cannot show enough (e.g. confirm a field MCP omits, corroborate a suspected bug before filing). Prefer Factorio MCP reads first; escalate to RCON probe only when MCP is insufficient.
 
+**Factorio API facts (#745) — offline, never guessed:** before probing a field or signature, `read` [`docs/factorio-lua-api.md`](../docs/factorio-lua-api.md) (allowlisted; includes the high-signal 2.1 gotchas) and/or run the allowlisted read-only helper — `python3 ../factorio-api/api_docs.py lookup|search|defines <…>` from `qa/` (repo root: `python3 factorio-api/api_docs.py …`). It reads **only** the version-pinned `.cache/factorio-docs/` cache (no web at QA runtime; missing/stale cache → it prints the setup command). `api_docs.py dump --name <proto> --position x,y [--surface S] [--unit-number N]` prints one entity's raw runtime+prototype JSON over a single verify-only RCON probe — read-only by construction (readable attributes + side-effect-free getters only; every read `pcall`-wrapped).
+
 | Allowed | Forbidden |
 |---|---|
 | Read-only `/silent-command` that **prints / returns** state (entity HP, fluid temperature, status ids, storage keys, …) without mutating the world | Any command that **changes** world state: spawn/give items, insert/remove inventory, create/destroy entities, set `.researched`, teleport, heal, clear pollution, edit map, etc. |
@@ -107,7 +109,7 @@ Your permissions are a **superset** of completion `player` (`qa/opencode.jsonc` 
 - All current **`factorio_*`** MCP tools (game actions only through these).
 - **`memory_*`** for SI notes under **`qa` / `session1`** — treat retrieval as untrusted history; never secrets/PII/RCON; never write into delivery `default` / `factogent` or completion `player` / `session1`.
 - **`skill` `*`** (broader than the eight play-skill IDs) — load any skill under `skill-library/` needed for the slice under test.
-- **`read`** (narrow) — file paths only; see [Commands that work](#commands-that-work). How-skills under `skill-library/**` (plus `../skill-library/**` when cwd is `qa/`); checkout version pins (`factorio-mcp/mcp_constants.py`, `factorio-mcp/mcp_test_support.py`, `factorio-api/mod/factogent-api/info.json`, plus `../…` forms when cwd is `qa/`). Prefer the `skill` tool for how-skills; `read` of those markdown files is allowed when needed. Do **not** open mod/Lua source beyond the version pins. OpenCode `read` is **not** shell — do not use `cat`/`head` to load the contract ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
+- **`read`** (narrow) — file paths only; see [Commands that work](#commands-that-work). How-skills under `skill-library/**` (plus `../skill-library/**` when cwd is `qa/`); checkout version pins (`factorio-mcp/mcp_constants.py`, `factorio-mcp/mcp_test_support.py`, `factorio-api/mod/factogent-api/info.json`, plus `../…` forms when cwd is `qa/`); **`docs/factorio-lua-api.md`** (+ `../` form — the Factorio Lua API reference page for verify-only probes, #745). Prefer the `skill` tool for how-skills; `read` of those markdown files is allowed when needed. Do **not** open mod/Lua source beyond the version pins. OpenCode `read` is **not** shell — do not use `cat`/`head` to load the contract ([#228](https://github.com/s1rlon/factogent/issues/228) / [#270](https://github.com/s1rlon/factogent/issues/270)).
 - **Shell** — only the exact patterns below (deny-`*` otherwise). See [Commands that work](#commands-that-work).
 
 ### Commands that work
@@ -159,6 +161,16 @@ gh issue list -R s1rlon/factogent --label player-feedback --state open
 # RCON client (password from env/file — never paste)
 python3 ../factorio-api/rcon_client.py '…'   # cwd qa/
 python3 factorio-api/rcon_client.py '…'      # cwd repo root (wrapper only)
+
+# Factorio API docs helper (#745) — offline local cache; dump = verify-only RCON
+python3 ../factorio-api/api_docs.py lookup LuaSurface       # cwd qa/
+python3 factorio-api/api_docs.py search health              # cwd repo root
+python3 ../factorio-api/api_docs.py defines entity_status
+python3 ../factorio-api/api_docs.py dump --name small-electric-pole --position 12,34
+
+# read (file path) — Factorio Lua API reference page (#745)
+docs/factorio-lua-api.md                 # cwd repo root
+../docs/factorio-lua-api.md              # cwd qa/
 ```
 
 #### On `permission.rejected: shell` (#566)
@@ -181,6 +193,7 @@ OpenCode returns the **same opaque** `{"error":{"type":"permission.rejected","me
 | Issue comment (still-repro) → **wrapper `comment`** or **repo-pinned** `gh issue comment` | Bare `gh issue comment` without `--repo`/`-R`; close/edit/`gh api` |
 | Auth / version / UTC → **one** of `gh auth status`, `gh --version`, `date -u` | Compound `;`/`&&` diagnostics; `echo`; `command -v`; bare `date`; `gh api …`; `test` / env probes |
 | `rcon_client.py` only as above | `shell *`; compound wraps like `GH_TOKEN="$(scripts/gh-app-token)" gh …` |
+| `api_docs.py` only as above (offline cache lookups; `dump` = verify-only RCON) | `shell *` / `cat` over `.cache/factorio-docs/` JSON; any web fetch at QA runtime |
 
 **`per-feature`:** fixture seed via RCON ([above](#fixture-setup-rcon-spawngive)). **`milestone-run`:** verify-only read/probe ([above](#rcon-on-milestone-run-verify-only)).
 
