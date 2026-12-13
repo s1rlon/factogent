@@ -40,9 +40,18 @@ compact per-cluster `bbox`/`centroid`/`nearest_*`/`distance`/8-way `bearing`.
   (`string.find(name, "water", 1, true)`, exported + reused — no fork); the plan's
   `collision_mask="water_tile"` mask id is **not** verifiable from runtime docs and was
   deliberately not used (silent-empty-mask risk).
-- **Fluid cell sizing** via `ResourceEntityPrototype.category` (default `basic-solid`;
-  fluid categories contain `fluid`, e.g. `basic-fluid` crude-oil) — one oilfield per fluid
-  spot, no hardcoded prototype list.
+- **Fluid cell sizing** via `LuaEntityPrototype.resource_category` under
+  `prototypes.entity[name]` (LuaPrototypes has **no** `resource` table; the
+  data-stage `.category` name is not a runtime field — PR #765 review fix,
+  verified against the 2.1 docs cache). Fluid categories contain `fluid`
+  (e.g. `basic-fluid` crude-oil vs `basic-solid` ores) — one oilfield per
+  fluid spot, no hardcoded prototype list.
+- **Chunk-ownership guard on every area hit** (`in_chunk`): `find_entities_*
+_filtered{area}` returns box-overlapping entities whose position may sit in
+  an adjacent chunk — uncharted-neighbor overhang leak and 2x–4x
+  double-counting of multi-tile entities (crude-oil 3×3, assemblers 3×3,
+  ghosts). Each entity is only counted when `position` is inside the scanned
+  explored chunk (find_nearest.lua pattern, plan PR #750 auditor note).
 - Shared scan helpers (`normalize_string_filter`, `filter_list_to_query`,
   `chunk_min_dist2`, `matches_set`, `tile_matches`) are **exported from `find_nearest.lua`
   and reused** — domain-module reuse, not forks (module-shape decision).

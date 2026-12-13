@@ -1729,6 +1729,18 @@ class TestServer(unittest.TestCase):
         self.assertIn("entity_count", patches_lua)
         self.assertIn("ghost_count", patches_lua)
         self.assertIn('ent.type ~= "character"', patches_lua)
+        # Fluid detection uses the runtime shape from the 2.1 docs cache
+        # (LuaPrototypes has no resource table; data-stage .category is not a
+        # runtime field): prototypes.entity[name] + resource_category
+        # (#765 review — pcall-swallowed wrong lookups killed FLUID_CELL).
+        self.assertIn("prototypes.entity[", patches_lua)
+        self.assertIn("resource_category", patches_lua)
+        self.assertNotIn("prototypes.resource", patches_lua)
+        # Chunk-ownership guard: area queries return box-overlapping entities
+        # whose position may sit in an adjacent chunk (uncharted overhang +
+        # multi-tile double-count); both resources and factory loops guard
+        # (#765 review, find_nearest.lua pattern).
+        self.assertEqual(patches_lua.count("in_chunk(ent.position, ch)"), 2)
         self.assertIn('util.err_result("bad arguments")', patches_lua)
         self.assertIn('require("find_patches")', control_lua)
         self.assertIn("find_patches = function", control_lua)

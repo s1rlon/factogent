@@ -2322,7 +2322,7 @@ class TestLive(unittest.TestCase):
                     "tools/call",
                     {"name": "find_patches", "arguments": arguments},
                 )
-                self.assertFalse(res.get("isError"), res)
+                self.assertFalse(res["result"].get("isError", False), res)
                 return json.loads(res["result"]["content"][0]["text"])
 
             # Bad args: unknown kind / resource_name on a non-resources kind.

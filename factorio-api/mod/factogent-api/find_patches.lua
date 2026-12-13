@@ -66,9 +66,12 @@ local function bearing_of(ox, oy, nx, ny)
   return BEARINGS[octant + 1]
 end
 
--- Fluid resource detection (plan #735 cell sizing): ResourceEntityPrototype
--- .category (default "basic-solid"); fluid categories contain "fluid"
--- (e.g. "basic-fluid" for crude-oil). Cached; static per save.
+-- Fluid resource detection (plan #735 cell sizing). Runtime shape verified
+-- against the 2.1 docs cache: LuaPrototypes has NO resource table —
+-- resources live in prototypes.entity[name] (LuaEntityPrototype), and the
+-- runtime property is resource_category (Read string?; data-stage name was
+-- "category"). Fluid categories contain "fluid" (e.g. "basic-fluid" for
+-- crude-oil vs "basic-solid" ores). Cached; static per save.
 local fluid_cache = {}
 local function is_fluid_resource(name)
   local cached = fluid_cache[name]
@@ -77,11 +80,11 @@ local function is_fluid_resource(name)
   end
   local result = false
   local ok, proto = pcall(function()
-    return prototypes.resource[name]
+    return prototypes.entity[name]
   end)
   if ok and proto then
     local cat_ok, cat = pcall(function()
-      return proto.category
+      return proto.resource_category
     end)
     if
       cat_ok
@@ -97,6 +100,16 @@ end
 
 local function cell_key(cx, cy)
   return cx .. "," .. cy
+end
+
+-- Chunk-ownership guard (find_nearest.lua pattern, plan PR #750 auditor
+-- note): area queries return entities whose bounding box overlaps the chunk
+-- even when their position sits in an adjacent chunk — uncharted-neighbor
+-- overhang leak and 2x-4x double-counting of multi-tile entities straddling
+-- two explored chunks. Only count entities whose position is in this chunk.
+local function in_chunk(pos, ch)
+  return math.floor(pos.x / CHUNK) == ch.cx
+    and math.floor(pos.y / CHUNK) == ch.cy
 end
 
 local DIRS = {
@@ -355,6 +368,7 @@ function find_patches.run(args)
       for _, ent in pairs(surface.find_entities_filtered(query) or {}) do
         if
           ent.valid
+          and in_chunk(ent.position, ch)
           and find_nearest.matches_set(resource_name_set, ent.name)
         then
           local cell = is_fluid_resource(ent.name) and FLUID_CELL or ORE_CELL
@@ -383,7 +397,11 @@ function find_patches.run(args)
     else
       local query = { area = area, force = "player" }
       for _, ent in pairs(surface.find_entities_filtered(query) or {}) do
-        if ent.valid and ent.type ~= "character" then
+        if
+          ent.valid
+          and ent.type ~= "character"
+          and in_chunk(ent.position, ch)
+        then
           if ent.type == "entity-ghost" then
             -- Ghosts count in ghost_count; not clustered into top_entities.
             ghost_count = ghost_count + 1
