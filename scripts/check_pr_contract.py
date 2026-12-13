@@ -6,7 +6,7 @@ Run by .github/workflows/pr-contract.yml on every pull_request.
 Checks:
 
   size   PR churn = additions + deletions from
-         `git diff --numstat <base>...HEAD`. Exit 1 at/over 1000
+         `git diff --numstat <base>...HEAD`. Exit 1 at/over 2000
          lines: split the PR (consultant may override via admin merge
          with justification). All paths count -- no exclusion list;
          PM/consultant justify exceptions out-of-band. Binary numstat
@@ -31,7 +31,7 @@ import re
 import subprocess
 import sys
 
-SIZE_TARGET = 1000  # fail at/over this many churn lines (pm/AGENTS.md s4)
+SIZE_TARGET = 2000  # fail at/over this many churn lines (pm/AGENTS.md s4; consultant ruling 2026-12-13)
 LINE_LIMIT = 80  # soft limit for new/changed code lines; warnings only
 MAX_ANNOTATIONS = 100  # cap ::warning:: noise; the summary keeps the count
 CODE_SUFFIXES = (".py", ".lua", ".js")
@@ -78,8 +78,8 @@ def cmd_size(base: str) -> int:
         print(
             f"PR size check FAILED: {total} churn lines ({files} files) "
             f"in {ref} is at/over the {SIZE_TARGET}-line target.\n"
-            "Split the PR (pm/AGENTS.md section 4: aim under 1000, "
-            "~2000+ is a smell, 5000+ is unacceptable). The consultant "
+            "Split the PR (pm/AGENTS.md section 4: aim under 2000, "
+            "~5000+ is a megadump). The consultant "
             "may override via admin merge with justification.",
             file=sys.stderr,
         )
