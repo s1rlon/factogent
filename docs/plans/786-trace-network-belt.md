@@ -25,7 +25,7 @@ Extend **`trace_network(x, y, name?, surface?)`** (default `surface="nauvis"` fo
 Verified against <https://lua-api.factorio.com/latest/classes/LuaEntity.html> (Factorio 2.1.25/2.1.27; all `LuaObject` methods dot-called inside `pcall` closures):
 
 - **`LuaEntity.belt_neighbours :: R table`** (`{inputs :: array[LuaEntity], outputs :: array[LuaEntity]}` — already verified live in `#732` / PR #758!).
-- **`LuaEntity.neighbours`** on `underground-belt`: returns the paired `LuaEntity` underground belt end (or `nil` if unpaired). Guard with `pcall` and check `type(nb) == "userdata" and nb.valid`!
+- **`LuaEntity.underground_belt_neighbour :: R LuaEntity?`** on `underground-belt` (`UndergroundBelt` subclass only): the paired opposite-end underground belt entity (symmetric — reading from either end returns the other end), `nil` when unpaired. `belt_neighbours` explicitly excludes the paired end and points here. **The old `LuaEntity.neighbours` was REMOVED in Factorio 2.1** (absent from the official 2.1.25/2.1.27 API) — indexing it raises, and a `pcall` guard would silently swallow that, breaking underground bridging with no error. Guard discipline: read only when `ent.type == "underground-belt"` (subclass-scoped key raises on other belt types), wrap in `pcall`, then require `nb ~= nil and nb.valid`.
 - **`LuaEntity::get_max_transport_line_index()`** & **`LuaEntity::get_transport_line(i)`** → **`line.get_contents()`** (already used in `observe_entity_detail.lua`).
 - **`LuaEntity.drop_position`** (`mining-drill`, `inserter`) & **`pickup_position`** (`inserter`) — used to match adjacent feeders/consumers whose drop/pickup tile lands on a visited belt tile (works reliably even for script-placed entities where lazy `drop_target` hasn't wired yet — see `#732` `docs/staging-732-script-path-links.md`!).
 
@@ -38,7 +38,7 @@ When the seed entity at `(x, y)` on `surface` (default `"nauvis"`) is belt-famil
 ### 2. Bounded belt-section BFS & feeder/consumer discovery (`trace_network_belt.lua`)
 
 1. **Graph traversal (`NODE_CAP = 500` belt-family entities):**
-   - Walk `ent.belt_neighbours.inputs` (upstream), `ent.belt_neighbours.outputs` (downstream), and for `underground-belt`, the paired `ent.neighbours` end (when valid).
+   - Walk `ent.belt_neighbours.inputs` (upstream), `ent.belt_neighbours.outputs` (downstream), and for `underground-belt`, the paired `ent.underground_belt_neighbour` end (when valid — 2.1 successor to the removed `neighbours`; see API verification above).
    - Gate every node on `agent.chunk_visibility(chart_force, surface, chunk_of(ent.position), char)`:
      - `"uncharted"` → set `touches_fog = true` and skip (do not traverse into fog).
      - `"charted"` → set `partial_visibility = true`, include in static topology (`belt_count`, `bbox`, `heads`, `tails`, `splitters`, `undergrounds`), **omit** live `belt_contents` for that tile.
@@ -94,7 +94,7 @@ Bump `factogent-api` patch and MCP `SERVER_INFO` patch sequentially from `main` 
   - `mcp_actions.py`: normalize empty Lua `{}` belt arrays (`heads`, `tails`, `open_ends`, `splitters`, `undergrounds`, `feeders`, `consumers`, `contents.total`) to `[]`.
   - `README.md`: document `kind="belt"` response shape.
 - **Docs & skills:** `docs/factorio-api.md`, `docs/memory.md`, `docs/staging-trace-network-belt.md`, `skill-library/belt-lanes-and-splitters/SKILL.md`, `skill-library/machine-to-machine-feed/SKILL.md`.
-- **Tests:** `factorio-mcp/test_offline.py` guards + `factorio-mcp/test_live.py` verifying (a) 3-belt chain + splitter + feeder inserter + consumer inserter returns exact `belt_count`, `splitters`, `feeders`, `consumers`, and `contents.total`, (b) dead-ended tail appears in `open_ends`, (c) paired underground belt bridges the gap in one trace, and (d) FoW gating hides uncharted continuations (`touches_fog: true`) and charted-fogged `contents`.
+- **Tests:** `factorio-mcp/test_offline.py` guards + `factorio-mcp/test_live.py` verifying (a) 3-belt chain + splitter + feeder inserter + consumer inserter returns exact `belt_count`, `splitters`, `feeders`, `consumers`, and `contents.total`, (b) dead-ended tail appears in `open_ends`, (c) paired underground belt bridges the gap in one trace — asserting the far side beyond the underground is reached, which only works via `underground_belt_neighbour` (the 2.1 successor API; a regression to the removed `neighbours` must fail this test, not silently drop the bridge), and (d) FoW gating hides uncharted continuations (`touches_fog: true`) and charted-fogged `contents`.
 
 Expected size: ~480–720 lines net — fits cleanly in **one** reviewable PR (<1000 lines).
 
@@ -114,7 +114,7 @@ Expected size: ~480–720 lines net — fits cleanly in **one** reviewable PR (<
 
 ## Steps
 
-1. **Mod (`trace_network_belt.lua` & `trace_network.lua`):** implement belt-section BFS, underground pairing, expanded-bbox feeder/consumer matching, `"visible"`-only `contents.total`, and dispatch from `trace_network.lua`; bump `info.json`.
+1. **Mod (`trace_network_belt.lua` & `trace_network.lua`):** implement belt-section BFS, underground pairing (via `underground_belt_neighbour`), expanded-bbox feeder/consumer matching, `"visible"`-only `contents.total`, and dispatch from `trace_network.lua`; bump `info.json`.
 2. **MCP (`mcp_constants.py`, `mcp_actions.py`, `README.md`):** update description, normalize empty arrays, bump `SERVER_INFO`.
 3. **Docs & skills:** update `docs/factorio-api.md`, `docs/memory.md`, add `docs/staging-trace-network-belt.md`, and update the 2 `skill-library/` files.
 4. **Tests:** add offline guards in `factorio-mcp/test_offline.py` and live belt/splitter/underground/feeder/consumer test in `factorio-mcp/test_live.py`.
