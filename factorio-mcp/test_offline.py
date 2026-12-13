@@ -2302,6 +2302,73 @@ class TestServer(unittest.TestCase):
         self.assertIn("value_mj", readme)
         self.assertIn("`fuel`", readme)
 
+    def test_prototype_stats_lua_contract(self) -> None:
+        """Static guard (#728): prototype_stats.lua + get_item energy/machine/module."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        ps_lua = (mod_dir / "prototype_stats.lua").read_text(encoding="utf-8")
+        item_lua = (mod_dir / "item.lua").read_text(encoding="utf-8")
+
+        # Shared domain module: sparse machine + module builders.
+        self.assertIn("function prototype_stats.machine_stats", ps_lua)
+        self.assertIn("function prototype_stats.module_stats", ps_lua)
+        # Factorio 2.x prototype API facts (#728 plan verification).
+        self.assertIn("get_crafting_speed", ps_lua)
+        self.assertIn("get_max_energy_usage", ps_lua)
+        self.assertIn("get_max_energy_production", ps_lua)
+        self.assertIn("module_inventory_size", ps_lua)
+        self.assertIn("module_effects", ps_lua)
+        self.assertIn("max_underground_distance", ps_lua)
+        self.assertIn("pumping_speed_per_sec", ps_lua)
+        # Unit conversions: watts = energy/tick * 60; belt items/s = * 480.
+        self.assertIn("480", ps_lua)
+        self.assertIn("max_energy_usage_w", ps_lua)
+        self.assertIn("max_energy_production_w", ps_lua)
+        self.assertIn("belt_items_per_sec", ps_lua)
+        # Every LuaObject read goes through the pcall-guarded read() helper
+        # (userdata __index raises on absent fields).
+        self.assertIn("pcall(fn)", ps_lua)
+        self.assertGreaterEqual(ps_lua.count("read(function"), 10)
+
+        # item.lua wiring: recipe energy + sparse machine_stats / module.
+        self.assertIn('require("prototype_stats")', item_lua)
+        self.assertIn("prototype_stats.machine_stats", item_lua)
+        self.assertIn("prototype_stats.module_stats", item_lua)
+        self.assertIn("proto.energy", item_lua)
+        self.assertIn("row.energy", item_lua)
+        self.assertIn("row.machine_stats", item_lua)
+        self.assertIn("row.module", item_lua)
+
+        mod = load_server()
+        get_item_tool = next(t for t in mod.TOOLS if t["name"] == "get_item")
+        self.assertIn("energy", get_item_tool["description"])
+        self.assertIn("machine_stats", get_item_tool["description"])
+        self.assertIn("module_slots", get_item_tool["description"])
+        self.assertIn("belt_items_per_sec", get_item_tool["description"])
+        self.assertIn("module", get_item_tool["description"])
+        self.assertIn("get_item", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("machine_stats", mod.SERVER_INSTRUCTIONS)
+
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("machine_stats", readme)
+        self.assertIn("belt_items_per_sec", readme)
+        self.assertIn("module_slots", readme)
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        self.assertIn("machine_stats", docs_api)
+        self.assertIn("belt_items_per_sec", docs_api)
+        self.assertIn("module_slots", docs_api)
+
+        # Player skills (plan gate): 2 skill files reference the new fields.
+        skill_craft = (
+            ROOT / "skill-library" / "craft-place-crafting-machine" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_science = (
+            ROOT / "skill-library" / "science-pack-crafting" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("machine_stats", skill_craft)
+        self.assertIn("energy", skill_craft)
+        self.assertIn("machine_stats", skill_science)
+        self.assertIn("energy", skill_science)
+
     def test_production_stats_lua_contract(self) -> None:
         """Static guard: production_stats.lua dot-calls flow stats; #717."""
         import re

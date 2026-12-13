@@ -5,6 +5,7 @@
 local util = require("util")
 local placeable_orientation = require("placeable_orientation")
 local move_speed_modifiers = require("move_speed_modifiers")
+local prototype_stats = require("prototype_stats")
 
 local item = {}
 
@@ -259,7 +260,7 @@ local function recipe_payload_rows(recipe_names, item_name, force, unlock_index)
       for j = 1, #unlock_path do
         path_copy[j] = unlock_path[j]
       end
-      rows[#rows + 1] = {
+      local row = {
         name = rname,
         enabled = enabled,
         category = primary_recipe_category(proto),
@@ -267,6 +268,12 @@ local function recipe_payload_rows(recipe_names, item_name, force, unlock_index)
         products = named_amounts(proto.products),
         unlock_path = path_copy,
       }
+      -- Recipe craft time in seconds at crafting speed 1 (#728).
+      local energy = proto.energy
+      if type(energy) == "number" then
+        row.energy = energy
+      end
+      rows[#rows + 1] = row
     end
   end
   return rows
@@ -391,6 +398,7 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   local collision_box = nil
   local selection_box = nil
   local orientation = nil
+  local machine_stats = nil
   if place_result_name then
     place_cost = place_cost_for_entity(place_result_name)
     -- Footprint from place_result entity prototype (#354).
@@ -406,6 +414,9 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
     collision_box, selection_box = placeable_orientation.entity_boxes(eproto)
     -- Pre-place ports / inserter / belt travel / poles (#546).
     orientation = placeable_orientation.build(eproto)
+    -- Machine throughput / power / module-slot stats (#728); nil for
+    -- non-machines (chests, walls, …) — omitted from the row.
+    machine_stats = prototype_stats.machine_stats(eproto)
   end
 
   local row = {
@@ -444,6 +455,15 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   local fuel = build_fuel(iproto)
   if fuel ~= nil then
     row.fuel = fuel
+  end
+  -- Sparse machine stats (#728); omitted for non-machine placeables.
+  if machine_stats ~= nil then
+    row.machine_stats = machine_stats
+  end
+  -- Module specs (#728); only type == "module" items.
+  local module = prototype_stats.module_stats(iproto)
+  if module ~= nil then
+    row.module = module
   end
   return row
 end
