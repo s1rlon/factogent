@@ -1182,10 +1182,9 @@ TOOLS: list[dict[str, Any]] = [
             "fog stays reason-less). Scan omits reasons. "
             "directions=cardinals sweeps N/E/S/W (mutually exclusive with direction). "
             "Charted rows add snapped bounds + projected ports (#733): "
-            "snapped_position, world bounding_box, drop_position/would_drop_on "
-            "(drills+inserters), pickup_position/would_pickup_from (inserters), "
-            "fluid_ports (fluid entities), would_cover_resources (drills: charted "
-            "ore under the mining area); omitted on fog / uncharted. "
+            "snapped_position, bounding_box, drop/pickup_position + would_drop_on/"
+            "would_pickup_from, fluid_ports, drill would_cover_resources; "
+            "omitted on fog / uncharted. "
             "cover_tile/drop_at {x,y} scan filters: keep candidates whose "
             "bounding_box covers the tile (point or [floor,floor+1) overlap) / "
             "whose projected drop tile matches — e.g. a furnace/belt site that "
@@ -1245,12 +1244,9 @@ TOOLS: list[dict[str, Any]] = [
                     "required": ["x", "y"],
                     "additionalProperties": False,
                     "description": (
-                        "Filter: keep candidates whose world bounding_box covers "
-                        "this tile (point-in-box or [floor(x),floor(x)+1) tile "
-                        "overlap — integer {11,4} and center {11.5,4.5} both "
-                        "work). E.g. cover_tile=drill drop_position finds a "
-                        "furnace/chest/belt catch site. Single-point mode: gates "
-                        "the sparse projection fields."
+                        "Filter: keep candidates whose bounding_box covers this "
+                        "tile (point-in-box or [floor,floor+1) overlap). E.g. a "
+                        "drill's drop_position finds a furnace/chest catch site."
                     ),
                 },
                 "drop_at": {
@@ -1262,11 +1258,9 @@ TOOLS: list[dict[str, Any]] = [
                     "required": ["x", "y"],
                     "additionalProperties": False,
                     "description": (
-                        "Filter: keep candidates whose projected drop_position "
-                        "tile (floor x, floor y) matches this target tile "
-                        "(drills/inserters). E.g. drop_at=chest tile finds an "
-                        "inserter that drops onto it. Single-point mode: gates "
-                        "the sparse projection fields."
+                        "Filter: keep candidates whose projected drop tile "
+                        "(floor x, floor y) matches this target. E.g. "
+                        "drop_at=chest tile finds an inserter dropping onto it."
                     ),
                 },
             },

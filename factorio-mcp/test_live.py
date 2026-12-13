@@ -6597,11 +6597,8 @@ class TestLive(unittest.TestCase):
             # tile (QA seed world — no fixture preservation needed).
             chest_xy = None
             offsets = [(dx, dy) for r in range(2, 9)
-                       for dx in range(-r, r + 1)
-                       for dy in (-r, r)] + \
-                      [(dx, dy) for r in range(2, 9)
-                       for dy in range(-r, r + 1)
-                       for dx in (-r, r)]
+                       for dx, dy in ((r, 0), (-r, 0), (0, r), (0, -r),
+                                      (r, r), (-r, -r), (r, -r), (-r, r))]
             for dx, dy in offsets:
                 cx, cy = agent_pos[0] + dx, agent_pos[1] + dy
                 lua = (

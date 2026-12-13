@@ -1,9 +1,8 @@
 -- Read-only place preview via surface.can_place_entity (#369 / #468).
--- Charted-only for every candidate (single-point and scan); no fog oracle.
--- #733: snapped bounds, projected ports, drill would_cover_resources, and
--- cover_tile / drop_at filters. Lookups run only on the final ≤HIT_CAP
--- candidates, each gated on its own chunk charted (never peek fog). No
--- update_connections() here — same guard rule as place.lua (#732).
+-- Charted-only for every candidate; no fog oracle. #733: snapped bounds,
+-- projected ports, would_cover_resources, cover_tile/drop_at filters —
+-- lookups only on the final ≤HIT_CAP candidates (each chunk-charted).
+-- No update_connections() — same guard rule as place.lua (#732).
 
 local util = require("util")
 local agent = require("agent")
@@ -24,8 +23,8 @@ local CARDINALS = {
   { value = defines.direction.west, name = "west" },
 }
 
--- Never a port target (#733): moving / non-collector / non-static types, so
--- charted map-fog cannot leak units or ground piles (aligns #66).
+-- Never a port target (#733): moving / non-collector types keep charted
+-- map-fog from leaking units or ground piles (aligns #66).
 local PORT_TARGET_SKIP = {
   resource = true, ["item-entity"] = true, corpse = true,
   character = true, decorative = true, unit = true, car = true,
@@ -102,9 +101,8 @@ local function is_mining_drill(eproto)
   return ok and etype == "mining-drill"
 end
 
--- #733: pure-Lua projection geometry for one would-be placement (no engine
--- queries): world bounding box + cardinal drop / pickup / fluid ports.
--- Non-cardinal directions omit ports (rotate_offset → nil).
+-- #733: pure-Lua projection geometry (no engine queries): world bounding
+-- box + cardinal drop/pickup/fluid ports; non-cardinals omit ports.
 local function project_geometry(eproto, orientation, snapped_pos, direction_name)
   local box = placeable_orientation.world_bounding_box(
     eproto, snapped_pos, direction_name
@@ -159,9 +157,8 @@ local function project_geometry(eproto, orientation, snapped_pos, direction_name
   return box, drop, pickup, fluid
 end
 
--- #733: charted-only "what sits on this port tile" (#2 contract). nil →
--- uncharted (field omitted); "ground" → nothing catchable; else the shared
--- entity_link_ref shape {unit_number?, name, position} (#732, amendment 3).
+-- #733: charted-only "what sits on this port tile". nil → uncharted (omit);
+-- "ground" → nothing catchable; else entity_link_ref (#732, amendment 3).
 local function port_target_at(surface, chart_force, pos)
   if not position_chunk_charted(chart_force, surface, pos.x, pos.y) then
     return nil
@@ -258,9 +255,8 @@ local function cover_resources(surface, chart_force, eproto, snapped_pos)
   return out
 end
 
--- #733: attach sparse projection fields to a row (charted-only; the caller
--- already gated the candidate chunk). Lookups run here — final ≤HIT_CAP rows
--- only (scan) or single-point charted rows.
+-- #733: attach sparse projection fields (lookups here run on the final
+-- ≤HIT_CAP scan rows / single-point charted rows only).
 local function attach_projection(
   row, surface, chart_force, eproto, orientation, snapped_pos, direction_name
 )
@@ -297,8 +293,8 @@ local function attach_projection(
   end
 end
 
--- #733 cover_tile: point-in-box, or the tile [floor, floor+1) overlaps the
--- box, so integer {11, 4} and tile-center {11.5, 4.5} coords both work.
+-- #733 cover_tile: point-in-box or [floor, floor+1) tile overlap — integer
+-- {11,4} and centre {11.5,4.5} coords both work.
 local function cover_tile_match(box, ct)
   if not box then
     return false
@@ -451,9 +447,9 @@ function place_preview.run(args)
     })
   end
 
-  -- Bounded scan: integer tile centers; skip uncharted; cap hits nearest-first.
-  -- #733: cheap pure-Lua cover_tile / drop_at filters run during collection;
-  -- surface lookups (would_*) run only on the final ≤HIT_CAP rows.
+  -- Bounded scan: integer tile centers, skip uncharted, cap nearest-first.
+  -- #733: cheap pure-Lua filters run during collection; surface lookups
+  -- (would_*) only on the final ≤HIT_CAP rows.
   local ox = math.floor(x)
   local oy = math.floor(y)
   local orientation = placeable_orientation.build(eproto)
