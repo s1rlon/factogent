@@ -275,9 +275,11 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     if err is not None:
         return err
     assert obj is not None
-    # observe detail pages; harmless no-ops for other action tools.
+    # observe / observe_map pages; harmless no-ops for other action tools.
     _normalize_empty_list_field(obj, "entities")
     _normalize_empty_list_field(obj, "resources")
+    _normalize_empty_list_field(obj, "legend")
+    _normalize_empty_list_field(obj, "grid")
     # get_research / get_item / get_production_stats lists (also no-op when
     # keys absent).
     _normalize_research_lists(obj)

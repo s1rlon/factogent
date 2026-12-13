@@ -6718,6 +6718,137 @@ class TestLive(unittest.TestCase):
                 print(f"[live] #66 teardown warn: {exc}")
             session.close()
 
+    @unittest.skipUnless(
+        os.environ.get("FACTOGENT_LIVE") == "1",
+        "set FACTOGENT_LIVE=1 for live RCON",
+    )
+    def test_observe_map_live(self) -> None:
+        """Live #734: default center @@, drill oo->covered, FoW ??, rulers."""
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            # 1. Default center (omit x/y) renders @@ at agent_tile.
+            r_def = session.request(
+                "tools/call", {"name": "observe_map", "arguments": {"radius": 4}}
+            )["result"]
+            self.assertFalse(r_def.get("isError", False), r_def)
+            m_def = json.loads(r_def["content"][0]["text"])
+            self.assertTrue(m_def.get("ok"))
+            self.assertEqual(m_def["radius"], 4)
+            self.assertIn("agent_tile", m_def)
+            self.assertTrue(any("@@" in line for line in m_def["grid"]))
+            self.assertIn("??=fog", m_def["symbol_key"])
+
+            # 2. Radius clamping (99 -> 16) and invalid args reject cleanly.
+            r_clamp = session.request(
+                "tools/call", {"name": "observe_map", "arguments": {"radius": 99}}
+            )["result"]
+            self.assertFalse(r_clamp.get("isError", False), r_clamp)
+            self.assertEqual(
+                json.loads(r_clamp["content"][0]["text"])["radius"], 16
+            )
+            for bad_args in ({"x": 0}, {"y": 0}, {"radius": -1}):
+                r_bad = session.request(
+                    "tools/call",
+                    {"name": "observe_map", "arguments": bad_args},
+                )["result"]
+                self.assertTrue(r_bad.get("isError"), (bad_args, r_bad))
+
+            # 3. Uncharted chunk renders strictly as ?? with zero leak.
+            r_fog = session.request(
+                "tools/call",
+                {
+                    "name": "observe_map",
+                    "arguments": {"x": 8000, "y": 8000, "radius": 2},
+                },
+            )["result"]
+            self.assertFalse(r_fog.get("isError", False), r_fog)
+            m_fog = json.loads(r_fog["content"][0]["text"])
+            self.assertEqual(m_fog["charted_tiles"], 0)
+            self.assertEqual(m_fog["uncharted_tiles"], 25)
+            self.assertEqual(m_fog["legend"], [])
+            data_rows = [ln for ln in m_fog["grid"] if "|" in ln]
+            self.assertEqual(len(data_rows), 5)
+            for ln in data_rows:
+                cells = ln.split("|", 1)[1].strip().split()
+                self.assertEqual(cells, ["??"] * 5)
+
+            # 4. Large/negative coordinates keep all ruler & data rows aligned.
+            r_big = session.request(
+                "tools/call",
+                {
+                    "name": "observe_map",
+                    "arguments": {"x": -120, "y": 120, "radius": 2},
+                },
+            )["result"]
+            self.assertFalse(r_big.get("isError", False), r_big)
+            big_grid = json.loads(r_big["content"][0]["text"])["grid"]
+            self.assertGreaterEqual(len(big_grid), 8)
+            lengths = {len(ln) for ln in big_grid}
+            self.assertEqual(len(lengths), 1, big_grid)
+
+            # 5. Placed 2x2 drill -> uncovered oo -> covered by belt replaces oo.
+            at = m_def["agent_tile"]
+            dx, dy = float(at["x"] + 3), float(at["y"])
+            setup_lua = (
+                f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local pf=game.forces['player'];"
+                f"local e=s.create_entity{{name='burner-mining-drill',"
+                f"position={{x={dx},y={dy}}},direction=defines.direction.east,"
+                f"force=pf,raise_built=false}};"
+                f"rcon.print(e and 'ok' or 'fail')"
+            )
+            if _rcon_exec(f"/silent-command {setup_lua}").strip() == "ok":
+                placed.append(("burner-mining-drill", dx, dy))
+                r_dr = session.request(
+                    "tools/call",
+                    {
+                        "name": "observe_map",
+                        "arguments": {"x": dx, "y": dy, "radius": 3},
+                    },
+                )["result"]
+                self.assertFalse(r_dr.get("isError", False), r_dr)
+                m_dr = json.loads(r_dr["content"][0]["text"])
+                self.assertTrue(any("oo" in ln for ln in m_dr["grid"]))
+                dr_rows = [
+                    row
+                    for row in m_dr["legend"]
+                    if row.get("name") == "burner-mining-drill"
+                ]
+                self.assertTrue(dr_rows, m_dr["legend"])
+                self.assertEqual(dr_rows[0].get("drop_target"), "ground")
+                dp = dr_rows[0]["drop_position"]
+                belt_lua = (
+                    f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    f"local pf=game.forces['player'];"
+                    f"local b=s.create_entity{{name='transport-belt',"
+                    f"position={{x={dp['x']},y={dp['y']}}},"
+                    f"direction=defines.direction.east,"
+                    f"force=pf,raise_built=false}};"
+                    f"rcon.print(b and 'ok' or 'fail')"
+                )
+                if _rcon_exec(f"/silent-command {belt_lua}").strip() == "ok":
+                    placed.append(("transport-belt", dp["x"], dp["y"]))
+                    r_cov = session.request(
+                        "tools/call",
+                        {
+                            "name": "observe_map",
+                            "arguments": {"x": dx, "y": dy, "radius": 3},
+                        },
+                    )["result"]
+                    m_cov = json.loads(r_cov["content"][0]["text"])
+                    self.assertFalse(any("oo" in ln for ln in m_cov["grid"]))
+                    self.assertTrue(any("B>" in ln for ln in m_cov["grid"]))
+        finally:
+            for name, px, py in placed:
+                try:
+                    _destroy_nearby(name, px, py)
+                except Exception:  # noqa: BLE001
+                    pass
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,6 +72,7 @@ class TestServer(unittest.TestCase):
                     "set_recipe",
                     "rotate",
                     "flip",
+                    "observe_map",
                     "inspect_terrain",
                     "find_nearest",
                     "place_preview",
@@ -81,8 +82,8 @@ class TestServer(unittest.TestCase):
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
-            # observe_counts/observe/inspect_terrain/find_nearest/place_preview/
-            # get_craft_queue/get_research/get_item; writes are NOT.
+            # observe_counts/observe/observe_map/inspect_terrain/find_nearest/
+            # place_preview/get_craft_queue/get_research/get_item; writes NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -90,6 +91,7 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["get_entity_inventory"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe_counts"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["observe_map"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["inspect_terrain"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["find_nearest"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["place_preview"]["annotations"]["readOnlyHint"])
@@ -3831,6 +3833,76 @@ class TestServer(unittest.TestCase):
         )
         self.assertIn("3-tier FoW", player_md)
         self.assertIn("not visible", player_md)
+
+    def test_observe_map_contract(self) -> None:
+        """Offline guards for observe_map (#734): schema, Lua, docs, skills."""
+        mcp_mod = load_server()
+        self.assertIn("observe_map", mcp_mod.ACTION_TOOLS)
+        tool = next(t for t in mcp_mod.TOOLS if t["name"] == "observe_map")
+        self.assertTrue(tool["annotations"]["readOnlyHint"])
+        schema = tool["inputSchema"]
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(
+            set(schema["properties"].keys()),
+            {"x", "y", "radius", "surface"},
+        )
+        self.assertNotIn("required", schema)
+        self.assertIn("observe_map", mcp_mod.SERVER_INSTRUCTIONS)
+
+        # Empty Lua {} legend/grid decode to [].
+        raw = json.dumps(
+            {
+                "ok": True,
+                "center": {"x": 0, "y": 0},
+                "radius": 2,
+                "bounds": {"x_min": -2, "x_max": 2, "y_min": -2, "y_max": 2},
+                "charted_tiles": 25,
+                "uncharted_tiles": 0,
+                "grid": {},
+                "legend": {},
+                "legend_truncated": False,
+                "symbol_key": "..=walk",
+            }
+        )
+        decoded = mcp_mod._decode_action_result(raw, fn="observe_map")
+        self.assertFalse(decoded.get("isError", False), decoded)
+        payload = json.loads(decoded["content"][0]["text"])
+        self.assertEqual(payload["legend"], [])
+        self.assertEqual(payload["grid"], [])
+
+        # Lua module & control.lua wiring.
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        map_lua = (mod_dir / "observe_map.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn('require("observe_map")', control_lua)
+        self.assertIn("observe_map = function(args)", control_lua)
+        for token in (
+            "agent.chunk_visibility",
+            "agent.find_agent_character",
+            "LEGEND_CAP = 60",
+            '"??"',
+            '"@@"',
+            '"oo"',
+            'row.visibility = "charted"',
+            'row.drop_target = "ground"',
+            "build_x_headers",
+        ):
+            self.assertIn(token, map_lua)
+
+        # Docstring, README, docs, staging, instructions, and skills synced.
+        for rel in (
+            "factorio-mcp/server.py",
+            "factorio-mcp/README.md",
+            "docs/architecture.md",
+            "docs/factorio-api.md",
+            "docs/staging-observe-map.md",
+            "player/instructions.md",
+            "qa/instructions.md",
+            "skill-library/coordinates-and-terrain/SKILL.md",
+            "skill-library/setup-mining-drill/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("observe_map", text, rel)
 
 
 if __name__ == "__main__":
