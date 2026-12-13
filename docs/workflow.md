@@ -117,7 +117,7 @@ Shipped so far (no-LLM MCP play loop): mine-iron ([#8](https://github.com/s1rlon
 
 **The active slice is always whatever `gh issue list --state open --label active-plan` returns** — do not hard-code a slice number or a "no active-plan" claim here (that drifts). When no open Issue carries `active-plan`, there is no sequenced slice in flight and the PM nominates the next one (planner writes its `docs/plans/<n>-<slug>.md`, then auditor signoff).
 
-**Parallel plans:** at most **one** Issue carries `active-plan` — the single sequenced play-loop slice. Issues labelled **`parallel`** (standing infra/process work, e.g. release CI or review tooling) may be planned, signed off, and implemented independently **without** occupying the `active-plan` slot; find them via their own `Plan signoff` Issue + `docs/plans/<n>-*.md`, not the `active-plan` lookup.
+**Parallel plans:** at most **one** Issue carries `active-plan` — the single sequenced play-loop slice. Issues labelled **`parallel`** (standing infra/process work, e.g. release CI or review tooling) may be planned, signed off, and implemented independently **without** occupying the `active-plan` slot; find them via their plan file `docs/plans/<n>-*.md` and the **`Plan signoff` review on their plan PR** (never a separate signoff Issue — step 7), not the `active-plan` lookup.
 
 **No `SIGNOFF` → no feature implementation.** Docs/process PRs are outside that gate.
 
