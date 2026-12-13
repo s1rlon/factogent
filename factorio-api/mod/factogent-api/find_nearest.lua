@@ -425,4 +425,11 @@ function find_nearest.run(args)
   return util.ok_result(payload)
 end
 
+-- Shared charted-scan helpers reused by find_patches (#735) — no forks.
+find_nearest.normalize_string_filter = normalize_string_filter
+find_nearest.filter_list_to_query = filter_list_to_query
+find_nearest.chunk_min_dist2 = chunk_min_dist2
+find_nearest.matches_set = matches_set
+find_nearest.tile_matches = tile_matches
+
 return find_nearest

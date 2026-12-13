@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Local-only Factorio MCP server (stdio, stdlib).
 
-Tools: ping, get_state, get_inventory, get_entity_inventory, observe_counts, observe,
-observe_map, inspect_terrain, find_nearest, place_preview, place, insert, take, mine, craft,
-get_research, get_item, get_production_stats, set_research, set_recipe, rotate, flip,
-move, get_craft_queue, chat.
+Tools: ping, get_state, get_inventory, get_entity_inventory, observe_counts,
+observe, observe_map, inspect_terrain, find_nearest, find_patches,
+place_preview, place, insert, take, mine, craft, get_research, get_item,
+get_production_stats, set_research, set_recipe, rotate, flip, move,
+get_craft_queue, chat.
 """
 
 from __future__ import annotations

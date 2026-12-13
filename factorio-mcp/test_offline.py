@@ -75,6 +75,7 @@ class TestServer(unittest.TestCase):
                     "observe_map",
                     "inspect_terrain",
                     "find_nearest",
+                    "find_patches",
                     "place_preview",
                     "move",
                     "get_craft_queue",
@@ -83,7 +84,8 @@ class TestServer(unittest.TestCase):
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
             # observe_counts/observe/observe_map/inspect_terrain/find_nearest/
-            # place_preview/get_craft_queue/get_research/get_item; writes NOT.
+            # find_patches/place_preview/get_craft_queue/get_research/get_item;
+            # writes NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -94,6 +96,9 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["observe_map"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["inspect_terrain"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["find_nearest"]["annotations"]["readOnlyHint"])
+            self.assertTrue(
+                tool_map["find_patches"]["annotations"]["readOnlyHint"]
+            )
             self.assertTrue(tool_map["place_preview"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_research"]["annotations"]["readOnlyHint"])
@@ -226,6 +231,36 @@ class TestServer(unittest.TestCase):
                 "type=tree",
                 nearest_schema["properties"]["type"]["description"],
             )
+            # #735 find_patches: all-optional schema; kind enum; cap docs.
+            patches_schema = tool_map["find_patches"]["inputSchema"]
+            self.assertNotIn("required", patches_schema)
+            self.assertFalse(patches_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(patches_schema["properties"].keys()),
+                {
+                    "kind",
+                    "resource_name",
+                    "x",
+                    "y",
+                    "max_radius",
+                    "limit",
+                    "surface",
+                },
+            )
+            kind_prop = patches_schema["properties"]["kind"]
+            self.assertEqual(
+                kind_prop["enum"], ["resources", "water", "factory"]
+            )
+            self.assertIn("default resources", kind_prop["description"])
+            self.assertIn(
+                "256", patches_schema["properties"]["max_radius"]["description"]
+            )
+            self.assertIn(
+                "512", patches_schema["properties"]["max_radius"]["description"]
+            )
+            limit_prop = patches_schema["properties"]["limit"]
+            self.assertEqual(limit_prop["minimum"], 1)
+            self.assertEqual(limit_prop["maximum"], 30)
             observe_name = tool_map["observe"]["inputSchema"]["properties"]["name"]
             self.assertIn("no entity named tree", observe_name["description"])
             place_preview_schema = tool_map["place_preview"]["inputSchema"]
@@ -707,7 +742,9 @@ class TestServer(unittest.TestCase):
         self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
-        """place/insert/take/mine/craft/get_research/get_item/set_research/set_recipe/rotate/flip/inspect_terrain/find_nearest/place_preview/move closed-port."""
+        """place/insert/take/mine/craft/get_research/get_item/set_research/
+        set_recipe/rotate/flip/inspect_terrain/find_nearest/find_patches/
+        place_preview/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -733,6 +770,7 @@ class TestServer(unittest.TestCase):
             ("flip", {"x": 0, "y": 0, "mirroring": True}),
             ("inspect_terrain", {"x": 0, "y": 0}),
             ("find_nearest", {"x": 0, "y": 0, "resource_name": "iron-ore"}),
+            ("find_patches", {"kind": "resources"}),
             ("place_preview", {"name": "stone-furnace", "x": 0, "y": 0}),
             ("move", {"x": 1, "y": 1}),
         )
@@ -1643,6 +1681,86 @@ class TestServer(unittest.TestCase):
         )
         # water=true only — false rejected.
         self.assertIn("args.water ~= true", nearest_lua)
+
+    def test_find_patches_lua_contract(self) -> None:
+        """Static guard: find_patches charted-only clusters + caps (#735)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        patches_lua = (mod_dir / "find_patches.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        import mcp_announce
+        import mcp_constants as mod
+
+        self.assertIn("function find_patches.run", patches_lua)
+        # FoW gate: agent.is_chunk_explored before engine queries; never live
+        # visibility (charted-only per plan) and never raw engine chart check.
+        self.assertIn("agent.is_chunk_explored", patches_lua)
+        self.assertNotIn("force.is_chunk_charted", patches_lua)
+        self.assertNotIn("is_chunk_visible", patches_lua)
+        # Cap constants (auditor must-know #6).
+        self.assertIn("CHUNK_SCAN_CAP = 400", patches_lua)
+        self.assertIn("DEFAULT_LIMIT = 20", patches_lua)
+        self.assertIn("MAX_LIMIT = 30", patches_lua)
+        self.assertIn("WATER_TILE_CAP = 20000", patches_lua)
+        self.assertIn("DEFAULT_MAX_RADIUS = 256", patches_lua)
+        self.assertIn("HARD_MAX_RADIUS = 512", patches_lua)
+        # Observable FoW gate + caps in payload.
+        self.assertIn("charted_chunks_scanned", patches_lua)
+        self.assertIn("scan_truncated", patches_lua)
+        self.assertIn("truncated", patches_lua)
+        self.assertIn("total_clusters", patches_lua)
+        # Read-only: never update_connections (#732 corruption guard pattern).
+        self.assertNotIn("update_connections", patches_lua)
+        # Water query reuses find_nearest's proven tile-name predicate; the
+        # plan's collision_mask="water_tile" id is unverified — forbid.
+        self.assertIn("find_nearest.tile_matches", patches_lua)
+        self.assertNotIn('collision_mask = "water_tile"', patches_lua)
+        self.assertNotIn("collision_mask=\"water_tile\"", patches_lua)
+        # Reused scan helpers (no forks) + clustering.
+        self.assertIn("find_nearest.normalize_string_filter", patches_lua)
+        self.assertIn("find_nearest.chunk_min_dist2", patches_lua)
+        self.assertIn("find_nearest.filter_list_to_query", patches_lua)
+        self.assertIn("components_of", patches_lua)
+        # resource_name is resources-only; unknown kind rejected.
+        self.assertIn('kind ~= "resources"', patches_lua)
+        self.assertIn("KINDS", patches_lua)
+        # Factory clusters stay static layout + top_entities (no live links,
+        # lazy wiring per #732/#753); ghosts counted, not clustered.
+        self.assertIn("top_entities", patches_lua)
+        self.assertIn("entity_count", patches_lua)
+        self.assertIn("ghost_count", patches_lua)
+        self.assertIn('ent.type ~= "character"', patches_lua)
+        # Fluid detection uses the runtime shape from the 2.1 docs cache
+        # (LuaPrototypes has no resource table; data-stage .category is not a
+        # runtime field): prototypes.entity[name] + resource_category
+        # (#765 review — pcall-swallowed wrong lookups killed FLUID_CELL).
+        self.assertIn("prototypes.entity[", patches_lua)
+        self.assertIn("resource_category", patches_lua)
+        self.assertNotIn("prototypes.resource", patches_lua)
+        # Chunk-ownership guard: area queries return box-overlapping entities
+        # whose position may sit in an adjacent chunk (uncharted overhang +
+        # multi-tile double-count); both resources and factory loops guard
+        # (#765 review, find_nearest.lua pattern).
+        self.assertEqual(patches_lua.count("in_chunk(ent.position, ch)"), 2)
+        self.assertIn('util.err_result("bad arguments")', patches_lua)
+        self.assertIn('require("find_patches")', control_lua)
+        self.assertIn("find_patches = function", control_lua)
+        self.assertIn("find_patches", mod.ACTION_TOOLS)
+        self.assertIn("find_patches", mod.SERVER_INSTRUCTIONS)
+        self.assertNotIn("find_patches", mcp_announce.ANNOUNCE_TOOLS)
+
+    def test_find_patches_docs_synced(self) -> None:
+        """#735: tool docs/instructions/skills/staging synced in-PR."""
+        for rel in (
+            "factorio-mcp/server.py",
+            "factorio-mcp/README.md",
+            "docs/architecture.md",
+            "docs/factorio-api.md",
+            "docs/staging-find-patches.md",
+            "player/instructions.md",
+            "skill-library/coordinates-and-terrain/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("find_patches", text, rel)
 
     def test_place_preview_lua_contract(self) -> None:
         """Static guard: place_preview charted-only single+scan + manual build_check (#369/#468)."""
@@ -3633,6 +3751,7 @@ class TestServer(unittest.TestCase):
             "observe_counts",
             "inspect_terrain",
             "find_nearest",
+            "find_patches",
             "place_preview",
             "get_inventory",
             "get_craft_queue",
