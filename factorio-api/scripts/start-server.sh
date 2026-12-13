@@ -28,6 +28,54 @@ log() {
   printf 'start-server: %s\n' "$*" >&2
 }
 
+# Version-pinned Factorio Lua API docs cache (#745): runtime-api.json +
+# prototype-api.json from lua-api.factorio.com at the exact server version,
+# for the offline QA helper (factorio-api/api_docs.py). Best-effort: any
+# failure logs and continues — never blocks server start. The helper errors
+# with the setup command when the cache is missing; it never auto-fetches.
+DOCS_DIR="$CACHE/factorio-docs"
+
+resolve_factorio_version() {
+  # "Version: 2.1.25 (build ...)" — first dotted version line only (the
+  # binary also prints "Version: 64" / map versions, which must not match).
+  "$FACTORIO/bin/x64/factorio" --version 2>/dev/null |
+    sed -n 's/^Version: \([0-9][0-9.]*\.[0-9][0-9.]*\).*/\1/p' | head -n1
+}
+
+fetch_api_docs() {
+  if ! command -v curl >/dev/null 2>&1; then
+    log "curl not available; skipping docs cache fetch"
+    return 0
+  fi
+  local ver
+  ver="$(resolve_factorio_version || true)"
+  if [[ -z "$ver" ]]; then
+    log "cannot resolve Factorio version; skipping docs cache fetch"
+    return 0
+  fi
+  if ! mkdir -p "$DOCS_DIR"; then
+    log "cannot create $DOCS_DIR; skipping docs cache fetch"
+    return 0
+  fi
+  local sidecar="$DOCS_DIR/VERSION"
+  if [[ -f "$sidecar" && "$(cat "$sidecar")" == "$ver" ]] \
+    && [[ -s "$DOCS_DIR/runtime-api.json" && -s "$DOCS_DIR/prototype-api.json" ]]; then
+    log "docs cache up to date (Factorio $ver)"
+    return 0
+  fi
+  local base="https://lua-api.factorio.com/$ver" f
+  for f in runtime-api.json prototype-api.json; do
+    if ! curl -fsSL --max-time 60 -o "$DOCS_DIR/$f.tmp" "$base/$f"; then
+      log "docs fetch failed for $base/$f — continuing without cache refresh"
+      rm -f "$DOCS_DIR/$f.tmp"
+      return 0
+    fi
+    mv "$DOCS_DIR/$f.tmp" "$DOCS_DIR/$f"
+  done
+  printf '%s\n' "$ver" >"$sidecar"
+  log "docs cache fetched for Factorio $ver"
+}
+
 gen_password() {
   if command -v openssl >/dev/null 2>&1; then
     openssl rand -hex 24
@@ -158,6 +206,8 @@ if [[ ! -f "$SAVE" ]]; then
 else
   log "using existing save $SAVE (map-gen changes need delete/recreate to apply; QA: reset-qa-world.sh or FACTOGENT_FRESH_SAVE=1)"
 fi
+
+fetch_api_docs
 
 log "starting Factorio game=${GAME_BIND}:${GAME_PORT} rcon=127.0.0.1:${RCON_PORT}"
 log "console-log=$LOG (RCON password not logged; redirect this script's stdout if you want a process log)"

@@ -64,6 +64,14 @@ permissions:
   - action: read
     resource: "factorio-api/mod/factogent-api/info.json"
     effect: allow
+  # #745: Factorio Lua API docs page — offline reference for verify-only
+  # RCON probes (root + qa-cwd forms). Docs, not mod/Lua source.
+  - action: read
+    resource: "docs/factorio-lua-api.md"
+    effect: allow
+  - action: read
+    resource: "../docs/factorio-lua-api.md"
+    effect: allow
   - action: read
     resource: "../factorio-mcp/mcp_constants.py"
     effect: allow
@@ -182,6 +190,14 @@ permissions:
     effect: allow
   - action: shell
     resource: "python3 factorio-api/rcon_client.py *"
+    effect: allow
+  # #745: read-only Factorio API docs helper — offline .cache lookups +
+  # verify-only RCON dump (root + qa-cwd forms; no shell */cat widening).
+  - action: shell
+    resource: "python3 factorio-api/api_docs.py *"
+    effect: allow
+  - action: shell
+    resource: "python3 ../factorio-api/api_docs.py *"
     effect: allow
 ---
 
