@@ -6318,6 +6318,119 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_get_item_throughput_module_stats(self) -> None:
+        """#728: recipes[].energy + machine_stats / module — exact live units.
+
+        Unit-conversion gates (plan: live adjudicates the constants):
+        craft seconds = energy; watts = engine energy/tick * 60;
+        belt items/sec = belt_speed * 480.
+        """
+        session = McpSession()
+        try:
+            session.initialize()
+
+            def row_for(name: str) -> dict:
+                res = session.request(
+                    "tools/call",
+                    {"name": "get_item", "arguments": {"name": name}},
+                )["result"]
+                self.assertFalse(res.get("isError", False), (name, res))
+                rows = json.loads(res["content"][0]["text"]).get("items") or []
+                self.assertEqual(len(rows), 1, name)
+                return rows[0]
+
+            def recipe_named(row: dict, rname: str) -> dict:
+                for rec in row.get("recipes") or []:
+                    if isinstance(rec, dict) and rec.get("name") == rname:
+                        return rec
+                self.fail(f"recipe {rname} missing from {row.get('name')}")
+
+            # (a) exact craft seconds at speed 1 — even while the recipe is
+            # locked (fresh world: no research done).
+            red = recipe_named(
+                row_for("automation-science-pack"), "automation-science-pack"
+            )
+            self.assertEqual(float(red.get("energy")), 5.0, red)
+            green = recipe_named(
+                row_for("logistic-science-pack"), "logistic-science-pack"
+            )
+            self.assertEqual(float(green.get("energy")), 6.0, green)
+
+            # (b) machine stats: crafting speed + watts (energy/tick * 60).
+            asm = row_for("assembling-machine-1")
+            asm_stats = asm.get("machine_stats")
+            self.assertIsInstance(asm_stats, dict, asm)
+            self.assertEqual(float(asm_stats.get("crafting_speed")), 0.5, asm_stats)
+            self.assertEqual(
+                float(asm_stats.get("max_energy_usage_w")), 75000.0, asm_stats
+            )
+            self.assertIn(
+                "crafting", asm_stats.get("crafting_categories") or [], asm_stats
+            )
+            furnace = row_for("stone-furnace")
+            furn_stats = furnace.get("machine_stats")
+            self.assertIsInstance(furn_stats, dict, furnace)
+            self.assertEqual(float(furn_stats.get("crafting_speed")), 1.0, furn_stats)
+            boiler = row_for("boiler")
+            boiler_stats = boiler.get("machine_stats")
+            self.assertIsInstance(boiler_stats, dict, boiler)
+            self.assertEqual(
+                float(boiler_stats.get("max_energy_usage_w")), 1800000.0, boiler_stats
+            )
+            steam = row_for("steam-engine")
+            steam_stats = steam.get("machine_stats")
+            self.assertIsInstance(steam_stats, dict, steam)
+            self.assertEqual(
+                float(steam_stats.get("max_energy_production_w")), 900000.0, steam_stats
+            )
+
+            # (c) mining drill: mining_speed + module_slots + resource cats.
+            drill = row_for("electric-mining-drill")
+            drill_stats = drill.get("machine_stats")
+            self.assertIsInstance(drill_stats, dict, drill)
+            self.assertEqual(float(drill_stats.get("mining_speed")), 0.5, drill_stats)
+            self.assertEqual(int(drill_stats.get("module_slots")), 3, drill_stats)
+            self.assertTrue(drill_stats.get("resource_categories"), drill_stats)
+
+            # (d) belt: items/sec = belt_speed * 480 (yellow 0.03125 -> 15/s).
+            belt = row_for("transport-belt")
+            belt_stats = belt.get("machine_stats")
+            self.assertIsInstance(belt_stats, dict, belt)
+            self.assertEqual(
+                float(belt_stats.get("belt_items_per_sec")), 15.0, belt_stats
+            )
+            self.assertAlmostEqual(
+                float(belt_stats.get("belt_speed")), 0.03125, places=6
+            )
+
+            # (d2) pipe-to-ground: underground reach WITHOUT belt_speed
+            # (independent max_underground_distance section — #790 review).
+            pipe = row_for("pipe-to-ground")
+            pipe_stats = pipe.get("machine_stats")
+            self.assertIsInstance(pipe_stats, dict, pipe)
+            self.assertGreater(
+                int(pipe_stats.get("max_underground_distance")), 0, pipe_stats
+            )
+            self.assertNotIn("belt_speed", pipe_stats, pipe_stats)
+
+            # (e) module item specs: effects keep non-nil numeric keys.
+            speed_mod = row_for("speed-module")
+            self.assertEqual(speed_mod.get("type"), "module", speed_mod)
+            mod = speed_mod.get("module")
+            self.assertIsInstance(mod, dict, speed_mod)
+            effects = mod.get("effects") or {}
+            self.assertGreater(float(effects.get("speed")), 0.0, mod)
+
+            # (f) non-machines omit both sparse fields (back-compat).
+            for plain in ("iron-plate", "wooden-chest"):
+                row = row_for(plain)
+                self.assertNotIn("machine_stats", row, plain)
+                self.assertNotIn("module", row, plain)
+
+            print("[live] get_item throughput/module stats ok")
+        finally:
+            session.close()
+
     def test_get_production_stats(self) -> None:
         """#717: read-only flow stats — rates, totals, filters, error paths."""
         session = McpSession()

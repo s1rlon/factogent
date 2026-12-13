@@ -22,7 +22,7 @@ You already need packs of a chosen `name` produced by an assembling machine (not
 
 ## Workflow
 
-1. **`get_item`** `name=<name>` — confirm the pack is unlocked, list producing **`recipes`** / ingredients / products, and whether it is hand-craftable. Re-`get_research` if locked. Never invent ingredient lists or craft times.
+1. **`get_item`** `name=<name>` — confirm the pack is unlocked, list producing **`recipes`** / ingredients / products, and whether it is hand-craftable. Re-`get_research` if locked. Never invent ingredient lists or craft times: `recipes[].energy` gives exact craft **seconds at speed 1** and the machine's `machine_stats.crafting_speed` (same `get_item` catalog, e.g. on `assembling-machine-1`) gives assembler-count ratio math (`crafting_speed * products / energy`) — compute, don't guess (#728).
 2. **Assembler present** — if none on the map, compose **`craft-place-crafting-machine`** for a crafting-machine `name` the pack recipe can run in (confirm categories / unlock via **`get_item`** / **`get_research`**; never invent tier requirements). Confirm player-force machine via **`observe`** / **`observe_counts`**.
 3. **Power** — assemblers need electricity. Compose **`power-poles-and-steam`** (or an existing live network) so the machine shares power with a generator. Do **not** invent free power or duplicate the steam tutorial here.
 4. **`set_recipe`** at the assembler coords with `recipe=<name>` (optional entity `name` filter). Assembling-machines only (#253); furnaces stay insert-auto. Clear with omit/`""` if swapping packs — expect optional `removed` spill into character main / ground piles.

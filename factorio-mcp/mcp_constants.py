@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.76"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.77"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -78,8 +78,12 @@ SERVER_INSTRUCTIONS = (
     "optional research_trigger for 2.1 / Space Age unlocks); queue "
     "with set_research; poll get_state.forces[] or get_research for progress. "
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable/fuel, "
-    "prefix, or exact name); each row has unlock_path + craft recipes + place_cost; "
+    "prefix, or exact name); each row has unlock_path + craft recipes (incl. energy = "
+    "craft seconds at speed 1) + place_cost; "
     "fuels may include sparse fuel (value_j / value_mj / categories / burnt_result); "
+    "machine placeables may include sparse machine_stats (crafting_speed, mining_speed, "
+    "belt_items_per_sec, max_energy_usage_w / max_energy_production_w, module_slots, ...) "
+    "and type=module rows sparse module {category, effects}; "
     "placeables may include collision_box/selection_box plus orientation "
     "(fluid_ports_by_direction, inserter pickup/drop, belt items_move, electric_pole "
     "supply_area_distance/maximum_wire_distance) so clearance, place.direction, and pole "
@@ -723,12 +727,19 @@ TOOLS: list[dict[str, Any]] = [
             "offset/limit (default 50, max 100). Filters: unlocked, locked, "
             "placeable, hand-craftable, fuel (OR); type filters LuaItemPrototype.type "
             "(string or short array, OR within key). Rows include type (item "
-            "prototype type), recipes (cap 8), "
+            "prototype type), recipes (cap 8; each with energy = craft seconds at "
+            "speed 1), "
             "place_result/place_result_type/place_cost, tile_width/tile_height when placeable, "
             "optional collision_box/selection_box (left_top/right_bottom), "
             "optional orientation (fluid_ports_by_direction, inserter pickup/drop, "
             "belt items_move=place_direction, electric_pole supply_area_distance/"
-            "supply_area_span/maximum_wire_distance), optional move_speed for "
+            "supply_area_span/maximum_wire_distance), optional machine_stats on "
+            "machine placeables (crafting_speed, crafting_categories, mining_speed, "
+            "mining_drill_radius, resource_categories, belt_speed, belt_items_per_sec, "
+            "max_underground_distance, pumping_speed_per_sec, max_energy_usage_w, "
+            "max_energy_production_w, module_slots — watts = engine energy/tick * 60, "
+            "belt items/s = belt_speed * 480), optional module {category, effects} on "
+            "type=module rows, optional move_speed for "
             "place_as_tile (walking_speed_modifier) or movement-bonus equipment "
             "(movement_bonus), optional sparse fuel (value_j Joules, value_mj, "
             "categories, burnt_result) when fuel_value > 0, unlock_path. "
