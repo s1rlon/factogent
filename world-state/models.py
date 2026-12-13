@@ -129,6 +129,12 @@ class EntityRef:
     belt_contents: BeltContentsRef | None = None
     # Sparse FoW visibility tier ("charted" under map fog; omitted when visible) (#66).
     visibility: str | None = None
+    # Entity identity (#505); cross-references link targets / place / map legend.
+    # Omitted when nil (trees/rocks/resources).
+    unit_number: int | None = None
+    # Configured recipe name on crafting machines (#505); omitted when unset.
+    # Charted fog: player-force crafters/ghosts only.
+    recipe: str | None = None
 
 
 @dataclass(frozen=True)

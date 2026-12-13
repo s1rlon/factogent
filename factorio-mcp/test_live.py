@@ -8862,6 +8862,368 @@ class TestLive(unittest.TestCase):
         os.environ.get("FACTOGENT_LIVE") == "1",
         "set FACTOGENT_LIVE=1 for live RCON",
     )
+    def test_observe_recipe_and_unit_number(self) -> None:
+        """#505: observe recipe/unit_number rows + #66 FoW tier gating.
+
+        Visible tier: assembler unset → recipe omitted, after set_recipe →
+        recipe matches, unit_number parity with place; smelting stone-furnace
+        → recipe present. Charted tier (far fixture chunk): player-force
+        crafter keeps recipe, non-player-force crafter recipe stays hidden,
+        unset furnace omits recipe; uncharted tier leaks nothing.
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        fx, fy = 2900.5, 2900.5  # far uncharted fixture chunk
+        fcx, fcy = int(fx // 32), int(fy // 32)
+        fow_marked = False
+        fow_ents: list[str] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Test-only give (play path crafts after Automation): assembler +
+            # furnace + smelting inputs.
+            self.assertGreater(_insert_main_items("assembling-machine-1", 1), 0)
+            self.assertGreater(_insert_main_items("stone-furnace", 1), 0)
+
+            assembler_pos = None
+            furnace_pos = None
+            place_unit_number = None
+            for ox, oy in ((4, 0), (5, 0), (4, 1), (-4, 0), (0, 4), (6, 0)):
+                if assembler_pos is None:
+                    # Stand west of 3×3 footprint so place is not blocked by
+                    # character (same pattern as the #253 live test).
+                    session.request(
+                        "tools/call", {"name": "move", "arguments": {"x": ox - 3.0, "y": oy}}
+                    )
+                    for _ in range(16):
+                        time.sleep(0.3)
+                        state = session.request(
+                            "tools/call", {"name": "get_state", "arguments": {}}
+                        )
+                        agent = (
+                            json.loads(state["result"]["content"][0]["text"]).get("agent")
+                            or {}
+                        )
+                        if not agent.get("moving"):
+                            break
+                    place_a = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {"name": "assembling-machine-1", "x": ox, "y": oy},
+                        },
+                    )["result"]
+                    if not place_a.get("isError", False):
+                        obj = json.loads(place_a["content"][0]["text"])
+                        assembler_pos = (obj["position"]["x"], obj["position"]["y"])
+                        place_unit_number = obj.get("unit_number")
+                        placed.append(
+                            ("assembling-machine-1", assembler_pos[0], assembler_pos[1])
+                        )
+                if furnace_pos is None:
+                    place_f = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {"name": "stone-furnace", "x": ox + 6, "y": oy},
+                        },
+                    )["result"]
+                    if not place_f.get("isError", False):
+                        obj = json.loads(place_f["content"][0]["text"])
+                        furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                if assembler_pos and furnace_pos:
+                    break
+
+            if assembler_pos is None:
+                self.skipTest("could not place assembling-machine-1 (map-tolerant)")
+            if furnace_pos is None:
+                self.skipTest("could not place stone-furnace (map-tolerant)")
+
+            ax, ay = assembler_pos
+            fx2, fy2 = furnace_pos
+
+            def _observe_row(
+                name: str, x: float, y: float, radius: float = 4.0
+            ) -> dict[str, Any] | None:
+                obs = session.request(
+                    "tools/call",
+                    {
+                        "name": "observe",
+                        "arguments": {
+                            "x": float(x),
+                            "y": float(y),
+                            "radius": radius,
+                            "name": name,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(obs.get("isError", False), obs)
+                body = json.loads(obs["content"][0]["text"])
+                for ent in body.get("entities") or []:
+                    if (
+                        isinstance(ent, dict)
+                        and ent.get("name") == name
+                        and abs(float(ent["position"]["x"]) - x) < 0.01
+                        and abs(float(ent["position"]["y"]) - y) < 0.01
+                    ):
+                        return ent
+                return None
+
+            def _walk_near(x: float, y: float) -> None:
+                session.request(
+                    "tools/call", {"name": "move", "arguments": {"x": x - 3.0, "y": y}}
+                )
+                for _ in range(16):
+                    time.sleep(0.3)
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = json.loads(
+                        state["result"]["content"][0]["text"]
+                    ).get("agent") or {}
+                    if not agent.get("moving"):
+                        break
+
+            # 1. Visible tier: unset assembler → recipe omitted; unit_number
+            #    identity parity with the place payload.
+            _walk_near(ax, ay)
+            row = _observe_row("assembling-machine-1", ax, ay)
+            self.assertIsNotNone(row, "assembler row not visible near agent")
+            self.assertNotIn("recipe", row, row)
+            self.assertNotIn("visibility", row, row)
+            self.assertIsInstance(row.get("unit_number"), int, row)
+            if place_unit_number is not None:
+                self.assertEqual(row["unit_number"], place_unit_number, row)
+
+            # 2. Visible tier: after set_recipe → recipe matches; clear → gone.
+            _set_recipe_enabled("iron-gear-wheel", True)
+            set_ok = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "iron-gear-wheel",
+                    },
+                },
+            )["result"]
+            self.assertFalse(set_ok.get("isError", False), set_ok)
+            row = _observe_row("assembling-machine-1", ax, ay)
+            self.assertIsNotNone(row)
+            self.assertEqual(row.get("recipe"), "iron-gear-wheel", row)
+
+            clear_ok = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "",
+                    },
+                },
+            )["result"]
+            self.assertFalse(clear_ok.get("isError", False), clear_ok)
+            row = _observe_row("assembling-machine-1", ax, ay)
+            self.assertIsNotNone(row)
+            self.assertNotIn("recipe", row, row)
+
+            # 3. Visible tier: smelting stone-furnace → recipe present.
+            # Smelting iron-ore runs the "iron-plate" recipe (item ≠ recipe
+            # name — engine-verified 2.1.27).
+            self.assertGreater(_insert_main_items("iron-ore", 2), 0)
+            self.assertGreater(_insert_main_items("coal", 1), 0)
+            session.request(
+                "tools/call",
+                {
+                    "name": "move",
+                    "arguments": {"x": fx2 + 2.0, "y": fy2},
+                },
+            )
+            for _ in range(16):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            ins_ore = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx2,
+                        "y": fy2,
+                        "item": "iron-ore",
+                        "inventory": "input",
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_ore.get("isError", False), ins_ore)
+            ins_coal = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx2,
+                        "y": fy2,
+                        "item": "coal",
+                        "inventory": "fuel",
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_coal.get("isError", False), ins_coal)
+            smelt_recipe = None
+            for _ in range(16):
+                time.sleep(0.5)
+                row = _observe_row("stone-furnace", fx2, fy2, radius=2.0)
+                if row is not None and row.get("recipe"):
+                    smelt_recipe = row["recipe"]
+                    break
+            self.assertEqual(
+                smelt_recipe, "iron-plate", "furnace never reported a smelting recipe"
+            )
+
+            # 4. FoW tiers on a far fixture chunk (#66 honesty).
+            setup_lua = (
+                f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local pf=game.forces['player']; local ef=game.forces['enemy'];"
+                f"s.request_to_generate_chunks({{x={fx},y={fy}}}, 1);"
+                f"s.force_generate_chunk_requests();"
+                f"for _,e in pairs(s.find_entities_filtered{{"
+                f"position={{x={fx},y={fy}}},radius=14}}) do "
+                f"if e.valid and e.type~='resource' then e.destroy() end end;"
+                f"local a1=s.create_entity{{name='assembling-machine-1',"
+                f"position={{x={fx},y={fy}}},force=pf,raise_built=false}};"
+                f"local a2=s.create_entity{{name='assembling-machine-1',"
+                f"position={{x={fx+4},y={fy}}},force=ef,raise_built=false}};"
+                f"local fu=s.create_entity{{name='stone-furnace',"
+                f"position={{x={fx},y={fy+4}}},force=pf,raise_built=false}};"
+                f"if a1 then a1.set_recipe('iron-gear-wheel') end;"
+                f"if a2 then a2.set_recipe('iron-gear-wheel') end;"
+                f"local r1=(a1 and a1.get_recipe() and a1.get_recipe().name) or 'nil';"
+                f"local r2=(a2 and a2.get_recipe() and a2.get_recipe().name) or 'nil';"
+                f"rcon.print('setup:'..r1..','..r2)"
+            )
+            setup_out = _rcon_exec(f"/silent-command {setup_lua}").strip()
+            self.assertIn("setup:iron-gear-wheel,iron-gear-wheel", setup_out, setup_out)
+            fow_ents = ["assembling-machine-1", "stone-furnace"]
+
+            # 4a. Uncharted: everything hidden — no recipe leak possible.
+            u_obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {"x": fx, "y": fy, "radius": 12},
+                },
+            )["result"]
+            u_body = json.loads(u_obs["content"][0]["text"])
+            self.assertEqual(u_body["matched"], 0, u_body)
+
+            # 4b. Charted fog: player crafter keeps recipe; enemy crafter
+            # recipe stays hidden; unset furnace omits recipe.
+            mark = _rcon_exec(
+                "/silent-command __factogent-api__ "
+                "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                f"storage.agent_explored_chunks['nauvis:{fcx}:{fcy}']=true;"
+                "rcon.print('marked')"
+            )
+            if "marked" in mark:
+                fow_marked = True
+                c_obs = session.request(
+                    "tools/call",
+                    {
+                        "name": "observe",
+                        "arguments": {"x": fx, "y": fy, "radius": 12},
+                    },
+                )["result"]
+                c_body = json.loads(c_obs["content"][0]["text"])
+                # Row-search asserts (not matched==N): natural resources in
+                # the generated chunk also appear as entity rows (existing
+                # observe contract — resources render in both lists).
+                pa = None
+                ea = None
+                for ent in c_body["entities"]:
+                    self.assertEqual(ent.get("visibility"), "charted", ent)
+                    self.assertNotIn("status", ent, ent)
+                    self.assertNotIn("health_ratio", ent, ent)
+                    if ent.get("name") == "assembling-machine-1":
+                        if ent.get("force") == "player":
+                            pa = ent
+                        else:
+                            ea = ent
+                    elif ent.get("name") == "stone-furnace":
+                        self.assertEqual(ent.get("force"), "player", ent)
+                        self.assertNotIn("recipe", ent, ent)
+                self.assertIsNotNone(pa, c_body)
+                self.assertIsNotNone(ea, c_body)
+                self.assertEqual(pa.get("recipe"), "iron-gear-wheel", pa)
+                self.assertIsInstance(pa.get("unit_number"), int, pa)
+                self.assertNotIn("recipe", ea, ea)
+                self.assertIsInstance(ea.get("unit_number"), int, ea)
+            else:
+                print("[live] #505 charted mark unavailable — tier gate skipped")
+
+            print(
+                f"[live] #505 recipe/unit_number ok: assembler={assembler_pos} "
+                f"furnace={furnace_pos} smelt={smelt_recipe} fow_chunk=({fcx},{fcy})"
+            )
+        finally:
+            if fow_marked:
+                try:
+                    _rcon_exec(
+                        "/silent-command __factogent-api__ "
+                        "if storage.agent_explored_chunks then "
+                        f"storage.agent_explored_chunks['nauvis:{fcx}:{fcy}']=nil "
+                        "end; rcon.print('ok')"
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[live] #505 fow unmark warn: {exc}")
+            if fow_ents:
+                try:
+                    _rcon_exec(
+                        f"/silent-command local s=game.surfaces['nauvis'] or "
+                        f"game.surfaces[1];"
+                        f"for _,e in pairs(s.find_entities_filtered{{"
+                        f"position={{x={fx},y={fy}}},radius=16}}) do "
+                        f"if e.valid and e.type~='resource' then e.destroy() end end;"
+                        f"rcon.print('ok')"
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[live] #505 fow teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[live] #505 entity teardown warn {name}: {exc}")
+            session.close()
+
+    @unittest.skipUnless(
+        os.environ.get("FACTOGENT_LIVE") == "1",
+        "set FACTOGENT_LIVE=1 for live RCON",
+    )
     def test_observe_map_live(self) -> None:
         """Live #734: default center @@, drill oo->covered, FoW ??, rulers."""
         session = McpSession()

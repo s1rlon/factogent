@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.77"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.78"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -133,6 +133,8 @@ SERVER_INSTRUCTIONS = (
     "health/belt_contents/fluid levels/ground piles/moving enemies/live link "
     "targets/status_counts; "
     "visible 5x5 character window or live engine vision returns full live detail). "
+    "observe entity rows also carry unit_number identity and, on crafting "
+    "machines, recipe (charted fog: player-force crafters/ghosts only). "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
     "until has_more and resource_has_more are false for positions/ghosts; "
     "use observe_map for a compact 2D charted ASCII tile grid (default r=10, max 16) "
@@ -415,11 +417,14 @@ TOOLS: list[dict[str, Any]] = [
             "(uncharted hidden; charted map-fog returns resources and static "
             "entities with visibility='charted' and static layout only — omitting "
             "status, health_ratio, belt_contents, fluid name/amount, ground piles, "
-            "moving enemies, and live link targets; visible 5x5 character "
+            "moving enemies, live link targets, and recipe of non-player forces; "
+            "visible 5x5 character "
             "window "
             "or engine live vision omits visibility and returns full live "
             "detail): entity rows "
-            "(type/ghost/status/health; live direction+mirroring; "
+            "(type/ghost/status/health; unit_number identity; recipe on "
+            "crafting machines — charted fog: player-force crafters/ghosts "
+            "only; live direction+mirroring; "
             "drop_position/pickup_position ports; live "
             "drop_target/pickup_target "
             "compact links {unit_number?,name,position} with drop_target_kind "

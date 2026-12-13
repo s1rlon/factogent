@@ -295,6 +295,13 @@ def _parse_entity(obj: Any) -> EntityRef:
     if visibility is not None and not isinstance(visibility, str):
         raise WorldStateError("missing or invalid field: visibility")
 
+    # Entity identity + configured recipe (#505) — sparse; omitted when nil /
+    # unset / fog-suppressed on non-player forces.
+    unit_number = _optional_nonneg_int_field(data, "unit_number")
+    recipe = data.get("recipe")
+    if recipe is not None and not isinstance(recipe, str):
+        raise WorldStateError("missing or invalid field: recipe")
+
     return EntityRef(
         name=name,
         position=_parse_position(data.get("position"), "position"),
@@ -322,6 +329,8 @@ def _parse_entity(obj: Any) -> EntityRef:
         stack=stack,
         belt_contents=belt_contents,
         visibility=visibility,
+        unit_number=unit_number,
+        recipe=recipe,
     )
 
 

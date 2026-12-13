@@ -3479,6 +3479,49 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("result.resources", counts_lua)
         self.assertNotIn("entities =", counts_lua)
 
+    def test_observe_recipe_unit_number_contract(self) -> None:
+        """Static guard (#505): recipe + unit_number rows, FoW tier gating."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        runtime_lua = (mod_dir / "entity_runtime.lua").read_text(encoding="utf-8")
+        common_lua = (mod_dir / "observe_common.lua").read_text(encoding="utf-8")
+        counts_lua = (mod_dir / "observe_counts.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        skill_craft = (
+            ROOT / "skill-library" / "craft-place-crafting-machine" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        # Shared helper: pcall'd get_recipe dot-call + recipe.name read.
+        self.assertIn("function entity_runtime.recipe_name", runtime_lua)
+        self.assertIn("ent.get_recipe()", runtime_lua)
+        self.assertIn("recipe.name", runtime_lua)
+        self.assertIn("pcall", runtime_lua)
+        # observe_common wiring + tier-gated recipe + identity unit_number.
+        self.assertIn('require("entity_runtime")', common_lua)
+        self.assertIn("entity_runtime.recipe_name", common_lua)
+        self.assertIn('type(ent.unit_number) == "number"', common_lua)
+        self.assertIn("row.unit_number", common_lua)
+        self.assertIn("row.recipe", common_lua)
+        # Charted-fog honesty: recipe only on player-force crafters/ghosts.
+        self.assertIn('eforce.name == "player"', common_lua)
+        # observe_counts stays free of row fields (unchanged by #505).
+        self.assertNotIn("recipe", counts_lua)
+        self.assertNotIn("unit_number", counts_lua)
+
+        self.assertIn("recipe", docs_api)
+        self.assertIn("unit_number", docs_api)
+        self.assertIn("#505", docs_api)
+        self.assertIn("recipe", readme)
+        self.assertIn("unit_number", readme)
+
+        observe_tool = next(t for t in mod.TOOLS if t["name"] == "observe")
+        self.assertIn("recipe", observe_tool["description"])
+        self.assertIn("unit_number", observe_tool["description"])
+
+        self.assertIn("recipe", skill_craft)
+        self.assertIn("#505", skill_craft)
+
     def test_observe_ports_footprint_contract(self) -> None:
         """Static guard (#363/#354): orientation, ports, fluids, footprint on detail rows."""
         import re

@@ -2,6 +2,7 @@
 
 local util = require("util")
 local agent = require("agent")
+local entity_runtime = require("entity_runtime")
 local observe_entity_detail = require("observe_entity_detail")
 
 local observe_common = {}
@@ -419,8 +420,24 @@ function observe_common.entity_row(ent, visibility)
   if ent.force then
     row.force = ent.force.name
   end
+  -- Entity identity (#505): cross-references drop_target / pickup_target /
+  -- belt_neighbours / place / observe_map legend rows. Both tiers; nil on
+  -- trees/rocks/resources → omit (sparse payload convention).
+  if type(ent.unit_number) == "number" then
+    row.unit_number = ent.unit_number
+  end
   if vis == "charted" then
     row.visibility = "charted"
+    -- Recipe under fog (#505): player-force crafting machines / ghosts only
+    -- (vanilla Alt-mode map-view spirit — own factory's configured recipes
+    -- are static layout info); omit on non-player forces.
+    local recipe = entity_runtime.recipe_name(ent)
+    if recipe ~= nil then
+      local eforce = ent.force
+      if eforce and eforce.name == "player" then
+        row.recipe = recipe
+      end
+    end
   else
     local hr = ent.get_health_ratio and ent.get_health_ratio() or nil
     if hr ~= nil then
@@ -429,6 +446,12 @@ function observe_common.entity_row(ent, visibility)
     local st = observe_common.status_name(ent)
     if st ~= nil then
       row.status = st
+    end
+    -- Current recipe of crafting machines (#505); omit when unset /
+    -- non-crafter.
+    local recipe = entity_runtime.recipe_name(ent)
+    if recipe ~= nil then
+      row.recipe = recipe
     end
   end
   observe_entity_detail.enrich(row, ent, ghost, vis)
