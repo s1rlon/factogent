@@ -1,5 +1,7 @@
 # Staging: live port targets on observe + place/rotate/flip metadata
 
+**Status: INGESTED 2026-12-13** → ai-memory `decisions/observe-live-port-targets.md` (delivery scope). Safe to delete in a later docs PR; body preserved there as the record.
+
 Cloud-staged Decision/Why/Consequences for PM backport into ai-memory `decisions/`
 (intended path: `decisions/observe-live-port-targets.md`). Plan:
 [`plans/732-live-port-targets-and-place-metadata.md`](plans/732-live-port-targets-and-place-metadata.md).

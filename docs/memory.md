@@ -104,9 +104,9 @@ Canonical staging bodies:
 - [`staging-cliff-pocket-escape.md`](staging-cliff-pocket-escape.md) → ingest as `decisions/cliff-pocket-escape.md` (`unreachable (cliffs)` + one bounded walk escape; no travel teleport; #630 escape half).
 - [`staging-move-stop-reasons.md`](staging-move-stop-reasons.md) → ingest as `decisions/move-stop-reasons.md` (stuck-gate names `stuck (tree|rock|cliffs|<name>)`; not a walk-speed bug; #642).
 - [`staging-observe-map.md`](staging-observe-map.md) → ingest as `decisions/observe-map-ascii-grid.md` (compact 2D charted ASCII tile map tool `observe_map` with rulers, arrows, `oo` drill drops, 3-tier FoW, and capped legend; #734).
-- [`staging-live-port-targets.md`](staging-live-port-targets.md) → ingest as `decisions/observe-live-port-targets.md` (live `drop_target`/`pickup_target`/`belt_neighbours`/fluid conn `target` links on visible observe rows + `place`/`rotate`/`flip` port metadata; #732).
-- [`staging-732-script-path-links.md`](staging-732-script-path-links.md) → ingest as `decisions/script-placed-entity-links.md` (script-placed `create_entity` links: engine does not wire drop/pickup/belt links for neighbours placed later; `update_connections()` corrupted the server and was removed; target-first fixture ordering; 2.1 `require_resources_to_place` ore discovery; #732 live run).
-- [`staging-place-preview-ports-filters.md`](staging-place-preview-ports-filters.md) → ingest as `decisions/place-preview-ports-filters.md` (charted-only snapped bounds + projected ports + `would_*` + `cover_tile`/`drop_at` filters on `place_preview`; shared `entity_link_ref`; scan-lookup-after-cap; #733).
+- [`staging-live-port-targets.md`](staging-live-port-targets.md) → **ingested 2026-12-13** as `decisions/observe-live-port-targets.md` (live `drop_target`/`pickup_target`/`belt_neighbours`/fluid conn `target` links on visible observe rows + `place`/`rotate`/`flip` port metadata; #732).
+- [`staging-732-script-path-links.md`](staging-732-script-path-links.md) → **ingested 2026-12-13** as `decisions/script-placed-entity-links.md` (script-placed `create_entity` links: engine does not wire drop/pickup/belt links for neighbours placed later; `update_connections()` corrupted the server and was removed; target-first fixture ordering; 2.1 `require_resources_to_place` ore discovery; #732 live run).
+- [`staging-place-preview-ports-filters.md`](staging-place-preview-ports-filters.md) → **ingested 2026-12-13** as `decisions/place-preview-ports-filters.md` (charted-only snapped bounds + projected ports + `would_*` + `cover_tile`/`drop_at` filters on `place_preview`; shared `entity_link_ref`; scan-lookup-after-cap; #733).
 
 ### PM detect / backport checklist
 
@@ -277,6 +277,6 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for cliff visibility on inspect_terrain (#630 / [#637](https://github.com/s1rlon/factogent/pull/637)): [`staging-cliff-visibility.md`](staging-cliff-visibility.md) → `decisions/cliff-visibility.md`
 - Staging for cliff-pocket path escape (#630): [`staging-cliff-pocket-escape.md`](staging-cliff-pocket-escape.md) → `decisions/cliff-pocket-escape.md`
 - Staging for honest move stuck stop reasons (#642): [`staging-move-stop-reasons.md`](staging-move-stop-reasons.md) → `decisions/move-stop-reasons.md`
-- Staging for script-placed entity links / #732 live-run decision: [`staging-732-script-path-links.md`](staging-732-script-path-links.md) → `decisions/script-placed-entity-links.md`
+- Staging for script-placed entity links / #732 live-run decision: [`staging-732-script-path-links.md`](staging-732-script-path-links.md) → **ingested 2026-12-13** `decisions/script-placed-entity-links.md`
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`
 - Staging for capability-gated play milestone ladder (#459): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) → `decisions/play-milestone-ladder.md`
