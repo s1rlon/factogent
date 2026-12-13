@@ -1,6 +1,32 @@
 # factogent
 
-An AI that plays Factorio. Delivery agents build this repo; the **player harness** (`player/`) runs locally against private RCON. Start with [`AGENTS.md`](AGENTS.md) and [`docs/overview.md`](docs/overview.md).
+An AI that plays Factorio. A human starts the **player harness** ([`player/`](player/)) and tells the AI to finish the game, and it does: mining, research, building, logistics, and defense, end to end, without hand-holding. Everything in this repo exists to move toward that.
+
+The AI acts through a local **Factorio MCP server** ([`factorio-mcp/`](factorio-mcp/)) backed by the **`factogent-api`** RCON bridge mod ([`factorio-api/`](factorio-api/)), on the visible mod-managed agent character. Delivery agents build and verify the tooling; a coordinator-dispatched **QA** agent playtests it; a human **consultant** merges.
+
+Start with [`AGENTS.md`](AGENTS.md) (rules) and [`docs/overview.md`](docs/overview.md) (system overview).
+
+## How it fits together
+
+| Piece | What it is |
+|---|---|
+| [`player/`](player/) | Top-level, human-launched completion-play harness (`instructions.md` + OpenCode config). No code. Local private RCON only. |
+| [`factorio-mcp/`](factorio-mcp/) | The MCP server: read (ping/state/observe/observe_map/find_nearest/place_preview/get_item/get_research/get_production_stats…) and write (place/move/mine/craft/insert/take/rotate/flip/set_recipe…) tools over RCON. |
+| [`factorio-api/`](factorio-api/) | The `factogent-api` mod (game-side bridge), minimal RCON client, server scripts, and LAN Docker Compose stack. |
+| [`qa/`](qa/) | Coordinator-dispatched Factorio playtest workspace: `per-feature` verify-and-break, or `milestone-run` honest play toward a named gate. |
+| [`run-monitor/`](run-monitor/) | Human dashboard: world state, timings, and live MCP-call feed for watching a run. |
+| [`world-state/`](world-state/) | Typed models + parsers for MCP read payloads. |
+| [`goal-stack/`](goal-stack/) + [`critic/`](critic/) | Milestone curriculum and the live-state verifier behind SI ("what's next" / "did that work"). |
+| [`skill-library/`](skill-library/) | OpenCode how-skills (mechanics only — never goals or strategy). |
+| [`pm/`](pm/) [`plan/`](plan/) [`implement/`](implement/) [`review/`](review/) [`audit/`](audit/) | Role contracts for the agent delivery workflow. |
+| [`scripts/`](scripts/) | Delivery-loop helpers (e.g. the `donotmakemistake` GitHub App token helper). |
+| [`docs/`](docs/) | How the system works now: overview, architecture, operations, workflow, roles, memory, milestones, plans. |
+
+## Delivery loop
+
+GitHub Issues are the board. A slice goes: **Issue → plan** (`docs/plans/<n>-<slug>.md`, planner) **→ auditor signoff** on the plan PR **→ implementor** (after SIGNOFF) **→ different-agent review** → **consultant merges**. Agents never merge. Docs/process PRs skip the Issue gate but still need review.
+
+Long-term memory across sessions and harnesses is [ai-memory](https://github.com/akitaonrails/ai-memory) (delivery scope `default`/`factogent`; `player` and `qa` have their own scopes). See [`docs/memory.md`](docs/memory.md) and [`docs/ai-memory-boolean-args.md`](docs/ai-memory-boolean-args.md).
 
 ## Install `factogent-api` (desktop)
 
