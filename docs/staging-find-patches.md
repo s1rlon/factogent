@@ -1,5 +1,7 @@
 # Staging: find_patches charted macro region/patch finder — #735 decisions
 
+**Status: INGESTED 2026-12-13** → ai-memory `decisions/find-patches-charted-macro-regions.md` (delivery scope). Safe to delete in a later docs PR; body preserved there as the record.
+
 **Intended ai-memory path:** `decisions/find-patches-charted-macro-regions.md` (new page;
 complements `decisions/find-nearest-charted.md`, `decisions/find-nearest-water.md`,
 `decisions/script-placed-entity-links.md`, `decisions/place-preview-ports-filters.md`).
