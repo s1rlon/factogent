@@ -5905,6 +5905,286 @@ class TestLive(unittest.TestCase):
                     print(f"[live] belt_contents teardown warn: {exc}")
             session.close()
 
+    def test_live_port_targets_and_place_metadata(self) -> None:
+        """#732: live link targets on observe/place + place metadata.
+
+        Covers drill→ground (`drop_target_kind="ground"`), drill→cover
+        (`drop_target`), inserter `pickup_target`/`drop_target` + rotate,
+        belt-chain `belt_neighbours`, connected pipe fluidbox `target`, and
+        `place` returning `unit_number` / `bounding_box` / live ports.
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            def _move_settle(x: float, y: float) -> None:
+                session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": x, "y": y}},
+                )
+                for _ in range(16):
+                    time.sleep(0.3)
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    raw = json.loads(state["result"]["content"][0]["text"])
+                    agent = raw.get("agent") or {}
+                    if not agent.get("moving"):
+                        break
+
+            def _place(
+                name: str, direction: str, x: float, y: float
+            ) -> dict | None:
+                _move_settle(x - 2.0, y)
+                res = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": name,
+                            "x": x,
+                            "y": y,
+                            "direction": direction,
+                        },
+                    },
+                )["result"]
+                if res.get("isError", False):
+                    return None
+                obj = json.loads(res["content"][0]["text"])
+                if not obj.get("ok"):
+                    return None
+                placed.append(
+                    (
+                        name,
+                        float(obj["position"]["x"]),
+                        float(obj["position"]["y"]),
+                    )
+                )
+                return obj
+
+            def _observe_entity(name: str, x: float, y: float) -> dict | None:
+                res = session.request(
+                    "tools/call",
+                    {
+                        "name": "observe",
+                        "arguments": {
+                            "x": x,
+                            "y": y,
+                            "radius": 4,
+                            "name": name,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                for ent in body.get("entities") or []:
+                    if (
+                        isinstance(ent, dict)
+                        and ent.get("name") == name
+                        and abs(float(ent["position"]["x"]) - x) < 1.1
+                        and abs(float(ent["position"]["y"]) - y) < 1.1
+                    ):
+                        return ent
+                return None
+
+            for item, count in (
+                ("burner-mining-drill", 1),
+                ("wooden-chest", 2),
+                ("inserter", 1),
+                ("transport-belt", 3),
+                ("pipe", 2),
+            ):
+                _insert_main_items(item, count)
+
+            # (a) + (f): drill on open ground — place response carries
+            # unit_number / bounding_box / tile dims / drop ports, and
+            # drop_target_kind="ground" (spilling, no cover yet).
+            drill = _place("burner-mining-drill", "north", 10.0, 10.0)
+            if drill is None:
+                self.skipTest("could not place drill (map-tolerant)")
+            self.assertIsInstance(drill.get("unit_number"), int, drill)
+            bb = drill.get("bounding_box")
+            self.assertIsInstance(bb, dict, drill)
+            assert isinstance(bb, dict)
+            self.assertIn("left_top", bb)
+            self.assertIn("right_bottom", bb)
+            self.assertEqual(
+                (drill.get("tile_width"), drill.get("tile_height")), (2, 2)
+            )
+            self.assertIsInstance(drill.get("drop_position"), dict, drill)
+            self.assertEqual(drill.get("drop_target_kind"), "ground", drill)
+            self.assertNotIn("drop_target", drill, drill)
+
+            # (b): cover the drill's drop tile → drop_target names the cover.
+            drop = drill["drop_position"]
+            chest = _place(
+                "wooden-chest", "north", float(drop["x"]), float(drop["y"])
+            )
+            if chest is None:
+                self.skipTest("could not place cover chest at drill drop tile")
+            drill_row = _observe_entity(
+                "burner-mining-drill",
+                float(drill["position"]["x"]),
+                float(drill["position"]["y"]),
+            )
+            self.assertIsNotNone(drill_row, drill)
+            assert drill_row is not None
+            dt = drill_row.get("drop_target")
+            self.assertIsInstance(dt, dict, drill_row)
+            assert isinstance(dt, dict)
+            self.assertEqual(dt.get("name"), "wooden-chest", drill_row)
+            self.assertAlmostEqual(
+                float(dt["position"]["x"]),
+                float(drop["x"]),
+                places=1,
+                msg=drill_row,
+            )
+            self.assertEqual(
+                drill_row.get("drop_target_kind"), "entity", drill_row
+            )
+
+            # (c): inserter — pickup/drop targets from place, belt + chest
+            # neighbours, then rotate confirms updated ports in the response.
+            ins = _place("inserter", "north", -10.0, 10.0)
+            if ins is None:
+                self.skipTest("could not place inserter (map-tolerant)")
+            self.assertIsInstance(ins.get("bounding_box"), dict, ins)
+            self.assertIsInstance(ins.get("drop_position"), dict, ins)
+            self.assertEqual(ins.get("drop_target_kind"), "ground", ins)
+            pick = ins.get("pickup_position")
+            drop_i = ins["drop_position"]
+            self.assertIsInstance(pick, dict, ins)
+            assert isinstance(pick, dict)
+            belt_at_pick = _place(
+                "transport-belt", "east", float(pick["x"]), float(pick["y"])
+            )
+            chest_at_drop = _place(
+                "wooden-chest", "north", float(drop_i["x"]), float(drop_i["y"])
+            )
+            if belt_at_pick is None or chest_at_drop is None:
+                self.skipTest("no inserter neighbours (map-tolerant)")
+            ins_row = _observe_entity(
+                "inserter",
+                float(ins["position"]["x"]),
+                float(ins["position"]["y"]),
+            )
+            self.assertIsNotNone(ins_row, ins)
+            assert ins_row is not None
+            pt = ins_row.get("pickup_target")
+            dti = ins_row.get("drop_target")
+            self.assertIsInstance(pt, dict, ins_row)
+            self.assertIsInstance(dti, dict, ins_row)
+            assert isinstance(pt, dict) and isinstance(dti, dict)
+            self.assertEqual(pt.get("name"), "transport-belt", ins_row)
+            self.assertEqual(dti.get("name"), "wooden-chest", ins_row)
+            rot = session.request(
+                "tools/call",
+                {
+                    "name": "rotate",
+                    "arguments": {
+                        "x": float(ins["position"]["x"]),
+                        "y": float(ins["position"]["y"]),
+                        "direction": "south",
+                        "name": "inserter",
+                    },
+                },
+            )["result"]
+            self.assertFalse(rot.get("isError", False), rot)
+            rot_obj = json.loads(rot["content"][0]["text"])
+            self.assertTrue(rot_obj.get("ok"), rot_obj)
+            self.assertEqual(rot_obj.get("direction"), "south", rot_obj)
+            self.assertIsInstance(rot_obj.get("drop_position"), dict, rot_obj)
+            self.assertIsInstance(rot_obj.get("bounding_box"), dict, rot_obj)
+
+            # (d): belt chain — middle belt shows inputs + outputs; end
+            # belts show one side; place responses carry belt_neighbours.
+            b1 = _place("transport-belt", "east", 10.5, -10.5)
+            if b1 is None:
+                self.skipTest("could not place belt chain (map-tolerant)")
+            b2 = _place("transport-belt", "east", 11.5, -10.5)
+            b3 = _place("transport-belt", "east", 12.5, -10.5)
+            if b2 is None or b3 is None:
+                self.skipTest("could not place belt chain (map-tolerant)")
+            self.assertIn("belt_neighbours", b3, b3)
+            mid = _observe_entity("transport-belt", 11.5, -10.5)
+            self.assertIsNotNone(mid, b2)
+            assert mid is not None
+            bn = mid.get("belt_neighbours")
+            self.assertIsInstance(bn, dict, mid)
+            assert isinstance(bn, dict)
+            inputs = bn.get("inputs") or []
+            outputs = bn.get("outputs") or []
+            self.assertTrue(inputs, mid)
+            self.assertTrue(outputs, mid)
+
+            def _near(refs: list, x: float, y: float) -> bool:
+                for r in refs:
+                    if not isinstance(r, dict):
+                        continue
+                    pos = r.get("position")
+                    if not isinstance(pos, dict):
+                        continue
+                    if abs(float(pos["x"]) - x) < 1.1 and abs(
+                        float(pos["y"]) - y
+                    ) < 1.1:
+                        return True
+                return False
+
+            self.assertTrue(_near(inputs, 10.5, -10.5), mid)
+            self.assertTrue(_near(outputs, 12.5, -10.5), mid)
+
+            # (e): connected pipes — observe connection target + place
+            # response fluidboxes with the connection target already wired.
+            p1 = _place("pipe", "north", -10.0, -10.0)
+            if p1 is None:
+                self.skipTest("could not place pipe pair (map-tolerant)")
+            p2 = _place("pipe", "north", -9.0, -10.0)
+            if p2 is None:
+                self.skipTest("could not place pipe pair (map-tolerant)")
+
+            def _conn_targets(row: dict) -> list:
+                targets = []
+                for box in row.get("fluidboxes") or []:
+                    if not isinstance(box, dict):
+                        continue
+                    for conn in box.get("connections") or []:
+                        if not isinstance(conn, dict):
+                            continue
+                        if isinstance(conn.get("target"), dict):
+                            targets.append(conn["target"])
+                return targets
+
+            p2_targets = _conn_targets(p2)
+            self.assertTrue(p2.get("fluidboxes"), p2)
+            self.assertTrue(
+                any(t.get("name") == "pipe" for t in p2_targets), p2
+            )
+            p1_row = _observe_entity("pipe", -10.0, -10.0)
+            self.assertIsNotNone(p1_row, p1)
+            assert p1_row is not None
+            p1_targets = _conn_targets(p1_row)
+            self.assertTrue(
+                any(
+                    t.get("name") == "pipe"
+                    and abs(float(t["position"]["x"]) + 9.0) < 1.1
+                    for t in p1_targets
+                ),
+                p1_row,
+            )
+            print("[live] port targets + place metadata ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] port-targets teardown warn: {exc}")
+            session.close()
+
     def test_place_vacuums_ground_piles(self) -> None:
         """Live #598: successful place vacuums footprint piles; drill overlap still blocks."""
         import time

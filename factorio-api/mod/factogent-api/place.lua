@@ -1,10 +1,13 @@
 -- Place one entity; spends agent character inventory.
 -- After successful create, vacuums footprint item-on-ground into main (#598).
+-- Success payload carries unit_number / mirroring / bounding_box / tile dims
+-- and live ports + link targets (#732) via observe_entity_detail.
 
 local util = require("util")
 local agent = require("agent")
 local ground_items = require("ground_items")
 local place_cannot_place = require("place_cannot_place")
+local observe_entity_detail = require("observe_entity_detail")
 
 local place = {}
 
@@ -119,14 +122,49 @@ function place.run(args)
     ground_items.collect_in_area(surface, inv, entity.bounding_box)
   end
 
+  -- Same-tick link refresh (#732 risk): create_entity normally wires
+  -- drop_target / pickup_target immediately, but update_connections covers
+  -- the edge where the target existed first. Guarded — not every entity
+  -- exposes the method.
+  pcall(function()
+    if entity.update_connections then
+      entity.update_connections()
+    end
+  end)
+
   storage.agent_character_position = { x = character.position.x, y = character.position.y }
   util.flog("place name=" .. ename .. " x=" .. tostring(x) .. " y=" .. tostring(y))
-  return util.ok_result({
+  local payload = {
     name = entity.name,
     position = { x = entity.position.x, y = entity.position.y },
     direction = direction_name,
     inventory = agent.inventory_summary(character),
-  })
+  }
+  -- Placement metadata (#732): unit_number, mirroring, tile dims.
+  if type(entity.unit_number) == "number" then
+    payload.unit_number = entity.unit_number
+  end
+  local ok_mir, mir = pcall(function()
+    return entity.mirroring
+  end)
+  if ok_mir and type(mir) == "boolean" then
+    payload.mirroring = mir
+  end
+  local ok_tw, tw = pcall(function()
+    return entity.tile_width
+  end)
+  if ok_tw and type(tw) == "number" then
+    payload.tile_width = tw
+  end
+  local ok_th, th = pcall(function()
+    return entity.tile_height
+  end)
+  if ok_th and type(th) == "number" then
+    payload.tile_height = th
+  end
+  -- Live ports / link targets / bounding_box / fluidboxes (#732).
+  observe_entity_detail.attach_live_ports(payload, entity)
+  return util.ok_result(payload)
 end
 
 return place

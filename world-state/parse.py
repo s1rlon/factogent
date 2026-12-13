@@ -9,7 +9,9 @@ from models import (
     BeltContentsRef,
     BeltLaneItemRef,
     BeltLaneRef,
+    BeltNeighboursRef,
     BoundingBoxRef,
+    EntityLinkRef,
     EntityRef,
     FluidBoxConnectionRef,
     FluidBoxRef,
@@ -111,6 +113,42 @@ def _optional_bounding_box(data: dict[str, Any], key: str) -> BoundingBoxRef | N
     )
 
 
+def _parse_entity_link(obj: Any, path: str) -> EntityLinkRef:
+    """Compact EntityLinkRef (#732): {name, position, unit_number?}."""
+    data = _require_dict(obj, path)
+    name = data.get("name")
+    if not isinstance(name, str) or not name:
+        raise WorldStateError(f"missing or invalid field: {path}.name")
+    position = _parse_position(data.get("position"), f"{path}.position")
+    unit_number = _optional_nonneg_int_field(data, "unit_number")
+    return EntityLinkRef(name=name, position=position, unit_number=unit_number)
+
+
+def _optional_entity_link(
+    data: dict[str, Any], key: str
+) -> EntityLinkRef | None:
+    if key not in data or data.get(key) is None:
+        return None
+    return _parse_entity_link(data.get(key), key)
+
+
+def _parse_belt_neighbours(obj: Any) -> BeltNeighboursRef:
+    """Live belt-family neighbours (#732); empty sides omitted by the mod."""
+    data = _require_dict(obj, "belt_neighbours")
+
+    def _refs(key: str) -> tuple[EntityLinkRef, ...]:
+        raw = data.get(key)
+        if raw is None:
+            return ()
+        path = f"belt_neighbours.{key}"
+        return tuple(
+            _parse_entity_link(item, f"{path}[]")
+            for item in _normalize_list(raw, path)
+        )
+
+    return BeltNeighboursRef(inputs=_refs("inputs"), outputs=_refs("outputs"))
+
+
 def _parse_fluidbox_connection(obj: Any) -> FluidBoxConnectionRef:
     data = _require_dict(obj, "fluidbox connection")
     position = _optional_position(data, "position")
@@ -118,10 +156,12 @@ def _parse_fluidbox_connection(obj: Any) -> FluidBoxConnectionRef:
     flow_direction = data.get("flow_direction")
     if flow_direction is not None and not isinstance(flow_direction, str):
         raise WorldStateError("missing or invalid field: flow_direction")
+    target = _optional_entity_link(data, "target")
     return FluidBoxConnectionRef(
         position=position,
         target_position=target_position,
         flow_direction=flow_direction,
+        target=target,
     )
 
 
@@ -207,6 +247,17 @@ def _parse_entity(obj: Any) -> EntityRef:
     drop_position = _optional_position(data, "drop_position")
     pickup_position = _optional_position(data, "pickup_position")
 
+    # Live engine link targets (#732) — sparse; omit when N/A / ghosts.
+    drop_target = _optional_entity_link(data, "drop_target")
+    drop_target_kind = data.get("drop_target_kind")
+    if drop_target_kind is not None and not isinstance(drop_target_kind, str):
+        raise WorldStateError("missing or invalid field: drop_target_kind")
+    pickup_target = _optional_entity_link(data, "pickup_target")
+
+    belt_neighbours = None
+    if "belt_neighbours" in data and data.get("belt_neighbours") is not None:
+        belt_neighbours = _parse_belt_neighbours(data.get("belt_neighbours"))
+
     fluidboxes = None
     if "fluidboxes" in data and data.get("fluidboxes") is not None:
         raw_boxes = _normalize_list(data.get("fluidboxes"), "fluidboxes")
@@ -257,6 +308,10 @@ def _parse_entity(obj: Any) -> EntityRef:
         mirroring=mirroring,
         drop_position=drop_position,
         pickup_position=pickup_position,
+        drop_target=drop_target,
+        drop_target_kind=drop_target_kind,
+        pickup_target=pickup_target,
+        belt_neighbours=belt_neighbours,
         fluidboxes=fluidboxes,
         tile_width=tile_width,
         tile_height=tile_height,
