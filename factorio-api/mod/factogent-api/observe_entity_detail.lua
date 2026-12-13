@@ -66,7 +66,9 @@ end
 
 --- Compact entity link reference (#732): {unit_number?, name, position}.
 --- Only when target is a valid LuaEntity; unit_number omitted when nil.
-local function entity_link_ref(target)
+--- Exported for place_preview would_drop_on / would_pickup_from (#733) so
+--- observe and preview payloads stay in sync (no parallel pcall chain).
+function observe_entity_detail.entity_link_ref(target)
   if not target then
     return nil
   end
@@ -98,6 +100,8 @@ local function entity_link_ref(target)
   end
   return ref
 end
+
+local entity_link_ref = observe_entity_detail.entity_link_ref
 
 --- Live LuaEntity link field read (drop_target / pickup_target; #732).
 local function entity_link_field(ent, field)

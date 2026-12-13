@@ -61,7 +61,8 @@ function placeable_orientation.map_bounding_box(box)
 end
 
 --- Rotate entity-local offset from north-facing to target cardinal (CW, +y south).
-local function rotate_offset(pos, cardinal)
+--- Exported for place_preview port projection (#733); nil outside cardinals.
+function placeable_orientation.rotate_offset(pos, cardinal)
   local x = pos.x
   local y = pos.y
   if cardinal == "north" then
@@ -75,6 +76,8 @@ local function rotate_offset(pos, cardinal)
   end
   return nil
 end
+
+local rotate_offset = placeable_orientation.rotate_offset
 
 local function rotate_box(box, cardinal)
   -- Safe fallback: unknown / non-cardinal / north → leave north-reference box.
@@ -147,6 +150,95 @@ function placeable_orientation.entity_boxes(eproto, direction_name)
     selection = rotate_box(selection, direction_name)
   end
   return collision, selection
+end
+
+--- North-facing output-drop offset for MiningDrill (#733).
+--- `vector_to_place_result` is a Vector (may expose [1]/[2]); nil for other
+--- prototypes or on read error (pcall-guarded).
+function placeable_orientation.drill_drop_offset(eproto)
+  if not eproto then
+    return nil
+  end
+  local ok, v = pcall(function()
+    return eproto.vector_to_place_result
+  end)
+  if not ok then
+    return nil
+  end
+  return map_xy(v)
+end
+
+--- Grid-snap a request position to the entity's build centre (#733).
+--- Engine-verified parity (Factorio 2.1.25): effective tile dims swap on
+--- east/west; odd dim → tile centre (`math.floor(v) + 0.5`), even dim →
+--- integer (`math.floor(v + 0.5)`); `build_grid_size` > 1 (rails) snaps to
+--- its grid instead. Returns the request unchanged when dims are unknown.
+function placeable_orientation.snap_position(proto, x, y, direction_name)
+  if type(x) ~= "number" or type(y) ~= "number" then
+    return { x = x, y = y }
+  end
+  local tw, th = util.prototype_tile_size(proto)
+  if not tw or not th then
+    return { x = x, y = y }
+  end
+  if direction_name == "east" or direction_name == "west" then
+    tw, th = th, tw
+  end
+  local ok_g, g = pcall(function()
+    return proto.build_grid_size
+  end)
+  if ok_g and type(g) == "number" and g > 1 then
+    return {
+      x = math.floor(x / g + 0.5) * g,
+      y = math.floor(y / g + 0.5) * g,
+    }
+  end
+  local sx = (tw % 2 == 1) and (math.floor(x) + 0.5) or math.floor(x + 0.5)
+  local sy = (th % 2 == 1) and (math.floor(y) + 0.5) or math.floor(y + 0.5)
+  return { x = sx, y = sy }
+end
+
+--- World-space bounding box for a would-be placement (#733).
+--- Prototype collision_box (entity-local, rotated to the cardinal via
+--- entity_boxes) translated by the snapped centre; falls back to the full
+--- tile box when the prototype collision box is empty. Mirroring is not
+--- applied (vanilla placement starts unmirrored).
+function placeable_orientation.world_bounding_box(
+  proto, snapped_pos, direction_name
+)
+  if not proto or not snapped_pos then
+    return nil
+  end
+  local collision = nil
+  local ok, box = pcall(function()
+    return placeable_orientation.entity_boxes(proto, direction_name)
+  end)
+  if ok then
+    collision = box
+  end
+  if not collision then
+    local tw, th = util.prototype_tile_size(proto)
+    if not tw or not th then
+      return nil
+    end
+    if direction_name == "east" or direction_name == "west" then
+      tw, th = th, tw
+    end
+    collision = {
+      left_top = { x = -tw / 2, y = -th / 2 },
+      right_bottom = { x = tw / 2, y = th / 2 },
+    }
+  end
+  return {
+    left_top = {
+      x = snapped_pos.x + collision.left_top.x,
+      y = snapped_pos.y + collision.left_top.y,
+    },
+    right_bottom = {
+      x = snapped_pos.x + collision.right_bottom.x,
+      y = snapped_pos.y + collision.right_bottom.y,
+    },
+  }
 end
 
 local function fluid_name_of(value)

@@ -426,6 +426,7 @@ def _nearest_placeable_ore(
     exclude: tuple[float, float] | None = None,
     min_dist: float = 0.0,
     cover: bool = False,
+    name: str = "burner-mining-drill",
 ) -> tuple[float, float] | None:
     """Nearest non-oil resource within 48 tiles whose drill footprint passes
     the manual place check, or None.
@@ -439,7 +440,9 @@ def _nearest_placeable_ore(
     north-facing cover tile ``(floor(x), floor(y)-1)`` — the 2×2 drill
     footprint origin is ``floor(request)``, so its north drop tile is one
     row above the ore row (live-verified #732 re-run) — to accept a
-    wooden-chest (target-first cover fixture, #732 amendment).
+    wooden-chest (target-first cover fixture, #732 amendment). ``name``
+    selects the drill prototype checked (#733: electric 3×3 needs a bigger
+    patch); default burner 2×2 keeps #758 call sites unchanged.
     """
     excl_lua = ""
     if exclude is not None:
@@ -472,7 +475,7 @@ def _nearest_placeable_ore(
         "local found='none';"
         "for i=1,math.min(#cands,16) do "
         "local e=cands[i]; "
-        "local ok=s.can_place_entity{name='burner-mining-drill',"
+        f"local ok=s.can_place_entity{{name='{name}',"
         "position=e.position,build_check_type=m,force=f}; "
         f"{cover_lua}"
         "if ok then "
@@ -6371,6 +6374,337 @@ class TestLive(unittest.TestCase):
                     print(f"[live] port-targets teardown warn: {exc}")
             session.close()
 
+    def test_place_preview_enrichment(self) -> None:
+        """Live #733: snapped bounds, projected ports, would_* lookups, filters.
+
+        Amendment 2 (#758 fixtures): drills via ``_nearest_placeable_ore``;
+        projections asserted against placed ``entity.drop_position`` geometry
+        (never lazy drop_target links, never update_connections()). Amendment 4:
+        fluid-ports case (e) covers AC1.
+        """
+        import math
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+
+        def _call(tool: str, args: dict) -> dict:
+            res = session.request(
+                "tools/call", {"name": tool, "arguments": args}
+            )["result"]
+            self.assertFalse(res.get("isError", False), res)
+            return json.loads(res["content"][0]["text"])
+
+        def _move_settle(x: float, y: float) -> None:
+            session.request(
+                "tools/call", {"name": "move", "arguments": {"x": x, "y": y}}
+            )
+            for _ in range(60):
+                time.sleep(0.3)
+                if not (_call("get_state", {}).get("agent") or {}).get("moving"):
+                    break
+
+        def _place(name: str, direction: str, x: float, y: float):
+            _move_settle(x - 2.0, y)
+            res = session.request(
+                "tools/call",
+                {"name": "place", "arguments": {
+                    "name": name, "x": x, "y": y, "direction": direction}},
+            )["result"]
+            if res.get("isError", False):
+                print(
+                    f"[live] _place {name}@({x},{y}) error: "
+                    f"{res['content'][0]['text'][:200]}"
+                )
+                return None
+            obj = json.loads(res["content"][0]["text"])
+            if not obj.get("ok"):
+                print(f"[live] _place {name}@({x},{y}) not ok: {obj}")
+                return None
+            placed.append(
+                (name, float(obj["position"]["x"]), float(obj["position"]["y"]))
+            )
+            return obj
+
+        def _destroy(name: str, obj) -> None:
+            if obj is not None:
+                _destroy_nearby(
+                    name, float(obj["position"]["x"]), float(obj["position"]["y"])
+                )
+
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+            # Recreate body before fixtures (#758): get_state does not spawn.
+            self.assertFalse(
+                session.request(
+                    "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+                )["result"].get("isError", False)
+            )
+            agent_unit = None
+            agent_pos = (0.0, 0.0)
+            for _ in range(20):
+                agent = _call("get_state", {}).get("agent") or {}
+                agent_unit = agent.get("unit_number")
+                pos = agent.get("position") or {}
+                if pos:
+                    agent_pos = (float(pos["x"]), float(pos["y"]))
+                if agent_unit:
+                    break
+                time.sleep(0.3)
+            self.assertTrue(agent_unit, "agent body did not respawn")
+
+            for item, count in (
+                ("burner-mining-drill", 4), ("electric-mining-drill", 1),
+                ("stone-furnace", 2), ("wooden-chest", 2), ("inserter", 2),
+            ):
+                _insert_main_items(item, count)
+
+            ore = _nearest_placeable_ore()
+            if ore is None:
+                self.skipTest("no placeable ore near spawn (map-tolerant)")
+
+            # (a) burner drill (2x2 even): all four cardinals — preview
+            # snapped_position / drop_position equal placed geometry.
+            for d in ("north", "east", "south", "west"):
+                pv = _call("place_preview", {
+                    "name": "burner-mining-drill", "x": ore[0], "y": ore[1],
+                    "direction": d})
+                self.assertTrue(pv.get("charted"), pv)
+                row = (pv.get("checks") or [{}])[0]
+                snapped, drop = row.get("snapped_position"), row.get("drop_position")
+                self.assertIsInstance(snapped, dict, row)
+                self.assertIsInstance(row.get("bounding_box"), dict, row)
+                self.assertIsInstance(drop, dict, row)
+                self.assertIsInstance(row.get("would_drop_on"), (dict, str), row)
+                cov = row.get("would_cover_resources")
+                self.assertIsInstance(cov, list, row)
+                self.assertTrue(cov, row)
+                self.assertIsInstance(cov[0].get("name"), str, row)
+                got = _place("burner-mining-drill", d, ore[0], ore[1])
+                if got is None:
+                    self.skipTest("could not place drill (map-tolerant)")
+                self.assertEqual(
+                    (float(got["position"]["x"]), float(got["position"]["y"])),
+                    (float(snapped["x"]), float(snapped["y"])),
+                    f"snapped != placed for {d}",
+                )
+                pdp = got.get("drop_position")
+                self.assertIsInstance(pdp, dict, got)
+                self.assertAlmostEqual(float(pdp["x"]), float(drop["x"]), places=6)
+                self.assertAlmostEqual(float(pdp["y"]), float(drop["y"]), places=6)
+                _destroy("burner-mining-drill", got)
+            print("[live] (a) burner drill snapped/drop == placed (4 cardinals)")
+
+            # (a2) electric drill (3x3 odd) — north.
+            ore_e = _nearest_placeable_ore(name="electric-mining-drill")
+            if ore_e is None:
+                self.skipTest("no ore placeable for electric drill (map-tolerant)")
+            pv = _call("place_preview", {
+                "name": "electric-mining-drill", "x": ore_e[0], "y": ore_e[1],
+                "direction": "north"})
+            row = (pv.get("checks") or [{}])[0]
+            snapped, drop = row.get("snapped_position"), row.get("drop_position")
+            self.assertIsInstance(snapped, dict, row)
+            self.assertIsInstance(drop, dict, row)
+            self.assertTrue(row.get("would_cover_resources"), row)
+            got = _place("electric-mining-drill", "north", ore_e[0], ore_e[1])
+            if got is None:
+                self.skipTest("could not place electric drill (map-tolerant)")
+            self.assertEqual(
+                (float(got["position"]["x"]), float(got["position"]["y"])),
+                (float(snapped["x"]), float(snapped["y"])),
+            )
+            pdp = got.get("drop_position")
+            self.assertAlmostEqual(float(pdp["x"]), float(drop["x"]), places=6)
+            self.assertAlmostEqual(float(pdp["y"]), float(drop["y"]), places=6)
+            _destroy("electric-mining-drill", got)
+            print("[live] (a2) electric drill snapped/drop == placed")
+
+            # (a3) empty ground: geometry stays, would_cover_resources omitted.
+            empty = None
+            for dx, dy in ((4, 0), (-4, 0), (0, 4), (0, -4), (6, 6), (-6, -6)):
+                ex, ey = agent_pos[0] + dx, agent_pos[1] + dy
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "rcon.print(tostring(#s.find_entities_filtered{type='resource',"
+                    f"area={{{{{ex - 3.0},{ey - 3.0}}}, {{{ex + 3.0},{ey + 3.0}}}}}}}));"
+                )
+                if _rcon_exec(f"/silent-command {lua}").strip() == "0":
+                    empty = (ex, ey)
+                    break
+            if empty is None:
+                print("[live] (a3) no ore-free tile found (skip empty-ground)")
+            else:
+                pv = _call("place_preview", {
+                    "name": "burner-mining-drill", "x": empty[0], "y": empty[1],
+                    "direction": "north"})
+                self.assertTrue(pv.get("charted"), pv)
+                row = (pv.get("checks") or [{}])[0]
+                self.assertNotIn("would_cover_resources", row)
+                self.assertIsInstance(row.get("snapped_position"), dict, row)
+                self.assertIsInstance(row.get("bounding_box"), dict, row)
+                print("[live] (a3) empty ground omits would_cover_resources")
+
+            # (b) cover_tile scan: stone-furnace site catching the drill's
+            # projected drop tile (plan test 2).
+            ore_b = _nearest_placeable_ore(exclude=ore, min_dist=5.0) or ore
+            drill = _place("burner-mining-drill", "north", ore_b[0], ore_b[1])
+            if drill is None:
+                self.skipTest("could not place cover-test drill (map-tolerant)")
+            dp = drill.get("drop_position")
+            self.assertIsInstance(dp, dict, drill)
+            dtile = (math.floor(float(dp["x"])), math.floor(float(dp["y"])))
+            pv = _call("place_preview", {
+                "name": "stone-furnace",
+                "x": float(drill["position"]["x"]), "y": float(drill["position"]["y"]),
+                "radius": 3, "cover_tile": {"x": float(dp["x"]), "y": float(dp["y"])}})
+            valid = pv.get("valid") or []
+            self.assertTrue(valid, pv)
+            for r in valid:
+                bb = r.get("bounding_box")
+                self.assertIsInstance(bb, dict, r)
+                self.assertLess(float(bb["left_top"]["x"]), dtile[0] + 1)
+                self.assertGreater(float(bb["right_bottom"]["x"]), dtile[0])
+                self.assertLess(float(bb["left_top"]["y"]), dtile[1] + 1)
+                self.assertGreater(float(bb["right_bottom"]["y"]), dtile[1])
+            catch = next(
+                (r for r in valid
+                 if math.floor(float(r["x"])) == dtile[0]
+                 and math.floor(float(r["y"])) == dtile[1]),
+                None,
+            )
+            self.assertIsNotNone(catch, valid)
+            got = _place("stone-furnace", "north", float(catch["x"]), float(catch["y"]))
+            if got is None:
+                self.skipTest("could not place catch furnace (map-tolerant)")
+            self.assertEqual(
+                (math.floor(float(got["position"]["x"])),
+                 math.floor(float(got["position"]["y"]))),
+                dtile,
+                f"furnace misses drop tile: {got['position']} vs {dtile}",
+            )
+            _destroy("stone-furnace", got)
+            _destroy("burner-mining-drill", drill)
+            print(f"[live] (b) cover_tile furnace catch on drop tile {dtile}")
+
+            # (c) drop_at scan: inserter sites dropping onto a pre-placed
+            # chest; would_drop_on names the chest (plan test 3).
+            chest_xy = None
+            for dx, dy in ((3, 0), (-3, 0), (0, 3), (0, -3)):
+                cx, cy = agent_pos[0] + dx, agent_pos[1] + dy
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local n=0;"
+                    "for _,e in pairs(s.find_entities_filtered{position={x="
+                    f"{cx},y={cy}}}) do if e.valid and e.name~='character' "
+                    "then n=n+1 end end;"
+                    "rcon.print(tostring(n))"
+                )
+                if _rcon_exec(f"/silent-command {lua}").strip() == "0":
+                    chest_xy = (cx, cy)
+                    break
+            if chest_xy is None:
+                print("[live] (c) no clear chest tile found (skip drop_at)")
+            else:
+                chest = _place("wooden-chest", "north", chest_xy[0], chest_xy[1])
+                if chest is None:
+                    self.skipTest("could not place drop-at chest (map-tolerant)")
+                cx0 = float(chest["position"]["x"])
+                cy0 = float(chest["position"]["y"])
+                ctile = (math.floor(cx0), math.floor(cy0))
+                pv = _call("place_preview", {
+                    "name": "inserter", "x": cx0, "y": cy0, "radius": 2,
+                    "directions": "cardinals",
+                    "drop_at": {"x": cx0, "y": cy0}})
+                valid = pv.get("valid") or []
+                self.assertTrue(valid, pv)
+                for r in valid:
+                    rdrop = r.get("drop_position")
+                    self.assertIsInstance(rdrop, dict, r)
+                    self.assertEqual(
+                        (math.floor(float(rdrop["x"])), math.floor(float(rdrop["y"]))),
+                        ctile,
+                        f"drop_at leak: {r}",
+                    )
+                    wdo = r.get("would_drop_on")
+                    self.assertIsInstance(wdo, (dict, str), r)
+                    if isinstance(wdo, dict):
+                        self.assertEqual(wdo.get("name"), "wooden-chest", r)
+                    self.assertIsInstance(r.get("would_pickup_from"), (dict, str), r)
+                first = valid[0]
+                got = _place(
+                    "inserter", str(first["direction"]),
+                    float(first["x"]), float(first["y"]),
+                )
+                if got is None:
+                    self.skipTest("could not place drop-at inserter (map-tolerant)")
+                gdp = got.get("drop_position")
+                self.assertEqual(
+                    (math.floor(float(gdp["x"])), math.floor(float(gdp["y"]))),
+                    ctile,
+                    f"placed inserter drop != chest tile: {gdp} vs {ctile}",
+                )
+                _destroy("inserter", got)
+                _destroy("wooden-chest", chest)
+                print(f"[live] (c) drop_at inserter onto chest tile {ctile}")
+
+            # (d) fogged single-point: no world/port/resource fields (FoW —
+            # plan test 4; beyond the ACs).
+            pv = _call("place_preview", {
+                "name": "burner-mining-drill", "x": agent_pos[0] + 600.0,
+                "y": agent_pos[1], "direction": "north"})
+            self.assertFalse(pv.get("charted"), pv)
+            row = (pv.get("checks") or [{}])[0]
+            for field in (
+                "snapped_position", "bounding_box", "drop_position",
+                "would_drop_on", "pickup_position", "would_pickup_from",
+                "fluid_ports", "would_cover_resources",
+            ):
+                self.assertNotIn(field, row)
+            print("[live] (d) fogged single-point emits no world fields")
+
+            # (e) fluid entity: projected fluid_ports (amendment 4 — AC1).
+            pv = _call("place_preview", {
+                "name": "offshore-pump", "x": agent_pos[0] + 2.0,
+                "y": agent_pos[1] + 2.0, "direction": "north"})
+            self.assertTrue(pv.get("charted"), pv)
+            row = (pv.get("checks") or [{}])[0]
+            fports = row.get("fluid_ports")
+            self.assertIsInstance(fports, list, row)
+            self.assertTrue(fports, row)
+            snapped = row.get("snapped_position")
+            for port in fports:
+                self.assertIsInstance(port.get("box_index"), int, port)
+                ppos = port.get("position")
+                self.assertIsInstance(ppos, dict, port)
+                self.assertLess(abs(float(ppos["x"]) - float(snapped["x"])), 3.0, port)
+                self.assertLess(abs(float(ppos["y"]) - float(snapped["y"])), 3.0, port)
+            self.assertNotIn("would_cover_resources", row)
+            print("[live] (e) offshore-pump fluid_ports projected")
+
+            # (f) malformed cover_tile / drop_at -> bad arguments.
+            for bad in (
+                {"cover_tile": {"x": "nope", "y": 0.0}},
+                {"drop_at": {"x": 1.0}},
+            ):
+                res = session.request(
+                    "tools/call",
+                    {"name": "place_preview", "arguments": {
+                        "name": "stone-furnace", "x": agent_pos[0],
+                        "y": agent_pos[1], **bad}},
+                )["result"]
+                self.assertTrue(res.get("isError", False), res)
+                self.assertIn("bad arguments", res["content"][0]["text"])
+            print("[live] (f) malformed filters -> bad arguments")
+        finally:
+            for name, px, py in placed:
+                try:
+                    _destroy_nearby(name, px, py)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] enrichment teardown warn: {exc}")
+            session.close()
     def test_place_vacuums_ground_piles(self) -> None:
         """Live #598: successful place vacuums footprint piles; drill overlap still blocks."""
         import time
