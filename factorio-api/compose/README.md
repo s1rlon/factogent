@@ -21,12 +21,25 @@ Run **every** `docker compose` command (`up`, `down`, `logs`, `ps`, …) from th
 
 | Mount | Purpose |
 |---|---|
-| Named volume `factogent-data` → `/factorio/data` | `saves/agent.zip`, rendered `server-settings.json`, `rcon.password` (mode 600), console log |
-| Host `${RUN_DATA_DIR:-./run-data}` → `/factorio/run-data` (bind mount; optional `.env` knob — see `.env.example`) | `map-seed` sidecar the entrypoint writes at save create — **host-readable by design** so an MCP on the docker host reports it via `FACTOGENT_SEED_FILE` (#703). Survives `docker volume rm` — wipe parity below |
+| Named volume `factogent-data` → `/factorio/data` (`:ro` into `run-monitor`) | `saves/agent.zip`, rendered `server-settings.json`, `rcon.password` (mode 600), console log |
+| Host `${RUN_DATA_DIR:-./run-data}` → `/factorio/run-data` (bind mount, `:ro` into `run-monitor`; optional `.env` knob — see `.env.example`) | `map-seed` sidecar the entrypoint writes at save create — **host-readable by design** so the co-located `run-monitor` reports the true world seed via `FACTOGENT_SEED_FILE` (#703, #752). Survives `docker volume rm` — wipe parity below |
+| Named volume `run-monitor-state` → `/run-monitor-state` | Persistent `run-monitor-history.json` across restarts without writing into the checkout or `run-data` |
 | `../mod` → `/factorio/mods` (read-only) | `mod-list.json` + `factogent-api`; DLC mods come from the headless image |
 | `../map-gen-settings.dev.json` (read-only) | Peaceful map-gen + default **`seed` `1111111111`** (all-1s; coordinate-stable QA runs pin baseline `284042001` via `FACTOGENT_MAP_GEN_SEED`); used only when creating the save |
 
 Image build downloads the **public** headless tarball for `FACTORIO_VERSION` (default `2.1.25`, same URL as `.cursor/install.sh`). The binary is never committed.
+
+### Co-located `run-monitor` dashboard (#752)
+
+`docker compose up -d` also starts a read-only `run-monitor` service (`python:3.12-slim`, zero host-OS installs) alongside `factorio`. It mounts the five stdlib-only repo subdirs (`run-monitor/`, `factorio-mcp/`, `factorio-api/`, `goal-stack/`, `critic/`) read-only, connects to `factorio:27015` over the Compose bridge via `FACTOGENT_RCON_PASSWORD_FILE=/factorio/data/rcon.password`, and reads the LAN world's true seed from `FACTOGENT_SEED_FILE=/factorio/run-data/map-seed`.
+
+- **Default bind (`127.0.0.1:8765`):** safe by default (never publishes on `0.0.0.0`). View from an operator machine via SSH tunnel:
+  ```bash
+  ssh -L 8765:127.0.0.1:8765 <demo-host>
+  ```
+  Then open `http://127.0.0.1:8765`.
+- **Direct trusted-LAN browsing (optional):** set `RUN_MONITOR_BIND=<host-LAN-IP>` (matching `RCON_BIND`, never `0.0.0.0`) and optional `RUN_MONITOR_PORT=8765` in `.env`.
+- **Trace panel tradeoff:** `.cache/mcp-events.jsonl` lives on the dev box running `factorio-mcp`, not on `<demo-host>`, so the co-located monitor intentionally degrades gracefully (`trace.available: false`) while polling live Factorio state, milestones, and true seed.
 
 ### RCON password (out-of-band)
 

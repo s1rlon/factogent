@@ -18,5 +18,39 @@ services:
       - ../mod:/factorio/mods:ro
       - ../map-gen-settings.dev.json:/factorio/map-gen-settings.dev.json:ro
 
+  run-monitor:
+    image: python:3.12-slim
+    depends_on:
+      - factorio
+    restart: unless-stopped
+    working_dir: /app
+    command:
+      - python3
+      - /app/run-monitor/serve.py
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8765"
+      - --store
+      - /run-monitor-state/run-monitor-history.json
+    ports:
+      - "${RUN_MONITOR_BIND:-127.0.0.1}:${RUN_MONITOR_PORT:-8765}:8765/tcp"
+    environment:
+      FACTOGENT_RCON_HOST: factorio
+      FACTOGENT_RCON_PORT: "27015"
+      FACTOGENT_RCON_PASSWORD_FILE: /factorio/data/rcon.password
+      FACTOGENT_SEED_FILE: /factorio/run-data/map-seed
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../../run-monitor:/app/run-monitor:ro
+      - ../../factorio-mcp:/app/factorio-mcp:ro
+      - ../../factorio-api:/app/factorio-api:ro
+      - ../../goal-stack:/app/goal-stack:ro
+      - ../../critic:/app/critic:ro
+      - factogent-data:/factorio/data:ro
+      - ${RUN_DATA_DIR:-./run-data}:/factorio/run-data:ro
+      - run-monitor-state:/run-monitor-state
+
 volumes:
   factogent-data:
+  run-monitor-state:

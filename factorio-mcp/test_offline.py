@@ -500,6 +500,77 @@ class TestServer(unittest.TestCase):
             self.assertIsNone(payload["seed"])
             self.assertIsNone(payload["seed_source"])
 
+    def test_read_recorded_seed_remote_suppression(self) -> None:
+        """Remote host / FACTOGENT_DISABLE_LOCAL_SEED suppress cache (#752)."""
+        mod = load_server()
+        with tempfile.TemporaryDirectory() as td:
+            cache_dir = os.path.join(td, "cache")
+            os.makedirs(cache_dir)
+            cache_seed = os.path.join(cache_dir, "map-seed")
+            with open(cache_seed, "w", encoding="utf-8") as fh:
+                fh.write("1111111111\n")
+            explicit = os.path.join(td, "explicit-seed")
+            with open(explicit, "w", encoding="utf-8") as fh:
+                fh.write("424242\n")
+
+            base_env = {
+                "FACTOGENT_SEED_FILE": "",
+                "FACTOGENT_CACHE": cache_dir,
+                "FACTOGENT_DISABLE_LOCAL_SEED": "",
+                "FACTOGENT_RCON_HOST": "",
+            }
+
+            # Loopback / unset RCON host keeps default local cache behavior.
+            for host in ("", "127.0.0.1", "localhost", "LOCALHOST", "::1"):
+                env = {**base_env, "FACTOGENT_RCON_HOST": host}
+                with mock.patch.dict(os.environ, env, clear=False):
+                    payload = mod._ping_success_payload(None)
+                self.assertEqual(payload["seed"], 1111111111, f"host={host!r}")
+                self.assertEqual(payload["seed_source"], "launcher-recorded")
+
+            # Non-loopback RCON host suppresses local cache sidecar -> None.
+            for host in ("factorio", "demo.lan", "192.0.2.10"):
+                env = {**base_env, "FACTOGENT_RCON_HOST": host}
+                with mock.patch.dict(os.environ, env, clear=False):
+                    payload = mod._ping_success_payload(None)
+                self.assertIsNone(payload["seed"], f"host={host!r}")
+                self.assertIsNone(payload["seed_source"])
+
+            # FACTOGENT_DISABLE_LOCAL_SEED truthy suppresses even on 127.0.0.1.
+            for flag in ("1", "true", "YES", " True "):
+                env = {
+                    **base_env,
+                    "FACTOGENT_RCON_HOST": "127.0.0.1",
+                    "FACTOGENT_DISABLE_LOCAL_SEED": flag,
+                }
+                with mock.patch.dict(os.environ, env, clear=False):
+                    payload = mod._ping_success_payload(None)
+                self.assertIsNone(payload["seed"], f"flag={flag!r}")
+                self.assertIsNone(payload["seed_source"])
+
+            # Non-truthy flag values do not suppress loopback.
+            for flag in ("0", "false", "no", ""):
+                env = {
+                    **base_env,
+                    "FACTOGENT_RCON_HOST": "127.0.0.1",
+                    "FACTOGENT_DISABLE_LOCAL_SEED": flag,
+                }
+                with mock.patch.dict(os.environ, env, clear=False):
+                    payload = mod._ping_success_payload(None)
+                self.assertEqual(payload["seed"], 1111111111, f"flag={flag!r}")
+
+            # Explicit FACTOGENT_SEED_FILE wins over both remote host and flag.
+            env = {
+                **base_env,
+                "FACTOGENT_SEED_FILE": explicit,
+                "FACTOGENT_RCON_HOST": "factorio",
+                "FACTOGENT_DISABLE_LOCAL_SEED": "1",
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                payload = mod._ping_success_payload(None)
+            self.assertEqual(payload["seed"], 424242)
+            self.assertEqual(payload["seed_source"], "launcher-recorded")
+
     def test_missing_remote_maps_to_mod_too_old(self) -> None:
         """Unknown factogent.<fn> → loaded mod too old — missing <fn> (#266)."""
         mod = load_server()

@@ -59,21 +59,39 @@ def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
-def read_recorded_seed() -> int | None:
-    """Launcher-recorded map seed from the sidecar file (#703), or None.
+_LOOPBACK_HOSTS = frozenset({"", "127.0.0.1", "localhost", "::1"})
+_TRUTHY_ENV = frozenset({"1", "true", "yes"})
 
-    One rule: ``FACTOGENT_SEED_FILE`` wins; else ``${FACTOGENT_CACHE:-<repo>/.cache}/map-seed``
-    (the start-server.sh default path). Any OSError/ValueError (missing,
-    unreadable, malformed) → None — never invented, never console-read, never
-    an RCON touch. The sidecar records the seed of the **last create**; it is
-    provenance, not live game truth.
+
+def read_recorded_seed() -> int | None:
+    """Launcher-recorded map seed from the sidecar file (#703, #752), or None.
+
+    Precedence:
+    1. ``FACTOGENT_SEED_FILE`` (stripped, non-empty) always wins.
+    2. ``FACTOGENT_DISABLE_LOCAL_SEED`` truthy (``1``/``true``/``yes``) -> None.
+    3. Non-loopback ``FACTOGENT_RCON_HOST`` -> None (never report another
+       machine's local ``.cache/map-seed`` for a remote world).
+    4. ``${FACTOGENT_CACHE:-<repo>/.cache}/map-seed`` (local dev default).
+
+    Any OSError/ValueError (missing, unreadable, malformed) -> None -- never
+    invented, never console-read, never an RCON touch. The sidecar records
+    the seed of the **last create**; it is provenance, not live game truth.
     """
     override = os.environ.get("FACTOGENT_SEED_FILE", "").strip()
     if override:
         path = Path(override)
     else:
+        disabled = os.environ.get("FACTOGENT_DISABLE_LOCAL_SEED", "")
+        if disabled.strip().lower() in _TRUTHY_ENV:
+            return None
+        rcon_host = os.environ.get("FACTOGENT_RCON_HOST", "").strip().lower()
+        if rcon_host not in _LOOPBACK_HOSTS:
+            return None
         cache = os.environ.get("FACTOGENT_CACHE", "").strip()
-        base = Path(cache) if cache else Path(__file__).resolve().parent.parent / ".cache"
+        if cache:
+            base = Path(cache)
+        else:
+            base = Path(__file__).resolve().parent.parent / ".cache"
         path = base / "map-seed"
     try:
         return int(path.read_text(encoding="utf-8").strip())

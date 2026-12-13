@@ -12,7 +12,7 @@ Coordinator-only runbook for bringing up the right services, env flags, and moni
 | Session type | Factorio server | World baseline | Human monitor (`run-monitor/`) | MCP env | Who plays |
 |---|---|---|---|---|---|
 | **A. QA `milestone-run`** (local / Cloud) | Local `factorio-api/scripts/start-server.sh` (or in-VM localhost on Cloud) | **Fresh wipe mandatory** (default seed `1111111111`) unless mission explicitly reuses a save | **Start `run-monitor/serve.py`** (`--target <id>` or no flag for full ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | Coordinator-dispatched `qa` worker (Local Grok CLI / OpenCode `qa` / Cloud Grok) |
-| **B. Live observe / join-and-watch** | **Dedicated LAN Linux host via Docker Compose only** (`factorio-api/compose/`) — *never* LXC `start-server.sh` | Fresh volume wipe if clean baseline needed; else resume | **Start `run-monitor/serve.py`** pointed at LAN `FACTOGENT_RCON_HOST` | **`FACTOGENT_ANNOUNCE=1`** + **`FACTOGENT_TRACE_LOG=1`** | No-LLM demo script, local `qa`, or human-launched `player/` |
+| **B. Live observe / join-and-watch** | **Dedicated LAN Linux host via Docker Compose only** (`factorio-api/compose/`) — *never* LXC `start-server.sh` | Fresh volume wipe if clean baseline needed; else resume | **Co-located Compose `run-monitor`** (SSH tunnel or `RUN_MONITOR_BIND`; dev-box fallback uses `FACTOGENT_DISABLE_LOCAL_SEED=1`) | **`FACTOGENT_ANNOUNCE=1`** + **`FACTOGENT_TRACE_LOG=1`** | No-LLM demo script, local `qa`, or human-launched `player/` |
 | **C. QA `per-feature`** *(contrast)* | Local `start-server.sh` or in-VM Cloud | Fresh wipe unless mission opts into fixture save (fixture RCON OK) | Optional | `FACTOGENT_TRACE_LOG=1` optional | `qa` worker (mode `per-feature`) |
 
 ## Common preflight (both modes)
@@ -142,28 +142,31 @@ Remind the consultant if anything changed since last session:
 - Desktop `factogent-api` mod matches server `info.json` version (GitHub Releases zip or Windows `factorio-api/scripts/install-factogent-api-mod.cmd`).
 - Direct-connect to `<demo-host>:34197` on the consultant's own character (AI controls the orphan **Clanker** character; map chart tag `Clanker`).
 
-### 2b. Point MCP + run-monitor at the LAN stack (RCON forwarder)
+### 2b. Point MCP at the LAN stack (RCON forwarder) & verify co-located `run-monitor`
 
 The root `opencode.jsonc` is tracked and the LAN hostname/IP must never go into git, so the `factorio` MCP cannot be configured with the LAN RCON target. The standard path is the **demo-only forwarder** `.cache/rcon-forward.py` (gitignored; forwards `127.0.0.1:27015` → `FACTOGENT_RCON_TARGET`, default the LAN host's published RCON):
 
 1. **Fresh LAN world:** save-only wipe per ai-memory `procedures/lan-compose-fresh-save-wipe.md` (keeps `rcon.password` + `server-settings.json` in the volume; do NOT `docker volume rm` — the entrypoint rotates the password and silently breaks MCP auth).
-2. **Sync the password out-of-band** to the dev box: on the LAN host `docker compose exec -T factorio cat /factorio/data/rcon.password` → dev-box `.cache/rcon.password` (mode 600). MCP, `run-monitor/`, and `rcon_client.py` all read that file by default; never print it.
+2. **Sync the password out-of-band** to the dev box: on the LAN host `docker compose exec -T factorio cat /factorio/data/rcon.password` → dev-box `.cache/rcon.password` (mode 600). MCP and `rcon_client.py` read that file by default; never print it.
 3. **Start the forwarder** (port 27015 must be free — stop any local `start-server.sh` first): `setsid nohup python3 .cache/rcon-forward.py &`.
 4. **Respawn the MCP** per §4b (API disconnect/connect) so the child reconnects via the forwarder and reloads the checkout's code.
-5. **run-monitor needs no env** on this path — it defaults to `127.0.0.1` through the forwarder: `python3 run-monitor/serve.py --target <milestone-id>`. (§3's explicit `FACTOGENT_RCON_*` env remains the direct-LAN path from an operator machine.)
-6. **Verify:** `factorio_ping` → `mcp_version`/`mod_version` match the checkout pins; run-monitor `/api/snapshot` reports `ACTIVE`. Note: on the forwarder path `seed_source` reflects the dev-box-local seed sidecar (the last locally-created save), **not** the LAN world — not a LAN-world check.
+5. **Human dashboard (`run-monitor`):** **prefer the co-located Compose `run-monitor` service (§3)** — it already runs on `<demo-host>` alongside `factorio` and reports the LAN world's **true seed** via `FACTOGENT_SEED_FILE`. Only if you need a dev-box fallback through the `127.0.0.1` forwarder (e.g. to inspect live `.cache/mcp-events.jsonl` trace alongside RCON), launch with `FACTOGENT_DISABLE_LOCAL_SEED=1`:
+   ```bash
+   FACTOGENT_DISABLE_LOCAL_SEED=1 python3 run-monitor/serve.py --target <milestone-id>
+   ```
+   That suppresses the dev box's local `.cache/map-seed` so `seed` stays honestly `null` instead of showing a stale local save's seed.
+6. **Verify:** `factorio_ping` → `mcp_version`/`mod_version` match the checkout pins; co-located `run-monitor` `/api/snapshot` reports `ACTIVE`, the LAN world's true `connection.seed` (`seed_source: "launcher-recorded"`), and `trace.available: false`.
 
-### 3. Start human run monitor against the LAN server
-From the operator machine that can reach `RCON_BIND:RCON_PORT`:
+### 3. Open the co-located `run-monitor` dashboard (canonical LAN path)
+`docker compose up -d` in `factorio-api/compose/` starts `run-monitor` alongside `factorio` (zero host-OS installs; reads `/factorio/data/rcon.password` and `/factorio/run-data/map-seed` read-only). `.cache/mcp-events.jsonl` stays on the dev box — do **not** ship or sync it to `<demo-host>` (`trace.available: false` is expected and graceful).
 
-```bash
-FACTOGENT_RCON_HOST=<demo-host> \
-FACTOGENT_RCON_PORT=27015 \
-FACTOGENT_RCON_PASSWORD=<LAN-private-secret> \
-python3 run-monitor/serve.py [--target <milestone-id>]
-```
-
-Share the local dashboard URL (`http://127.0.0.1:8765`).
+- **Default (`RUN_MONITOR_BIND=127.0.0.1`):** tunnel from the operator machine:
+  ```bash
+  ssh -L 8765:127.0.0.1:8765 <demo-host>
+  ```
+  Share `http://127.0.0.1:8765`.
+- **Direct trusted-LAN browse:** if `.env` on `<demo-host>` sets `RUN_MONITOR_BIND=<host-LAN-IP>`, share `http://<demo-host>:8765`.
+- **Direct-LAN dev-box fallback (optional):** running `run-monitor/serve.py` remotely with `FACTOGENT_RCON_HOST=<demo-host>` automatically suppresses the dev box's local `.cache/map-seed` (`seed: null`) unless `FACTOGENT_SEED_FILE` is explicitly provided.
 
 ### 4. Start the live actor (with chat + trace enabled)
 Ensure **`FACTOGENT_ANNOUNCE=1`** (in-game `[factogent] …` write-tool stream) and **`FACTOGENT_TRACE_LOG=1`** (dashboard live tool feed):
