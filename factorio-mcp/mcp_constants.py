@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.71"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.72"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -40,8 +40,8 @@ PLACE_DIRECTION_NAMES = (
 )
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
-    "get_entity_inventory, observe_counts, observe, inspect_terrain, find_nearest, "
-    "place_preview, get_craft_queue, get_research, get_item, "
+    "get_entity_inventory, observe_counts, observe, observe_map, inspect_terrain, "
+    "find_nearest, place_preview, get_craft_queue, get_research, get_item, "
     "get_production_stats) and "
     "write (place, insert, take, mine, pickup_items, craft, set_research, set_recipe, "
     "rotate, flip, move, chat) on "
@@ -112,7 +112,10 @@ SERVER_INSTRUCTIONS = (
     "health/belt_contents/fluid levels/ground piles/moving enemies/status_counts; "
     "visible 5x5 character window or live engine vision returns full live detail). "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
-    "until has_more and resource_has_more are false for positions/ghosts. "
+    "until has_more and resource_has_more are false for positions/ghosts; "
+    "use observe_map for a compact 2D charted ASCII tile grid (default r=10, max 16) "
+    "with aligned x/y rulers, footprints, directional arrows, @@ agent, oo uncovered "
+    "drill drops, ?? fog, and capped legend. "
     "Read live production/consumption throughput (science/sec, item rates + "
     "totals) with get_production_stats (window 5s/1m/10m/1h; surface 'all' "
     "default; name/type/prefix filters; explicit name always returns the "
@@ -145,6 +148,7 @@ ACTION_TOOLS = frozenset(
     {
         "observe",
         "observe_counts",
+        "observe_map",
         "inspect_terrain",
         "find_nearest",
         "place_preview",
@@ -974,6 +978,52 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["x", "y"],
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "observe_map",
+        "description": (
+            "Render a compact 2D charted-only ASCII tile map (2 chars/tile, 1 space "
+            "between columns) with aligned x/y coordinate rulers, terrain/ore/obstacle "
+            "layers, multi-tile entity footprints, directional arrows (B/U/I + ^>v<), "
+            "@@ agent marker, uncovered drill drop tiles (oo), and capped legend "
+            "(LEGEND_CAP=60). Enforces #66 3-tier FoW: uncharted -> ??; charted fog "
+            "-> static terrain/ore/buildings only (hides ** piles, moving enemies, "
+            "live status/drop_target; marks visibility='charted'); visible -> full "
+            "live detail. Omit both x and y to center on the agent character. "
+            "Default radius 10 (21x21), min 1, clamped max 16 (33x33)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {
+                    "type": "number",
+                    "description": (
+                        "Optional center x coordinate (provide both x and y, or omit "
+                        "both to center on the agent character)."
+                    ),
+                },
+                "y": {
+                    "type": "number",
+                    "description": (
+                        "Optional center y coordinate (provide both x and y, or omit "
+                        "both to center on the agent character)."
+                    ),
+                },
+                "radius": {
+                    "type": "number",
+                    "description": (
+                        "Half-width in tiles (default 10 -> 21x21, min 1, max 16 -> "
+                        "33x33)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
     },
     {
         "name": "inspect_terrain",

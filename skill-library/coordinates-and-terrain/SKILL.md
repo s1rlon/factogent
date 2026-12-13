@@ -125,7 +125,7 @@ Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor pain
 
 ### Compose for place / move / observe
 
-1. **Read** — `get_state` (agent position / surface) → `get_item` footprint → `inspect_terrain` / `place_preview` (charted) → `observe` for live entities/ports (walk into the 5×5 window when `visibility: "charted"` hides live status/belts/piles).
+1. **Read** — `get_state` (agent position / surface) → **`observe_map`** (compact 2D charted ASCII grid with aligned `x`/`y` rulers, terrain/water `~~`/cliffs `##`/ore edges, multi-tile footprints, `@@` agent, uncovered `oo` drill drops, and `??` fog; omit `x`/`y` to center on the character; default `radius=10`, max `16`) alongside **`inspect_terrain`** / **`place_preview`** (charted) and **`get_item`** footprint → **`observe`** for full entity/port fields (walk into the 5×5 window when `visibility: "charted"` hides live status/belts/piles/`oo`).
 2. **Move** — standable charted goal **≥1** away when displacement is the intent → `move` → poll position (≈9 tiles/s base; path/exo modifiers above). Sub-1 aims may sync `arrived`/`already_there` with no motion.
 3. **Place** — stand off the footprint, within **build distance ≈10** → `place` with **center** aim (odd prefer `.5`, even prefer integer) → re-`observe` snapped `position`, `direction`/`mirroring`, ports, footprint tiles from that center. Successful **`place`** vacuums loose piles inside the new footprint into **main**; use **`pickup_items`** for piles outside the stamp or leftovers.
 4. **Mine / interact** — resources / trees / rocks within **≈2.7**; piles / buildings / `set_recipe` / insert-take within **≈10** (table above). Poll machines with remote **`get_entity_inventory`** when live-visible.

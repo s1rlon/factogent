@@ -103,6 +103,7 @@ Canonical staging bodies:
 - [`staging-cliff-visibility.md`](staging-cliff-visibility.md) → ingest as `decisions/cliff-visibility.md` (FoW-gated cliff entities on `inspect_terrain` / observe `type=cliff`; #630 visibility half / [#637](https://github.com/s1rlon/factogent/pull/637)).
 - [`staging-cliff-pocket-escape.md`](staging-cliff-pocket-escape.md) → ingest as `decisions/cliff-pocket-escape.md` (`unreachable (cliffs)` + one bounded walk escape; no travel teleport; #630 escape half).
 - [`staging-move-stop-reasons.md`](staging-move-stop-reasons.md) → ingest as `decisions/move-stop-reasons.md` (stuck-gate names `stuck (tree|rock|cliffs|<name>)`; not a walk-speed bug; #642).
+- [`staging-observe-map.md`](staging-observe-map.md) → ingest as `decisions/observe-map-ascii-grid.md` (compact 2D charted ASCII tile map tool `observe_map` with rulers, arrows, `oo` drill drops, 3-tier FoW, and capped legend; #734).
 
 ### PM detect / backport checklist
 
