@@ -276,7 +276,7 @@ Record every checklist row on the **new** run page ([template](#ai-memory-run-pa
 |---|---|
 | **Scope** | workspace `qa`, project `session1` |
 | **Path** | `friction/<issue-number>-<short-slug>.md` (prefer Issue # after create; if Issue create failed, use `friction/YYYY-MM-DDThhmmZ-<short-slug>.md`) |
-| **Write** | `memory_write_page` with `create_only: true` when first filing |
+| **Write** | `memory_write_page` when first filing — **no `create_only`** (harness mangles booleans, [#688](https://github.com/s1rlon/factogent/issues/688), [docs](../docs/ai-memory-boolean-args.md)); confirm the path is fresh first (`memory_read_page` → not found), then plain write |
 | **Kind (optional)** | `qa-friction` |
 | **When** | Same moment as mid-run Issue create (milestone-run); skip if `memory_*` unreachable (Issue + handoff still required) |
 
@@ -315,7 +315,7 @@ iron-ore-in-hand-or-sight	2026-12-11T12:08:40Z	455	critic-check pass; find_neare
 |---|---|
 | **Scope** | workspace `qa`, project `session1` (never delivery `default`/`factogent`, never `player`/`session1`) |
 | **Path** | `milestone-runs/YYYY-MM-DDThhmmZ-<target-milestone-id>.md` |
-| **Write** | `memory_write_page` with `create_only: true` (one page per run; do not overwrite prior runs) |
+| **Write** | `memory_write_page` plain — **no `create_only`** (harness mangles booleans, [#688](https://github.com/s1rlon/factogent/issues/688), [docs](../docs/ai-memory-boolean-args.md)); timestamped run paths make collisions unlikely; verify before overwriting a prior run |
 | **Kind (optional)** | `milestone-run` |
 | **Abstract (optional)** | one-line outcome + wall time for list/search snips |
 
