@@ -603,6 +603,70 @@ class ParseTests(unittest.TestCase):
         with self.assertRaises(WorldStateError):
             observation_from_result(bad)
 
+    def test_parse_recipe_unit_number_optional(self) -> None:
+        """Optional #505 unit_number + recipe rows (sparse; None when absent)."""
+        payload = _canned_observe(with_resources=False)
+        payload["entities"] = [
+            {
+                "name": "assembling-machine-1",
+                "type": "assembling-machine",
+                "position": {"x": 100.5, "y": 100.5},
+                "ghost": False,
+                "force": "player",
+                "unit_number": 42,
+                "recipe": "iron-gear-wheel",
+            },
+            {
+                "name": "tree-01",
+                "type": "tree",
+                "position": {"x": 102.5, "y": 100.5},
+                "ghost": False,
+                # Nil unit_number (tree) + unset recipe → both omitted.
+            },
+        ]
+        payload["matched"] = 2
+        payload["returned"] = 2
+        obs = observation_from_result(payload)
+        crafter = obs.entities[0]
+        self.assertEqual(crafter.unit_number, 42)
+        self.assertEqual(crafter.recipe, "iron-gear-wheel")
+        tree = obs.entities[1]
+        self.assertIsNone(tree.unit_number)
+        self.assertIsNone(tree.recipe)
+        # Legacy rows without the fields still parse (back-compat).
+        legacy = observation_from_result(_canned_observe(with_resources=False))
+        self.assertIsNone(legacy.entities[2].unit_number)
+        self.assertIsNone(legacy.entities[2].recipe)
+        # Non-string recipe / negative unit_number rejected.
+        bad = _canned_observe(with_resources=False)
+        bad["entities"] = [
+            {
+                "name": "stone-furnace",
+                "type": "furnace",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+                "recipe": 123,
+            }
+        ]
+        bad["matched"] = 1
+        bad["returned"] = 1
+        with self.assertRaises(WorldStateError):
+            observation_from_result(bad)
+        bad2 = _canned_observe(with_resources=False)
+        bad2["entities"] = [
+            {
+                "name": "stone-furnace",
+                "type": "furnace",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+                "unit_number": -1,
+            }
+        ]
+        bad2["matched"] = 1
+        bad2["returned"] = 1
+        with self.assertRaises(WorldStateError):
+            observation_from_result(bad2)
+
     def test_reject_counts_on_detail(self) -> None:
         payload = _canned_observe()
         payload["counts"] = {"tree-01": 1}

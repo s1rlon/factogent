@@ -39,7 +39,7 @@ Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.
 | `out of range` | **`move`** within build ≈10 (off the pad); retry place. After place, **`set_recipe`** / insert also need reach ≈10 |
 | `missing items` | Craft the machine first; never invent the item |
 
-No same-tick assumptions. Recipe config is **`set_recipe`** after place (not part of this skill). Do **not** add sibling skills per assembler tier.
+No same-tick assumptions. Recipe config is **`set_recipe`** after place (not part of this skill). To **verify** a configured recipe, **`observe`** the machine — entity rows now carry **`recipe`** (current recipe; charted fog: player-force crafters/ghosts only) plus **`unit_number`** identity, so no `set_recipe` re-call is needed to confirm what a machine is set to (#505). Do **not** add sibling skills per assembler tier.
 
 ## Memory
 
