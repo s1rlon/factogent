@@ -66,7 +66,9 @@ function prototype_stats.machine_stats(eproto)
   local stats = {}
   local emitted = 0
 
-  -- Crafting machines (furnaces / assemblers / labs / biochambers …).
+  -- Crafting machines (furnaces / assemblers / biochambers …). Labs expose
+  -- get_researching_speed() instead (no get_crafting_speed in 2.1 docs), but
+  -- still pick up max_energy_usage_w / module_slots from the sections below.
   local crafting_speed = positive(read(function()
     return eproto.get_crafting_speed()
   end))
@@ -105,7 +107,7 @@ function prototype_stats.machine_stats(eproto)
     end
   end
 
-  -- Belts / splitters / undergrounds / pipe-to-ground.
+  -- Belts / splitters / underground belts.
   local belt_speed = positive(read(function()
     return eproto.belt_speed
   end))
@@ -113,24 +115,23 @@ function prototype_stats.machine_stats(eproto)
     stats.belt_speed = belt_speed
     stats.belt_items_per_sec = belt_speed * BELT_ITEMS_PER_SEC_FACTOR
     emitted = emitted + 2
-    local underground = read(function()
-      return eproto.max_underground_distance
-    end)
-    if type(underground) == "number" and underground > 0 then
-      stats.max_underground_distance = underground
-      emitted = emitted + 1
-    end
   end
 
-  -- Pumps / offshore pumps: fluid per tick -> per second.
-  local pumping = positive(read(function()
-    return eproto.pumping_speed
-  end))
-  if not pumping then
-    pumping = positive(read(function()
-      return eproto.get_pumping_speed()
-    end))
+  -- Underground reach: underground belts AND pipe-to-ground (which has no
+  -- belt_speed — independent section so machine_stats never skips it).
+  local underground = read(function()
+    return eproto.max_underground_distance
+  end)
+  if type(underground) == "number" and underground > 0 then
+    stats.max_underground_distance = underground
+    emitted = emitted + 1
   end
+
+  -- Pumps / offshore pumps: fluid per tick -> per second. No pumping_speed
+  -- property in 2.1 (runtime-api.json verified) — get_pumping_speed() only.
+  local pumping = positive(read(function()
+    return eproto.get_pumping_speed()
+  end))
   if pumping then
     stats.pumping_speed_per_sec = pumping * TICKS_PER_SECOND
     emitted = emitted + 1

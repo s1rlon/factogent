@@ -6403,6 +6403,16 @@ class TestLive(unittest.TestCase):
                 float(belt_stats.get("belt_speed")), 0.03125, places=6
             )
 
+            # (d2) pipe-to-ground: underground reach WITHOUT belt_speed
+            # (independent max_underground_distance section — #790 review).
+            pipe = row_for("pipe-to-ground")
+            pipe_stats = pipe.get("machine_stats")
+            self.assertIsInstance(pipe_stats, dict, pipe)
+            self.assertGreater(
+                int(pipe_stats.get("max_underground_distance")), 0, pipe_stats
+            )
+            self.assertNotIn("belt_speed", pipe_stats, pipe_stats)
+
             # (e) module item specs: effects keep non-nil numeric keys.
             speed_mod = row_for("speed-module")
             self.assertEqual(speed_mod.get("type"), "module", speed_mod)
