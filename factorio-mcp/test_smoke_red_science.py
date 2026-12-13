@@ -212,12 +212,29 @@ class TestSmokeRedScienceOffline(unittest.TestCase):
 class TestSmokeRedScienceLive(unittest.TestCase):
     def test_live_smoke(self) -> None:
         session = McpSession()
+        summary: dict = {}
         try:
             session.initialize()
             session.notify("notifications/initialized")
             code, summary = smoke.run_vertical(session)
             print(f"\n[live-red-science] exit={code} summary={json.dumps(summary, sort_keys=True)}")
         finally:
+            # #791 cleanup: the plates step delegates to the burner smoke,
+            # which stamps drill+furnace on the shared iron patch and never
+            # recovers them — the debris blocks the next run's burner smoke
+            # (`occupied`) and #575-rejects mining under it. Recover, drop
+            # plates (next run's #225 asserts iron-plate==0), restore wood.
+            try:
+                from test_smoke_burner_plates import _recover_placed
+                from test_live import _drop_main_items, _restore_baseline_starters
+
+                for sub in summary.get("iron_plates") or []:
+                    if isinstance(sub, dict):
+                        _recover_placed(session, sub)
+                _drop_main_items({"iron-plate": 999})
+                _restore_baseline_starters()
+            except Exception as exc:  # noqa: BLE001 — best-effort cleanup
+                print(f"[live-red-science] cleanup warn: {exc}")
             session.close()
         self.assertIn(
             code,

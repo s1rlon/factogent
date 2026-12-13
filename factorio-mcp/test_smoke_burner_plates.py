@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import unittest
 from typing import Any
 
@@ -135,12 +136,11 @@ class TestSmokeBurnerPlatesOffline(unittest.TestCase):
                 _ok({"ok": True, "name": "burner-mining-drill", "position": {"x": 10.0, "y": 2.0}}),
                 _ok({"ok": True, "inventory": "fuel", "item": "wood", "count": 1}),
                 _ok(_entity("burner-mining-drill", 10.0, 2.0, fuel=[{"name": "wood", "count": 1}])),
-                *_move_pair(13.0, 2.0),
+                *_move_pair(15.0, 2.0),
                 _ok({"ok": True, "name": "stone-furnace", "position": {"x": 13.0, "y": 2.0}}),
                 _ok(after_place),
                 *_move_pair(13.0, 2.0),
                 _ok({"ok": True, "inventory": "fuel", "item": "wood", "count": 1}),
-                *_move_pair(13.0, 2.0),
                 _ok({"ok": True, "inventory": "input", "item": "iron-ore", "count": 5}),
                 _ok(
                     _entity(
@@ -212,10 +212,68 @@ class TestSmokeBurnerPlatesOffline(unittest.TestCase):
         self.assertEqual(summary["step"], "drill")
 
 
+def _recover_placed(session: Any, summary: dict[str, Any]) -> None:
+    """#791: pick the smoke's placed drill/furnace back up (best-effort).
+
+    The burner vertical stamps its drill+furnace on the nearest iron patch
+    and leaves them there. A drill on the patch blocks
+    ``test_mines_iron_via_mcp`` (#575 cover-reject on the shared patch) and
+    the next run's drill placement (occupied). ``mine`` on a building picks
+    it up (time-gated); walk beside each before mining. Never fails the
+    caller — a warning is enough; the post-restore below still runs.
+    """
+    for key, name in (("drill", smoke.DRILL), ("furnace", smoke.FURNACE)):
+        pos = summary.get(key) or {}
+        try:
+            x, y = float(pos.get("x")), float(pos.get("y"))
+        except (TypeError, ValueError):
+            continue
+        clear = smoke.STAND_CLEAR_DRILL if key == "drill" else smoke.STAND_CLEAR_FURNACE
+        try:
+            # Stand clear of the footprint: a point ON the boundary (old
+            # x+1.5 for the 3×3 drill) is unreachable for the character, so
+            # `mine` was refused out-of-reach and the debris survived
+            # (observed live under #791 run A).
+            smoke.tool_call(session, "move", {"x": x + clear, "y": y})
+            for _ in range(40):
+                time.sleep(0.5)
+                st = json.loads(smoke.tool_text(smoke.tool_call(session, "get_state", {})))
+                if not (st.get("agent") or {}).get("moving"):
+                    break
+            result = smoke.tool_call(session, "mine", {"x": x, "y": y, "name": name})
+            if result.get("isError"):
+                print(f"[live-burner] recover {key} warn: {smoke.tool_text(result)}")
+            for _ in range(40):
+                time.sleep(1.0)
+                st = json.loads(smoke.tool_text(smoke.tool_call(session, "get_state", {})))
+                if not (st.get("agent") or {}).get("mining"):
+                    break
+        except Exception as exc:  # noqa: BLE001 — best-effort cleanup
+            print(f"[live-burner] recover {key} warn: {exc}")
+
+
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
 class TestSmokeBurnerPlatesLive(unittest.TestCase):
     def test_burner_plates_via_mcp(self) -> None:
+        # #791 self-heal (pre): the once-per-save grant (#225 flag) cannot
+        # re-fire, and suite tests between a body recreate and the next
+        # restore consume the baseline — this smoke itself consumes
+        # drill+furnace+2 fuel on success, so every reused-save run starts
+        # depleted. Top the baseline up idempotently first; ``wood_target=2``
+        # covers the drill **and** furnace fuel (the smoke picks fuel twice
+        # from main).
+        #
+        # #791 self-heal (post, finally): recover the placed drill/furnace
+        # off the shared patch (mine returns the furnace's smelted contents
+        # to main, so recover first), drop plates (the next run's #225
+        # asserts iron-plate==0 exactly), then restore the exact #338
+        # baseline — the smoke spends 2 wood, more than the baseline grants,
+        # and the next run's #225 asserts wood==1 exactly.
+        from test_live import _drop_main_items, _restore_baseline_starters
+
+        _restore_baseline_starters(wood_target=2)
         session = McpSession()
+        summary: dict[str, Any] = {}
         try:
             session.initialize()
             session.notify("notifications/initialized")
@@ -224,6 +282,13 @@ class TestSmokeBurnerPlatesLive(unittest.TestCase):
             self.assertEqual(code, smoke.EXIT_OK, f"expected plates via MCP; got {code} {summary}")
             self.assertGreaterEqual(summary.get("plates", 0), 1)
         finally:
+            # Recover BEFORE dropping plates: ``mine`` on the furnace returns
+            # its inventory contents to main, and the furnace keeps smelting
+            # between take and pickup — dropping first left a plate behind
+            # (observed live under #791).
+            _recover_placed(session, summary)
+            _drop_main_items({"iron-plate": 999})
+            _restore_baseline_starters()
             session.close()
 
 
