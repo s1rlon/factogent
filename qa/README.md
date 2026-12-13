@@ -17,7 +17,7 @@ cd qa
 codex
 ```
 
-The repo must be trusted in Codex for its project-scoped MCP config to load. The root delivery coordinator has no Factorio MCP, and Codex subagents inherit the parent MCP setup, so launch this QA entrypoint directly. In Cloud, use only the VM’s localhost Factorio/RCON; never attach private LAN RCON. Codex does not load the existing OpenCode global ai-memory plugin; if unavailable, follow the git/Issue fallback and never tunnel Cloud to LAN memory.
+The repo must be trusted in Codex for its project-scoped MCP config to load. The root MCP is off in ordinary delivery sessions; when enabled for a local QA run, Codex subagents inherit it. The standalone `qa/` entrypoint is available when a separate session is preferred. In Cloud, use only the VM’s localhost Factorio/RCON; never attach private LAN RCON. Codex does not load the existing OpenCode global ai-memory plugin; if unavailable, follow the git/Issue fallback and never tunnel Cloud to LAN memory.
 
 **Coordinator-dispatched playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
 
