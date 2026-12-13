@@ -6456,7 +6456,7 @@ class TestLive(unittest.TestCase):
             self.assertTrue(agent_unit, "agent body did not respawn")
 
             for item, count in (
-                ("burner-mining-drill", 4), ("electric-mining-drill", 1),
+                ("burner-mining-drill", 5), ("electric-mining-drill", 1),
                 ("stone-furnace", 2), ("wooden-chest", 2), ("inserter", 2),
             ):
                 _insert_main_items(item, count)
@@ -6464,6 +6464,50 @@ class TestLive(unittest.TestCase):
             ore = _nearest_placeable_ore()
             if ore is None:
                 self.skipTest("no placeable ore near spawn (map-tolerant)")
+
+            # (b) cover_tile scan FIRST (needs one burner drill): a
+            # stone-furnace site catching the drill's projected drop tile
+            # (plan test 2). Runs before the 4-cardinal loop so the shared
+            # burner-drill stock is never exhausted mid-test.
+            ore_b = _nearest_placeable_ore(exclude=ore, min_dist=5.0) or ore
+            drill = _place("burner-mining-drill", "north", ore_b[0], ore_b[1])
+            if drill is None:
+                self.skipTest("could not place cover-test drill (map-tolerant)")
+            dp = drill.get("drop_position")
+            self.assertIsInstance(dp, dict, drill)
+            dtile = (math.floor(float(dp["x"])), math.floor(float(dp["y"])))
+            pv = _call("place_preview", {
+                "name": "stone-furnace",
+                "x": float(drill["position"]["x"]), "y": float(drill["position"]["y"]),
+                "radius": 3, "cover_tile": {"x": float(dp["x"]), "y": float(dp["y"])}})
+            valid = pv.get("valid") or []
+            self.assertTrue(valid, pv)
+            for r in valid:
+                bb = r.get("bounding_box")
+                self.assertIsInstance(bb, dict, r)
+                self.assertLess(float(bb["left_top"]["x"]), dtile[0] + 1)
+                self.assertGreater(float(bb["right_bottom"]["x"]), dtile[0])
+                self.assertLess(float(bb["left_top"]["y"]), dtile[1] + 1)
+                self.assertGreater(float(bb["right_bottom"]["y"]), dtile[1])
+            catch = next(
+                (r for r in valid
+                 if math.floor(float(r["x"])) == dtile[0]
+                 and math.floor(float(r["y"])) == dtile[1]),
+                None,
+            )
+            self.assertIsNotNone(catch, valid)
+            got = _place("stone-furnace", "north", float(catch["x"]), float(catch["y"]))
+            if got is None:
+                self.skipTest("could not place catch furnace (map-tolerant)")
+            self.assertEqual(
+                (math.floor(float(got["position"]["x"])),
+                 math.floor(float(got["position"]["y"]))),
+                dtile,
+                f"furnace misses drop tile: {got['position']} vs {dtile}",
+            )
+            _destroy("stone-furnace", got)
+            _destroy("burner-mining-drill", drill)
+            print(f"[live] (b) cover_tile furnace catch on drop tile {dtile}")
 
             # (a) burner drill (2x2 even): all four cardinals — preview
             # snapped_position / drop_position equal placed geometry.
@@ -6547,52 +6591,18 @@ class TestLive(unittest.TestCase):
                 self.assertIsInstance(row.get("bounding_box"), dict, row)
                 print("[live] (a3) empty ground omits would_cover_resources")
 
-            # (b) cover_tile scan: stone-furnace site catching the drill's
-            # projected drop tile (plan test 2).
-            ore_b = _nearest_placeable_ore(exclude=ore, min_dist=5.0) or ore
-            drill = _place("burner-mining-drill", "north", ore_b[0], ore_b[1])
-            if drill is None:
-                self.skipTest("could not place cover-test drill (map-tolerant)")
-            dp = drill.get("drop_position")
-            self.assertIsInstance(dp, dict, drill)
-            dtile = (math.floor(float(dp["x"])), math.floor(float(dp["y"])))
-            pv = _call("place_preview", {
-                "name": "stone-furnace",
-                "x": float(drill["position"]["x"]), "y": float(drill["position"]["y"]),
-                "radius": 3, "cover_tile": {"x": float(dp["x"]), "y": float(dp["y"])}})
-            valid = pv.get("valid") or []
-            self.assertTrue(valid, pv)
-            for r in valid:
-                bb = r.get("bounding_box")
-                self.assertIsInstance(bb, dict, r)
-                self.assertLess(float(bb["left_top"]["x"]), dtile[0] + 1)
-                self.assertGreater(float(bb["right_bottom"]["x"]), dtile[0])
-                self.assertLess(float(bb["left_top"]["y"]), dtile[1] + 1)
-                self.assertGreater(float(bb["right_bottom"]["y"]), dtile[1])
-            catch = next(
-                (r for r in valid
-                 if math.floor(float(r["x"])) == dtile[0]
-                 and math.floor(float(r["y"])) == dtile[1]),
-                None,
-            )
-            self.assertIsNotNone(catch, valid)
-            got = _place("stone-furnace", "north", float(catch["x"]), float(catch["y"]))
-            if got is None:
-                self.skipTest("could not place catch furnace (map-tolerant)")
-            self.assertEqual(
-                (math.floor(float(got["position"]["x"])),
-                 math.floor(float(got["position"]["y"]))),
-                dtile,
-                f"furnace misses drop tile: {got['position']} vs {dtile}",
-            )
-            _destroy("stone-furnace", got)
-            _destroy("burner-mining-drill", drill)
-            print(f"[live] (b) cover_tile furnace catch on drop tile {dtile}")
-
             # (c) drop_at scan: inserter sites dropping onto a pre-placed
-            # chest; would_drop_on names the chest (plan test 3).
+            # chest; would_drop_on names the chest (plan test 3). Spiral
+            # outward for a clear tile; fall back to clearing one tree/rock
+            # tile (QA seed world — no fixture preservation needed).
             chest_xy = None
-            for dx, dy in ((3, 0), (-3, 0), (0, 3), (0, -3)):
+            offsets = [(dx, dy) for r in range(2, 9)
+                       for dx in range(-r, r + 1)
+                       for dy in (-r, r)] + \
+                      [(dx, dy) for r in range(2, 9)
+                       for dy in range(-r, r + 1)
+                       for dx in (-r, r)]
+            for dx, dy in offsets:
                 cx, cy = agent_pos[0] + dx, agent_pos[1] + dy
                 lua = (
                     "local s=game.surfaces['nauvis'] or game.surfaces[1];"
@@ -6605,6 +6615,14 @@ class TestLive(unittest.TestCase):
                 if _rcon_exec(f"/silent-command {lua}").strip() == "0":
                     chest_xy = (cx, cy)
                     break
+            if chest_xy is None and offsets:
+                cx, cy = agent_pos[0] + offsets[0][0], agent_pos[1] + offsets[0][1]
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or "
+                    f"game.surfaces[1];for _,e in pairs(s.find_entities_filtered{{position={{x={cx},y={cy}}}}}) do "
+                    "if e.valid and e.name~='character' then e.destroy() end end"
+                )
+                chest_xy = (cx, cy)
             if chest_xy is None:
                 print("[live] (c) no clear chest tile found (skip drop_at)")
             else:

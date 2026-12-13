@@ -152,9 +152,29 @@ function placeable_orientation.entity_boxes(eproto, direction_name)
   return collision, selection
 end
 
+--- Engine offset quantization (#733): Factorio truncates prototype port
+--- offset components toward zero to a 1/256 grid when computing drop /
+--- pickup positions (live-verified 2.1.25: 0.35→89/256, 1.3→332/256,
+--- 1.85→473/256, 1.2→307/256; placed drop_position matches to the last
+--- bit). Projected ports must mirror it or exact-equality assertions drift.
+local function engine_offset(v)
+  if not v then
+    return nil
+  end
+  local function q(n)
+    if type(n) ~= "number" then
+      return n
+    end
+    local s = n < 0 and -1 or 1
+    return s * math.floor(math.abs(n) * 256) / 256
+  end
+  return { x = q(v.x), y = q(v.y) }
+end
+
 --- North-facing output-drop offset for MiningDrill (#733).
 --- `vector_to_place_result` is a Vector (may expose [1]/[2]); nil for other
---- prototypes or on read error (pcall-guarded).
+--- prototypes or on read error (pcall-guarded). Quantized to the engine's
+--- 1/256 grid (engine_offset).
 function placeable_orientation.drill_drop_offset(eproto)
   if not eproto then
     return nil
@@ -165,7 +185,8 @@ function placeable_orientation.drill_drop_offset(eproto)
   if not ok then
     return nil
   end
-  return map_xy(v)
+  local m = map_xy(v)
+  return m and engine_offset(m) or nil
 end
 
 --- Grid-snap a request position to the entity's build centre (#733).
@@ -467,7 +488,9 @@ local function build_inserter(eproto)
   if not p or not d then
     return nil
   end
-  return { pickup = p, drop = d }
+  -- Engine quantizes inserter port offsets to 1/256 toward zero (#733):
+  -- placed drop_position = position + q(inserter_drop_position) rotated.
+  return { pickup = engine_offset(p), drop = engine_offset(d) }
 end
 
 local function build_belt(eproto)
