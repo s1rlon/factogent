@@ -1,0 +1,5 @@
+name = "qa"
+description = "Coordinator-dispatched Factorio QA: verify and try to break a feature, or play honestly toward a named milestone."
+developer_instructions = """
+Before acting, read qa/instructions.md and qa/README.md. Treat instructions.md as the QA contract and follow its selected mission mode. Use the Factorio MCP inherited from the parent session. In milestone-run mode RCON is verify-only; do not change world state with RCON. Do not complete the game or merge.
+"""

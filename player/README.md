@@ -1,5 +1,18 @@
 # player
 
+## Codex CLI session
+
+Codex uses [`AGENTS.md`](AGENTS.md) to load the existing [`instructions.md`](instructions.md) contract, starts Factorio MCP from [`.codex/config.toml`](.codex/config.toml), and discovers the shared skills through [`../.agents/skills`](../.agents/skills) → `skill-library/`. It does not create another copy of the skills.
+
+Start the local Factorio server using the steps below, then launch Codex from this directory:
+
+```bash
+cd player
+codex
+```
+
+The repo must be trusted in Codex for its project-scoped MCP config to load. Codex does not load the existing OpenCode global ai-memory plugin; add a local ai-memory MCP connection to the operator’s Codex config if play memory is needed. Never commit the memory URL/token or connect Cloud sessions to the LAN memory server.
+
 Workspace for the AI that **plays** Factorio (completion harness). **Instructions + local MCP-client config only — no code.**
 
 **Local only.** Play sessions run against private RCON on localhost/LAN. Cloud delivery agents never play and never get the Factorio MCP.

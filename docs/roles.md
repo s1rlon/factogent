@@ -6,6 +6,8 @@ Every agent session for a named role **must load that role’s contract first** 
 
 **OpenCode:** for the root coordinator, **spawn role = launch the registered subagent** (`.opencode/agents/<id>.md` + root [`../opencode.jsonc`](../opencode.jsonc) allowlist). Agent files are thin wrappers (description + permissions + “load contract first”) — **contracts are not duplicated** there. See [`workflow.md`](workflow.md#opencode-spawn-role--launch-registered-subagent).
 
+**Codex CLI:** root `.codex/agents/*.toml` registers the delivery roles and `qa` as custom agents; each wrapper points to the same role contract above. Project Codex config caps delegation at one subagent at a time. The root Factorio MCP entry is disabled by default; enable it only for local QA coordinator sessions (`codex -c mcp_servers.factorio.enabled=true`) so the spawned `qa` agent inherits it. `player/` and `qa/` also have dedicated entrypoint configs. Existing skills are shared through the root `.agents/skills` symlink to `skill-library/`.
+
 ## Quick map
 
 | Role | Contract | OpenCode subagent | Does | Does not |
@@ -115,6 +117,13 @@ qa/instructions.md           # qa playtest (allowlist: qa/opencode.jsonc)
 player/instructions.md       # human primary play harness
 .opencode/agents/*.md        # OpenCode subagent wrappers (not contract SoT)
 opencode.jsonc               # root coordinator subagent allowlist
+.codex/config.toml           # Codex CLI project config and delegation settings
+.codex/agents/*.toml         # Codex CLI custom delivery-role wrappers
+.agents/skills               # symlink to skill-library/; no duplicate skill files
+player/AGENTS.md             # Codex player entrypoint; loads player/instructions.md
+player/.codex/config.toml    # player-local Factorio MCP
+qa/AGENTS.md                 # Codex QA entrypoint; loads qa/instructions.md
+qa/.codex/config.toml        # QA-local Factorio MCP
 docs/workflow.md             # loop + invariants (auditable)
 docs/roles.md                # this index
 ```
