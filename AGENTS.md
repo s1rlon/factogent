@@ -32,6 +32,7 @@ An AI that plays Factorio. Started 2026-12-07.
 - **Subagents are first-class.** The PM should create as many subagents as useful to research, build, test, and review toward the north star. Parallelize freely; consolidate decisions back into ai-memory and this file.
 - **No PII in the repo or outbound requests.** Do not commit names, emails, home paths that identify a person, phone numbers, account IDs, or similar personal data. When calling external APIs, web search, LLMs, or third-party services, scrub PII from prompts, URLs, logs, and payloads — use role labels (`consultant`, `operator`) and generic paths. Secrets stay out of git (and out of outbound prompts) the same way.
 - ai-memory scope: `default` / `factogent`, pinned in `.ai-memory.toml`; separate from the parent `/code` checkout scope (`default` / `code`). Run agent sessions from this directory so hooks/MCP land in the right scope.
+- **Never pass boolean arguments to `ai-memory_*` MCP tools** — OpenCode's arg pipeline corrupts them (`true` → `"True"`, #688 / anomalyco/opencode#70561). Two-step pattern in [`docs/ai-memory-boolean-args.md`](docs/ai-memory-boolean-args.md).
 
 ## Project layout
 
