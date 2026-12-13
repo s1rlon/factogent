@@ -1,5 +1,7 @@
 # Staging: script-placed entity links — #732 live-run decision
 
+**Status: INGESTED 2026-12-13** → ai-memory `decisions/script-placed-entity-links.md` (delivery scope). Safe to delete in a later docs PR; body preserved there as the record.
+
 **Intended ai-memory path:** `decisions/script-placed-entity-links.md` (new page; complements the
 `decisions/observe-live-port-targets.md` ingest target of [`staging-live-port-targets.md`](staging-live-port-targets.md)).
 **Origin:** plan amendment for [#732](https://github.com/s1rlon/factogent/issues/732) — PR [#758](https://github.com/s1rlon/factogent/pull/758)

@@ -1,5 +1,7 @@
 # Staging: place_preview snapped bounds, projected ports, cover_tile/drop_at filters — #733 decisions
 
+**Status: INGESTED 2026-12-13** → ai-memory `decisions/place-preview-ports-filters.md` (delivery scope). Safe to delete in a later docs PR; body preserved there as the record.
+
 **Intended ai-memory path:** `decisions/place-preview-ports-filters.md` (new page; complements
 `decisions/observe-live-port-targets.md`, `decisions/script-placed-entity-links.md`).
 **Origin:** plan [#733](https://github.com/s1rlon/factogent/issues/733) — plan PR
