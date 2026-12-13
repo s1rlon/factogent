@@ -145,7 +145,9 @@ def load_password(path: Path | None) -> str:
     if env := os.environ.get("FACTOGENT_RCON_PASSWORD"):
         LOG.debug("password source: FACTOGENT_RCON_PASSWORD env")
         return env
-    if path is None:
+    if env_file := os.environ.get("FACTOGENT_RCON_PASSWORD_FILE", "").strip():
+        path = Path(env_file)
+    elif path is None:
         path = default_password_path()
     if not path.is_file():
         raise SystemExit(f"missing RCON password file: {path}")

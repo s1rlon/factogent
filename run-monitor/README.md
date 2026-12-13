@@ -66,6 +66,11 @@ Evaluated deterministically in `run-monitor/state.py`:
 - **Reloading an older save:** any strict backward tick drop (`tick < max_tick`) archives the prior run and starts a fresh run entry; no data is lost because the prior run stays in `runs`.
 - **Fast read-only polling (`entity_inventories` caveat):** v0 `collector.py` intentionally sticks to the 5 fast read-only calls (`get_state`, `get_inventory`, `get_research`, `observe`, `observe_counts`) so background polling stays lightweight and never stalls Factorio ticks. Because `critic/automation.py:check_steel_smelting_online` requires `steel_output >= 1` from `entity_inventories` (and `robotics-online` also inspects `entity_inventories` when construction robots only sit inside a roboport/chest rather than in-world), those two checks will not report passing from the 5 fast reads alone until a follow-up adds targeted `get_entity_inventory` enrichment.
 
+## LAN Compose deployment & remote seed honesty (#752)
+
+- **Co-located LAN Compose (canonical for join-and-watch):** `factorio-api/compose/docker-compose.yml` runs `run-monitor` alongside `factorio` using `python:3.12-slim` (zero LAN host-OS installs), reading `FACTOGENT_RCON_PASSWORD_FILE=/factorio/data/rcon.password` and `FACTOGENT_SEED_FILE=/factorio/run-data/map-seed` read-only so `connection.seed` reports the LAN world's **true seed**. Because `.cache/mcp-events.jsonl` stays on the dev box running `factorio-mcp`, the co-located monitor degrades gracefully (`trace.available: false`). See [`factorio-api/compose/README.md`](../factorio-api/compose/README.md).
+- **Remote dev-box fallback (honest unknown seed):** when `serve.py` runs on a dev box against a remote Factorio instance without `FACTOGENT_SEED_FILE`, `read_recorded_seed()` automatically suppresses the dev box's local `.cache/map-seed` whenever `FACTOGENT_RCON_HOST` is non-loopback (`seed: null`). When connecting through a local `127.0.0.1` RCON forwarder, pass `FACTOGENT_DISABLE_LOCAL_SEED=1` so the dev box's local sidecar is never reported for the LAN world.
+
 ## Security & isolation
 
 - **Strictly read-only:** serves `GET`/`HEAD` on `/`, `/api/snapshot`, and `/api/history` only (`405 Method Not Allowed` on mutating HTTP methods, `404` otherwise). Never sends mutating RCON commands.

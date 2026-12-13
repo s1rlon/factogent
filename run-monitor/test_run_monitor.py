@@ -785,6 +785,112 @@ class TestSeedDisplayAndPersistence(unittest.TestCase):
             assert archived is not None
             self.assertIsNone(archived["seed"])
 
+    def test_collector_seed_file_remote_and_no_path_leak(self) -> None:
+        """Collector honors seed file, remote suppression, no path leaks."""
+        import os
+        from unittest import mock
+        import mcp_actions
+        import mcp_rcon
+
+        with tempfile.TemporaryDirectory() as tmp:
+            seed_path = Path(tmp) / "run-data-map-seed"
+            cache_dir = Path(tmp) / "local-cache"
+            cache_dir.mkdir()
+            (cache_dir / "map-seed").write_text("999999\n", encoding="utf-8")
+            missing_pw = Path(tmp) / "secret-dir" / "rcon.password"
+
+            class PingUsesRealSeed(FakeActions):
+                def call_tool(self, name: str, args=None):
+                    if name == "ping":
+                        return mcp_actions.decode_ping_result(
+                            json.dumps({"ok": "pong", "mod_version": "0.3.70"})
+                        )
+                    return super().call_tool(name, args)
+
+            no_trace = TraceSnapshot(False, [], 0, 0, None, None)
+
+            # 1. Present FACTOGENT_SEED_FILE wins even with remote host.
+            seed_path.write_text("777777\n", encoding="utf-8")
+            env_present = {
+                "FACTOGENT_SEED_FILE": str(seed_path),
+                "FACTOGENT_RCON_HOST": "factorio",
+                "FACTOGENT_CACHE": str(cache_dir),
+                "FACTOGENT_RCON_PASSWORD_FILE": str(missing_pw),
+            }
+            with mock.patch.dict(os.environ, env_present, clear=False):
+                poll = collect_snapshot(
+                    target="iron-plates-held", actions=PingUsesRealSeed()
+                )
+            st = RunState(target="iron-plates-held", started_at=1000.0)
+            snap = st.update(poll, no_trace, now=1001.0)
+            self.assertEqual(snap["connection"]["seed"], 777777)
+            self.assertEqual(
+                snap["connection"]["seed_source"], "launcher-recorded"
+            )
+            encoded = json.dumps(snap)
+            self.assertNotIn(str(seed_path), encoded)
+            self.assertNotIn(str(missing_pw), encoded)
+            self.assertNotIn(tmp, encoded)
+
+            # 2. Malformed FACTOGENT_SEED_FILE -> null/null (never leaks path).
+            seed_path.write_text("bad-seed\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, env_present, clear=False):
+                poll_bad = collect_snapshot(
+                    target="iron-plates-held", actions=PingUsesRealSeed()
+                )
+            self.assertIsNone(poll_bad.seed)
+            self.assertIsNone(poll_bad.seed_source)
+
+            # 3. Absent FACTOGENT_SEED_FILE -> null/null.
+            seed_path.unlink()
+            with mock.patch.dict(os.environ, env_present, clear=False):
+                poll_abs = collect_snapshot(
+                    target="iron-plates-held", actions=PingUsesRealSeed()
+                )
+            self.assertIsNone(poll_abs.seed)
+            self.assertIsNone(poll_abs.seed_source)
+
+            # 4. Non-loopback host without FACTOGENT_SEED_FILE suppresses cache.
+            env_remote = {
+                "FACTOGENT_SEED_FILE": "",
+                "FACTOGENT_RCON_HOST": "demo.lan",
+                "FACTOGENT_CACHE": str(cache_dir),
+                "FACTOGENT_DISABLE_LOCAL_SEED": "",
+            }
+            with mock.patch.dict(os.environ, env_remote, clear=False):
+                poll_remote = collect_snapshot(
+                    target="iron-plates-held", actions=PingUsesRealSeed()
+                )
+            self.assertIsNone(poll_remote.seed)
+            self.assertIsNone(poll_remote.seed_source)
+
+            # 5. Missing password file -> DISCONNECTED, no path leak.
+            class MissingPwActions(FakeActions):
+                def call_tool(self, name: str, args=None):
+                    if name == "ping":
+                        try:
+                            mcp_rcon.load_password(None)
+                        except BaseException as exc:
+                            return mcp_actions.tool_result(
+                                mcp_rcon.map_exception(exc), is_error=True
+                            )
+                    return super().call_tool(name, args)
+
+            env_pw = {
+                "FACTOGENT_RCON_PASSWORD": "",
+                "FACTOGENT_RCON_PASSWORD_FILE": str(missing_pw),
+            }
+            with mock.patch.dict(os.environ, env_pw, clear=False):
+                poll_pw = collect_snapshot(
+                    target="iron-plates-held", actions=MissingPwActions()
+                )
+            st_err = RunState(target="iron-plates-held", started_at=1000.0)
+            snap_err = st_err.update(poll_pw, no_trace, now=1001.0)
+            self.assertFalse(snap_err["connection"]["connected"])
+            err_json = json.dumps(snap_err)
+            self.assertNotIn(str(missing_pw), err_json)
+            self.assertNotIn(tmp, err_json)
+
 
 class TestHttpServer(unittest.TestCase):
     def test_http_endpoints_and_methods(self) -> None:
