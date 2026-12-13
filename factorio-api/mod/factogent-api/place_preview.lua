@@ -28,8 +28,8 @@ local CARDINALS = {
 local PORT_TARGET_SKIP = {
   resource = true, ["item-entity"] = true, corpse = true,
   character = true, decorative = true, unit = true, car = true,
-  ["spider-vehicle"] = true, ["ammo-turret"] = true, landmine = true,
-  ["entity-ghost"] = true,
+  ["spider-vehicle"] = true, ["land-mine"] = true, ["spider-unit"] = true,
+  ["segmented-unit"] = true, segment = true, ["entity-ghost"] = true,
 }
 
 local function clamp_radius(raw)
@@ -159,26 +159,26 @@ end
 
 -- #733: charted-only "what sits on this port tile". nil → uncharted (omit);
 -- "ground" → nothing catchable; else entity_link_ref (#732, amendment 3).
+local function port_target_scan(surface, q)
+  for _, ent in pairs(surface.find_entities_filtered(q) or {}) do
+    local ok_v, valid = pcall(function() return ent.valid end)
+    local ok_t, etype = pcall(function() return ent.type end)
+    if ok_v and valid and ok_t and not PORT_TARGET_SKIP[etype] then
+      return ent
+    end
+  end
+end
+
 local function port_target_at(surface, chart_force, pos)
   if not position_chunk_charted(chart_force, surface, pos.x, pos.y) then
     return nil
   end
-  local hits = surface.find_entities_filtered({ position = pos })
-  local first = nil
-  for _, ent in pairs(hits or {}) do
-    local ok_v, valid = pcall(function()
-      return ent.valid
-    end)
-    if ok_v and valid then
-      local ok_t, etype = pcall(function()
-        return ent.type
-      end)
-      if ok_t and not PORT_TARGET_SKIP[etype] then
-        first = ent
-        break
-      end
-    end
-  end
+  -- #760: exact position first; quantized drill drops can miss a furnace
+  -- collision_box by ~0.003 tiles → inset drop-tile fallback (same tile).
+  local fx, fy = math.floor(pos.x), math.floor(pos.y)
+  local first = port_target_scan(surface, { position = pos })
+    or port_target_scan(surface, { area = {
+      { fx + 0.01, fy + 0.01 }, { fx + 0.99, fy + 0.99 } } })
   if not first then
     return "ground"
   end
@@ -293,19 +293,11 @@ local function attach_projection(
   end
 end
 
--- #733 cover_tile: point-in-box or [floor, floor+1) tile overlap — integer
--- {11,4} and centre {11.5,4.5} coords both work.
+-- #733 cover_tile: [floor, floor+1) tile overlap (subsumes point-in-box) —
+-- integer {11,4} and centre {11.5,4.5} coords both work.
 local function cover_tile_match(box, ct)
   if not box then
     return false
-  end
-  if
-    box.left_top.x <= ct.x
-    and ct.x <= box.right_bottom.x
-    and box.left_top.y <= ct.y
-    and ct.y <= box.right_bottom.y
-  then
-    return true
   end
   local fx, fy = math.floor(ct.x), math.floor(ct.y)
   return box.left_top.x < fx + 1
@@ -475,8 +467,8 @@ function place_preview.run(args)
                 and (not drop_at or drop_at_match(drop, drop_at))
             end
             if keep then
-              local dx = tx - x
-              local dy = ty - y
+              local dx = snapped.x - x
+              local dy = snapped.y - y
               candidates[#candidates + 1] = {
                 x = snapped.x,
                 y = snapped.y,

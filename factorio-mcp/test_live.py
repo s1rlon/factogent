@@ -6505,6 +6505,13 @@ class TestLive(unittest.TestCase):
                 dtile,
                 f"furnace misses drop tile: {got['position']} vs {dtile}",
             )
+            # #760: drill → pre-placed catch furnace must be the drop target.
+            pv = _call("place_preview", {"name": "burner-mining-drill",
+                "x": float(drill["position"]["x"]),
+                "y": float(drill["position"]["y"]), "direction": "north"})
+            wdo = (pv.get("checks") or [{}])[0].get("would_drop_on")
+            self.assertIsInstance(wdo, dict, pv)
+            self.assertEqual(wdo.get("name"), "stone-furnace", pv)
             _destroy("stone-furnace", got)
             _destroy("burner-mining-drill", drill)
             print(f"[live] (b) cover_tile furnace catch on drop tile {dtile}")
@@ -6617,7 +6624,8 @@ class TestLive(unittest.TestCase):
                 _rcon_exec(
                     "/silent-command local s=game.surfaces['nauvis'] or "
                     f"game.surfaces[1];for _,e in pairs(s.find_entities_filtered{{position={{x={cx},y={cy}}}}}) do "
-                    "if e.valid and e.name~='character' then e.destroy() end end"
+                    "if e.valid and (e.type=='tree' or e.type=='simple-entity'"
+                    " or e.type=='corpse') then e.destroy() end end"
                 )
                 chest_xy = (cx, cy)
             if chest_xy is None:

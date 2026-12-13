@@ -1245,7 +1245,7 @@ TOOLS: list[dict[str, Any]] = [
                     "additionalProperties": False,
                     "description": (
                         "Filter: keep candidates whose bounding_box covers this "
-                        "tile (point-in-box or [floor,floor+1) overlap). E.g. a "
+                        "tile ([floor,floor+1) overlap). E.g. a "
                         "drill's drop_position finds a furnace/chest catch site."
                     ),
                 },
