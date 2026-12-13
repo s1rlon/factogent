@@ -12,8 +12,9 @@ FACTORIO="$CACHE/factorio"
 SAVE="$CACHE/saves/agent.zip"
 SETTINGS="$CACHE/server-settings.json"
 MAP_GEN_SETTINGS="$ROOT/factorio-api/map-gen-settings.dev.json"
-# Must match map-gen-settings.dev.json "seed" (CLI overrides JSON). All-1s default
-# 1111111111; coordinate-stable QA/scripted runs pin baseline 284042001 via the env.
+# Must match map-gen-settings.dev.json "seed" (CLI overrides JSON). Single QA
+# baseline: all-1s default 1111111111; coordinate-stable QA/scripted runs may
+# override via FACTOGENT_MAP_GEN_SEED.
 MAP_GEN_SEED="${FACTOGENT_MAP_GEN_SEED:-1111111111}"
 PASSWORD_FILE="$CACHE/rcon.password"
 MOD_DIR="$ROOT/factorio-api/mod"

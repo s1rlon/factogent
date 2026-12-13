@@ -262,15 +262,21 @@ def _recipe_enabled(recipe: str) -> bool:
     return out.strip() == "1"
 
 
-def _technology_level(name: str) -> int:
-    """Test-only: technology level (0 = never researched; >=1 = spent)."""
+def _technology_researched(name: str) -> bool:
+    """Test-only: whether a technology is researched (2.1-safe).
+
+    ``LuaTechnology.level`` is 1-based and equals 1 both before and after
+    research for single-level techs, so it cannot gate "never researched"
+    (#768 review); the ``researched`` flag is the honest probe.
+    """
     safe = name.replace("'", "")
     lua = (
         f"local t=game.forces['player'].technologies['{safe}'];"
-        "if t then rcon.print(tostring(t.level or 0)) else rcon.print('-1') end"
+        "if t then rcon.print(t.researched and '1' or '0') "
+        "else rcon.print('-1') end"
     )
     out = _rcon_exec(f"/silent-command {lua}")
-    return int(out.strip())
+    return out.strip() == "1"
 
 
 def _main_item_count(name: str) -> int:
@@ -555,7 +561,8 @@ def _discover_cliff_area(max_radius: int = 640) -> dict | None:
         "for _,ring in ipairs({288,512,max_r}) do "
         "s.request_to_generate_chunks({x=0,y=0},math.ceil(ring/32));"
         "s.force_generate_chunk_requests();"
-        "for _,e in pairs(s.find_entities_filtered{type='cliff',radius=ring+64}) do "
+        "for _,e in pairs(s.find_entities_filtered{type='cliff',"
+        "position={x=0,y=0},radius=ring+64}) do "
         "if e.valid then "
         "local d=e.position.x^2+e.position.y^2; "
         "if d<bd then bd=d; best=e end end end; "
@@ -981,7 +988,9 @@ class TestLive(unittest.TestCase):
                 )["result"]
                 if not walk.get("isError", False):
                     break
-            for _ in range(16):
+            # Ore can sit up to 48 tiles out: allow the same walk-settle budget
+            # as test_place_vacuums_ground_piles (#768 review).
+            for _ in range(40):
                 time.sleep(0.3)
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
@@ -1005,6 +1014,12 @@ class TestLive(unittest.TestCase):
                 )["result"]
                 self.assertFalse(place.get("isError", False), place)
                 obj = json.loads(place["content"][0]["text"])
+                # Record before assertions: a mid-loop failure must not leak
+                # the drill past the finally teardown (#768 review).
+                pos0 = obj.get("position") or {}
+                px0, py0 = pos0.get("x"), pos0.get("y")
+                if px0 is not None and py0 is not None:
+                    placed.append(("burner-mining-drill", float(px0), float(py0)))
                 self.assertTrue(obj["ok"], obj)
                 self.assertEqual(obj["direction"], name)
                 px, py = obj["position"]["x"], obj["position"]["y"]
@@ -1453,12 +1468,19 @@ class TestLive(unittest.TestCase):
             )["result"]
             if place.get("isError"):
                 self.skipTest(f"could not place furnace for occupied goal: {place}")
+            place_obj = json.loads(place["content"][0]["text"])
+            self.assertTrue(place_obj.get("ok"), place_obj)
             placed_occupied = ("stone-furnace", fx, fy)
+            # Aim at the snapped furnace center from the place payload so
+            # ``move.validate_goal`` sees the occupied tile deterministically
+            # (#768 review): the raw request point can snap onto the
+            # collision-box gap beside a 2×2 entity and slip past the sync
+            # gate, leaving the async-unreachable regression unverified.
+            snapped = place_obj.get("position") or {}
+            if snapped.get("x") is not None and snapped.get("y") is not None:
+                fx, fy = float(snapped["x"]), float(snapped["y"])
             # Occupied furnace footprint: sync-validated (not async
-            # unreachable). ``validate_goal`` rejects only when no standable
-            # spot exists within its search radius — a 2×2 furnace leaves a
-            # collision-box gap, so an accepted move (walks to the gap) is
-            # equally honest (#767: pin the contract, not the geometry).
+            # unreachable).
             deadline = time.time() + 20.0
             while time.time() < deadline:
                 st = session.request("tools/call", {"name": "get_state", "arguments": {}})
@@ -1477,15 +1499,34 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": fx, "y": fy}},
             )["result"]
             if blocked.get("isError"):
-                # Enclosed: sync invalid destination (the #387/#508 gate).
+                # Occupied snapped center: sync invalid destination
+                # (the #387/#508 gate), deterministic (#768 review).
                 self.assertEqual(blocked["content"][0]["text"], "invalid destination")
             else:
-                # Gap standable: accepted move is honest; the regression is
-                # that an occupied goal never turns into async unreachable.
+                # Geometry differed (a standable spot inside validate_goal's
+                # search radius): still verify the regression — an occupied
+                # goal must never turn into async unreachable — by polling
+                # until settled (#768 review).
                 blocked_payload = json.loads(blocked["content"][0]["text"])
                 self.assertIn(
                     blocked_payload.get("status"), ("moving", "arrived"), blocked
                 )
+                settled = False
+                for _ in range(24):
+                    time.sleep(0.4)
+                    st = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    a = json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
+                    if not a.get("moving"):
+                        settled = True
+                        self.assertNotEqual(
+                            a.get("last_error"),
+                            "unreachable",
+                            "occupied goal turned into async unreachable",
+                        )
+                        break
+                self.assertTrue(settled, "occupied-goal move never settled")
             print(f"[live] occupied furnace ({fx},{fy}) → "
                   f"{'invalid destination' if blocked.get('isError') else 'accepted (standable gap)'}")
         finally:
@@ -2561,7 +2602,8 @@ class TestLive(unittest.TestCase):
         """#570: water=true / tile= → kind=tile; fog empty; not type=water magic.
 
         Seed-agnostic fixture (#767). Starting chart / orphan vision should expose
-        coast water near spawn (known deepwater around (-64,-57) on this seed).
+        coast water near spawn (deepwater location is seed-dependent; the tool
+        discovers it, nothing is pinned to a retired-seed coord).
         """
         session = McpSession()
         try:
@@ -3850,13 +3892,14 @@ class TestLive(unittest.TestCase):
             self.assertFalse(move.get("isError", False), move)
 
             # Fixture: unlock lab recipe via tech flags (not recipe-enable cheat for pack).
-            # The 2.1 research_trigger is one-shot: on a reused world (no
-            # re-seed between slices) automation may already be researched and
-            # cannot re-arm (level is at minimum), so record the trigger state
-            # and only assert the unlock when it was armed at start (#767).
-            # NOTE: probe the level, not ``researched`` — the writable flag is
-            # cosmetic and does not re-arm an engine-side spent trigger.
-            trigger_armed = _technology_level("automation") == 0
+            # The 2.1 craft-item:lab research_trigger fires on the trigger tech
+            # ``automation-science-pack`` itself; on a reused world (no re-seed
+            # between slices) it may already be researched and the one-shot
+            # cannot re-arm, so record the trigger state and only assert the
+            # unlock when it was armed at start (#767/#768). Probe ``researched``
+            # — 2.1 single-level techs report ``level == 1`` both before and
+            # after research, so a level probe was unconditionally disarmed.
+            trigger_armed = not _technology_researched("automation-science-pack")
             _set_technologies_researched(["steam-power", "electronics"], True)
             _set_recipe_enabled("automation-science-pack", False)
             self.assertFalse(
@@ -3910,6 +3953,10 @@ class TestLive(unittest.TestCase):
                 f"before={before_lab_stats} after={after_lab_stats}",
             )
             if trigger_armed:
+                print(
+                    "[live] #235 trigger armed "
+                    "(automation-science-pack unresearched); asserting unlock"
+                )
                 self.assertTrue(
                     _recipe_enabled("automation-science-pack"),
                     "automation-science-pack recipe should unlock after crafting lab",
