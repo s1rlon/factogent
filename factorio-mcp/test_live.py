@@ -5648,6 +5648,120 @@ class TestLive(unittest.TestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_get_research_effects_successors_and_levels(self) -> None:
+        """Sparse effects/unlocks + successors + level metadata on
+        get_research (#779).
+
+        automation (researched + queued rows): unlocks_recipes includes
+        assembling-machine-1, successors includes automation-2, other_effects
+        omitted (unlock-recipe-only tech), level fields omitted (single-level).
+        health (infinite): infinite=true on the live 4294967295 sentinel, no
+        max_level; other_effects character-health-bonus modifier. braking-
+        force-2 (finite multi-level): max_level=2 + train-braking-force-bonus.
+        Top-level research_progress stays in [0, 1] on active research
+        (pre-existing field, regression guard).
+        """
+
+        def _cancel_research_queue() -> None:
+            lua = (
+                "local f=game.forces['player'];"
+                "if f then f.research_queue={};"
+                " f.cancel_current_research() end;"
+                "rcon.print('ok')"
+            )
+            out = _rcon_exec(f"/silent-command {lua}")
+            assert "ok" in out, f"cancel research failed: {out!r}"
+
+        def _read_tech(name: str, filters: list[str]) -> dict:
+            res = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {"name": name, "filter": filters},
+                },
+            )["result"]
+            self.assertFalse(res.get("isError", False), res)
+            obj = json.loads(res["content"][0]["text"])
+            self.assertEqual(obj.get("matched"), 1, obj)
+            return obj
+
+        _cancel_research_queue()
+        _set_technologies_researched(["automation-science-pack"], True)
+        _set_technologies_researched(["automation"], researched=False)
+        session = McpSession()
+        try:
+            session.initialize()
+
+            # Researched row: unlocks + successors present; single-level and
+            # recipe-only techs omit the other sparse keys.
+            _set_technologies_researched(["automation"], researched=True)
+            obj = _read_tech("automation", ["researched"])
+            row = obj["technologies"][0]
+            unlocks = row.get("unlocks_recipes") or []
+            self.assertIn("assembling-machine-1", unlocks)
+            self.assertEqual(unlocks, sorted(unlocks))
+            successors = row.get("successors") or []
+            self.assertIn("automation-2", successors)
+            self.assertEqual(successors, sorted(successors))
+            self.assertNotIn("other_effects", row)
+            self.assertNotIn("level", row)
+            self.assertNotIn("max_level", row)
+            self.assertNotIn("infinite", row)
+
+            # Queued row: same sparse fields; research_progress regression.
+            _set_technologies_researched(["automation"], researched=False)
+            queued = session.request(
+                "tools/call",
+                {"name": "set_research", "arguments": {"name": "automation"}},
+            )["result"]
+            self.assertFalse(queued.get("isError", False), queued)
+            obj = _read_tech("automation", ["queued"])
+            row = obj["technologies"][0]
+            self.assertTrue(row.get("queued"))
+            unlocks = row.get("unlocks_recipes") or []
+            self.assertIn("assembling-machine-1", unlocks)
+            self.assertIn("automation-2", row.get("successors") or [])
+            progress = obj.get("research_progress")
+            self.assertIsInstance(progress, (int, float))
+            self.assertGreaterEqual(progress, 0.0)
+            self.assertLessEqual(progress, 1.0)
+
+            # Infinite tech: live 0xffffffff sentinel → infinite=true, no
+            # max_level; other_effects carries the bonus modifier.
+            obj = _read_tech("health", ["researched", "available", "locked"])
+            row = obj["technologies"][0]
+            self.assertTrue(row.get("infinite"))
+            self.assertIsInstance(row.get("level"), int)
+            self.assertNotIn("max_level", row)
+            effects = row.get("other_effects") or []
+            self.assertEqual(len(effects), 1)
+            self.assertEqual(effects[0].get("type"), "character-health-bonus")
+            self.assertIsInstance(effects[0].get("modifier"), (int, float))
+
+            # Finite multi-level tech: max_level + level, no infinite;
+            # other_effects carries the braking-force bonus.
+            obj = _read_tech(
+                "braking-force-2", ["researched", "available", "locked"]
+            )
+            row = obj["technologies"][0]
+            self.assertEqual(row.get("max_level"), 2)
+            self.assertIsInstance(row.get("level"), int)
+            self.assertNotIn("infinite", row)
+            effects = row.get("other_effects") or []
+            self.assertEqual(len(effects), 1)
+            self.assertEqual(
+                effects[0].get("type"), "train-braking-force-bonus"
+            )
+            self.assertIsInstance(effects[0].get("modifier"), (int, float))
+            print("[live] get_research effects/successors/levels ok")
+        finally:
+            try:
+                _cancel_research_queue()
+                _set_technologies_researched(["automation"], researched=False)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] research teardown warn: {exc}")
+            session.close()
+
     def test_set_recipe_assembler_and_furnace_reject(self) -> None:
         """Assembling-machine set/clear; furnace → not assembling-machine (#253).
 

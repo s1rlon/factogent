@@ -50,6 +50,24 @@ local function prereq_names(tech)
   return names
 end
 
+-- Sorted forward graph edges (LuaTechnology.successors keys); nil when empty.
+local function successor_names(tech)
+  local names = {}
+  local succ = tech.successors
+  if type(succ) == "table" then
+    for name, _ in pairs(succ) do
+      if type(name) == "string" and name ~= "" then
+        names[#names + 1] = name
+      end
+    end
+  end
+  if #names == 0 then
+    return nil
+  end
+  table.sort(names)
+  return names
+end
+
 local function science_cost(tech)
   local ingredients = {}
   local raw = tech.research_unit_ingredients
@@ -141,6 +159,74 @@ local function research_trigger_row(tech)
   return out
 end
 
+-- Compact non-unlock-recipe TechnologyModifier (#779). Deliberately drops
+-- give-item (item/count) and change-recipe-productivity (change) payloads;
+-- skips LocalisedString / effect_description / icons blobs.
+local function effect_modifier_row(effect)
+  local out = { type = effect.type }
+  local modifier = effect.modifier
+  if type(modifier) == "number" or type(modifier) == "boolean" then
+    out.modifier = modifier
+  end
+  local space = id_filter_name(effect.space_location)
+  if space then
+    out.space_location = space
+  end
+  local quality = id_filter_name(effect.quality)
+  if quality then
+    out.quality = quality
+  end
+  local ammo = id_filter_name(effect.ammo_category)
+  if ammo then
+    out.ammo_category = ammo
+  end
+  local turret = id_filter_name(effect.turret_id)
+  if turret then
+    out.turret_id = turret
+  end
+  return out
+end
+
+-- Extract LuaTechnologyPrototype.effects into sparse row fields (#779).
+-- Returns (unlocks_recipes|nil, other_effects|nil): sorted unlock-recipe
+-- names and compact non-recipe modifiers; nil when the tech exposes none.
+-- Kept on the research module so #781 (search/unlocks filters) reuses it.
+function research.extract_effects(tech)
+  local proto = tech.prototype
+  if not proto then
+    return nil, nil
+  end
+  local effects = proto.effects
+  if type(effects) ~= "table" then
+    return nil, nil
+  end
+  local unlocks = {}
+  local others = {}
+  for _, effect in pairs(effects) do
+    if type(effect) == "table" then
+      local etype = effect.type
+      if type(etype) == "string" and etype ~= "" then
+        if etype == "unlock-recipe" then
+          local recipe = id_filter_name(effect.recipe)
+          if recipe then
+            unlocks[#unlocks + 1] = recipe
+          end
+        else
+          others[#others + 1] = effect_modifier_row(effect)
+        end
+      end
+    end
+  end
+  table.sort(unlocks)
+  if #unlocks == 0 then
+    unlocks = nil
+  end
+  if #others == 0 then
+    others = nil
+  end
+  return unlocks, others
+end
+
 local function normalize_filters(raw)
   if raw == nil then
     local set = {}
@@ -213,6 +299,28 @@ local function tech_row(tech, force, queued_set, current_name)
   local trigger = research_trigger_row(tech)
   if trigger then
     row.research_trigger = trigger
+  end
+  -- #779: sparse effects/unlocks, forward edges, multi-level metadata.
+  local unlocks, others = research.extract_effects(tech)
+  if unlocks then
+    row.unlocks_recipes = unlocks
+  end
+  if others then
+    row.other_effects = others
+  end
+  local successors = successor_names(tech)
+  if successors then
+    row.successors = successors
+  end
+  local proto = tech.prototype
+  local max_level = proto and proto.max_level
+  if type(max_level) == "number" and max_level > 1 then
+    row.level = tech.level
+    if max_level >= 4294967295 then
+      row.infinite = true
+    else
+      row.max_level = max_level
+    end
   end
   return row
 end
