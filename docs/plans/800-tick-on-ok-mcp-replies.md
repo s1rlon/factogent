@@ -18,7 +18,8 @@ Give agents continuous awareness of elapsed in-game time (`60 ticks = 1s`) acros
 | Surface | Today |
 |---|---|
 | [`util.lua`](../../factorio-api/mod/factogent-api/util.lua) | `util.ok_result(extra)` (lines 45–48) sets `extra.ok = true` and JSON-encodes — does not attach `tick`. Used by every mod endpoint except `ping` and `get_state`. |
-| [`control.lua`](../../factorio-api/mod/factogent-api/control.lua) | `get_state` (line 97) already includes `tick = game.tick`; `ping` (lines 36–39) returns `{ok = "pong", mod_version = ...}` without `tick`. |
+| [`inventory.lua`](../../factorio-api/mod/factogent-api/inventory.lua), [`entity_inventory.lua`](../../factorio-api/mod/factogent-api/entity_inventory.lua) | Both call `util.ok_result(...)` and manually pass `tick = game.tick` (`inventory.lua:45`, `entity_inventory.lua:458`) — redundant once `util.ok_result` injects `tick`. |
+| [`control.lua`](../../factorio-api/mod/factogent-api/control.lua) | `get_state` (line 69) encodes directly with `util.json_encode` and already includes `tick = game.tick`; `ping` (lines 36–39) returns `{ok = "pong", mod_version = ...}` without `tick`. |
 | [`mcp_actions.py`](../../factorio-mcp/mcp_actions.py) | `ping_success_payload` (line 102) reconstructs the `ping` dict in Python (`ok`, `mcp_version`, `mod_version`, `seed`, `seed_source`, optional `rcon`); does not forward `tick`. |
 
 ## Factorio 2.x Lua API verification
@@ -30,17 +31,20 @@ Give agents continuous awareness of elapsed in-game time (`60 ticks = 1s`) acros
 1. **`util.ok_result(extra)` (`factorio-api/mod/factogent-api/util.lua`):**
    - Set `if extra.tick == nil and game then extra.tick = game.tick end` before `util.json_encode(extra)`.
    - Automatically adds integer `tick` to every `ok` response across all ~25 tools routed through `util.ok_result`.
-2. **`ping` (`control.lua` + `factorio-mcp/mcp_actions.py`):**
+2. **Remove redundant per-endpoint `tick = game.tick`:**
+   - Remove `tick = game.tick` from `inventory.lua:45` and `entity_inventory.lua:458` so `util.ok_result` is the single source of truth for `ok_result` callers (wire-format unchanged).
+3. **`ping` (`control.lua` + `factorio-mcp/mcp_actions.py`):**
    - In `control.lua:36-39`, include `tick = game.tick` in the `ping` JSON payload.
    - In `mcp_actions.py`, extract optional integer `tick` in `decode_ping_result` and forward it through `ping_success_payload(..., tick=tick)` (include `"tick": tick` when `tick is not None`; omit when `None` / plain-pong / RCON-down so existing RCON-down and plain-pong tests stay 100% compatible).
-3. **`util.err_result(msg)`:** unchanged (keep plain-text error messages intact so existing error assertions never break).
-4. **`get_state`:** unchanged (already includes `tick`).
-5. **Version pins:** bump `factogent-api` patch and MCP `SERVER_INFO` patch sequentially from `main` at implement time.
+4. **`util.err_result(msg)`:** unchanged (keep plain-text error messages intact so existing error assertions never break).
+5. **`get_state`:** unchanged (encodes directly without `util.ok_result`, so it keeps its explicit `tick = game.tick`).
+6. **Version pins:** bump `factogent-api` patch and MCP `SERVER_INFO` patch sequentially from `main` at implement time.
 
 ## In scope
 
 - **Mod (`factorio-api/mod/factogent-api/`):**
   - `util.lua`: attach `extra.tick = game.tick` in `util.ok_result`.
+  - `inventory.lua`, `entity_inventory.lua`: remove redundant `tick = game.tick` inside `util.ok_result({...})`.
   - `control.lua`: add `tick = game.tick` to `ping`.
   - `info.json`: patch bump.
 - **MCP (`factorio-mcp/`):**
@@ -65,7 +69,7 @@ Expected size: ~120–220 lines net — tiny, clean, single reviewable PR (<1000
 
 ## Steps
 
-1. **Mod (`util.lua`, `control.lua`, `info.json`):** attach `game.tick` in `util.ok_result` and `ping`; bump `info.json`.
+1. **Mod (`util.lua`, `inventory.lua`, `entity_inventory.lua`, `control.lua`, `info.json`):** attach `game.tick` in `util.ok_result` and `ping`, remove redundant `tick = game.tick` from `inventory.lua` and `entity_inventory.lua`, and bump `info.json`.
 2. **MCP (`mcp_actions.py`, `mcp_constants.py`, `README.md`):** forward optional `tick` on `ping`, add 1-line `SERVER_INSTRUCTIONS` note, bump `SERVER_INFO`.
 3. **Docs:** update `docs/factorio-api.md`, `docs/memory.md`, `player/instructions.md`, and add `docs/staging-tick-on-ok-replies.md`.
 4. **Tests:** add offline unit/contract guards in `factorio-mcp/test_offline.py` and a live monotonic `tick` check in `factorio-mcp/test_live.py`.
