@@ -1,7 +1,9 @@
--- Orientation, ports, fluidboxes, footprint, and belt_contents enrichment for
--- observe detail rows (#363 / #354 / #583). Shared filters/paging stay in
--- observe_common.lua. Catalog orientation / boxes / poles come from
--- placeable_orientation (#546 / #550).
+-- Orientation, ports, fluidboxes, footprint, belt_contents, and live
+-- link targets (drop_target / pickup_target / belt_neighbours / fluid
+-- conn.target; #732) enrichment for observe detail rows (#363 / #354 /
+-- #583). Also exports attach_live_ports for place / rotate / flip payloads.
+-- Shared filters/paging stay in observe_common.lua. Catalog orientation /
+-- boxes / poles come from placeable_orientation (#546 / #550).
 
 local util = require("util")
 local placeable_orientation = require("placeable_orientation")
@@ -60,6 +62,88 @@ local function production_type_of(proto_or_list)
     end
   end
   return nil
+end
+
+--- Compact entity link reference (#732): {unit_number?, name, position}.
+--- Only when target is a valid LuaEntity; unit_number omitted when nil.
+local function entity_link_ref(target)
+  if not target then
+    return nil
+  end
+  local ok_valid, valid = pcall(function()
+    return target.valid
+  end)
+  if not ok_valid or valid ~= true then
+    return nil
+  end
+  local ok_name, name = pcall(function()
+    return target.name
+  end)
+  if not ok_name or type(name) ~= "string" or name == "" then
+    return nil
+  end
+  local ok_pos, pos = pcall(function()
+    return target.position
+  end)
+  local mapped = ok_pos and map_position(pos)
+  if not mapped then
+    return nil
+  end
+  local ref = { name = name, position = mapped }
+  local ok_un, un = pcall(function()
+    return target.unit_number
+  end)
+  if ok_un and type(un) == "number" then
+    ref.unit_number = un
+  end
+  return ref
+end
+
+--- Live LuaEntity link field read (drop_target / pickup_target; #732).
+local function entity_link_field(ent, field)
+  local ok, target = pcall(function()
+    return ent[field]
+  end)
+  if not ok then
+    return nil
+  end
+  return entity_link_ref(target)
+end
+
+--- Belt-family live neighbours (#732): {inputs?, outputs?} of EntityLinkRef.
+--- Empty sub-keys are omitted (Lua {} vs [] hazard #592); both empty → nil.
+local function belt_neighbours_summary(ent)
+  local ok_nb, nb = pcall(function()
+    return ent.belt_neighbours
+  end)
+  if not ok_nb or type(nb) ~= "table" then
+    return nil
+  end
+  local function refs(list)
+    local out = {}
+    if type(list) == "table" then
+      for _, item in pairs(list) do
+        local ref = entity_link_ref(item)
+        if ref then
+          out[#out + 1] = ref
+        end
+      end
+    end
+    return out
+  end
+  local summary = {}
+  local inputs = refs(nb.inputs)
+  local outputs = refs(nb.outputs)
+  if #inputs > 0 then
+    summary.inputs = inputs
+  end
+  if #outputs > 0 then
+    summary.outputs = outputs
+  end
+  if summary.inputs == nil and summary.outputs == nil then
+    return nil
+  end
+  return summary
 end
 
 --- Fluid prototype / string → name. Omit when absent (never invent from recipe — #499).
@@ -133,7 +217,9 @@ local function locked_or_set_filter(ent, index)
 end
 
 --- Nested box → connections summary (#500). One object per fluid box.
-local function fluidbox_summary(ent, include_live)
+--- `include_live` gates live fluid name/amount; `ghost` suppresses live
+--- connection `target` links (#732 — ghosts omit live link fields).
+local function fluidbox_summary(ent, include_live, ghost)
   local ok_count, count = pcall(function()
     return ent.fluids_count
   end)
@@ -187,6 +273,18 @@ local function fluidbox_summary(ent, include_live)
           local flow = conn and conn.flow_direction
           if type(flow) == "string" and flow ~= "" then
             conn_entry.flow_direction = flow
+          end
+          -- Connected fluidbox entity (#732): 2.1 conn.target is LuaEntity?.
+          if include_live and not ghost then
+            local ok_t, t_target = pcall(function()
+              return conn and conn.target
+            end)
+            if ok_t then
+              local tref = entity_link_ref(t_target)
+              if tref then
+                conn_entry.target = tref
+              end
+            end
           end
           connections[#connections + 1] = conn_entry
         end
@@ -353,33 +451,8 @@ local function belt_contents_summary(ent)
   return { lanes = lanes, total = total }
 end
 
---- Mutate an observe detail row with orientation / ports / fluids / footprint.
---- Optional visibility ("visible" default | "charted") omits live transient
---- fields (fluid name/amount, ground stack, belt_contents) under map fog (#66).
-function observe_entity_detail.enrich(row, ent, ghost, visibility)
-  local is_charted = visibility == "charted"
-  -- Orientation: Factorio 2.1 string direction + mirroring (#363).
-  local supports = false
-  local ok_sup, sup = pcall(function()
-    return ent.supports_direction
-  end)
-  if ok_sup and sup == true then
-    supports = true
-  end
-  if supports then
-    local dname = util.direction_name(ent.direction)
-    if dname then
-      row.direction = dname
-    end
-    local ok_mir, mir = pcall(function()
-      return ent.mirroring
-    end)
-    if ok_mir and type(mir) == "boolean" then
-      row.mirroring = mir
-    end
-  end
-
-  -- Ports: live engine positions after direction + mirroring (#363).
+--- Live port positions after direction + mirroring (#363).
+local function attach_port_positions(row, ent)
   local etype = ent.type
   if etype == "inserter" then
     local ok_pick, pick = pcall(function()
@@ -411,8 +484,96 @@ function observe_entity_detail.enrich(row, ent, ghost, visibility)
       end
     end
   end
+end
 
-  local fluids = fluidbox_summary(ent, not is_charted)
+--- Engine-computed live link targets (#732): drop_target /
+--- drop_target_kind / pickup_target / belt_neighbours. Callers gate on
+--- live non-ghost + visible (place/rotate/flip are build-reach ⇒ live).
+local function attach_live_links(row, ent)
+  local etype = ent.type
+  if etype == "inserter" or etype == "mining-drill" then
+    local ok_drop, drop = pcall(function()
+      return ent.drop_position
+    end)
+    local drop_pos = ok_drop and map_position(drop)
+    local dt = entity_link_field(ent, "drop_target")
+    if dt then
+      row.drop_target = dt
+      row.drop_target_kind = "entity"
+    elseif drop_pos then
+      -- Ground-spill is explicit so agents never confuse a missing key
+      -- with "not a drill" (#732 contract).
+      row.drop_target_kind = "ground"
+    end
+    if etype == "inserter" then
+      local pt = entity_link_field(ent, "pickup_target")
+      if pt then
+        row.pickup_target = pt
+      end
+    end
+  end
+  local neighbours = belt_neighbours_summary(ent)
+  if neighbours then
+    row.belt_neighbours = neighbours
+  end
+end
+
+--- Attach live ports, engine link targets, world bounding_box, and
+--- fluidboxes to a payload (#732). Shared by place / rotate / flip so
+--- they never duplicate port/link extraction.
+function observe_entity_detail.attach_live_ports(row, ent)
+  local ok_bb, bb = pcall(function()
+    return ent.bounding_box
+  end)
+  if ok_bb and bb then
+    local left_top = map_position(bb.left_top)
+    local right_bottom = map_position(bb.right_bottom)
+    if left_top and right_bottom then
+      row.bounding_box = {
+        left_top = left_top,
+        right_bottom = right_bottom,
+      }
+    end
+  end
+  attach_port_positions(row, ent)
+  attach_live_links(row, ent)
+  local fluids = fluidbox_summary(ent, true, false)
+  if fluids then
+    row.fluidboxes = fluids
+  end
+end
+
+--- Mutate an observe detail row with orientation / ports / fluids / footprint.
+--- Optional visibility ("visible" default | "charted") omits live transient
+--- fields (fluid name/amount, ground stack, belt_contents) under map fog (#66).
+function observe_entity_detail.enrich(row, ent, ghost, visibility)
+  local is_charted = visibility == "charted"
+  local etype = ent.type
+  -- Orientation: Factorio 2.1 string direction + mirroring (#363).
+  local supports = false
+  local ok_sup, sup = pcall(function()
+    return ent.supports_direction
+  end)
+  if ok_sup and sup == true then
+    supports = true
+  end
+  if supports then
+    local dname = util.direction_name(ent.direction)
+    if dname then
+      row.direction = dname
+    end
+    local ok_mir, mir = pcall(function()
+      return ent.mirroring
+    end)
+    if ok_mir and type(mir) == "boolean" then
+      row.mirroring = mir
+    end
+  end
+
+  -- Ports: live engine positions after direction + mirroring (#363).
+  attach_port_positions(row, ent)
+
+  local fluids = fluidbox_summary(ent, not is_charted, ghost)
   if fluids then
     row.fluidboxes = fluids
   end
@@ -463,6 +624,12 @@ function observe_entity_detail.enrich(row, ent, ghost, visibility)
 
   if is_charted then
     return
+  end
+
+  -- Live engine link targets (#732): visible live entities only; ghosts
+  -- omit drop_target / drop_target_kind / pickup_target / belt_neighbours.
+  if not ghost then
+    attach_live_links(row, ent)
   end
 
   -- Ground pile stack identity (#575) — before mining, not via get_entity_inventory.

@@ -12,6 +12,8 @@ from models import (
     BeltContentsRef,
     BeltLaneItemRef,
     BeltLaneRef,
+    BeltNeighboursRef,
+    EntityLinkRef,
     EntityRef,
     ItemStackRef,
     FluidBoxConnectionRef,
@@ -443,6 +445,125 @@ class ParseTests(unittest.TestCase):
         bad["returned"] = 1
         with self.assertRaises(WorldStateError):
             observation_from_result(bad)
+
+    def test_parse_live_port_targets_optional(self) -> None:
+        """Optional #732 link fields: present, ground-spill, and omitted."""
+        payload = _canned_observe(with_resources=False)
+        payload["entities"] = [
+            {
+                "name": "burner-mining-drill",
+                "type": "mining-drill",
+                "position": {"x": 5.0, "y": 5.0},
+                "ghost": False,
+                "drop_position": {"x": 7.0, "y": 5.0},
+                "drop_target": {
+                    "unit_number": 42,
+                    "name": "stone-furnace",
+                    "position": {"x": 7.0, "y": 5.0},
+                },
+                "drop_target_kind": "entity",
+            },
+            {
+                "name": "inserter",
+                "type": "inserter",
+                "position": {"x": 1.0, "y": 1.0},
+                "ghost": False,
+                "drop_position": {"x": 1.0, "y": 2.0},
+                "drop_target_kind": "ground",
+                "pickup_target": {
+                    "name": "transport-belt",
+                    "position": {"x": 1.0, "y": 0.0},
+                },
+            },
+            {
+                "name": "transport-belt",
+                "type": "transport-belt",
+                "position": {"x": 3.0, "y": 3.0},
+                "ghost": False,
+                "belt_neighbours": {
+                    "inputs": [
+                        {
+                            "unit_number": 7,
+                            "name": "transport-belt",
+                            "position": {"x": 3.0, "y": 2.0},
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "splitter",
+                            "position": {"x": 3.0, "y": 4.0},
+                        }
+                    ],
+                },
+            },
+            {
+                "name": "boiler",
+                "type": "boiler",
+                "position": {"x": 9.0, "y": 9.0},
+                "ghost": False,
+                "fluidboxes": [
+                    {
+                        "index": 1,
+                        "connections": [
+                            {
+                                "position": {"x": 8.5, "y": 9.0},
+                                "target": {
+                                    "unit_number": 11,
+                                    "name": "pipe",
+                                    "position": {"x": 8.5, "y": 9.0},
+                                },
+                            }
+                        ],
+                    }
+                ],
+            },
+        ]
+        payload["matched"] = 4
+        payload["returned"] = 4
+        obs = observation_from_result(payload)
+        drill, ins, belt, boiler = obs.entities
+        self.assertIsInstance(drill.drop_target, EntityLinkRef)
+        assert drill.drop_target is not None
+        self.assertEqual(drill.drop_target.name, "stone-furnace")
+        self.assertEqual(drill.drop_target.unit_number, 42)
+        self.assertEqual(drill.drop_target.position, Position(x=7.0, y=5.0))
+        self.assertEqual(drill.drop_target_kind, "entity")
+        # Ground-spill: kind present, no drop_target link.
+        self.assertIsNone(ins.drop_target)
+        self.assertEqual(ins.drop_target_kind, "ground")
+        self.assertIsInstance(ins.pickup_target, EntityLinkRef)
+        assert ins.pickup_target is not None
+        self.assertIsNone(ins.pickup_target.unit_number)
+        # Belt neighbours: inputs parsed, outputs parsed.
+        self.assertIsInstance(belt.belt_neighbours, BeltNeighboursRef)
+        assert belt.belt_neighbours is not None
+        self.assertEqual(len(belt.belt_neighbours.inputs), 1)
+        self.assertEqual(belt.belt_neighbours.inputs[0].unit_number, 7)
+        self.assertEqual(len(belt.belt_neighbours.outputs), 1)
+        self.assertEqual(belt.belt_neighbours.outputs[0].name, "splitter")
+        # Fluid connection target link.
+        conn = boiler.fluidboxes[0].connections[0]
+        self.assertIsInstance(conn.target, EntityLinkRef)
+        assert conn.target is not None
+        self.assertEqual(conn.target.name, "pipe")
+        self.assertEqual(conn.target.unit_number, 11)
+        # Omitted everywhere on legacy rows (and ghosts).
+        legacy = _canned_observe(with_resources=False)
+        legacy["entities"] = [
+            {
+                "name": "stone-furnace",
+                "type": "furnace",
+                "position": {"x": 0.0, "y": 0.0},
+                "ghost": False,
+            }
+        ]
+        legacy["matched"] = 1
+        legacy["returned"] = 1
+        row = observation_from_result(legacy).entities[0]
+        self.assertIsNone(row.drop_target)
+        self.assertIsNone(row.drop_target_kind)
+        self.assertIsNone(row.pickup_target)
+        self.assertIsNone(row.belt_neighbours)
 
     def test_parse_visibility_optional(self) -> None:
         """Optional #66 visibility field ('charted' under fog; None when visible)."""

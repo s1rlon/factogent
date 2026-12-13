@@ -12,12 +12,33 @@ class Position:
 
 
 @dataclass(frozen=True)
+class EntityLinkRef:
+    """Compact live entity link reference (#732): name + position +
+    optional unit_number. Used by drop_target / pickup_target /
+    belt_neighbours / fluidbox connection targets."""
+
+    name: str
+    position: Position
+    unit_number: int | None = None
+
+
+@dataclass(frozen=True)
+class BeltNeighboursRef:
+    """Live belt-family neighbour links (#732); empty sides omitted."""
+
+    inputs: tuple[EntityLinkRef, ...] = ()
+    outputs: tuple[EntityLinkRef, ...] = ()
+
+
+@dataclass(frozen=True)
 class FluidBoxConnectionRef:
     """One pipe connection on a nested fluid box (#500; keeps #491 abut tile)."""
 
     position: Position | None = None
     target_position: Position | None = None
     flow_direction: str | None = None
+    # Connected fluidbox entity link (#732); omitted when unconnected.
+    target: EntityLinkRef | None = None
 
 
 @dataclass(frozen=True)
@@ -88,6 +109,11 @@ class EntityRef:
     mirroring: bool | None = None
     drop_position: Position | None = None
     pickup_position: Position | None = None
+    # Live engine link targets (#732); sparse — omitted when N/A / ghosts.
+    drop_target: EntityLinkRef | None = None
+    drop_target_kind: str | None = None  # "entity" | "ground" (#732)
+    pickup_target: EntityLinkRef | None = None
+    belt_neighbours: BeltNeighboursRef | None = None
     fluidboxes: tuple[FluidBoxRef, ...] | None = None
     tile_width: int | None = None
     tile_height: int | None = None

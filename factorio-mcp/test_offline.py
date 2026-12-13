@@ -3121,6 +3121,116 @@ class TestServer(unittest.TestCase):
         self.assertIsNone(re.search(r'row\.from\s*=', detail_lua))
         self.assertIsNone(re.search(r'row\.to\s*=', detail_lua))
 
+    def test_observe_live_port_targets_contract(self) -> None:
+        """Static guard (#732): live links + place/rotate/flip metadata."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        detail_lua = (mod_dir / "observe_entity_detail.lua").read_text(
+            encoding="utf-8"
+        )
+        place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
+        rotate_lua = (mod_dir / "rotate_flip.lua").read_text(encoding="utf-8")
+        counts_lua = (mod_dir / "observe_counts.lua").read_text(
+            encoding="utf-8"
+        )
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        staging = (ROOT / "docs" / "staging-live-port-targets.md").read_text(
+            encoding="utf-8"
+        )
+        ws_models = (ROOT / "world-state" / "models.py").read_text(
+            encoding="utf-8"
+        )
+        ws_parse = (ROOT / "world-state" / "parse.py").read_text(
+            encoding="utf-8"
+        )
+        skill_drill = (
+            ROOT / "skill-library" / "setup-mining-drill" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_inserter = (
+            ROOT / "skill-library" / "inserter-mechanics" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_belts = (
+            ROOT / "skill-library" / "belt-lanes-and-splitters" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_pipes = (
+            ROOT / "skill-library" / "fluid-pipe-networks" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        mod = load_server()
+
+        # Mod: link helpers + shared attach_live_ports for place/rotate/flip.
+        self.assertIn("entity_link_ref", detail_lua)
+        self.assertIn("belt_neighbours_summary", detail_lua)
+        self.assertIn("row.drop_target", detail_lua)
+        self.assertIn("row.drop_target_kind", detail_lua)
+        self.assertIn("row.pickup_target", detail_lua)
+        self.assertIn("row.belt_neighbours", detail_lua)
+        self.assertIn("conn_entry.target", detail_lua)
+        self.assertIn("attach_live_ports", detail_lua)
+        self.assertIn("bounding_box", detail_lua)
+        # Ghosts + charted omit live links: gating present in enrich.
+        self.assertIn("if not ghost then", detail_lua)
+        # place / rotate_flip reuse the shared helper (no duplication).
+        self.assertIn('require("observe_entity_detail")', place_lua)
+        self.assertIn("attach_live_ports", place_lua)
+        # update_connections must NOT be called on place: the live #732 run
+        # (Factorio 2.1.25) showed it never wires links for script-placed
+        # covers (drop_target stayed nil 10+ min after) and corrupted the
+        # server (all LuaEntity write methods then failed "bad self").
+        # Guard matches the call expression, not the word (the explanatory
+        # comment above it legitimately mentions it).
+        self.assertNotIn(".update_connections(", place_lua)
+        self.assertIn("unit_number", place_lua)
+        self.assertIn('require("observe_entity_detail")', rotate_lua)
+        self.assertIn("attach_live_ports", rotate_lua)
+        # observe_counts must stay free of live link fields.
+        self.assertNotIn("drop_target", counts_lua)
+        self.assertNotIn("belt_neighbours", counts_lua)
+
+        # Docs + README + staging note.
+        self.assertIn("drop_target", docs_api)
+        self.assertIn("drop_target_kind", docs_api)
+        self.assertIn("belt_neighbours", docs_api)
+        self.assertIn("EntityLinkRef", docs_api)
+        self.assertIn("#732", docs_api)
+        self.assertIn("drop_target", readme)
+        self.assertIn("belt_neighbours", readme)
+        self.assertIn("bounding_box", readme)
+        self.assertIn("decisions/observe-live-port-targets.md", staging)
+
+        # world-state parses the new fields.
+        self.assertIn("EntityLinkRef", ws_models)
+        self.assertIn("BeltNeighboursRef", ws_models)
+        self.assertIn("drop_target_kind", ws_models)
+        self.assertIn("_parse_entity_link", ws_parse)
+        self.assertIn("belt_neighbours", ws_parse)
+
+        # MCP tool prose.
+        observe_tool = next(t for t in mod.TOOLS if t["name"] == "observe")
+        self.assertIn("drop_target", observe_tool["description"])
+        self.assertIn("drop_target_kind", observe_tool["description"])
+        self.assertIn("belt_neighbours", observe_tool["description"])
+        place_tool = next(t for t in mod.TOOLS if t["name"] == "place")
+        self.assertIn("bounding_box", place_tool["description"])
+        self.assertIn("drop_target", place_tool["description"])
+        self.assertIn("belt_neighbours", place_tool["description"])
+        rotate_tool = next(t for t in mod.TOOLS if t["name"] == "rotate")
+        self.assertIn("drop_target", rotate_tool["description"])
+        self.assertIn("belt_neighbours", rotate_tool["description"])
+        flip_tool = next(t for t in mod.TOOLS if t["name"] == "flip")
+        self.assertIn("drop_target", flip_tool["description"])
+
+        # Skills teach the engine-confirmed links (how-only).
+        self.assertIn("drop_target_kind", skill_drill)
+        self.assertIn("drop_target", skill_drill)
+        self.assertIn("pickup_target", skill_inserter)
+        self.assertIn("drop_target", skill_inserter)
+        self.assertIn("belt_neighbours", skill_belts)
+        self.assertIn("connections[].target", skill_pipes)
+
     def test_observe_empty_list_normalization(self) -> None:
         """decode_action_result: Lua {} entities/resources → []."""
         mod = load_server()
@@ -3800,7 +3910,9 @@ class TestServer(unittest.TestCase):
         # observe_entity_detail.lua omits live fields when visibility=="charted".
         self.assertIn("enrich(row, ent, ghost, visibility)", detail_lua)
         self.assertIn('visibility == "charted"', detail_lua)
-        self.assertIn("fluidbox_summary(ent, not is_charted)", detail_lua)
+        self.assertIn(
+            "fluidbox_summary(ent, not is_charted, ghost)", detail_lua
+        )
         # observe_counts.lua tallies status_counts only on visible chunks.
         self.assertIn(
             'common.entity_visibility(ent, filters) == "visible"',

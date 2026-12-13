@@ -104,6 +104,7 @@ Canonical staging bodies:
 - [`staging-cliff-pocket-escape.md`](staging-cliff-pocket-escape.md) → ingest as `decisions/cliff-pocket-escape.md` (`unreachable (cliffs)` + one bounded walk escape; no travel teleport; #630 escape half).
 - [`staging-move-stop-reasons.md`](staging-move-stop-reasons.md) → ingest as `decisions/move-stop-reasons.md` (stuck-gate names `stuck (tree|rock|cliffs|<name>)`; not a walk-speed bug; #642).
 - [`staging-observe-map.md`](staging-observe-map.md) → ingest as `decisions/observe-map-ascii-grid.md` (compact 2D charted ASCII tile map tool `observe_map` with rulers, arrows, `oo` drill drops, 3-tier FoW, and capped legend; #734).
+- [`staging-live-port-targets.md`](staging-live-port-targets.md) → ingest as `decisions/observe-live-port-targets.md` (live `drop_target`/`pickup_target`/`belt_neighbours`/fluid conn `target` links on visible observe rows + `place`/`rotate`/`flip` port metadata; #732).
 - [`staging-732-script-path-links.md`](staging-732-script-path-links.md) → ingest as `decisions/script-placed-entity-links.md` (script-placed `create_entity` links: engine does not wire drop/pickup/belt links for neighbours placed later; `update_connections()` corrupted the server and was removed; target-first fixture ordering; 2.1 `require_resources_to_place` ore discovery; #732 live run).
 
 ### PM detect / backport checklist

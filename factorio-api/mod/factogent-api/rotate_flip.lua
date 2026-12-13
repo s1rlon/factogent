@@ -1,9 +1,11 @@
 -- Post-place rotate + flip for reachable player-force entities (#501).
 -- Absolute direction/mirroring xor relative entity.rotate / entity.flip.
 -- Not inventory-gated — belts / pipe-to-ground / boilers are valid targets.
+-- Success payload carries bounding_box + live ports / link targets (#732).
 
 local util = require("util")
 local agent = require("agent")
+local observe_entity_detail = require("observe_entity_detail")
 
 local rotate_flip = {}
 
@@ -63,13 +65,16 @@ local function live_mirroring(entity)
 end
 
 local function success_payload(entity)
-  return {
+  local payload = {
     name = entity.name,
     position = { x = entity.position.x, y = entity.position.y },
     unit_number = entity.unit_number,
     direction = live_direction_name(entity),
     mirroring = live_mirroring(entity),
   }
+  -- Reoriented world bounds + live ports / link targets / fluidboxes (#732).
+  observe_entity_detail.attach_live_ports(payload, entity)
+  return payload
 end
 
 local function resolve_target(args)
