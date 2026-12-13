@@ -52,7 +52,7 @@ If the auditor returns **`REQUEST CHANGES`**, you revise the plan file, then re-
 - **Plans live in git** as `docs/plans/<issue-number>-<slug>.md`. Delivery board is **GitHub Issues** (not `docs/roadmap.md`, not `ISSUES.md`).
 - **No PII** in plans or outbound requests. **Secrets** stay out of git and prompts.
 - Prefer **one** Issue / one plan / one reviewable PR. Do not smuggle the next three slices into one plan.
-- **PR must be reviewable.** Aim **under 1000** lines net (CI-enforced); **~2000+ is a smell; 5000+ is forbidden**.
+- **PR must be reviewable.** Aim **under 2000** lines net (CI-enforced); **5000+ is forbidden**.
 - **Player skills with play changes.** When the slice touches Factorio **gameplay behavior**, **MCP tools**, **mod APIs**, the **player harness**, or **mechanics the player uses**, the plan **must** include a **Player skills** section that either lists concrete `skill-library/` updates (paths/IDs, allowlist/README) **or** explicitly justifies **N/A**. Pure docs/process/role-contract slices that do not change play may omit it. Skills stay **how-only** (never goals/strategy — [`docs/staging-player-skills-how-only.md`](../docs/staging-player-skills-how-only.md)). Prefer **surface-agnostic** shared mechanics; surface-unique skills only for planet/platform-specific properties ([`docs/staging-skills-surface-agnostic.md`](../docs/staging-skills-surface-agnostic.md)). Process *why:* [`docs/staging-planner-implementer-skill-updates.md`](../docs/staging-planner-implementer-skill-updates.md).
 
 ## What a plan must contain

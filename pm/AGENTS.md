@@ -57,7 +57,7 @@ Soft ceilings (guidance for planning and triage):
 
 | Signal | Expectation |
 |---|---|
-| Diff lines (non-generated) | Aim **under 1000** net churn per PR (CI-enforced); treat **~2000+** as a smell; **5000+ is unacceptable** — split before review |
+| Diff lines (non-generated) | Aim **under 2000** net churn per PR (CI-enforced; consultant ruling 2026-12-13); **~5000+ is a megadump, unacceptable** — split before review |
 | Source line length | Try to keep new/changed code lines (`.py` / `.lua` / `.js`) **under 80 chars**; prose / generated exempt; non-blocking style note (CI warns) |
 | Files touched | Prefer a tight set in one concern; multi-tool sprawl → split |
 | Mixed concerns | Docs-only, refactor-only, and feature work → **separate PRs** when possible |

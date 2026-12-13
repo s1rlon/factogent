@@ -93,7 +93,7 @@ Each post-Nauvis planet follows a three-gate progression: **Planet Crafter → P
 
 ## Delivery slice breakdown
 
-To keep every feature PR small and reviewable (under 1000 lines net, CI-enforced; [`workflow.md`](workflow.md)), extend `goal-stack/` + `critic/` in small slices rather than one megapr. **Live `active-plan` / delivery order stay on GitHub Issues** (e.g. `gh issue list --label active-plan`) — do not hard-code which slice is active here.
+To keep every feature PR small and reviewable (under 2000 lines net, CI-enforced; [`workflow.md`](workflow.md)), extend `goal-stack/` + `critic/` in small slices rather than one megapr. **Live `active-plan` / delivery order stay on GitHub Issues** (e.g. `gh issue list --label active-plan`) — do not hard-code which slice is active here.
 
 | Slice | Milestones | Tracking |
 |---|---|---|

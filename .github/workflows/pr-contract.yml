@@ -27,8 +27,8 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: python3 scripts/check_pr_contract.py lines "origin/$BASE_REF"
 
-      # Failing check: at/over 1000 net churn lines -> split the PR.
-      - name: PR size (under 1000 lines net churn)
+      # Failing check: at/over 2000 net churn lines -> split the PR.
+      - name: PR size (under 2000 lines net churn)
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: python3 scripts/check_pr_contract.py size "origin/$BASE_REF"
