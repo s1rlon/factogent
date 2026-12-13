@@ -1,0 +1,18 @@
+# Repo-scoped Codex CLI configuration. Codex loads this only after the user
+# trusts the project. The root Factorio MCP entry is off by default; enable it
+# explicitly for local coordinator-dispatched QA.
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 1
+
+# The root server stays off in ordinary delivery sessions. Enable it for a
+# local QA coordinator with:
+#   codex -c mcp_servers.factorio.enabled=true
+# Codex QA subagents inherit this parent MCP configuration.
+[mcp_servers.factorio]
+command = "python3"
+args = ["factorio-mcp/server.py"]
+cwd = "."
+enabled = false
+env = { FACTOGENT_ANNOUNCE = "1", FACTOGENT_TRACE_LOG = "1" }

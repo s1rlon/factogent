@@ -43,6 +43,12 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 
 **`player`** remains the **human-launched primary** play harness (`player/opencode.jsonc`); it is **not** a root delivery subagent. **`qa`** is a **coordinator-dispatched subagent** (like planner/auditor/…), not a peer primary of `player`. Planner/auditor “smarter tier” stays coordinator discipline until a second OpenCode model is configured. For `qa` memory pin `qa` / `session1`, prefer the `cd qa` entrypoint — a root-launched session may stay on delivery `default` / `factogent`.
 
+### Codex CLI
+
+Codex CLI uses the same role contracts rather than maintaining a second set of instructions. Root `.codex/config.toml` enables custom agents in `.codex/agents/` and limits the session to one spawned agent at a time. The `planner` agent requests high reasoning effort; select a stronger model when spawning it if the session model is not suitable.
+
+The root Codex Factorio MCP entry is disabled by default, keeping ordinary delivery sessions and Cloud sessions detached from gameplay tools. For coordinator-dispatched QA, start a local root session with `codex -c mcp_servers.factorio.enabled=true`, then spawn the registered `qa` agent; it inherits the parent MCP setup. Do not use that override for generic delivery or Cloud completion play. Start `codex` from `player/` for local completion play. A standalone `qa/` entrypoint is also available. Codex reads the existing `skill-library/` through `.agents/skills`, a symlink, so there is one copy of every skill.
+
 ## End-to-end loop
 
 ```text

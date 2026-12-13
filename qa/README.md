@@ -1,5 +1,24 @@
 # qa
 
+## Codex CLI session
+
+Codex uses [`AGENTS.md`](AGENTS.md) to load the existing [`instructions.md`](instructions.md) contract, starts the local Factorio MCP from [`.codex/config.toml`](.codex/config.toml), and discovers the shared skills through [`../.agents/skills`](../.agents/skills) → `skill-library/`. It does not duplicate the skill files.
+
+The preferred Codex path keeps QA coordinator-dispatched. Start a local coordinator from the repo root with Factorio MCP explicitly enabled, then ask it to spawn the registered `qa` agent:
+
+```bash
+codex -c mcp_servers.factorio.enabled=true
+```
+
+The root MCP is disabled by default. Do not use this override for generic delivery sessions or Cloud completion play. As a standalone fallback, launch Codex from this directory:
+
+```bash
+cd qa
+codex
+```
+
+The repo must be trusted in Codex for its project-scoped MCP config to load. The root MCP is off in ordinary delivery sessions; when enabled for a local QA run, Codex subagents inherit it. The standalone `qa/` entrypoint is available when a separate session is preferred. In Cloud, use only the VM’s localhost Factorio/RCON; never attach private LAN RCON. Codex does not load the existing OpenCode global ai-memory plugin; if unavailable, follow the git/Issue fallback and never tunnel Cloud to LAN memory.
+
 **Coordinator-dispatched playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
 
 Not a peer primary of completion `player/` and not a second human play agent. The **coordinator/PM** launches this worker in either **`per-feature`** mode (verify + try to break one tool/skill/feature) or **`milestone-run`** mode (honest play from a fresh world toward a named milestone). Own directory so cwd selects instructions, OpenCode allowlist SoT, and ai-memory pin.

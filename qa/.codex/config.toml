@@ -1,0 +1,7 @@
+# Enabled only for a Codex session launched from qa/. In Cloud this attaches
+# only to that VM's Factorio MCP/RCON; never configure private LAN RCON here.
+[mcp_servers.factorio]
+command = "python3"
+args = ["factorio-mcp/server.py"]
+cwd = ".."
+env = { FACTOGENT_ANNOUNCE = "1", FACTOGENT_TRACE_LOG = "1" }
