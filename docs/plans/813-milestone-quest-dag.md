@@ -1,49 +1,48 @@
-# Plan: Redesign milestones as a progression DAG with declarative `production_stats` and placed-entity checks
+# Plan: Add square-1 milestone quest DAG and `get_milestones` MCP tool in `factorio-mcp/`
 
 **GitHub issue:** [#813](https://github.com/s1rlon/factogent/issues/813)
 **After merge:** [#797](https://github.com/s1rlon/factogent/pull/797) @ `126f182` on `main` (mod **0.3.80** / MCP **0.3.79**)
 
-> **Queue note:** `P2, parallel`. Foundation for [#814](https://github.com/s1rlon/factogent/issues/814) (`get_milestones` MCP tool). Pure Python under `goal-stack/` + `critic/` + docs — zero mod Lua changes, zero conflict with open mod/MCP slices.
+> **Queue note:** `P2, parallel`. Self-contained additive slice inside `factorio-mcp/` + `factorio-api/mod/factogent-api/milestone_snapshot.lua`. Retiring the legacy `goal-stack/` and `critic/` directories and migrating `player/` + `qa/` + skills + CI to `get_milestones` follows in [#814](https://github.com/s1rlon/factogent/issues/814) (PR [#816](https://github.com/s1rlon/factogent/pull/816)).
 
 ## Goal
 
-Reset the milestone system from square 1 (per consultant direction) as a clean, progression-accurate **quest dependency graph (DAG)** — just like Factorio's tech tree — backed by two simple, non-regressing, declarative live-state checks:
+Roll the entire milestone system cleanly into **`factorio-mcp/`** from square 1 — one self-contained Python module (`factorio-mcp/milestones.py`) + one tiny read-only mod helper (`milestone_snapshot.lua`) → one MCP tool **`get_milestones`** mirroring `get_research` (`#781`):
 
-1. **`get_production_stats` lifetime counters** (`produced_total >= N` for ores/plates/intermediates; `consumed_total >= N` for science packs — never regresses when items are spent or research completes).
-2. **Placed-entity counts** (`observe_counts` player-force non-ghost entities for infrastructure milestones like `steam-power`, `defense`, `oil-processing`, `robotics`, `rocket-silo`, planet crafters, and `fusion-power`; plus `get_state.agent` for `spawn` and live win signal for `victory`).
-
-This replaces the brittle flat list (where `lab-placed` and `automation-researched` previously appeared *before* `steam-power-online`) and drops artificial intermediate gates (`assembling-machine-held`, `assembler-producing`, `*-automated` structural checklists) in favor of outcome-driven quests (`red-science`, `green-science`, `blue-science`, …).
+1. **Progression-accurate quest DAG** (`prerequisites`, `optional`, `tier`, `skills`, `unlocks`) from `spawn` through Space Age `victory`, fixing `steam-power` before `red-science`, parallel early mining, parallel midgame branches, and parallel inner planets.
+2. **Declarative, non-regressing live checks:**
+   - **`production_stats` lifetime counters** (`produced_total >= N` for ores/plates/steel/intermediates; `consumed_total >= N` for every science pack color — never regresses when items are spent or research finishes).
+   - **Whole-surface player-force placed entities** (`surface.count_entities_filtered({force = "player", name = ...})` — never misses distant steam islands or oilfields, zero FoW leak).
+3. **`get_milestones` MCP tool** (`filter="available"|"done"|"locked"|"all"`, `id`, `path_to`, `include_optional`) evaluated in **1 RCON round-trip** with structured `missing[]` diagnostics, zero world writes, never spawns the character, never uses achievements.
 
 **No implement until auditor `Plan signoff: SIGNOFF`. Agents do not merge.**
 
-## Quest DAG (Square-1 Progression)
+## Quest DAG (`factorio-mcp/milestones.py`)
 
-Every node is a frozen dataclass `Milestone`:
 ```python
+@dataclass(frozen=True)
+class MilestoneCheck:
+    agent_alive: bool = False
+    produced_all: tuple[tuple[str, int], ...] = ()
+    produced_any: tuple[tuple[str, int], ...] = ()
+    consumed_all: tuple[tuple[str, int], ...] = ()
+    placed_all: tuple[tuple[str, ...], ...] = ()   # OR within group, AND across groups
+    victory: bool = False
+
 @dataclass(frozen=True)
 class Milestone:
     id: str
     title: str
     summary: str
-    tier: int                         # 0..5
-    prerequisites: tuple[str, ...]    # parent quest IDs (DAG edges)
-    skills: tuple[str, ...]           # relevant how-skills from skill-library/
-    check: MilestoneCheck             # declarative live check (below)
-    optional: bool = False            # true for side-quests like defense
-    surface: str = "nauvis"           # target surface for stats/entity checks
+    tier: int
+    prerequisites: tuple[str, ...]
+    skills: tuple[str, ...]
+    check: MilestoneCheck
+    optional: bool = False
+    surface: str = "nauvis"
 ```
 
-Declarative `MilestoneCheck`:
-- `agent_alive: bool = False` — requires `state["agent"]` present (`spawn`)
-- `produced_any: tuple[tuple[str, int], ...] = ()` — passes if **any** `(item, min_total)` has `produced_total >= min_total` (e.g. `tungsten-plate` or `tungsten-carbide`)
-- `produced_all: tuple[tuple[str, int], ...] = ()` — passes if **all** `(item, min_total)` have `produced_total >= min_total`
-- `consumed_all: tuple[tuple[str, int], ...] = ()` — passes if **all** `(item, min_total)` have `consumed_total >= min_total`
-- `placed_all: tuple[tuple[str, ...], ...] = ()` — list of requirement groups; each group is a tuple of acceptable entity names (OR within group, AND across groups), e.g. `(("offshore-pump",), ("boiler",), ("steam-engine",), ("small-electric-pole", "medium-electric-pole", "big-electric-pole", "substation"))`
-- `victory: bool = False` — live game-state win check (never achievements)
-
-### Full Quest Table
-
-| Tier | ID | Prerequisites | Check (Declarative) | Optional |
+| Tier | ID | Prerequisites | Declarative Check | Optional |
 |---|---|---|---|---|
 | 0 | `spawn` | `()` | `agent_alive=True` | no |
 | 0 | `mine-iron` | `("spawn",)` | `produced_all=(("iron-ore", 1),)` | no |
@@ -79,47 +78,55 @@ Declarative `MilestoneCheck`:
 | 5 | `fusion-power` | `("cryogenic-science",)` | `placed_all=(("fusion-reactor",), ("fusion-generator",))` | no |
 | 5 | `victory` | `("fusion-power",)` | `victory=True` | no |
 
-*(Note: science packs are usually consumed on Nauvis labs even when crafted on other planets; `consumed_all` checks across available/summed surfaces or Nauvis default, documented cleanly in the evaluator!)*
+Graph & evaluator helpers in `factorio-mcp/milestones.py`:
+- `validate_dag()` (unique IDs, valid prerequisites, Kahn's topological sort — zero cycles)
+- `unlocks_of(id)`, `available_milestones(completed)`, `status_of(id, completed)`, `path_to(target_id, completed)`
+- `evaluate_snapshot(snapshot)` → `(completed_ids, missing_by_id)`
+- `snapshot_request_args()` → derives `{items, entities, surfaces}` automatically from `MILESTONES` so the mod never hardcodes quest names.
 
-## Graph & Evaluator API
+## Contract
 
-### 1. `goal-stack/` (`goal-stack/milestones.py` + `goal-stack/graph.py`)
-- `MILESTONES` + `MILESTONES_BY_ID`
-- `unlocks_of(milestone_id) -> tuple[str, ...]` — reverse edges (quests that list `milestone_id` in `prerequisites`)
-- `validate_dag(milestones)` — verifies unique IDs, all `prerequisites` exist, and Kahn's topological sort succeeds (zero cycles)
-- `available_milestones(completed: set[str]) -> list[Milestone]` — all incomplete milestones whose `prerequisites` are all in `completed`
-- `status_of(milestone_id, completed: set[str]) -> Literal["done", "available", "locked"]`
-- `path_to(target_id: str, completed: set[str]) -> list[Milestone]` — topologically ordered remaining prerequisite chain + `target_id` (excluding already-completed quests; raises `KeyError` on unknown `target_id`)
+### 1. Mod helper: `factorio-api/mod/factogent-api/milestone_snapshot.lua` + `control.lua`
+- Read-only, non-spawning remote **`factogent.milestone_snapshot(args)`**:
+  - `agent_alive`: `agent.find_agent_character(surface, force) ~= nil` (never spawns)
+  - `surfaces`: existing surface names
+  - `production`: per-surface + summed `"all"` `{[item] = {produced_total, consumed_total}}` via `force.get_item_production_statistics(surface)` (quality-aware, dot-calls only, matching `production_stats.lua`)
+  - `placed`: per-surface `{[entity] = count}` via `surface.count_entities_filtered({force = "player", name = entity})` (non-ghost player-owned entities only — zero FoW leak)
+  - `victory`: boolean via `pcall(function() return game.finished end)` (never achievements)
+- Wrapped in `util.ok_result(...)` (automatically carries `tick` once `#800` lands).
 
-### 2. `critic/` (`critic/predicates.py` + `critic/verify_milestone.py`)
-- Replace the fragmented per-tier predicate modules (`automation.py`, `midgame.py`, `nauvis_exit.py` — keep or slim/delete dead code cleanly) with one unified declarative evaluator `evaluate_milestone(milestone_id, *, state=None, production_stats=None, observe_counts=None, ...)` returning `CheckResult(ok, check, detail)` where `detail` includes a structured `missing: list[str]` (e.g. `["placed:steam-engine", "consumed:automation-science-pack>=1"]`) so both agents and `get_milestones` (`#814`) immediately see *what is left*.
-- Also provide `evaluate_all(*, state=None, production_stats=None, observe_counts=None)` returning `(completed_ids, results_by_id)` for fast single-pass evaluation by `get_milestones` (`#814`).
-- `critic/verify_milestone.py` CLI stays working with the new IDs and declarative evaluator (fail-closed on unknown IDs).
+### 2. MCP tool: `get_milestones` (`factorio-mcp/mcp_constants.py` + `mcp_actions.py` + `server.py`)
+- `readOnlyHint: true`, `idempotentHint: true`, `additionalProperties: false`.
+- Args:
+  - `id` (optional string) — single quest detail (`unknown milestone` if missing).
+  - `filter` (optional `"available" | "done" | "locked" | "all"`, default `"available"` when neither `id` nor `path_to` is set).
+  - `path_to` (optional string) — ordered remaining quest chain to reach `path_to` (`unknown milestone` if missing).
+  - `include_optional` (optional boolean, default `true`) — filters optional side-quests in browse mode only.
+  - Mutual exclusion: `id` cannot combine with `filter`/`path_to`; `path_to` cannot combine with `filter` (`bad arguments`).
+- Response: `{ok: true, summary: {done, available, locked, total}, milestones: [{id, title, summary, tier, optional, status, prerequisites, unlocks, skills, missing?}]}` (`missing` present on incomplete `available`/explicit `id` rows, omitted on `done` rows).
+
+### 3. Version pins
+- Bump `factorio-api/mod/factogent-api/info.json` and `factorio-mcp/mcp_constants.py` `SERVER_INFO` sequentially from `main` at implement time.
 
 ## Scope
 
 ### In scope
-- `goal-stack/milestones.py` — square-1 quest DAG definitions, `MilestoneCheck`, `MILESTONES_BY_ID`.
-- `goal-stack/graph.py` — `validate_dag`, `unlocks_of`, `available_milestones`, `status_of`, `path_to`.
-- `goal-stack/README.md` + `goal-stack/test_goal_stack.py` (or existing test module) — DAG invariants (acyclic, valid prereqs, `available`, `path_to`, `unlocks`).
-- `critic/predicates.py`, `critic/verify_milestone.py`, `critic/README.md`, and `critic/` unit tests — unified declarative evaluator (`production_stats` + `observe_counts` + `state`), `missing[]` diagnostics, `evaluate_all`, and removal/cleanup of obsolete legacy structural predicates.
-- `docs/milestones.md` — update to document the square-1 quest DAG and declarative checks.
-- `docs/staging-milestone-quest-dag.md` + `docs/memory.md` — stage cloud decision/fact for PM backport.
-- Update any in-repo smoke scripts / tests referencing old milestone IDs (grep `factorio-mcp/smoke_goal_critic.py`, `critic/`, `goal-stack/`).
+- `factorio-mcp/milestones.py` — square-1 quest DAG, graph helpers (`validate_dag`, `available_milestones`, `path_to`, `unlocks_of`), and declarative snapshot evaluator.
+- `factorio-api/mod/factogent-api/milestone_snapshot.lua` + `control.lua` + `info.json`.
+- `factorio-mcp/mcp_constants.py`, `mcp_actions.py`, `server.py`, `README.md`.
+- `docs/factorio-api.md`, `docs/staging-milestone-quest-dag.md`, `docs/memory.md`.
+- `factorio-mcp/test_offline.py` — DAG invariants (acyclic, valid prereqs, `steam-power` before `red-science`, parallel branches), declarative evaluator tests, `get_milestones` tool schema/routing/error tests, Lua `no-spawn`/`force="player"` guards.
+- `factorio-mcp/test_live.py` — live Factorio 2.1 verification (`get_milestones()` before spawn never spawns character; after spawn shows 4 parallel mining quests `available`; `path_to="red-science"` includes `steam-power`; `id="steam-power"` lists `missing`; unknown `id` errors).
 
 ### Out of scope
-- Exposing `get_milestones` over MCP — tracked in [#814](https://github.com/s1rlon/factogent/issues/814) right after this slice.
-- Any Factorio mod Lua changes (`factorio-api/` untouched).
-- Updating `player/instructions.md` / `qa/instructions.md` / `goal-stack/SKILL.md` / `critic-check/SKILL.md` to call `get_milestones` (done in `#814` once the MCP tool exists).
+- Deleting `goal-stack/` and `critic/` directories, updating `player/`/`qa/`/`skill-library/`/`ci.yml` — tracked cleanly in [#814](https://github.com/s1rlon/factogent/issues/814) (PR [#816](https://github.com/s1rlon/factogent/pull/816)) right after this PR lands so both PRs stay small and reviewable.
 
 ## Acceptance & Verification
 
-1. **Offline CI green:**
-   - `goal-stack` tests: DAG is strictly acyclic, every prerequisite exists, `available_milestones(set()) == ["spawn"]`, `available_milestones({"spawn"}) == ["mine-iron", "mine-copper", "mine-coal", "mine-stone"]`, `steam-power` precedes `red-science`, `path_to("blue-science", {"spawn", "mine-iron", "smelt-iron"})` returns the exact remaining topological chain, and inner planets (`vulcanus-foundry`, `fulgora-em-plant`, `gleba-biochamber`) all unlock in parallel after `space-science`.
-   - `critic` tests: declarative evaluator passes/fails accurately for `agent_alive`, `produced_all`, `produced_any`, `consumed_all`, `placed_all` (including pole/turret OR-groups), reports accurate `missing[]`, fails closed on unknown IDs, and `evaluate_all` computes the full DAG status in one pass.
-   - All existing CI test suites (`factorio-mcp`, `world-state`, `factorio-api`, `goal-stack`, `critic`, lint, PR-size gate <1,000 net lines) pass.
+1. Offline CI green (including legacy `goal-stack` and `critic` suites until `#814` retires them, plus all new `milestones.py` + `get_milestones` tests and PR-size gate <1,000 net lines).
+2. Live Factorio 2.1 test passes for `get_milestones` (`available`, `id`, `path_to`, `missing`, non-spawning, unknown id).
 
 ## Risks & Notes
 
-- **Breaking rename of milestone IDs:** intentional per consultant ("going back to square 1 with the milestones"). Grep the whole repo for old milestone IDs (`burner-machines-placed`, `iron-plates-held`, `red-science-automated`, `logistic-science-automated`, `assembling-machine-placed`, etc.) during implementation so no test or smoke script is left pointing at removed IDs (update `smoke_goal_critic.py` and `critic/`/`goal-stack/` tests; leave historical `docs/plans/*.md` untouched).
-- **Expected diff size:** ~450–750 lines net (with substantial deletions of old structural predicate code) — well under the 1,000-line CI gate.
+- **Factorio 2.1 `game.finished`:** verify under `pcall` in `test_live.py`.
+- **Expected diff size:** ~480–680 lines net — clean, additive, well under the 1,000-line CI gate.
