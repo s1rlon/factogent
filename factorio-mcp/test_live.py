@@ -73,8 +73,15 @@ def _force_recreate_agent_character() -> None:
     orphan body makes ``find_agent_character`` miss so ``ensure`` recreates.
     Leaves bootstrap flag alone so ticks do not auto-respawn (#225). Note the
     mod grants baseline starters **once per save** (``agent_starters_granted``
-    in mod storage, unreachable from console) — a recreated body is empty;
-    tests that need the baseline use ``_restore_baseline_starters``.
+    in mod storage, unreachable from console) — a recreated body is empty.
+
+    Restore pairing (#791): the fresh body only exists after the test's next
+    **write** MCP call (read tools never spawn — #105/#225), so a restore here
+    would silently no-op. Tests that need the baseline call
+    ``_restore_baseline_starters()`` **after** their write ensure recreates
+    the body; the burner-plates smoke self-heals with
+    ``_restore_baseline_starters(wood_target=2)`` before ``run_vertical`` so
+    reused saves (suite tests + the smoke itself consume starters) stay green.
     """
     lua = (
         "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
@@ -107,7 +114,7 @@ def _gun_ammo_counts() -> dict[str, int]:
     return json.loads(raw)
 
 
-def _restore_baseline_starters() -> None:
+def _restore_baseline_starters(*, wood_target: int = 1) -> None:
     """Test-only fixture: top the agent up to the project baseline starters.
 
     The mod grants baseline starters **once per save** (``agent_starters_granted``
@@ -116,26 +123,38 @@ def _restore_baseline_starters() -> None:
     grant. This restores the post-grant world state (#338 baseline: drill,
     furnace, wood ×1 in main; pistol in the gun slot; 2 magazines in ammo) so
     downstream assertions see a granted world. Idempotent: only tops up gaps.
+
+    ``wood_target`` raises the wood top-up above baseline when a consumer needs
+    more fuel than one wood: the burner-plates smoke fuels the drill **and**
+    the furnace from main (2 fuel) and passes ``wood_target=2`` (#791).
+
+    Fails loudly when no agent character exists — the top-up would otherwise
+    silently no-op and downstream tests would fail with a confusing message.
     """
     lua = (
         _agent_resolve_prelude()
-        + "local restored=0;"
+        + "local restored,found=0,0;"
         "if surf and force then "
         "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
         "if e.valid and ((unit and e.unit_number==unit) or (not unit)) then "
+        "found=1;"
         "local function topup(inv,name,target) "
         "if inv then local have=inv.get_item_count(name); "
         "if have<target then inv.insert({name=name,count=target-have}); restored=restored+1 end end end;"
         "topup(e.get_main_inventory(),'burner-mining-drill',1);"
         "topup(e.get_main_inventory(),'stone-furnace',1);"
-        "topup(e.get_main_inventory(),'wood',1);"
+        f"topup(e.get_main_inventory(),'wood',{int(wood_target)});"
         "topup(e.get_inventory(defines.inventory.character_guns),'pistol',1);"
         "topup(e.get_inventory(defines.inventory.character_ammo),'firearm-magazine',2);"
         "break end end end;"
-        "rcon.print(tostring(restored))"
+        "if found==0 then rcon.print('no-agent-character') "
+        "else rcon.print(tostring(restored)) end"
     )
     out = _rcon_exec(f"/silent-command {lua}")
-    assert out.strip().isdigit(), f"restore baseline starters failed: {out!r}"
+    assert out.strip().isdigit(), (
+        f"restore baseline starters failed "
+        f"(no agent character to top up?): {out!r}"
+    )
 
 
 def _insert_iron_plates(count: int = 200) -> None:
@@ -171,6 +190,39 @@ def _insert_items(counts: dict[str, int]) -> None:
     )
     out = _rcon_exec(f"/silent-command {lua}")
     assert out.strip().isdigit() and int(out.strip()) > 0, f"insert items failed: {out!r}"
+
+
+def _drop_main_items(counts: dict[str, int]) -> None:
+    """Test-only RCON fixture: remove up to ``count`` of each named item from main.
+
+    Mirror of ``_insert_items`` via ``LuaInventory.remove``. Used to clean
+    consumer residue (e.g. the burner smoke's taken plate) so the next run's
+    exact-baseline assertions start clean (#791). Removing zero is fine —
+    the item may simply not be held.
+    """
+    parts: list[str] = []
+    for name, count in counts.items():
+        n = int(count)
+        if n <= 0:
+            continue
+        safe = name.replace("'", "")
+        parts.append(
+            f"local inv=e.get_main_inventory(); "
+            f"if inv then n=n+inv.remove({{name='{safe}',count={n}}}); end;"
+        )
+    assert parts, "drop_items requires at least one positive count"
+    body = "".join(parts)
+    lua = _agent_resolve_prelude() + (
+        "local n=0;"
+        "if surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+        "if e.valid and ((unit and e.unit_number==unit) or (not unit)) then "
+        f"{body}"
+        "break end end end;"
+        "rcon.print(tostring(n))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert out.strip().isdigit(), f"drop items failed: {out!r}"
 
 
 def _clear_character_main() -> None:

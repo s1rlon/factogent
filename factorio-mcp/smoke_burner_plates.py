@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -22,6 +23,13 @@ DRILL, FURNACE, IRON, PLATE = "burner-mining-drill", "stone-furnace", "iron-ore"
 FUEL_PREF = ("coal", "wood")
 FURNACE_OFFSETS = ((3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0), (4.0, 2.0))
 POLL_S, POLL_MAX, MOVE_MAX, MINE_FALLBACK = 0.5, 90, 40, 12.0
+# Stand-clear offsets (#309/#311 family): a character standing on a place
+# footprint makes MCP `place` return `cannot place: character on footprint`.
+# The drill is 3×3 (half-extent 1.5) and the stone furnace 2×2 (half-extent
+# ~1.0), so stand this far from the place centre — outside the footprint,
+# well inside the character build_distance (10).
+STAND_CLEAR_DRILL = 2.5
+STAND_CLEAR_FURNACE = 2.0
 
 EXIT_OK, EXIT_MCP_FAILED, EXIT_NO_IRON_NEARBY = 0, 2, 3
 EXIT_PLACE_REFUSED, EXIT_INSERT_REFUSED, EXIT_NO_PLATES, EXIT_MISSING_ITEMS = 4, 5, 6, 7
@@ -87,6 +95,22 @@ def move_to(session: Any, x: float, y: float, *, sleep_fn=time.sleep) -> None:
             return
 
 
+def stand_off(
+    target: tuple[float, float], direction: tuple[float, float], clear: float
+) -> dict[str, float]:
+    """Point ``clear`` from ``target`` along ``direction`` (normalised).
+
+    Keeps the character off the place footprint so MCP ``place`` is not
+    blocked by ``cannot place: character on footprint`` (#309/#311 family).
+    """
+    dist = math.hypot(direction[0], direction[1])
+    if dist < 1e-6:
+        ux, uy = 1.0, 0.0
+    else:
+        ux, uy = direction[0] / dist, direction[1] / dist
+    return {"x": target[0] + ux * clear, "y": target[1] + uy * clear}
+
+
 def do_insert(session: Any, x: float, y: float, name: str, item: str, inv: str, count: int = 1) -> None:
     result = tool_call(
         session,
@@ -142,9 +166,26 @@ def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, A
             return EXIT_NO_IRON_NEARBY, {**summary, "status": "no iron nearby"}
         summary["patch"] = {"name": patch.name, "x": patch.position.x, "y": patch.position.y, "amount": patch.amount}
 
+        # Mine the ore BEFORE placing the drill: a drill on the patch centre
+        # makes #575 reject mining under it, so the old order (place, then
+        # ensure_ore) failed with `blocked by entity (burner-mining-drill)`
+        # whenever main held no ore (observed live under #791 run A).
+        items = ensure_ore(session, items, None, patch, sleep_fn=sleep_fn)
+        ore = item_count(items, IRON)
+        if ore < 1:
+            return EXIT_MISSING_ITEMS, {**summary, "status": "missing items", "step": "iron-ore"}
+        summary["iron_ore"] = ore
+
         pos = ((ok_json(session, "get_state").get("agent") or {}).get("position") or {})
-        approach = iron.approach_move((float(pos.get("x") or 0.0), float(pos.get("y") or 0.0)), patch)
-        move_to(session, approach["x"], approach["y"], sleep_fn=sleep_fn)
+        origin = (float(pos.get("x") or 0.0), float(pos.get("y") or 0.0))
+        # Stand-clear place (#309/#311 family): stand outside the 3×3 drill
+        # footprint on the origin side so the character cannot block place.
+        stand = stand_off(
+            (float(patch.position.x), float(patch.position.y)),
+            (origin[0] - patch.position.x, origin[1] - patch.position.y),
+            STAND_CLEAR_DRILL,
+        )
+        move_to(session, stand["x"], stand["y"], sleep_fn=sleep_fn)
 
         place_d = tool_call(session, "place", {"name": DRILL, "x": patch.position.x, "y": patch.position.y})
         if place_d.get("isError"):
@@ -164,7 +205,12 @@ def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, A
         furnace: tuple[float, float] | None = None
         for ox, oy in FURNACE_OFFSETS:
             fx, fy = dx + ox, dy + oy
-            move_to(session, fx, fy, sleep_fn=sleep_fn)
+            # Stand-clear place (#309/#311 family): stand off the 2×2
+            # footprint on the away-from-drill side; walking onto the place
+            # tile makes `place` fail `character on footprint` at every
+            # offset (observed live under #791).
+            stand = stand_off((fx, fy), (ox, oy), STAND_CLEAR_FURNACE)
+            move_to(session, stand["x"], stand["y"], sleep_fn=sleep_fn)
             place_f = tool_call(session, "place", {"name": FURNACE, "x": fx, "y": fy})
             if place_f.get("isError"):
                 continue
@@ -183,12 +229,7 @@ def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, A
         move_to(session, fx, fy, sleep_fn=sleep_fn)
         try:
             do_insert(session, fx, fy, FURNACE, fuel, "fuel")
-            items = ensure_ore(session, items, (dx, dy), patch, sleep_fn=sleep_fn)
-            ore = item_count(items, IRON)
-            if ore < 1:
-                return EXIT_MISSING_ITEMS, {**summary, "status": "missing items", "step": "iron-ore"}
-            summary["iron_ore"] = ore
-            move_to(session, fx, fy, sleep_fn=sleep_fn)
+            # Ore already ensured (and checked) before the drill went down.
             do_insert(session, fx, fy, FURNACE, IRON, "input", min(ore, 5))
         except RuntimeError as exc:
             code = EXIT_MCP_FAILED if "mcp failed" in str(exc) else EXIT_INSERT_REFUSED
