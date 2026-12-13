@@ -414,7 +414,48 @@ def _insert_main_items(item: str, count: int) -> int:
     )
     out = _rcon_exec(f"/silent-command {lua}")
     assert out.strip().isdigit(), f"insert {item} failed: {out!r}"
-    return int(out.strip())
+    inserted = int(out.strip())
+    if count > 0:
+        # Fail loudly on 0 inserts: a missing agent body used to pass "0"
+        # silently and fixtures vanished without a trace (#732 live run).
+        assert inserted > 0, f"inserted 0 of {count} {item}: {out!r}"
+    return inserted
+
+
+def _nearest_placeable_ore() -> tuple[float, float] | None:
+    """Nearest non-oil resource within 48 tiles whose drill footprint passes
+    the manual place check, or None.
+
+    Factorio 2.1 ``require_resources_to_place`` (default true): a mining drill
+    can only be hand-placed where its mining area touches a resource, so a
+    hard-coded drill fixture position only works on ore-nearby seeds (#732).
+    """
+    lua = (
+        "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+        "local f=game.forces['player'];"
+        "local m=defines.build_check_type.manual;"
+        "local cands={};"
+        "for _,e in pairs(s.find_entities_filtered{type='resource'}) do "
+        "if e.valid and e.name~='crude-oil' and e.amount>0 "
+        "and e.position.x^2+e.position.y^2<=2304 then "
+        "cands[#cands+1]=e end end;"
+        "table.sort(cands,function(a,b) "
+        "return a.position.x^2+a.position.y^2 "
+        "< b.position.x^2+b.position.y^2 end);"
+        "local found='none';"
+        "for i=1,math.min(#cands,8) do "
+        "local e=cands[i]; "
+        "if s.can_place_entity{name='burner-mining-drill',position=e.position,"
+        "build_check_type=m,force=f} then "
+        "found=string.format('%.4f,%.4f',e.position.x,e.position.y); "
+        "break end end;"
+        "rcon.print(found)"
+    )
+    raw = _rcon_exec(f"/silent-command {lua}").strip()
+    if raw in ("", "none"):
+        return None
+    x_s, y_s = raw.split(",")
+    return float(x_s), float(y_s)
 
 
 def _fixture_entity_output(name: str, x: float, y: float, item: str, count: int) -> None:
@@ -5922,12 +5963,34 @@ class TestLive(unittest.TestCase):
             session.initialize()
             session.notify("notifications/initialized")
 
+            # Recreate the body before fixtures: get_state does not spawn
+            # (control.lua), so fire the spawning move and poll until the
+            # orphan exists — otherwise _insert_main_items finds no body and
+            # inserts 0 (same pattern as test_place_vacuums_ground_piles).
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            agent_unit = None
+            for _ in range(20):
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                agent_unit = agent.get("unit_number")
+                if agent_unit:
+                    break
+                time.sleep(0.3)
+            self.assertTrue(agent_unit, "agent body did not respawn")
+
             def _move_settle(x: float, y: float) -> None:
                 session.request(
                     "tools/call",
                     {"name": "move", "arguments": {"x": x, "y": y}},
                 )
-                for _ in range(16):
+                # 60 × 0.3 s: long walks to discovered-ore staging must fit
+                # (early break on arrival keeps short walks cheap).
+                for _ in range(60):
                     time.sleep(0.3)
                     state = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
@@ -6001,10 +6064,15 @@ class TestLive(unittest.TestCase):
             ):
                 _insert_main_items(item, count)
 
-            # (a) + (f): drill on open ground — place response carries
+            # (a) + (f): drill touching ore — place response carries
             # unit_number / bounding_box / tile dims / drop ports, and
-            # drop_target_kind="ground" (spilling, no cover yet).
-            drill = _place("burner-mining-drill", "north", 10.0, 10.0)
+            # drop_target_kind="ground" (drop tile uncovered). 2.1
+            # require_resources_to_place: drills cannot be hand-placed off
+            # ore, so discover the fixture position (map-tolerant).
+            ore = _nearest_placeable_ore()
+            if ore is None:
+                self.skipTest("no placeable ore near spawn (map-tolerant)")
+            drill = _place("burner-mining-drill", "north", ore[0], ore[1])
             if drill is None:
                 self.skipTest("could not place drill (map-tolerant)")
             self.assertIsInstance(drill.get("unit_number"), int, drill)

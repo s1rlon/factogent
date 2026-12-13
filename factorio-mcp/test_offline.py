@@ -3176,7 +3176,13 @@ class TestServer(unittest.TestCase):
         # place / rotate_flip reuse the shared helper (no duplication).
         self.assertIn('require("observe_entity_detail")', place_lua)
         self.assertIn("attach_live_ports", place_lua)
-        self.assertIn("update_connections", place_lua)
+        # update_connections must NOT be called on place: the live #732 run
+        # (Factorio 2.1.25) showed it never wires links for script-placed
+        # covers (drop_target stayed nil 10+ min after) and corrupted the
+        # server (all LuaEntity write methods then failed "bad self").
+        # Guard matches the call expression, not the word (the explanatory
+        # comment above it legitimately mentions it).
+        self.assertNotIn(".update_connections(", place_lua)
         self.assertIn("unit_number", place_lua)
         self.assertIn('require("observe_entity_detail")', rotate_lua)
         self.assertIn("attach_live_ports", rotate_lua)

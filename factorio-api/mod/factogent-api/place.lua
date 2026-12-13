@@ -122,15 +122,12 @@ function place.run(args)
     ground_items.collect_in_area(surface, inv, entity.bounding_box)
   end
 
-  -- Same-tick link refresh (#732 risk): create_entity normally wires
-  -- drop_target / pickup_target immediately, but update_connections covers
-  -- the edge where the target existed first. Guarded — not every entity
-  -- exposes the method.
-  pcall(function()
-    if entity.update_connections then
-      entity.update_connections()
-    end
-  end)
+  -- Deliberately NO update_connections() here: on Factorio 2.1.25 the live
+  -- #732 run showed it never wires links for script-placed covers
+  -- (drop_target stayed nil 10+ min after a cover landed on the drop tile),
+  -- and calling it on a drill whose drop tile holds a script-created entity
+  -- corrupted the server (every LuaEntity write method then failed
+  -- "bad self"). Target-first link wiring stays an open planner question.
 
   storage.agent_character_position = { x = character.position.x, y = character.position.y }
   util.flog("place name=" .. ename .. " x=" .. tostring(x) .. " y=" .. tostring(y))

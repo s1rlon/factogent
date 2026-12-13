@@ -36,7 +36,18 @@ enrichment convention (#363 / #491 / #583).
   belt pages stay small (~55 B/link).
 - `drop_target_kind="ground"` is the honest "drill spilling — needs a
   cover" signal; skills teach it (`setup-mining-drill`).
-- `place` calls a guarded `entity.update_connections()` for the same-tick
-  target-first edge (live-verified in `test_live.py`).
+- **No `update_connections()` on place** (dropped after the live run,
+  Factorio 2.1.25): it never wires links for script-placed covers
+  (`drop_target` stayed nil 10+ min after a cover landed on the drill's
+  drop tile), and calling it on a drill whose drop tile holds a
+  script-created entity corrupted the server — every `LuaEntity` write
+  method then failed `"bad self"` until restart. The plan's risk-2
+  assumption ("cover placed later updates the drill's `drop_target`") is
+  **disproven for the script path**; the target-first edge is an open
+  planner question (#732 live run).
+- 2.1 `require_resources_to_place` (default true): a mining drill can only
+  be hand-placed where its mining area touches a resource — live fixtures
+  must discover ore (map-tolerant), hard-coded drill coordinates only work
+  on ore-nearby seeds.
 - Empty belt-neighbour sides are omitted (`{}` vs `[]` hazard #592); both
   empty → field omitted.
