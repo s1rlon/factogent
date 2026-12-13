@@ -22,6 +22,7 @@ local rotate_flip = require("rotate_flip")
 local inspect_terrain = require("inspect_terrain")
 local find_nearest = require("find_nearest")
 local find_patches = require("find_patches")
+local ore_patch_details = require("ore_patch_details")
 local place_preview = require("place_preview")
 local item = require("item")
 local production_stats = require("production_stats")
@@ -307,6 +308,15 @@ local function register_interface()
       local ok, result = pcall(find_patches.run, args or {})
       if not ok then
         util.flog("find_patches pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    ore_patch_details = function(args)
+      local ok, result = pcall(ore_patch_details.run, args or {})
+      if not ok then
+        util.flog("ore_patch_details pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

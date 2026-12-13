@@ -76,6 +76,7 @@ class TestServer(unittest.TestCase):
                     "inspect_terrain",
                     "find_nearest",
                     "find_patches",
+                    "ore_patch_details",
                     "place_preview",
                     "move",
                     "get_craft_queue",
@@ -84,8 +85,8 @@ class TestServer(unittest.TestCase):
             )
             # readOnly: ping/get_state/get_inventory/get_entity_inventory/
             # observe_counts/observe/observe_map/inspect_terrain/find_nearest/
-            # find_patches/place_preview/get_craft_queue/get_research/get_item;
-            # writes NOT.
+            # find_patches/ore_patch_details/place_preview/get_craft_queue/
+            # get_research/get_item; writes NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -98,6 +99,9 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["find_nearest"]["annotations"]["readOnlyHint"])
             self.assertTrue(
                 tool_map["find_patches"]["annotations"]["readOnlyHint"]
+            )
+            self.assertTrue(
+                tool_map["ore_patch_details"]["annotations"]["readOnlyHint"]
             )
             self.assertTrue(tool_map["place_preview"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
@@ -168,6 +172,14 @@ class TestServer(unittest.TestCase):
             self.assertEqual(
                 set(flip_schema["properties"].keys()),
                 {"x", "y", "mirroring", "horizontal", "name", "surface"},
+            )
+            # #737: ore_patch_details seed x/y required; include_coords/surface optional.
+            opatch_schema = tool_map["ore_patch_details"]["inputSchema"]
+            self.assertEqual(opatch_schema["required"], ["x", "y"])
+            self.assertFalse(opatch_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(opatch_schema["properties"].keys()),
+                {"x", "y", "include_coords", "surface"},
             )
             # #523: take/insert share required keys; count optional with distinct omit semantics.
             for write_name in ("insert", "take"):
@@ -744,7 +756,7 @@ class TestServer(unittest.TestCase):
     def test_write_tools_closed_port_hides_sentinel(self) -> None:
         """place/insert/take/mine/craft/get_research/get_item/set_research/
         set_recipe/rotate/flip/inspect_terrain/find_nearest/find_patches/
-        place_preview/move closed-port."""
+        ore_patch_details/place_preview/move closed-port."""
         closed = free_port()
         sentinel = "SENTINEL_PASSWORD_SHOULD_NEVER_APPEAR_xyzzy"
         calls = (
@@ -771,6 +783,7 @@ class TestServer(unittest.TestCase):
             ("inspect_terrain", {"x": 0, "y": 0}),
             ("find_nearest", {"x": 0, "y": 0, "resource_name": "iron-ore"}),
             ("find_patches", {"kind": "resources"}),
+            ("ore_patch_details", {"x": 0, "y": 0}),
             ("place_preview", {"name": "stone-furnace", "x": 0, "y": 0}),
             ("move", {"x": 1, "y": 1}),
         )
@@ -1761,6 +1774,70 @@ class TestServer(unittest.TestCase):
         ):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("find_patches", text, rel)
+
+    def test_ore_patch_details_lua_contract(self) -> None:
+        """Static guard: ore_patch_details charted single-patch flood-fill (#737)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        patch_lua = (mod_dir / "ore_patch_details.lua").read_text(encoding="utf-8")
+        patches_lua = (mod_dir / "find_patches.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        import mcp_announce
+        import mcp_constants as mod
+
+        self.assertIn("function ore_patch_details.run", patch_lua)
+        # FoW gate: agent.is_chunk_explored before engine queries; never live
+        # visibility and never raw engine chart check.
+        self.assertIn("agent.is_chunk_explored", patch_lua)
+        self.assertGreaterEqual(patch_lua.count("agent.is_chunk_explored"), 3)
+        self.assertNotIn("force.is_chunk_charted", patch_lua)
+        self.assertNotIn("is_chunk_visible", patch_lua)
+        # Cap constants (plan #737 §2.4).
+        self.assertIn("TILE_CAP = 2000", patch_lua)
+        self.assertIn("CHUNK_CAP = 64", patch_lua)
+        self.assertIn("ROW_RUNS_CAP = 200", patch_lua)
+        self.assertIn("SPOTS_CAP = 400", patch_lua)
+        self.assertIn("FLUID_LINK_RADIUS = 12", patch_lua)
+        # Payload honesty fields.
+        self.assertIn("touches_fog", patch_lua)
+        self.assertIn("truncated", patch_lua)
+        self.assertIn("coords_truncated", patch_lua)
+        self.assertIn("row_runs", patch_lua)
+        self.assertIn("bbox", patch_lua)
+        self.assertIn("centroid", patch_lua)
+        self.assertIn("total_amount", patch_lua)
+        self.assertIn("tile_count", patch_lua)
+        # Read-only: never update_connections (#732 corruption guard pattern).
+        self.assertNotIn("update_connections", patch_lua)
+        # PR #749 auditor must-knows: property access wrapped in a pcall
+        # closure; position-chunk overhang guard on seed + loaded entities.
+        self.assertIn("pcall(function()", patch_lua)
+        self.assertIn("resource_category", patch_lua)
+        self.assertIn("position_chunk_of", patch_lua)
+        self.assertIn("math.floor(pos.x / CHUNK)", patch_lua)
+        # Fluid detection reuses find_patches' exported predicate (no fork).
+        self.assertIn("find_patches.is_fluid_resource", patch_lua)
+        self.assertIn("find_patches.is_fluid_resource = is_fluid_resource", patches_lua)
+        self.assertIn('util.err_result("bad arguments")', patch_lua)
+        self.assertIn('require("ore_patch_details")', control_lua)
+        self.assertIn("ore_patch_details = function", control_lua)
+        self.assertIn("ore_patch_details", mod.ACTION_TOOLS)
+        self.assertIn("ore_patch_details", mod.SERVER_INSTRUCTIONS)
+        self.assertNotIn("ore_patch_details", mcp_announce.ANNOUNCE_TOOLS)
+
+    def test_ore_patch_details_docs_synced(self) -> None:
+        """#737: tool docs/instructions/skills/staging synced in-PR."""
+        for rel in (
+            "factorio-mcp/server.py",
+            "factorio-mcp/README.md",
+            "docs/architecture.md",
+            "docs/factorio-api.md",
+            "docs/staging-ore-patch-details.md",
+            "docs/memory.md",
+            "player/instructions.md",
+            "skill-library/setup-mining-drill/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("ore_patch_details", text, rel)
 
     def test_place_preview_lua_contract(self) -> None:
         """Static guard: place_preview charted-only single+scan + manual build_check (#369/#468)."""

@@ -1,0 +1,575 @@
+-- Charted single ore patch deep readout (#737): flood-fill one resource
+-- patch from a seed (x, y) in a single RCON round-trip — exact total_amount /
+-- tile_count / bbox / centroid / richness + optional row_runs. Complements
+-- find_patches (#735 macro overview of all charted patches) and find_nearest
+-- (single nearest hit). Strictly read-only: never forces connection
+-- updates (#732 corruption guard). FoW gate: agent.is_chunk_explored before
+-- EVERY engine query, per chunk; uncharted strictly hidden (never a god-view
+-- flood-fill); the fog boundary surfaces as touches_fog, not fogged tiles.
+
+local util = require("util")
+local agent = require("agent")
+local find_patches = require("find_patches")
+
+local ore_patch_details = {}
+
+local CHUNK = 32
+-- Flood-fill payload caps (plan #737 §2). TILE_CAP bounds the returned tile
+-- set (a pathological patch must not blow the payload); CHUNK_CAP bounds
+-- chunk loads (a 2000-tile patch spans ~3×3..7×7 chunks; 64 is a generous
+-- backstop). Frontier non-empty when a cap hits → stop cleanly, truncated.
+local TILE_CAP = 2000
+local CHUNK_CAP = 64
+-- Fluid resources (crude-oil): spots link within FLUID_LINK_RADIUS tiles
+-- (plan: oil spots sit 3–10 tiles apart; 12 groups a standard vanilla
+-- oilfield without merging distant fields). The scan window is the seed
+-- chunk ± FLUID_WINDOW_CHUNKS chunks — bounded so a chained fluid field
+-- cannot walk the flood-fill arbitrarily far.
+local FLUID_LINK_RADIUS = 12
+local FLUID_WINDOW_CHUNKS = 2
+-- Optional-coord caps (plan §3 row_runs 200; §1 coords cap 400).
+local ROW_RUNS_CAP = 200
+local SPOTS_CAP = 400
+
+local DIRS = {
+  { -1, -1 }, { 0, -1 }, { 1, -1 },
+  { -1, 0 }, { 1, 0 },
+  { -1, 1 }, { 0, 1 }, { 1, 1 },
+}
+
+local ALLOWED = {
+  x = true,
+  y = true,
+  include_coords = true,
+  surface = true,
+}
+
+local function reject_unknown(args)
+  for key, _ in pairs(args) do
+    if type(key) == "string" and not ALLOWED[key] then
+      return false
+    end
+  end
+  return true
+end
+
+local function round1(v)
+  return math.floor(v * 10 + 0.5) / 10
+end
+
+local function tile_key(tx, ty)
+  return tx .. "," .. ty
+end
+
+local function chunk_key(cx, cy)
+  return cx .. "," .. cy
+end
+
+-- Position-chunk overhang guard (find_nearest.lua / find_patches.lua
+-- pattern, plan PR #749 auditor note): area queries return entities whose
+-- collision box overlaps the area even when their position sits in an
+-- adjacent chunk — never count/seed those across an uncharted border.
+local function position_chunk_of(pos)
+  return math.floor(pos.x / CHUNK), math.floor(pos.y / CHUNK)
+end
+
+-- Seed lookup: nearest valid resource in the ±0.6 seed box whose own
+-- position chunk is explored (plan §2.3).
+local function find_seed(surface, force, x, y)
+  local best, best_d2 = nil, math.huge
+  local area = {
+    { x = x - 0.6, y = y - 0.6 },
+    { x = x + 0.6, y = y + 0.6 },
+  }
+  for _, ent in pairs(surface.find_entities_filtered({
+    area = area,
+    type = "resource",
+  }) or {}) do
+    if ent.valid then
+      local pcx, pcy = position_chunk_of(ent.position)
+      if agent.is_chunk_explored(force, surface, { x = pcx, y = pcy }) then
+        local dx, dy = ent.position.x - x, ent.position.y - y
+        local d2 = dx * dx + dy * dy
+        if d2 < best_d2 then
+          best, best_d2 = ent, d2
+        end
+      end
+    end
+  end
+  return best
+end
+
+-- resource_category read under pcall with a closure (plan PR #749 auditor
+-- note: the plan's `pcall(seed.prototype.resource_category)` is shorthand —
+-- property access must be wrapped). Verified against the 2.1 docs cache:
+-- LuaEntityPrototype.resource_category — "basic-solid" ores / "basic-fluid".
+local function resource_category_of(ent)
+  local ok, cat = pcall(function()
+    return ent.prototype.resource_category
+  end)
+  if ok and type(cat) == "string" then
+    return cat
+  end
+  return nil
+end
+
+-- Collect all visited tiles' x per y row, sort, and run-length encode
+-- horizontal spans (plan §3): a 1,000-tile patch is ~30 rows instead of
+-- 1,000 {x,y} objects. Returns capped runs + truncated flag.
+local function row_runs_of(visited, tiles)
+  local by_row = {}
+  for key in pairs(visited) do
+    local t = tiles[key]
+    local row = by_row[t.y]
+    if not row then
+      row = {}
+      by_row[t.y] = row
+    end
+    row[#row + 1] = t.x
+  end
+  local ys = {}
+  for yrow in pairs(by_row) do
+    ys[#ys + 1] = yrow
+  end
+  table.sort(ys)
+  local runs = {}
+  for _, yrow in ipairs(ys) do
+    local xs = by_row[yrow]
+    table.sort(xs)
+    local run_start, run_end = xs[1], xs[1]
+    for i = 2, #xs do
+      if xs[i] == run_end + 1 then
+        run_end = xs[i]
+      else
+        runs[#runs + 1] = { y = yrow, x_min = run_start, x_max = run_end }
+        run_start, run_end = xs[i], xs[i]
+      end
+    end
+    runs[#runs + 1] = { y = yrow, x_min = run_start, x_max = run_end }
+  end
+  local truncated = #runs > ROW_RUNS_CAP
+  if truncated then
+    local capped = {}
+    for i = 1, ROW_RUNS_CAP do
+      capped[i] = runs[i]
+    end
+    runs = capped
+  end
+  return runs, truncated
+end
+
+function ore_patch_details.run(args)
+  if type(args) ~= "table" or not reject_unknown(args) then
+    return util.err_result("bad arguments")
+  end
+
+  local x, y = args.x, args.y
+  if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y then
+    return util.err_result("bad arguments")
+  end
+  if args.include_coords ~= nil and type(args.include_coords) ~= "boolean" then
+    return util.err_result("bad arguments")
+  end
+  local include_coords = args.include_coords == true
+
+  local surface, surf_err = util.resolve_surface(args.surface)
+  if not surface then
+    return util.err_result(surf_err or "unknown surface")
+  end
+  -- Plan §2.1: chart force is always player; fail closed when absent.
+  local force = game.forces["player"]
+  if not force then
+    return util.err_result("unknown force")
+  end
+
+  -- Plan §2.2: seed FoW gate — never peek the engine in fog.
+  local scx, scy = math.floor(x / CHUNK), math.floor(y / CHUNK)
+  if not agent.is_chunk_explored(force, surface, { x = scx, y = scy }) then
+    return util.ok_result({
+      found = false,
+      charted = false,
+      center = { x = x, y = y },
+    })
+  end
+
+  -- Plan §2.3: seed resource lookup (charted position-chunks only).
+  local seed = find_seed(surface, force, x, y)
+  if not seed then
+    return util.ok_result({
+      found = false,
+      charted = true,
+      center = { x = x, y = y },
+    })
+  end
+
+  local target_name = seed.name
+  local category = resource_category_of(seed)
+  local fluid = find_patches.is_fluid_resource(target_name)
+  local seed_cx, seed_cy = position_chunk_of(seed.position)
+
+  local payload = {
+    found = true,
+    charted = true,
+    name = target_name,
+  }
+  if category then
+    payload.resource_category = category
+  end
+
+  if not fluid then
+    -- Solid ore: 8-connected tile BFS with a chunk-batched cache. When the
+    -- BFS visits a chunk, load all target_name resources in it once into the
+    -- tile map, then flood-fill purely in Lua memory (plan §2.4 — keeps a
+    -- 2,000-tile mega-patch to a handful of find_entities_filtered calls).
+    local tiles = {} -- tile_key -> {x, y, amount, px, py}
+    local loaded = {} -- chunk_key -> true
+    local chunks_loaded = 0
+    local touched_fog = false
+    local truncated = false
+
+    local function load_chunk(cx, cy)
+      loaded[chunk_key(cx, cy)] = true
+      chunks_loaded = chunks_loaded + 1
+      local area = {
+        { x = cx * CHUNK, y = cy * CHUNK },
+        { x = (cx + 1) * CHUNK, y = (cy + 1) * CHUNK },
+      }
+      local query = { area = area, type = "resource", name = target_name }
+      for _, ent in pairs(surface.find_entities_filtered(query) or {}) do
+        if ent.valid then
+          local ecx, ecy = position_chunk_of(ent.position)
+          if ecx == cx and ecy == cy then
+            local tx, ty =
+              math.floor(ent.position.x), math.floor(ent.position.y)
+            local key = tile_key(tx, ty)
+            if not tiles[key] then
+              tiles[key] = {
+                x = tx,
+                y = ty,
+                amount = ent.amount or 0,
+                px = ent.position.x,
+                py = ent.position.y,
+              }
+            end
+          end
+        end
+      end
+    end
+
+    -- Load the seed's own chunk first (already explored), then BFS from the
+    -- seed tile.
+    if chunks_loaded >= CHUNK_CAP then
+      truncated = true
+    else
+      load_chunk(seed_cx, seed_cy)
+    end
+
+    local seed_key = tile_key(
+      math.floor(seed.position.x),
+      math.floor(seed.position.y)
+    )
+    local stack = {}
+    local visited = {}
+    local seed_tile = tiles[seed_key]
+    if seed_tile and not visited[seed_key] then
+      visited[seed_key] = true
+      stack[#stack + 1] = seed_tile
+    end
+
+    local count = 0
+    local sum_amount = 0
+    local min_amount, max_amount = nil, nil
+    local sum_x, sum_y = 0, 0
+    local minx, maxx = math.huge, -math.huge
+    local miny, maxy = math.huge, -math.huge
+
+    while #stack > 0 do
+      if count >= TILE_CAP and #stack > 0 then
+        -- Plan §2.4: frontier non-empty at the tile cap → clean stop.
+        truncated = true
+        break
+      end
+      local t = table.remove(stack)
+      count = count + 1
+      sum_amount = sum_amount + t.amount
+      if min_amount == nil or t.amount < min_amount then
+        min_amount = t.amount
+      end
+      if max_amount == nil or t.amount > max_amount then
+        max_amount = t.amount
+      end
+      sum_x = sum_x + t.px
+      sum_y = sum_y + t.py
+      if t.x < minx then
+        minx = t.x
+      end
+      if t.x > maxx then
+        maxx = t.x
+      end
+      if t.y < miny then
+        miny = t.y
+      end
+      if t.y > maxy then
+        maxy = t.y
+      end
+      local stop = false
+      for _, d in ipairs(DIRS) do
+        local nx, ny = t.x + d[1], t.y + d[2]
+        local nk = tile_key(nx, ny)
+        local nt = tiles[nk]
+        if nt and not visited[nk] then
+          visited[nk] = true
+          stack[#stack + 1] = nt
+        elseif nt == nil then
+          -- Neighbor tile empty in a loaded chunk → patch boundary (no fog).
+          -- Otherwise gate the neighbor's chunk BEFORE any engine query.
+          local ncx, ncy = math.floor(nx / CHUNK), math.floor(ny / CHUNK)
+          local nck = chunk_key(ncx, ncy)
+          if not loaded[nck] then
+            if
+              agent.is_chunk_explored(force, surface, { x = ncx, y = ncy })
+            then
+              if chunks_loaded >= CHUNK_CAP then
+                truncated = true
+                stop = true
+                break
+              end
+              load_chunk(ncx, ncy)
+              nt = tiles[nk]
+              if nt and not visited[nk] then
+                visited[nk] = true
+                stack[#stack + 1] = nt
+              end
+            else
+              -- Plan §2.4: uncharted neighbor → touches_fog, never queried.
+              touched_fog = true
+            end
+          end
+        end
+      end
+      if stop then
+        break
+      end
+    end
+
+    payload.total_amount = sum_amount
+    payload.tile_count = count
+    if min_amount ~= nil then
+      payload.min_amount = min_amount
+      payload.max_amount = max_amount
+    end
+    payload.bbox = {
+      left_top = { x = minx, y = miny },
+      right_bottom = { x = maxx, y = maxy },
+    }
+    payload.centroid =
+      { x = round1(sum_x / count), y = round1(sum_y / count) }
+    payload.touches_fog = touched_fog
+    payload.truncated = truncated
+
+    if include_coords then
+      payload.row_runs,
+        payload.coords_truncated = row_runs_of(visited, tiles)
+      if payload.coords_truncated == false then
+        payload.coords_truncated = nil
+      end
+    end
+  else
+    -- Fluid resource (crude-oil …): spots are discrete entities spaced
+    -- several tiles apart (plan §2.4). Collect every target_name spot in the
+    -- bounded window of explored chunks, link spots within
+    -- FLUID_LINK_RADIUS, BFS the linked component from the seed spot.
+    local spots = {} -- list of {px, py, amount}
+    local seen_spots = {}
+    local touched_fog = false
+    local truncated = false
+
+    for dcx = -FLUID_WINDOW_CHUNKS, FLUID_WINDOW_CHUNKS do
+      for dcy = -FLUID_WINDOW_CHUNKS, FLUID_WINDOW_CHUNKS do
+        local cx, cy = seed_cx + dcx, seed_cy + dcy
+        if #spots >= TILE_CAP then
+          truncated = true
+          break
+        end
+        if agent.is_chunk_explored(force, surface, { x = cx, y = cy }) then
+          local area = {
+            { x = cx * CHUNK, y = cy * CHUNK },
+            { x = (cx + 1) * CHUNK, y = (cy + 1) * CHUNK },
+          }
+          local query = { area = area, type = "resource", name = target_name }
+          for _, ent in pairs(surface.find_entities_filtered(query) or {}) do
+            if ent.valid then
+              local ecx, ecy = position_chunk_of(ent.position)
+              if ecx == cx and ecy == cy then
+                local px, py = ent.position.x, ent.position.y
+                local key = tile_key(math.floor(px), math.floor(py))
+                if not seen_spots[key] then
+                  seen_spots[key] = true
+                  spots[#spots + 1] = {
+                    px = px,
+                    py = py,
+                    amount = ent.amount or 0,
+                  }
+                end
+              end
+            end
+          end
+        end
+      end
+      if truncated then
+        break
+      end
+    end
+
+    -- Link BFS over spots within FLUID_LINK_RADIUS (O(N²) pairwise; the
+    -- bounded window keeps N small — crude-oil fields are dozens of spots).
+    local link_r2 = FLUID_LINK_RADIUS * FLUID_LINK_RADIUS
+    local seed_px, seed_py = seed.position.x, seed.position.y
+    local visited_spots = {}
+    local stack = {}
+    local seed_i = nil
+    local best_d2 = math.huge
+    for i, s in ipairs(spots) do
+      local dx, dy = s.px - seed_px, s.py - seed_py
+      local d2 = dx * dx + dy * dy
+      if d2 <= 0.01 then
+        seed_i = i
+        break
+      end
+      if d2 < best_d2 then
+        best_d2 = d2
+        seed_i = i
+      end
+    end
+    if seed_i then
+      visited_spots[seed_i] = true
+      stack[#stack + 1] = seed_i
+    end
+
+    local count = 0
+    local sum_amount = 0
+    local min_amount, max_amount = nil, nil
+    local sum_x, sum_y = 0, 0
+    local minx, maxx = math.huge, -math.huge
+    local miny, maxy = math.huge, -math.huge
+
+    while #stack > 0 do
+      if count >= TILE_CAP and #stack > 0 then
+        truncated = true
+        break
+      end
+      local i = table.remove(stack)
+      local s = spots[i]
+      count = count + 1
+      sum_amount = sum_amount + s.amount
+      if min_amount == nil or s.amount < min_amount then
+        min_amount = s.amount
+      end
+      if max_amount == nil or s.amount > max_amount then
+        max_amount = s.amount
+      end
+      sum_x = sum_x + s.px
+      sum_y = sum_y + s.py
+      local tx, ty = math.floor(s.px), math.floor(s.py)
+      if tx < minx then
+        minx = tx
+      end
+      if tx > maxx then
+        maxx = tx
+      end
+      if ty < miny then
+        miny = ty
+      end
+      if ty > maxy then
+        maxy = ty
+      end
+      for j = 1, #spots do
+        if not visited_spots[j] then
+          local o = spots[j]
+          local dx, dy = o.px - s.px, o.py - s.py
+          if dx * dx + dy * dy <= link_r2 then
+            visited_spots[j] = true
+            stack[#stack + 1] = j
+          end
+        end
+      end
+      -- FoW honesty: chunks overlapping the spot's link radius that are
+      -- unexplored mean the field may continue into fog — flag, never query.
+      local fcx0 = math.floor((s.px - FLUID_LINK_RADIUS) / CHUNK)
+      local fcx1 = math.floor((s.px + FLUID_LINK_RADIUS) / CHUNK)
+      local fcy0 = math.floor((s.py - FLUID_LINK_RADIUS) / CHUNK)
+      local fcy1 = math.floor((s.py + FLUID_LINK_RADIUS) / CHUNK)
+      for fcx = fcx0, fcx1 do
+        for fcy = fcy0, fcy1 do
+          if
+            not agent.is_chunk_explored(
+              force,
+              surface,
+              { x = fcx, y = fcy }
+            )
+          then
+            touched_fog = true
+          end
+        end
+      end
+    end
+
+    payload.total_amount = sum_amount
+    payload.tile_count = count
+    if min_amount ~= nil then
+      payload.min_amount = min_amount
+      payload.max_amount = max_amount
+    end
+    payload.bbox = {
+      left_top = { x = minx, y = miny },
+      right_bottom = { x = maxx, y = maxy },
+    }
+    if count > 0 then
+      payload.centroid =
+        { x = round1(sum_x / count), y = round1(sum_y / count) }
+    end
+    payload.touches_fog = touched_fog
+    payload.truncated = truncated
+
+    if include_coords then
+      -- spots: discrete pumpjack positions (plan §3) — no row runs for fluids.
+      local coord_list = {}
+      local coords_truncated = false
+      for i, s in ipairs(spots) do
+        if visited_spots[i] then
+          coord_list[#coord_list + 1] = {
+            x = s.px,
+            y = s.py,
+            amount = s.amount,
+          }
+          if #coord_list >= SPOTS_CAP then
+            coords_truncated = true
+            break
+          end
+        end
+      end
+      payload.spots = coord_list
+      if coords_truncated then
+        payload.coords_truncated = true
+      end
+    end
+  end
+
+  util.flog(
+    "ore_patch_details x="
+      .. tostring(x)
+      .. " y="
+      .. tostring(y)
+      .. " name="
+      .. tostring(target_name)
+      .. " tiles="
+      .. tostring(payload.tile_count)
+      .. " fog="
+      .. tostring(payload.touches_fog)
+      .. " truncated="
+      .. tostring(payload.truncated)
+  )
+  return util.ok_result(payload)
+end
+
+return ore_patch_details
