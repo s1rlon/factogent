@@ -2303,6 +2303,160 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_find_patches_macro_regions(self) -> None:
+        """#735: charted macro clusters — resources / water / factory + FoW.
+
+        Origin defaults to the agent character (seed-agnostic). Factory fixture
+        uses RCON create_entity (raise_built=false) near the agent and is
+        destroyed afterwards. Verified live on QA seed ``1111111111``:
+        iron/copper/coal/stone + charted water within 512 of spawn.
+        """
+        bearings = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            def call_patches(arguments: dict[str, Any]) -> dict[str, Any]:
+                res = session.request(
+                    "tools/call",
+                    {"name": "find_patches", "arguments": arguments},
+                )
+                self.assertFalse(res.get("isError"), res)
+                return json.loads(res["result"]["content"][0]["text"])
+
+            # Bad args: unknown kind / resource_name on a non-resources kind.
+            bad_kind = session.request(
+                "tools/call",
+                {"name": "find_patches", "arguments": {"kind": "bogus"}},
+            )["result"]
+            self.assertTrue(bad_kind.get("isError"), bad_kind)
+            bad_filter = session.request(
+                "tools/call",
+                {
+                    "name": "find_patches",
+                    "arguments": {"kind": "water", "resource_name": "iron-ore"},
+                },
+            )["result"]
+            self.assertTrue(bad_filter.get("isError"), bad_filter)
+
+            # (e) Far uncharted → zero scanned chunks, zero clusters.
+            fog = call_patches(
+                {
+                    "x": 50000.0,
+                    "y": 50000.0,
+                    "kind": "resources",
+                    "max_radius": 64,
+                }
+            )
+            self.assertTrue(fog.get("ok"))
+            self.assertEqual(int(fog["charted_chunks_scanned"]), 0)
+            self.assertEqual(int(fog["total_clusters"]), 0)
+            print("[live] find_patches far fog → 0 chunks / 0 clusters")
+
+            # (a) Resources at agent origin: distinct patch clusters.
+            res = call_patches({"max_radius": 512})
+            self.assertTrue(res.get("ok"))
+            self.assertEqual(res.get("kind"), "resources")
+            self.assertGreater(int(res["charted_chunks_scanned"]), 0)
+            self.assertGreaterEqual(int(res["total_clusters"]), 1)
+            seen_names: set[str] = set()
+            for cluster in res["clusters"]:
+                seen_names.add(str(cluster.get("name")))
+                self.assertGreater(int(cluster["total_amount"]), 0)
+                self.assertGreater(int(cluster["tile_count"]), 0)
+                self.assertIn("left_top", cluster["bbox"])
+                self.assertIn("right_bottom", cluster["bbox"])
+                self.assertIn("x", cluster["centroid"])
+                self.assertIn("y", cluster["centroid"])
+                self.assertIn("x", cluster["nearest_tile"])
+                self.assertIn("y", cluster["nearest_tile"])
+                self.assertGreaterEqual(float(cluster["distance"]), 0.0)
+                self.assertIn(cluster.get("bearing"), bearings)
+            # QA seed 1111111111: all four starting ores charted within 512.
+            self.assertTrue(
+                {"iron-ore", "copper-ore", "coal", "stone"} <= seen_names,
+                seen_names,
+            )
+            print(f"[live] find_patches resources → {sorted(seen_names)}")
+
+            # (b) resource_name filter narrows cleanly.
+            iron = call_patches(
+                {"resource_name": "iron-ore", "max_radius": 512}
+            )
+            self.assertTrue(iron.get("ok"))
+            self.assertGreaterEqual(int(iron["total_clusters"]), 1)
+            for cluster in iron["clusters"]:
+                self.assertEqual(cluster["name"], "iron-ore")
+            print("[live] find_patches resource_name=iron-ore filter OK")
+
+            # (c) Water bodies near spawn (charted coast on this seed).
+            water = call_patches({"kind": "water", "max_radius": 512})
+            self.assertTrue(water.get("ok"))
+            self.assertGreaterEqual(int(water["total_clusters"]), 1)
+            for body in water["clusters"]:
+                self.assertGreater(int(body["tile_count"]), 0)
+                self.assertIn(body.get("bearing"), bearings)
+            print(f"[live] find_patches water → {water['total_clusters']}")
+
+            # (d) Factory cluster fixture near the agent.
+            state = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )["result"]
+            state_obj = json.loads(state["content"][0]["text"])
+            pos = state_obj["agent"]["position"]
+            ax, ay = float(pos["x"]), float(pos["y"])
+            offsets = [(4, 0), (-4, 0), (0, 4), (0, -4), (4, 4), (-4, -4)]
+            for name, (dx, dy) in zip(
+                ("stone-furnace", "stone-furnace", "transport-belt"), offsets
+            ):
+                lua = (
+                    f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    f"local pf=game.forces['player'];"
+                    f"local e=s.create_entity{{name='{name}',"
+                    f"position={{x={ax + dx},y={ay + dy}}},force=pf,"
+                    f"raise_built=false}};"
+                    f"rcon.print(e and 'ok' or 'fail')"
+                )
+                if _rcon_exec(f"/silent-command {lua}").strip() == "ok":
+                    placed.append((name, ax + dx, ay + dy))
+            self.assertGreaterEqual(len(placed), 2)
+            fac = call_patches({"kind": "factory", "max_radius": 256})
+            self.assertTrue(fac.get("ok"))
+            self.assertGreaterEqual(int(fac["total_clusters"]), 1)
+            found_fixture = False
+            for cluster in fac["clusters"]:
+                top = {
+                    row["name"]: int(row["count"])
+                    for row in cluster["top_entities"]
+                }
+                if "stone-furnace" in top:
+                    found_fixture = True
+                    self.assertGreaterEqual(int(cluster["entity_count"]), 2)
+                    self.assertIn("transport-belt", top)
+                    self.assertIn("nearest_entity", cluster)
+                    self.assertNotIn("nearest_tile", cluster)
+                    self.assertIn(cluster.get("bearing"), bearings)
+            self.assertTrue(found_fixture, fac["clusters"])
+            print("[live] find_patches factory → fixture clustered OK")
+
+            # Truncation flag observable with a tiny limit.
+            capped = call_patches({"max_radius": 512, "limit": 1})
+            self.assertTrue(capped.get("ok"))
+            self.assertEqual(len(capped["clusters"]), 1)
+            self.assertEqual(
+                bool(capped["truncated"]),
+                int(capped["total_clusters"]) > 1,
+            )
+            print("[live] find_patches limit truncation OK")
+        finally:
+            for name, px, py in placed:
+                try:
+                    _destroy_nearby(name, px, py)
+                except Exception:  # noqa: BLE001
+                    pass
+            session.close()
+
     def test_place_preview_charted_only(self) -> None:
         """#369: place_preview charted-only; offshore-pump cardinals; fog single-point.
 

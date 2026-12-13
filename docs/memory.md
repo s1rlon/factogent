@@ -107,6 +107,7 @@ Canonical staging bodies:
 - [`staging-live-port-targets.md`](staging-live-port-targets.md) → **ingested 2026-12-13** as `decisions/observe-live-port-targets.md` (live `drop_target`/`pickup_target`/`belt_neighbours`/fluid conn `target` links on visible observe rows + `place`/`rotate`/`flip` port metadata; #732).
 - [`staging-732-script-path-links.md`](staging-732-script-path-links.md) → **ingested 2026-12-13** as `decisions/script-placed-entity-links.md` (script-placed `create_entity` links: engine does not wire drop/pickup/belt links for neighbours placed later; `update_connections()` corrupted the server and was removed; target-first fixture ordering; 2.1 `require_resources_to_place` ore discovery; #732 live run).
 - [`staging-place-preview-ports-filters.md`](staging-place-preview-ports-filters.md) → **ingested 2026-12-13** as `decisions/place-preview-ports-filters.md` (charted-only snapped bounds + projected ports + `would_*` + `cover_tile`/`drop_at` filters on `place_preview`; shared `entity_link_ref`; scan-lookup-after-cap; #733).
+- [`staging-find-patches.md`](staging-find-patches.md) → ingest as `decisions/find-patches-charted-macro-regions.md` (charted macro cluster finder `find_patches` — ore patches / water bodies / factory clusters; per-chunk FoW gate, cell-bucket clustering, cap constants; read-only + no live link fields; #735).
 
 ### PM detect / backport checklist
 

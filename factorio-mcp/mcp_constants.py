@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.74"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.75"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -41,8 +41,8 @@ PLACE_DIRECTION_NAMES = (
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, observe_map, inspect_terrain, "
-    "find_nearest, place_preview, get_craft_queue, get_research, get_item, "
-    "get_production_stats) and "
+    "find_nearest, find_patches, place_preview, get_craft_queue, get_research, "
+    "get_item, get_production_stats) and "
     "write (place, insert, take, mine, pickup_items, craft, set_research, set_recipe, "
     "rotate, flip, move, chat) on "
     "the visible mod-managed agent character. "
@@ -94,6 +94,11 @@ SERVER_INSTRUCTIONS = (
     "type=cliff, not name=cliff / force=player; water tiles: water=true or tile= — "
     "not type=water; nearest water tile ≠ offshore-pump green — compose "
     "inspect_terrain / place_preview). "
+    "Macro-survey ALL charted ore patches / water bodies / player factory "
+    "clusters at once with find_patches (kind=resources|water|factory; "
+    "charted-only per-chunk gate, nearest-first capped scan) — compare patch "
+    "size/richness/distance/bearing or locate shores/factory zones; "
+    "find_nearest stays the single-hit tool. "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
     "multi-site scan; engine can_place_entity, explored-only; single-point may include "
     "optional reason when placeable:false; compose inspect_terrain → "
@@ -159,6 +164,7 @@ ACTION_TOOLS = frozenset(
         "observe_map",
         "inspect_terrain",
         "find_nearest",
+        "find_patches",
         "place_preview",
         "place",
         "insert",
@@ -1164,6 +1170,77 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "find_patches",
+        "description": (
+            "Charted macro map overview: cluster ore patches (kind=resources, "
+            "default), water bodies (kind=water), or player factory clusters "
+            "(kind=factory) across force-player explored chunks. Every scanned "
+            "chunk is gated via agent.is_chunk_explored BEFORE engine "
+            "queries — "
+            "uncharted strictly hidden; nearest-first chunk scan capped at 400 "
+            "(scan_truncated when more explored chunks exist); WATER_TILE_CAP "
+            "20000 clean stop. Clusters: resources — name/total_amount/"
+            "tile_count/bbox/centroid/nearest_tile/distance/bearing (optional "
+            "resource_name filter); water — tile_count/bbox/centroid/"
+            "nearest_tile/distance/bearing; factory — entity_count/"
+            "top_entities (top 5 {name,count})/bbox/centroid/"
+            "nearest_entity/distance/bearing "
+            "+ optional ghost_count (ghosts counted, not clustered). "
+            "Sorted distance asc; truncated when > limit. Distinct from "
+            "find_nearest (single hit) and observe (local ≤64)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": ["resources", "water", "factory"],
+                    "description": "Cluster kind (default resources).",
+                },
+                "resource_name": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": (
+                        "Resource prototype name filter (string or short "
+                        "array) "
+                        "— kind=resources only; passing with other kinds is "
+                        "rejected."
+                    ),
+                },
+                "x": {
+                    "type": "number",
+                    "description": (
+                        "Origin x (provide both x and y, or omit both to "
+                        "origin on the agent character; fallback 0,0)."
+                    ),
+                },
+                "y": {
+                    "type": "number",
+                    "description": "Origin y (must pair with x).",
+                },
+                "max_radius": {
+                    "type": "number",
+                    "description": (
+                        "Search radius in tiles (default 256, max 512)."
+                    ),
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30,
+                    "description": (
+                        "Max clusters returned (default 20, max 30)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
             "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True},
