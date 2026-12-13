@@ -23,7 +23,7 @@ You hold (or can craft) the required pack item(s) and can craft/place a `lab`, a
 
 ### Trigger techs vs pack/lab research
 
-1. **`get_research`** `name=<tech>` (and/or filters) — read `prerequisites`, optional **`research_trigger`**, `science_cost`, and lock/`researched` flags. Never invent.
+1. **`get_research`** `name=<tech>` (and/or filters) — read `prerequisites`, optional **`research_trigger`**, `science_cost`, and lock/`researched` flags; when choosing technologies also read the sparse **`unlocks_recipes`** (recipes the tech unlocks), **`other_effects`** (non-recipe bonuses), and **`successors`** (techs that depend on it — forward chain; all omitted when empty). Never invent.
 2. **Trigger path:** when the row has a **`research_trigger`** (craft-item / mine-entity / build-entity / …), that tech is researched **instantly** when the trigger is met. Meet the live trigger (compose **`craft`** / **`mine`** / **`place`** / … as the field says); poll **`get_research`** until `researched=true`. Do **not** **`set_research`** trigger techs — packs, labs, and `set_research` are the wrong tools for them. Worked example: craft a **`lab` item** → tech `automation-science-pack` completes without `set_research` (details → **`make-red-science`** / **`hand-craft`**).
 3. **Pack/lab path:** when there is **no** `research_trigger` (or you already confirmed live `science_cost` packs), use the lab feed + **`set_research`** loop below.
 
@@ -35,7 +35,7 @@ You hold (or can craft) the required pack item(s) and can craft/place a `lab`, a
 4. **Power** — labs need electricity. Compose skill **`power-poles-and-steam`** for the steam island + poles (coast pump place SoT lives there). Do **not** duplicate steam/coast how here. Reuse an existing powered network when **`observe`** already shows one.
 5. **Feed packs** — **`move`** next to the lab; for each required pack item, **`insert`** `item=<pack>`, `inventory=input`, `name=lab`. Confirm with **`get_entity_inventory`** (labs expose **`input` only**).
 6. **Queue research** — **`set_research`** `name=<tech>` (worked example: `automation`). Skip this step for trigger techs (see above).
-7. **Verify** — poll **`get_research`** (`name=<tech>` and/or `filter=researched`) and/or **`get_state.forces[]`** until `researched=true`. Prefer **`get_inventory`** / **`get_entity_inventory`** while refilling packs. Optional SI verify: **`critic-check`** when the active milestone matches (e.g. `automation-researched`).
+7. **Verify** — poll **`get_research`** (`name=<tech>` and/or `filter=researched`) and/or **`get_state.forces[]`** until `researched=true`; the top-level **`research_progress`** (0–1, force-global) comes back on every `get_research` response — read it directly for live progress monitoring. Prefer **`get_inventory`** / **`get_entity_inventory`** while refilling packs. Optional SI verify: **`critic-check`** when the active milestone matches (e.g. `automation-researched`).
 
 The same MCP loop applies to later **pack/lab** techs: re-read live `science_cost`, feed those packs, `set_research` the chosen `name`. Re-check **`research_trigger`** first so you do not queue lab research for a trigger tech. Do **not** mint per-tech sibling skills.
 

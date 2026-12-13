@@ -1591,6 +1591,14 @@ class TestServer(unittest.TestCase):
         self.assertIn('util.err_result("unknown technology")', research_lua)
         self.assertIn('util.err_result("cannot research")', research_lua)
         self.assertIn('util.err_result("bad arguments")', research_lua)
+        # #779: sparse effects/unlocks + successors + multi-level metadata.
+        self.assertIn("research.extract_effects", research_lua)
+        self.assertIn("unlocks_recipes", research_lua)
+        self.assertIn("other_effects", research_lua)
+        self.assertIn("successors", research_lua)
+        self.assertIn("max_level", research_lua)
+        self.assertIn("4294967295", research_lua)
+        self.assertIn("infinite", research_lua)
         # No cheat unlock writes (allow reads / == comparisons; ban assignment).
         import re
 
@@ -1607,6 +1615,19 @@ class TestServer(unittest.TestCase):
         self.assertIn("get_research", mod.SERVER_INSTRUCTIONS)
         self.assertIn("set_research", mod.SERVER_INSTRUCTIONS)
         self.assertIn("lab_input", mod.SERVER_INSTRUCTIONS)
+        # #779: get_research tool description documents the new sparse fields.
+        import mcp_constants as mc
+
+        gr_desc = next(
+            t["description"] for t in mc.TOOLS if t["name"] == "get_research"
+        )
+        for field in (
+            "unlocks_recipes",
+            "other_effects",
+            "successors",
+            "max_level",
+        ):
+            self.assertIn(field, gr_desc)
 
     def test_inspect_terrain_lua_contract(self) -> None:
         """Static guard: inspect_terrain charted-only + walkability + cliffs (#358/#366/#468/#630)."""

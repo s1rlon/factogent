@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.78"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.79"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -74,8 +74,10 @@ SERVER_INSTRUCTIONS = (
     "Crafter output is take-only — insert into furnace/assembler/silo output returns "
     "cannot insert; chests still use output as their inventory key. Feed labs with "
     "insert inventory=input; browse techs with get_research (filter current/queued/"
-    "locked/researched/available — each row has prerequisites + science_cost and "
-    "optional research_trigger for 2.1 / Space Age unlocks); queue "
+    "locked/researched/available — each row has prerequisites + science_cost, "
+    "optional research_trigger for 2.1 / Space Age unlocks, and sparse "
+    "unlocks_recipes / other_effects / successors / level+max_level-infinite); "
+    "queue "
     "with set_research; poll get_state.forces[] or get_research for progress. "
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable/fuel, "
     "prefix, or exact name); each row has unlock_path + craft recipes (incl. energy = "
@@ -686,8 +688,13 @@ TOOLS: list[dict[str, Any]] = [
             "current+queued+available). Each row includes prerequisites and "
             "science_cost (count/energy/ingredients); optional research_trigger "
             "(type + item/entity/count as the engine exposes) for 2.1 / Space Age "
-            "trigger techs. Optional name narrows to one tech. Prefer over guessing "
-            "the tech tree; progress also on get_state."
+            "trigger techs; sparse unlocks_recipes (sorted) + other_effects "
+            "(compact non-recipe modifiers) + successors (sorted forward "
+            "edges); "
+            "level/max_level/infinite on multi-level or infinite techs only "
+            "(omitted when empty / single-level). Optional name narrows to one "
+            "tech. Prefer over guessing the tech tree; progress also on "
+            "get_state."
         ),
         "inputSchema": {
             "type": "object",
