@@ -509,4 +509,8 @@ function find_patches.run(args)
   return util.ok_result(payload)
 end
 
+-- Shared fluid-resource predicate reused by ore_patch_details (#737) —
+-- no forks (module-shape decision).
+find_patches.is_fluid_resource = is_fluid_resource
+
 return find_patches

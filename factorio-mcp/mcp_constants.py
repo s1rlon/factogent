@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.75"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.76"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -41,7 +41,8 @@ PLACE_DIRECTION_NAMES = (
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
     "get_entity_inventory, observe_counts, observe, observe_map, inspect_terrain, "
-    "find_nearest, find_patches, place_preview, get_craft_queue, get_research, "
+    "find_nearest, find_patches, ore_patch_details, place_preview, "
+    "get_craft_queue, get_research, "
     "get_item, get_production_stats) and "
     "write (place, insert, take, mine, pickup_items, craft, set_research, set_recipe, "
     "rotate, flip, move, chat) on "
@@ -99,6 +100,10 @@ SERVER_INSTRUCTIONS = (
     "charted-only per-chunk gate, nearest-first capped scan) — compare patch "
     "size/richness/distance/bearing or locate shores/factory zones; "
     "find_nearest stays the single-hit tool. "
+    "Drill into ONE charted patch with ore_patch_details(x,y) — exact patch "
+    "total_amount/tile_count/bbox/centroid/richness + optional row_runs "
+    "(include_coords); FoW-honest: uncharted seed → found:false charted:false, "
+    "fog-bounded patches report touches_fog. "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
     "multi-site scan; engine can_place_entity, explored-only; single-point may include "
     "optional reason when placeable:false; compose inspect_terrain → "
@@ -165,6 +170,7 @@ ACTION_TOOLS = frozenset(
         "inspect_terrain",
         "find_nearest",
         "find_patches",
+        "ore_patch_details",
         "place_preview",
         "place",
         "insert",
@@ -1241,6 +1247,58 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "Surface name (default nauvis).",
                 },
             },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "ore_patch_details",
+        "description": (
+            "Single charted ore patch deep readout: flood-fill the connected "
+            "resource patch from (x, y) in one Lua call — exact name/"
+            "resource_category/total_amount/tile_count/min_amount/max_amount/"
+            "bbox/centroid/touches_fog/truncated. FoW-honest: the seed must "
+            "sit on a charted resource (uncharted seed → found:false "
+            "charted:false; charted empty tile → found:false charted:true); "
+            "every neighbor chunk is gated via agent.is_chunk_explored BEFORE "
+            "engine queries — uncharted strictly hidden, fog-bounded patches "
+            "report touches_fog:true. Solid ores: 8-connected tile BFS with "
+            "chunk-cached loads (TILE_CAP 2000 / CHUNK_CAP 64 → truncated). "
+            "Fluid resources (crude-oil): spot clusters within a 12-tile link "
+            "radius over a bounded window; tile_count counts spots. "
+            "include_coords:true adds row_runs [{y,x_min,x_max}] (solid, cap "
+            "200) or spots [{x,y,amount}] (fluid, cap 400) + "
+            "coords_truncated. Complements find_patches (macro overview of "
+            "ALL charted patches) and find_nearest (single nearest hit)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {
+                    "type": "number",
+                    "description": (
+                        "Seed x on (or within ~0.6 tiles of) a charted "
+                        "resource tile."
+                    ),
+                },
+                "y": {
+                    "type": "number",
+                    "description": "Seed y (must pair with x).",
+                },
+                "include_coords": {
+                    "type": "boolean",
+                    "description": (
+                        "Include row_runs (solid ores) / spots (fluid "
+                        "resources) tile coords (default false; capped — "
+                        "coords_truncated when exceeded)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
             "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True},

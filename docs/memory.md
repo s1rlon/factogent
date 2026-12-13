@@ -114,6 +114,7 @@ Canonical staging bodies:
 - [`staging-observe-counts-and-pages.md`](staging-observe-counts-and-pages.md) → **ingested** as `decisions/observe-counts-and-pages.md` (`observe_counts` aggregates + paginated `observe` with `has_more`/`next_offset` #100); index row added late (page existed since 2026-12-10).
 - [`staging-observe-fow-filter.md`](staging-observe-fow-filter.md) → ingest as `decisions/observe-fow-filter.md` (3-tier `chunk_visibility` uncharted/charted/visible on `observe` / `observe_counts` / `get_entity_inventory` #66, shipped PR #753; **awaiting local/PM ingest**).
 - [`staging-qa-comment-not-dupe.md`](staging-qa-comment-not-dupe.md) → ingest as `decisions/qa-comment-not-dupe.md` (QA comment-after-dedupe on open `player-feedback` Issues via allowlisted wrapper #605; **awaiting local/PM ingest**).
+- [`staging-ore-patch-details.md`](staging-ore-patch-details.md) → ingest as `decisions/ore-patch-details-single-patch-flood-fill.md` (single charted patch deep readout `ore_patch_details` — exact tile-sum flood-fill from one `(x, y)` seed; chunk-batched 8-connected BFS + fluid spot clusters; per-chunk FoW gate + `touches_fog`; `TILE_CAP=2000`/`CHUNK_CAP=64`; complements `find_patches` macro overview; #737).
 
 ### PM detect / backport checklist
 

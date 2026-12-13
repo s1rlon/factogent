@@ -16,6 +16,7 @@ pinned to retired-seed map coords. Runs against the disposable QA world
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import unittest
@@ -2899,6 +2900,451 @@ class TestLive(unittest.TestCase):
                     _destroy_nearby(name, px, py)
                 except Exception:  # noqa: BLE001
                     pass
+            session.close()
+
+    def test_ore_patch_details_charted_patch(self) -> None:
+        """#737: single charted patch deep readout — exact sum, isolation, FoW.
+
+        Discover-then-assert (#766/#767): patches are discovered at runtime via
+        ``find_patches`` (shared charted gate) — nothing is pinned to seed map
+        coords. The agent may sit far from spawn (earlier live move tests walk
+        it), so discovery uses an explicit spawn origin. The exact-sum oracle
+        (a) is an independent single-area RCON query over the patch bbox±12 —
+        valid for patches interior to the starting pad (bbox equality against
+        the tool result catches divergence). The ``touches_fog`` fixture (e)
+        creates one ore tile at a starting-pad edge via RCON and destroys it
+        afterwards; the east edge is skipped when a walked corridor already
+        explored it (candidate list, not a skip). The multi-span fixture (g)
+        builds a 3x3 ring with an empty center so one row_runs row carries two
+        disjoint spans (plan §3 "sorted by y, then x_min").
+        """
+        session = McpSession()
+        fixture: dict[str, Any] | None = None
+        try:
+            session.initialize()
+
+            def call_details(arguments: dict[str, Any]) -> dict[str, Any]:
+                res = session.request(
+                    "tools/call",
+                    {"name": "ore_patch_details", "arguments": arguments},
+                )
+                self.assertFalse(res["result"].get("isError", False), res)
+                return json.loads(res["result"]["content"][0]["text"])
+
+            state0 = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )["result"]
+            self.assertFalse(state0.get("isError", False), state0)
+            agent_pos = json.loads(state0["content"][0]["text"])["agent"]["position"]
+            ax0, ay0 = float(agent_pos["x"]), float(agent_pos["y"])
+
+            # Discovery: charted resource clusters around spawn (explicit origin —
+            # the agent may have walked far during earlier live tests).
+            patches_res = session.request(
+                "tools/call",
+                {
+                    "name": "find_patches",
+                    "arguments": {"x": 0.0, "y": 0.0, "max_radius": 512},
+                },
+            )["result"]
+            self.assertFalse(patches_res.get("isError", False), patches_res)
+            patches = json.loads(patches_res["content"][0]["text"])
+            clusters = [
+                c
+                for c in patches.get("clusters", [])
+                if "name" in c and c.get("tile_count", 0) > 0
+            ]
+            self.assertGreaterEqual(len(clusters), 1, "no charted resource clusters near spawn")
+
+            # (a)+(f) exact-sum oracle + row_runs on the smallest interior patch
+            # (bbox within ±140 of spawn → engine-charted → oracle valid).
+            interior = [
+                c
+                for c in clusters
+                if abs(float(c["bbox"]["left_top"]["x"])) <= 140
+                and abs(float(c["bbox"]["left_top"]["y"])) <= 140
+                and abs(float(c["bbox"]["right_bottom"]["x"])) <= 140
+                and abs(float(c["bbox"]["right_bottom"]["y"])) <= 140
+            ]
+            self.assertGreaterEqual(len(interior), 1, "no interior charted patch")
+            target = sorted(
+                interior,
+                key=lambda c: (int(c["tile_count"]), str(c["name"])),
+            )[0]
+            seed = target["nearest_tile"]
+            sx, sy = float(seed["x"]), float(seed["y"])
+            ore_name = str(target["name"])
+
+            detail = call_details({"x": sx, "y": sy})
+            self.assertTrue(detail.get("ok"))
+            self.assertTrue(detail.get("found"))
+            self.assertTrue(detail.get("charted"))
+            self.assertEqual(detail.get("name"), ore_name)
+            self.assertIn("resource_category", detail)
+            self.assertGreater(int(detail["total_amount"]), 0)
+            self.assertEqual(int(detail["tile_count"]), int(target["tile_count"]))
+            self.assertFalse(detail.get("touches_fog"))
+            self.assertFalse(detail.get("truncated"))
+            self.assertGreaterEqual(int(detail["min_amount"]), 1)
+            self.assertGreaterEqual(int(detail["max_amount"]), int(detail["min_amount"]))
+
+            # Independent oracle: one engine area query + own BFS over the
+            # bbox±12 window. No engine-chart gate: headless servers with zero
+            # players keep is_chunk_charted false (the engine chart scan never
+            # completes — docs/factorio-api.md agent-character section), so the
+            # mod's FoW gate is bookkeeping-based. Valid because the patch is
+            # interior: bbox equality against the tool result catches divergence.
+            lx = float(target["bbox"]["left_top"]["x"]) - 12
+            ly = float(target["bbox"]["left_top"]["y"]) - 12
+            rx = float(target["bbox"]["right_bottom"]["x"]) + 12
+            ry = float(target["bbox"]["right_bottom"]["y"]) + 12
+            oracle_lua = (
+                "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local tiles={};"
+                "local area={{x=%s,y=%s},{x=%s,y=%s}};"
+                "for _,e in pairs(surf.find_entities_filtered{area=area,type='resource',name='%s'}) do"
+                " if e.valid then"
+                "  local px,py=e.position.x,e.position.y;"
+                "  if px>=%s and px<=%s and py>=%s and py<=%s then"
+                "   local k=math.floor(px)..','..math.floor(py);"
+                "   if not tiles[k] then tiles[k]={x=math.floor(px),y=math.floor(py),px=px,py=py,a=e.amount or 0} end"
+                "  end"
+                " end"
+                " end;"
+                "local sk=math.floor(%s)..','..math.floor(%s);"
+                "if not tiles[sk] then rcon.print('ORACLE_SEED_MISSING') return end;"
+                "local stk={tiles[sk]}; local vis={[sk]=true};"
+                "local dirs={{-1,-1},{0,-1},{1,-1},{-1,0},{1,0},{-1,1},{0,1},{1,1}};"
+                "local n,sum,mn,mx=0,0,math.huge,-math.huge;"
+                "local bnx,bxx,bny,bxy,sxx,syy=math.huge,-math.huge,math.huge,-math.huge,0,0;"
+                "local tl={};"
+                "while #stk>0 do"
+                " local t=table.remove(stk); n=n+1; sum=sum+t.a;"
+                " if t.a<mn then mn=t.a end; if t.a>mx then mx=t.a end;"
+                " if t.x<bnx then bnx=t.x end; if t.x>bxx then bxx=t.x end;"
+                " if t.y<bny then bny=t.y end; if t.y>bxy then bxy=t.y end;"
+                " sxx=sxx+t.px; syy=syy+t.py; tl[#tl+1]={x=t.x,y=t.y};"
+                " for _,d in ipairs(dirs) do"
+                "  local k=(t.x+d[1])..','..(t.y+d[2]); local nt=tiles[k];"
+                "  if nt and not vis[k] then vis[k]=true; stk[#stk+1]=nt end"
+                " end"
+                " end;"
+                "rcon.print(helpers.table_to_json({n=n,sum=sum,mn=mn,mx=mx,"
+                "lx=bnx,ly=bny,rx=bxx,ry=bxy,cx=sxx/n,cy=syy/n,tiles=tl}))"
+            ) % (lx, ly, rx, ry, ore_name, lx, rx, ly, ry, sx, sy)
+            oracle = json.loads(_rcon_exec("/silent-command " + oracle_lua))
+            self.assertGreater(int(oracle["n"]), 0)
+            self.assertEqual(int(detail["total_amount"]), int(oracle["sum"]))
+            self.assertEqual(int(detail["tile_count"]), int(oracle["n"]))
+            self.assertEqual(int(detail["min_amount"]), int(oracle["mn"]))
+            self.assertEqual(int(detail["max_amount"]), int(oracle["mx"]))
+            self.assertEqual(int(detail["bbox"]["left_top"]["x"]), int(oracle["lx"]))
+            self.assertEqual(int(detail["bbox"]["left_top"]["y"]), int(oracle["ly"]))
+            self.assertEqual(int(detail["bbox"]["right_bottom"]["x"]), int(oracle["rx"]))
+            self.assertEqual(int(detail["bbox"]["right_bottom"]["y"]), int(oracle["ry"]))
+            self.assertLessEqual(abs(float(detail["centroid"]["x"]) - float(oracle["cx"])), 0.051)
+            self.assertLessEqual(abs(float(detail["centroid"]["y"]) - float(oracle["cy"])), 0.051)
+            print(f"[live] ore_patch_details exact sum OK ({ore_name} {detail['tile_count']} tiles)")
+
+            # (f) include_coords row_runs: exact tile-set coverage, sorted rows.
+            coords = call_details({"x": sx, "y": sy, "include_coords": True})
+            self.assertTrue(coords.get("ok"))
+            runs = coords.get("row_runs")
+            self.assertIsInstance(runs, list)
+            self.assertNotIn("coords_truncated", coords)
+            covered: set[tuple[int, int]] = set()
+            last_y = None
+            last_x_max = None
+            for run in runs:
+                y = int(run["y"])
+                x_min = int(run["x_min"])
+                x_max = int(run["x_max"])
+                if last_y is not None:
+                    # Plan §3: sorted by y, then x_min — one y-row may carry
+                    # TWO disjoint horizontal spans (review #778 finding 4).
+                    self.assertTrue(
+                        y > last_y or (y == last_y and x_min > last_x_max + 1),
+                        f"row_runs must be sorted by y then x_min: {run}",
+                    )
+                last_y = y
+                last_x_max = x_max
+                for tx in range(x_min, x_max + 1):
+                    covered.add((tx, y))
+            self.assertEqual(len(covered), int(detail["tile_count"]))
+            self.assertEqual(
+                covered,
+                {(int(t["x"]), int(t["y"])) for t in oracle["tiles"]},
+                "row_runs tile set must equal the oracle component",
+            )
+            seed_tile = (math.floor(sx), math.floor(sy))
+            self.assertIn(seed_tile, covered, "seed tile must be covered by row_runs")
+            print("[live] ore_patch_details row_runs coverage OK")
+
+            # (b) isolation: two same-name clusters ≥40 apart must not merge.
+            by_name: dict[str, list[dict[str, Any]]] = {}
+            for c in clusters:
+                by_name.setdefault(str(c["name"]), []).append(c)
+            pair = None
+            for name in sorted(by_name):
+                group = by_name[name]
+                for i in range(len(group)):
+                    for j in range(i + 1, len(group)):
+                        ca, cb = group[i], group[j]
+                        dist = math.hypot(
+                            float(ca["centroid"]["x"]) - float(cb["centroid"]["x"]),
+                            float(ca["centroid"]["y"]) - float(cb["centroid"]["y"]),
+                        )
+                        if dist > 40:
+                            pair = (ca, cb)
+                            break
+                    if pair:
+                        break
+                if pair:
+                    break
+            self.assertIsNotNone(pair, "need two same-name clusters >40 apart")
+            ca, cb = pair
+            da = call_details(
+                {"x": float(ca["nearest_tile"]["x"]), "y": float(ca["nearest_tile"]["y"])}
+            )
+            db = call_details(
+                {"x": float(cb["nearest_tile"]["x"]), "y": float(cb["nearest_tile"]["y"])}
+            )
+            self.assertEqual(da.get("name"), str(ca["name"]))
+            self.assertEqual(db.get("name"), str(cb["name"]))
+            for self_d, other in ((da, cb), (db, ca)):
+                ox, oy = float(other["centroid"]["x"]), float(other["centroid"]["y"])
+                inside = (
+                    int(self_d["bbox"]["left_top"]["x"]) <= ox <= int(self_d["bbox"]["right_bottom"]["x"])
+                    and int(self_d["bbox"]["left_top"]["y"]) <= oy <= int(self_d["bbox"]["right_bottom"]["y"])
+                )
+                self.assertFalse(inside, "separated clusters must not merge")
+            print("[live] ore_patch_details cluster isolation OK")
+
+            # (c) charted empty tile → found:false charted:true, no payload leak.
+            empty_lua = (
+                "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local occ={};"
+                "local area={{x=%s,y=%s},{x=%s,y=%s}};"
+                "for _,e in pairs(surf.find_entities_filtered{area=area,type='resource'}) do"
+                " if e.valid then occ[math.floor(e.position.x)..','..math.floor(e.position.y)]=true end"
+                " end;"
+                "local fx,fy=nil,nil;"
+                "for ty=math.floor(%s)-20,math.floor(%s)+20 do"
+                " for tx=math.floor(%s)-20,math.floor(%s)+20 do"
+                "  if not occ[tx..','..ty] then fx,fy=tx+0.5,ty+0.5; break end"
+                " end"
+                " if fx then break end"
+                " end;"
+                "if fx then rcon.print(helpers.table_to_json({x=fx,y=fy})) else rcon.print('NO_EMPTY_TILE') end"
+            ) % (ax0 - 24, ay0 - 24, ax0 + 24, ay0 + 24, ay0, ay0, ax0, ax0)
+            empty_out = _rcon_exec("/silent-command " + empty_lua)
+            self.assertNotIn("NO_EMPTY_TILE", empty_out, empty_out)
+            empty_tile = json.loads(empty_out)
+            empty_res = call_details({"x": float(empty_tile["x"]), "y": float(empty_tile["y"])})
+            self.assertTrue(empty_res.get("ok"))
+            self.assertFalse(empty_res.get("found"))
+            self.assertTrue(empty_res.get("charted"))
+            self.assertEqual(set(empty_res.keys()), {"ok", "found", "charted", "center"})
+            self.assertAlmostEqual(float(empty_res["center"]["x"]), float(empty_tile["x"]))
+            self.assertAlmostEqual(float(empty_res["center"]["y"]), float(empty_tile["y"]))
+            print("[live] ore_patch_details charted empty tile OK")
+
+            # (d) far uncharted → found:false charted:false, no name leak.
+            fog_res = call_details({"x": 50000.0, "y": 50000.0})
+            self.assertTrue(fog_res.get("ok"))
+            self.assertFalse(fog_res.get("found"))
+            self.assertFalse(fog_res.get("charted"))
+            self.assertEqual(set(fog_res.keys()), {"ok", "found", "charted", "center"})
+            self.assertAlmostEqual(float(fog_res["center"]["x"]), 50000.0)
+            self.assertAlmostEqual(float(fog_res["center"]["y"]), 50000.0)
+            print("[live] ore_patch_details far fog → charted:false OK")
+
+            # (e) touches_fog fixture: one ore tile at a starting-pad edge whose
+            # outward neighbor chunk is unexplored. West edge first — the east
+            # corridor may already be explored by earlier live move tests.
+            edges = (
+                ("w", -223.5, 0.5),
+                ("n", 0.5, -223.5),
+                ("s", 0.5, 223.5),
+                ("e", 223.5, 0.5),
+            )
+            fog_edge_verified = False
+            # Console-created resources have unit_number == nil (probed live),
+            # so fixtures are tracked/destroyed by POSITION, not unit number.
+            def destroy_tile(tx: float, ty: float) -> None:
+                try:
+                    _rcon_exec(
+                        "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                        "local box={{x=%s-0.5,y=%s},{x=%s+0.5,y=%s+1.0}};"
+                        "for _,e in pairs(surf.find_entities_filtered{area=box,type='resource',name='iron-ore'}) do"
+                        " if e.valid then e.destroy() end end; rcon.print('ok')"
+                        % (tx, ty, tx, ty)
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+
+            for side, fix_x, fix_y in edges:
+                fixture_lua = (
+                    "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local fcx=math.floor(%s/32); local fcy=math.floor(%s/32);"
+                    "if not surf.is_chunk_generated({x=fcx,y=fcy}) then"
+                    " surf.request_to_generate_chunks({x=fcx*32+16,y=fcy*32+16},1);"
+                    " surf.force_generate_chunk_requests()"
+                    " end;"
+                    "local ty=nil;"
+                    "for y=fcy*32,fcy*32+31 do"
+                    " local box={{x=%s-0.5,y=y},{x=%s+0.5,y=y+1.0}};"
+                    " local ents=surf.find_entities_filtered{area=box};"
+                    " if not ents or #ents==0 then ty=y; break end"
+                    " end;"
+                    "if ty==nil then rcon.print('FIXTURE_OCCUPIED') else"
+                    " local e=surf.create_entity{name='iron-ore',position={x=%s,y=ty+0.5}};"
+                    " rcon.print(helpers.table_to_json({created=(e and e.valid) or false,y=ty}))"
+                    "end"
+                ) % (fix_x, fix_y, fix_x, fix_x, fix_x)
+                fixture_out = _rcon_exec("/silent-command " + fixture_lua)
+                self.assertNotIn("FIXTURE_OCCUPIED", fixture_out, fixture_out)
+                fixture = json.loads(fixture_out)
+                self.assertTrue(fixture.get("created"), fixture)
+                fix_res = call_details({"x": fix_x, "y": float(fixture["y"]) + 0.5})
+                if not fix_res.get("touches_fog"):
+                    # This edge's outward chunk is already explored (e.g. a
+                    # walked corridor) — drop the fixture, try the next edge.
+                    destroy_tile(fix_x, float(fixture["y"]))
+                    fixture = None
+                    continue
+                self.assertTrue(fix_res.get("found"))
+                self.assertEqual(fix_res.get("name"), "iron-ore")
+                self.assertGreaterEqual(int(fix_res["tile_count"]), 1)
+                self.assertFalse(fix_res.get("truncated"))
+                # No fogged tiles leak: with include_coords, every run tile sits
+                # inside the explored pad (outward of the edge tile = impossible).
+                fix_coords = call_details(
+                    {"x": fix_x, "y": float(fixture["y"]) + 0.5, "include_coords": True}
+                )
+                for run in fix_coords.get("row_runs", []):
+                    if side == "w":
+                        self.assertGreaterEqual(int(run["x_min"]), -224)
+                    elif side == "e":
+                        self.assertLessEqual(int(run["x_max"]), 223)
+                    elif side == "n":
+                        self.assertGreaterEqual(int(run["y"]), -224)
+                    else:
+                        self.assertLessEqual(int(run["y"]), 223)
+                print(f"[live] ore_patch_details touches_fog fixture OK (edge {side})")
+                # Keep `fixture` set so the outer finally destroys the tile
+                # (position-based) — the success path cleans up too.
+                fixture = {"x": fix_x, "y": float(fixture["y"])}
+                fog_edge_verified = True
+                break
+            self.assertTrue(
+                fog_edge_verified,
+                "no starting-pad edge produced touches_fog (all outward "
+                "neighbor chunks already explored?)",
+            )
+
+            # (g) row_runs multi-span fixture: one y-row with TWO disjoint
+            # horizontal spans — a 3x3 ring with the center tile left empty,
+            # created via RCON and destroyed afterwards. Proves the sortedness
+            # contract tolerates multi-run rows (review #778 finding 4).
+            ring_pos: tuple[int, int] | None = None
+            try:
+                ring_lua = (
+                    "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local bx,by=nil,nil;"
+                    "for ty=-20,14 do"
+                    " for tx=-20,14 do"
+                    "  local clear=true;"
+                    "  for yy=ty,ty+2 do"
+                    "   for xx=tx,tx+2 do"
+                    "    local box={{x=xx,y=yy},{x=xx+1.0,y=yy+1.0}};"
+                    "    local ents=surf.find_entities_filtered{area=box};"
+                    "    if ents and #ents>0 then clear=false break end"
+                    "   end"
+                    "   if not clear then break end"
+                    "  end"
+                    "  if clear then bx,by=tx,ty break end"
+                    " end"
+                    " if bx then break end"
+                    " end;"
+                    "if bx==nil then rcon.print('NO_CLEAR_3X3') else"
+                    " local okall=true;"
+                    " for dy=0,2 do for dx=0,2 do"
+                    "  if not (dx==1 and dy==1) then"
+                    "   local e=surf.create_entity{name='iron-ore',"
+                    "position={x=bx+dx+0.5,y=by+dy+0.5}};"
+                    "   if not (e and e.valid) then okall=false end"
+                    "  end"
+                    " end end;"
+                    " rcon.print(helpers.table_to_json({bx=bx,by=by,ok=okall}))"
+                    "end"
+                )
+                ring_out = _rcon_exec("/silent-command " + ring_lua)
+                self.assertNotIn("NO_CLEAR_3X3", ring_out, ring_out)
+                ring = json.loads(ring_out)
+                self.assertTrue(ring.get("ok"), ring)
+                bx, by = int(ring["bx"]), int(ring["by"])
+                ring_pos = (bx, by)
+                ring_res = call_details(
+                    {"x": bx + 0.5, "y": by + 1.5, "include_coords": True}
+                )
+                self.assertTrue(ring_res.get("found"))
+                self.assertEqual(ring_res.get("name"), "iron-ore")
+                self.assertGreaterEqual(int(ring_res["tile_count"]), 8)
+                ring_runs = ring_res.get("row_runs", [])
+                self.assertTrue(ring_runs, "fixture row_runs must be present")
+                # Same sortedness contract as (f) — multi-span rows allowed.
+                last_y = None
+                last_x_max = None
+                for run in ring_runs:
+                    ry = int(run["y"])
+                    rx_min = int(run["x_min"])
+                    rx_max = int(run["x_max"])
+                    if last_y is not None:
+                        self.assertTrue(
+                            ry > last_y
+                            or (ry == last_y and rx_min > last_x_max + 1),
+                            f"row_runs sorted by y then x_min: {run}",
+                        )
+                    last_y, last_x_max = ry, rx_max
+                # At least one y-row carries TWO disjoint spans (the ring's
+                # middle row: gap at the empty center tile).
+                per_row: dict[int, list[dict[str, Any]]] = {}
+                for run in ring_runs:
+                    per_row.setdefault(int(run["y"]), []).append(run)
+                self.assertTrue(
+                    any(len(v) >= 2 for v in per_row.values()),
+                    f"fixture row must have two disjoint spans: {ring_runs}",
+                )
+                # All 8 ring tiles covered; the empty center is not.
+                covered: set[tuple[int, int]] = set()
+                for run in ring_runs:
+                    for tx in range(int(run["x_min"]), int(run["x_max"]) + 1):
+                        covered.add((tx, int(run["y"])))
+                for dy in range(3):
+                    for dx in range(3):
+                        if not (dx == 1 and dy == 1):
+                            self.assertIn((bx + dx, by + dy), covered)
+                self.assertNotIn((bx + 1, by + 1), covered)
+                print("[live] ore_patch_details row_runs multi-span fixture OK")
+            finally:
+                if ring_pos is not None:
+                    rx, ry = ring_pos
+                    try:
+                        # The pre-creation scan guaranteed the 3x3 empty, so
+                        # every iron-ore there now is fixture. Position-based
+                        # (console-created resources have unit_number == nil).
+                        _rcon_exec(
+                            "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                            "for _,e in pairs(surf.find_entities_filtered{area={{x=%s,y=%s},{x=%s,y=%s}},type='resource',name='iron-ore'}) do"
+                            " if e.valid then e.destroy() end end; rcon.print('ok')"
+                            % (rx, ry, rx + 3, ry + 3)
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
+        finally:
+            if fixture is not None:
+                destroy_tile(fixture["x"], fixture["y"])
             session.close()
 
     def test_place_preview_charted_only(self) -> None:
