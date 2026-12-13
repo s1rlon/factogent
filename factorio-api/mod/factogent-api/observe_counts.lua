@@ -21,9 +21,11 @@ function observe_counts.run(args)
     local name = ent.name
     counts[name] = (counts[name] or 0) + 1
 
-    local st = common.status_name(ent)
-    if st ~= nil then
-      status_counts[st] = (status_counts[st] or 0) + 1
+    if common.entity_visibility(ent, filters) == "visible" then
+      local st = common.status_name(ent)
+      if st ~= nil then
+        status_counts[st] = (status_counts[st] or 0) + 1
+      end
     end
 
     if common.is_ghost(ent) then

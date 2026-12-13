@@ -101,6 +101,8 @@ class EntityRef:
     stack: ItemStackRef | None = None
     # Belt-family transport-line contents (#583).
     belt_contents: BeltContentsRef | None = None
+    # Sparse FoW visibility tier ("charted" under map fog; omitted when visible) (#66).
+    visibility: str | None = None
 
 
 @dataclass(frozen=True)

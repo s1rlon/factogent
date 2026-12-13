@@ -1,6 +1,6 @@
 -- Machine inventory insert / take / read for player-force entities.
 -- Writes (insert/take): hand-reach on the entity's surface.
--- Read (get): FoW/charted only (#559) — no reach; character may be other-surface.
+-- Read (get): live-visible FoW gate (#559 / #66) — no reach; cross-surface OK.
 -- Keys: fuel / input / output only (module inventory is out of scope — #163).
 
 local util = require("util")
@@ -209,7 +209,7 @@ local function resolve_character_and_entity(args, spawn)
   }, nil
 end
 
--- Read path (#559): FoW/charted is the only gate. Never spawn; no reach;
+-- Read path (#559 / #66): 3-tier live-vision gate. Never spawn; no reach;
 -- character surface may differ (spaceships / other planets).
 local function resolve_charted_entity(args)
   local parsed, perr = parse_xy_name_surface(args)
@@ -240,8 +240,12 @@ local function resolve_charted_entity(args)
     x = math.floor(entity.position.x / 32),
     y = math.floor(entity.position.y / 32),
   }
-  if not agent.is_chunk_explored(force, parsed.surface, chunk) then
+  local vis = agent.chunk_visibility(force, parsed.surface, chunk)
+  if vis == "uncharted" then
     return nil, "uncharted"
+  end
+  if vis ~= "visible" then
+    return nil, "not visible"
   end
 
   return {

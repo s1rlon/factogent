@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.69"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.70"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -55,9 +55,11 @@ SERVER_INSTRUCTIONS = (
     "path tiles / exoskeleton modify speed — do not treat 0.15 as tiles/s. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
     "character inventory contents matter. "
-    "Use insert/take for hand-reach machines; get_entity_inventory reads charted "
-    "(non-FoW) machines at map range including other surfaces (burner drill fuel only; "
-    "stone furnace fuel+input+output; lab input via lab_input; chests as output). "
+    "Use insert/take for hand-reach machines; get_entity_inventory reads live-visible "
+    "machines without hand-reach (5x5 character chunk window or engine live vision, "
+    "cross-surface OK when visible; uncharted -> uncharted, charted fog -> not visible; "
+    "burner drill fuel only; stone furnace fuel+input+output; lab input via lab_input; "
+    "chests as output). "
     "omit insert count to dump all held of that item into the machine; omit take "
     "count to empty that item from the inventory (both capped at 1000). "
     "Configure assembling-machine recipes with set_recipe (omit/empty recipe clears); "
@@ -105,6 +107,10 @@ SERVER_INSTRUCTIONS = (
     "from drill output or aim take at ground piles. Prefer these over raw RCON. "
     "Prefer get_craft_queue over the capped get_state.agent.crafting_queue snippet "
     "when the full craft queue matters. "
+    "observe and observe_counts enforce 3-tier FoW (uncharted hidden; charted fog "
+    "shows static entities/resources with visibility='charted' and omits live status/"
+    "health/belt_contents/fluid levels/ground piles/moving enemies/status_counts; "
+    "visible 5x5 character window or live engine vision returns full live detail). "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
     "until has_more and resource_has_more are false for positions/ghosts. "
     "Read live production/consumption throughput (science/sec, item rates + "
@@ -329,11 +335,13 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_entity_inventory",
         "description": (
-            "Read fuel/input/output inventories on a charted (non-FoW) player-force "
-            "machine nearest (x, y) — map-range / cross-surface OK; deny uncharted. "
-            "Omits nil inventories (burner drill: fuel only — no input/output; ore dumps "
-            "at drop_position). Does not spawn; no hand-reach. Insert/take still need "
-            "reach on the entity surface. Module slots are out of scope."
+            "Read fuel/input/output inventories on a live-visible player-force "
+            "machine nearest (x, y) — 5x5 character chunk window or engine live "
+            "vision (cross-surface OK when visible; deny uncharted -> 'uncharted', "
+            "charted fog -> 'not visible'). Omits nil inventories (burner drill: "
+            "fuel only — no input/output; ore dumps at drop_position). Does not "
+            "spawn; no hand-reach. Insert/take still need reach on the entity "
+            "surface. Module slots are out of scope."
         ),
         "inputSchema": {
             "type": "object",
@@ -357,8 +365,11 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "observe_counts",
         "description": (
-            "Cheap area aggregates only: matched entity counts, status_counts, optional "
-            "ghost_counts / resource_counts / resource_amounts. No entity or resource rows. "
+            "Cheap area aggregates only: matched entity counts, status_counts "
+            "(live-visible chunks only), optional ghost_counts / resource_counts / "
+            "resource_amounts. Enforces 3-tier FoW (uncharted hidden; charted fog "
+            "includes static entities/resources, hides moving enemies/ground piles, "
+            "and excludes status_counts). No entity or resource rows. "
             "Use for machine-health / ghost tallies; use observe (+ paging) for positions."
         ),
         "inputSchema": {
@@ -372,18 +383,25 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "observe",
         "description": (
-            "Filtered, paginated area detail: entity rows (type/ghost/status/health; "
-            "live direction+mirroring; drop_position/pickup_position ports; "
-            "fluidboxes (nested box→connections; optional filter/flow_direction/"
-            "target_position abut tile); tile_width/tile_height; collision_box/"
-            "selection_box (rotated for cardinal direction only; mirroring not applied); "
-            "catalog orientation (fluid_ports_by_direction, inserter, "
-            "belt, electric_pole) matching get_item placeables; tile-ghost may include "
-            "move_speed.walking_speed_modifier; item-on-ground / item-entity rows may "
-            "include stack {name,count} for pile identity before mine; live belt-family "
-            "rows may include belt_contents {lanes[{index,side,items[{name,count}]}],"
-            "total[]} from get_transport_line) and resource patches. Same offset/limit "
-            "applied independently to both lists; page until has_more and "
+            "Filtered, paginated area detail with 3-tier FoW visibility "
+            "(uncharted hidden; charted map-fog returns resources and static "
+            "entities with visibility='charted' and static layout only — omitting "
+            "status, health_ratio, belt_contents, fluid name/amount, ground piles, "
+            "and moving enemies; visible 5x5 character window or engine live vision "
+            "omits visibility and returns full live detail): entity rows "
+            "(type/ghost/status/health; live direction+mirroring; "
+            "drop_position/pickup_position ports; fluidboxes (nested "
+            "box→connections; optional filter/flow_direction/target_position abut "
+            "tile); tile_width/tile_height; collision_box/selection_box (rotated "
+            "for cardinal direction only; mirroring not applied); catalog "
+            "orientation (fluid_ports_by_direction, inserter, belt, electric_pole) "
+            "matching get_item placeables; tile-ghost may include "
+            "move_speed.walking_speed_modifier; item-on-ground / item-entity rows "
+            "may include stack {name,count} for pile identity before mine; live "
+            "belt-family rows may include belt_contents "
+            "{lanes[{index,side,items[{name,count}]}],total[]} from "
+            "get_transport_line) and resource patches. Same offset/limit applied "
+            "independently to both lists; page until has_more and "
             "resource_has_more are false (nothing silently dropped). "
             "Tallies live on observe_counts. Find ore here (then world-state) before mine."
         ),
