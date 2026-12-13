@@ -112,7 +112,7 @@ class TestSmokeAssemblerPlaceOffline(unittest.TestCase):
         self.assertEqual(code, smoke.EXIT_OK, summary)
         self.assertEqual(unlocked, [True])
         self.assertEqual(summary["bootstrap"], "test-only-tech-unlock")
-        self.assertEqual(summary["map_gen_seed"], 284042001)
+        self.assertEqual(summary["map_gen_seed"], 1111111111)
         self.assertTrue(summary["assembling_machine_held"]["ok"])
         self.assertTrue(summary["assembling_machine_placed"]["ok"])
         names = {c[0] for c in session.calls}

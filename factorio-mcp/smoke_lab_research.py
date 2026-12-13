@@ -148,7 +148,7 @@ def run_vertical(
     summary: dict[str, Any] = {
         "status": "started",
         "bootstrap": "test-only-pack-tech-unlock",
-        "map_gen_seed": 284042001,
+        "map_gen_seed": 1111111111,
     }
     try:
         if not ping_ok(tool_call(session, "ping", {})):
