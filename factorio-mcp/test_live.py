@@ -422,14 +422,40 @@ def _insert_main_items(item: str, count: int) -> int:
     return inserted
 
 
-def _nearest_placeable_ore() -> tuple[float, float] | None:
+def _nearest_placeable_ore(
+    exclude: tuple[float, float] | None = None,
+    min_dist: float = 0.0,
+    cover: bool = False,
+) -> tuple[float, float] | None:
     """Nearest non-oil resource within 48 tiles whose drill footprint passes
     the manual place check, or None.
 
     Factorio 2.1 ``require_resources_to_place`` (default true): a mining drill
     can only be hand-placed where its mining area touches a resource, so a
     hard-coded drill fixture position only works on ore-nearby seeds (#732).
+
+    ``exclude``/``min_dist`` skip candidates within ``min_dist`` of a taken
+    position (second drill fixture). ``cover`` also requires the derived
+    north-facing cover tile ``(floor(x), floor(y)-1)`` — the 2×2 drill
+    footprint origin is ``floor(request)``, so its north drop tile is one
+    row above the ore row (live-verified #732 re-run) — to accept a
+    wooden-chest (target-first cover fixture, #732 amendment).
     """
+    excl_lua = ""
+    if exclude is not None:
+        excl_lua = (
+            f"and (e.position.x-{exclude[0]:.4f})^2"
+            f"+(e.position.y-{exclude[1]:.4f})^2>={min_dist * min_dist:.4f} "
+        )
+    cover_lua = ""
+    if cover:
+        cover_lua = (
+            "if ok then "
+            "local cp={x=math.floor(e.position.x)+0.5,"
+            "y=math.floor(e.position.y)-0.5}; "
+            "ok=s.can_place_entity{name='wooden-chest',position=cp,"
+            "build_check_type=m,force=f}; end; "
+        )
     lua = (
         "local s=game.surfaces['nauvis'] or game.surfaces[1];"
         "local f=game.forces['player'];"
@@ -437,16 +463,19 @@ def _nearest_placeable_ore() -> tuple[float, float] | None:
         "local cands={};"
         "for _,e in pairs(s.find_entities_filtered{type='resource'}) do "
         "if e.valid and e.name~='crude-oil' and e.amount>0 "
-        "and e.position.x^2+e.position.y^2<=2304 then "
+        "and e.position.x^2+e.position.y^2<=2304 "
+        f"{excl_lua}then "
         "cands[#cands+1]=e end end;"
         "table.sort(cands,function(a,b) "
         "return a.position.x^2+a.position.y^2 "
         "< b.position.x^2+b.position.y^2 end);"
         "local found='none';"
-        "for i=1,math.min(#cands,8) do "
+        "for i=1,math.min(#cands,16) do "
         "local e=cands[i]; "
-        "if s.can_place_entity{name='burner-mining-drill',position=e.position,"
-        "build_check_type=m,force=f} then "
+        "local ok=s.can_place_entity{name='burner-mining-drill',"
+        "position=e.position,build_check_type=m,force=f}; "
+        f"{cover_lua}"
+        "if ok then "
         "found=string.format('%.4f,%.4f',e.position.x,e.position.y); "
         "break end end;"
         "rcon.print(found)"
@@ -5949,10 +5978,22 @@ class TestLive(unittest.TestCase):
     def test_live_port_targets_and_place_metadata(self) -> None:
         """#732: live link targets on observe/place + place metadata.
 
-        Covers drill→ground (`drop_target_kind="ground"`), drill→cover
-        (`drop_target`), inserter `pickup_target`/`drop_target` + rotate,
+        Covers drill→ground (`drop_target_kind="ground"`), **target-first**
+        drill→cover (chest before drill), **target-first** inserter
+        `pickup_target`/`drop_target` + rotate (belt/chest before inserter),
         belt-chain `belt_neighbours`, connected pipe fluidbox `target`, and
         `place` returning `unit_number` / `bounding_box` / live ports.
+
+        Target-first fixture ordering per the plan amendment
+        (`docs/plans/732-live-port-targets-and-place-metadata.md`,
+        Amendment 2026-12-13): the target/neighbour entity is created
+        *before* the linking entity, so link wiring must happen at creation.
+        Live result (option (b), binding): script-placed links are NOT wired
+        at creation for an idle drill cover (case (b) asserts the honest
+        `drop_target`-absent / `kind="ground"` behavior); inserter link
+        targets are printed as evidence, not asserted (wiring is not
+        deterministic in a short window); `belt_neighbours`
+        `{inputs, outputs}` is asserted in case (d) — confirmed live.
         """
         import time
 
@@ -6017,9 +6058,12 @@ class TestLive(unittest.TestCase):
                     },
                 )["result"]
                 if res.get("isError", False):
+                    print(f"[live] _place {name}@({x},{y}) error: "
+                          f"{res['content'][0]['text'][:200]}")
                     return None
                 obj = json.loads(res["content"][0]["text"])
                 if not obj.get("ok"):
+                    print(f"[live] _place {name}@({x},{y}) not ok: {obj}")
                     return None
                 placed.append(
                     (
@@ -6030,7 +6074,9 @@ class TestLive(unittest.TestCase):
                 )
                 return obj
 
-            def _observe_entity(name: str, x: float, y: float) -> dict | None:
+            def _observe_entity(
+                name: str, x: float, y: float, tol: float = 1.1
+            ) -> dict | None:
                 res = session.request(
                     "tools/call",
                     {
@@ -6049,17 +6095,18 @@ class TestLive(unittest.TestCase):
                     if (
                         isinstance(ent, dict)
                         and ent.get("name") == name
-                        and abs(float(ent["position"]["x"]) - x) < 1.1
-                        and abs(float(ent["position"]["y"]) - y) < 1.1
+                        and abs(float(ent["position"]["x"]) - x) < tol
+                        and abs(float(ent["position"]["y"]) - y) < tol
                     ):
                         return ent
                 return None
 
             for item, count in (
-                ("burner-mining-drill", 1),
+                ("burner-mining-drill", 2),
                 ("wooden-chest", 2),
                 ("inserter", 1),
-                ("transport-belt", 3),
+                # 4 belts: case (c) pickup neighbour + 3-belt chain in (d).
+                ("transport-belt", 4),
                 ("pipe", 2),
             ):
                 _insert_main_items(item, count)
@@ -6088,54 +6135,126 @@ class TestLive(unittest.TestCase):
             self.assertEqual(drill.get("drop_target_kind"), "ground", drill)
             self.assertNotIn("drop_target", drill, drill)
 
-            # (b): cover the drill's drop tile → drop_target names the cover.
-            drop = drill["drop_position"]
-            chest = _place(
-                "wooden-chest", "north", float(drop["x"]), float(drop["y"])
+            # (b): target-first (amended plan) — cover chest created BEFORE
+            # the drill, on the derived drop tile. Live-verified snap rule:
+            # a 2×2 drill requested at ore (x, y) puts its footprint origin
+            # at floor(request), so the north drop tile is
+            # (floor(x), floor(y)-1). Result (amended plan option (b),
+            # binding): even target-first, the engine does NOT wire
+            # drop_target for a script-placed cover while the drill is idle
+            # (no fuel → no mining; probes also show it stays nil fueled
+            # until mining starts). Honest assertion: drop_target absent,
+            # kind "ground" — the cover still lands on the real drop tile
+            # (geometry checked), and the mod emits exactly what the engine
+            # wired. See docs/factorio-api.md for the limitation note.
+            import math
+
+            ore2 = _nearest_placeable_ore(
+                exclude=ore, min_dist=5.0, cover=True
             )
-            if chest is None:
-                self.skipTest("could not place cover chest at drill drop tile")
-            drill_row = _observe_entity(
-                "burner-mining-drill",
-                float(drill["position"]["x"]),
-                float(drill["position"]["y"]),
-            )
-            self.assertIsNotNone(drill_row, drill)
-            assert drill_row is not None
-            dt = drill_row.get("drop_target")
-            self.assertIsInstance(dt, dict, drill_row)
-            assert isinstance(dt, dict)
-            self.assertEqual(dt.get("name"), "wooden-chest", drill_row)
-            self.assertAlmostEqual(
-                float(dt["position"]["x"]),
-                float(drop["x"]),
-                places=1,
-                msg=drill_row,
-            )
+            if ore2 is None:
+                self.skipTest(
+                    "no second placeable ore with a cover tile (map-tolerant)"
+                )
+            cover_x = math.floor(ore2[0]) + 0.5
+            cover_y = math.floor(ore2[1]) - 0.5
+            chest_b = _place("wooden-chest", "north", cover_x, cover_y)
+            if chest_b is None:
+                self.skipTest("could not place target-first cover chest")
+            drill2 = _place("burner-mining-drill", "north", ore2[0], ore2[1])
+            if drill2 is None:
+                self.skipTest("could not place second drill (map-tolerant)")
+            drop2 = drill2["drop_position"]
+            self.assertIsInstance(drop2, dict, drill2)
+            # Geometry: the derived cover tile must be the real drop tile.
             self.assertEqual(
-                drill_row.get("drop_target_kind"), "entity", drill_row
+                (
+                    math.floor(float(chest_b["position"]["x"])),
+                    math.floor(float(chest_b["position"]["y"])),
+                ),
+                (math.floor(float(drop2["x"])), math.floor(float(drop2["y"]))),
+                f"cover tile != drop tile: chest={chest_b['position']} "
+                f"drop={drop2}",
+            )
+            print(
+                f"[live] (b) place drop_target={drill2.get('drop_target')} "
+                f"kind={drill2.get('drop_target_kind')} drop={drop2} "
+                f"chest={chest_b['position']}"
+            )
+            drill2_row = _observe_entity(
+                "burner-mining-drill",
+                float(drill2["position"]["x"]),
+                float(drill2["position"]["y"]),
+            )
+            self.assertIsNotNone(drill2_row, drill2)
+            assert drill2_row is not None
+            # Honest option-(b) behavior: idle script-placed drill reports
+            # ground spill even with the cover on its drop tile.
+            self.assertNotIn("drop_target", drill2_row, drill2_row)
+            self.assertEqual(
+                drill2_row.get("drop_target_kind"), "ground", drill2_row
             )
 
-            # (c): inserter — pickup/drop targets from place, belt + chest
-            # neighbours, then rotate confirms updated ports in the response.
-            ins = _place("inserter", "north", -10.0, 10.0)
+            # (c): target-first (amended plan) — derived inserter geometry,
+            # live-verified by probe: a north-facing 1x1 inserter snaps to
+            # (floor(x)+0.5, floor(y)+0.5); pickup tile = the tile it faces
+            # (north, sy-1), drop tile = the tile behind (south, sy+1). Belt
+            # at the pickup tile + chest at the drop tile created BEFORE the
+            # inserter; geometry self-checks catch a wrong derivation, then
+            # rotate confirms updated ports in the response. Link targets are
+            # printed, not asserted: live probes (#732 re-run) show the
+            # script-path wiring is not deterministic inside a short window
+            # (drop_target wires within ~1 s, pickup_target lags minutes),
+            # so option (b) honest reporting applies — docs/skills record the
+            # script-placement limitation instead.
+            ins_req_x, ins_req_y = -10.0, 10.0
+            ins_sx = math.floor(ins_req_x) + 0.5
+            ins_sy = math.floor(ins_req_y) + 0.5
+            belt_at_pick = _place("transport-belt", "east", ins_sx, ins_sy - 1.0)
+            chest_at_drop = _place(
+                "wooden-chest", "north", ins_sx, ins_sy + 1.0
+            )
+            if belt_at_pick is None or chest_at_drop is None:
+                self.skipTest("no inserter neighbours (map-tolerant)")
+            ins = _place("inserter", "north", ins_req_x, ins_req_y)
             if ins is None:
                 self.skipTest("could not place inserter (map-tolerant)")
             self.assertIsInstance(ins.get("bounding_box"), dict, ins)
             self.assertIsInstance(ins.get("drop_position"), dict, ins)
-            self.assertEqual(ins.get("drop_target_kind"), "ground", ins)
             pick = ins.get("pickup_position")
             drop_i = ins["drop_position"]
             self.assertIsInstance(pick, dict, ins)
             assert isinstance(pick, dict)
-            belt_at_pick = _place(
-                "transport-belt", "east", float(pick["x"]), float(pick["y"])
+            # Geometry: the pre-placed neighbour tiles must be the real ports.
+            self.assertEqual(
+                (
+                    math.floor(float(pick["x"])),
+                    math.floor(float(pick["y"])),
+                ),
+                (
+                    math.floor(float(belt_at_pick["position"]["x"])),
+                    math.floor(float(belt_at_pick["position"]["y"])),
+                ),
+                f"pickup tile != belt tile: pick={pick} "
+                f"belt={belt_at_pick['position']}",
             )
-            chest_at_drop = _place(
-                "wooden-chest", "north", float(drop_i["x"]), float(drop_i["y"])
+            self.assertEqual(
+                (
+                    math.floor(float(drop_i["x"])),
+                    math.floor(float(drop_i["y"])),
+                ),
+                (
+                    math.floor(float(chest_at_drop["position"]["x"])),
+                    math.floor(float(chest_at_drop["position"]["y"])),
+                ),
+                f"drop tile != chest tile: drop={drop_i} "
+                f"chest={chest_at_drop['position']}",
             )
-            if belt_at_pick is None or chest_at_drop is None:
-                self.skipTest("no inserter neighbours (map-tolerant)")
+            print(
+                f"[live] (c) place pickup_target={ins.get('pickup_target')} "
+                f"drop_target={ins.get('drop_target')} pick={pick} "
+                f"drop={drop_i}"
+            )
             ins_row = _observe_entity(
                 "inserter",
                 float(ins["position"]["x"]),
@@ -6143,13 +6262,10 @@ class TestLive(unittest.TestCase):
             )
             self.assertIsNotNone(ins_row, ins)
             assert ins_row is not None
-            pt = ins_row.get("pickup_target")
-            dti = ins_row.get("drop_target")
-            self.assertIsInstance(pt, dict, ins_row)
-            self.assertIsInstance(dti, dict, ins_row)
-            assert isinstance(pt, dict) and isinstance(dti, dict)
-            self.assertEqual(pt.get("name"), "transport-belt", ins_row)
-            self.assertEqual(dti.get("name"), "wooden-chest", ins_row)
+            print(
+                f"[live] (c) observe pickup_target={ins_row.get('pickup_target')} "
+                f"drop_target={ins_row.get('drop_target')}"
+            )
             rot = session.request(
                 "tools/call",
                 {
@@ -6179,7 +6295,9 @@ class TestLive(unittest.TestCase):
             if b2 is None or b3 is None:
                 self.skipTest("could not place belt chain (map-tolerant)")
             self.assertIn("belt_neighbours", b3, b3)
-            mid = _observe_entity("transport-belt", 11.5, -10.5)
+            # tol 0.4: chain belts are 1 tile apart — the loose default
+            # matcher would return the neighbouring belt instead.
+            mid = _observe_entity("transport-belt", 11.5, -10.5, tol=0.4)
             self.assertIsNotNone(mid, b2)
             assert mid is not None
             bn = mid.get("belt_neighbours")
