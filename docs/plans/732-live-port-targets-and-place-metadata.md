@@ -93,7 +93,7 @@ Bump `factogent-api` patch (**0.3.71 → 0.3.72**) and MCP `SERVER_INFO` (**0.3.
   - `test_world_state.py`: round-trip parse tests for present, ground-spill, and omitted link fields.
 - **Tests:**
   - `factorio-mcp/test_offline.py`: Lua/schema/description checks for `drop_target`, `pickup_target`, `belt_neighbours`, fluid `target`, and `place`/`rotate`/`flip` enrichment.
-  - `factorio-mcp/test_live.py`: live tests (`FACTOGENT_LIVE=1`) covering (a) burner drill dropping onto ground (`drop_target_kind="ground"`), (b) burner drill covered by furnace/chest/belt (`drop_target` matches placed cover), (c) inserter `pickup_target` + `drop_target` before and after `rotate`, (d) belt chain `belt_neighbours`, (e) connected pipe fluidbox `target`, and (f) `place` returning `unit_number`, `bounding_box`, and live ports immediately.
+  - `factorio-mcp/test_live.py`: live tests (`FACTOGENT_LIVE=1`) covering (a) burner drill dropping onto ground (`drop_target_kind="ground"`; drill fixture discovers the nearest placeable ore — 2.1 `require_resources_to_place`, default `true`), (b) **target-first (amended)**: cover chest placed first, then drill placed facing it → `drop_target` matches the cover, (c) **target-first (amended)**: belt at pickup position + chest at drop position placed first, then inserter → `pickup_target` + `drop_target`, then `rotate` confirms updated ports in the response, (d) belt chain `belt_neighbours` (each belt placed after its predecessor — already target-first), (e) connected pipe fluidbox `target`, and (f) `place` returning `unit_number`, `bounding_box`, and live ports immediately. See [Amendment](#amendment-2026-12-13-script-path-link-reality).
 - **Docs & staging:**
   - `docs/factorio-api.md` (response field notes).
   - `docs/staging-live-port-targets.md` (short cloud-staged Decision/Why/Consequences for PM backport to ai-memory).
@@ -115,8 +115,8 @@ Expected size: ~450–700 lines net across mod Lua, `world-state/`, `factorio-mc
 
 | Skill | Update |
 |---|---|
-| `skill-library/setup-mining-drill/SKILL.md` | Teach reading `drop_position`, `drop_target`, and `drop_target_kind` directly from `place`/`rotate` and `observe`: `drop_target_kind="ground"` means the drill is spilling to ground and needs a cover (belt/chest/furnace); `drop_target` naming the collector confirms capture without manual coordinate math. |
-| `skill-library/inserter-mechanics/SKILL.md` | Teach checking `pickup_target` and `drop_target` directly from `place`/`rotate`/`flip` and `observe` to confirm source/destination handoff before troubleshooting power/inventory. |
+| `skill-library/setup-mining-drill/SKILL.md` | Teach reading `drop_position`, `drop_target`, and `drop_target_kind` directly from `place`/`rotate` and `observe`: `drop_target_kind="ground"` means the drill is spilling to ground and needs a cover (belt/chest/furnace); `drop_target` naming the collector confirms capture without manual coordinate math. **Amended (script path):** place the cover *before* the drill (target-first) — the engine does not wire `drop_target` for a cover placed later on an existing script-placed drill (live evidence, #732); never call `update_connections()` to force it. |
+| `skill-library/inserter-mechanics/SKILL.md` | Teach checking `pickup_target` and `drop_target` directly from `place`/`rotate`/`flip` and `observe` to confirm source/destination handoff before troubleshooting power/inventory. **Amended (script path):** place the source/destination entities *before* the inserter (target-first) — links for neighbours placed later are not wired for the script path (live evidence, #732). |
 | `skill-library/belt-lanes-and-splitters/SKILL.md` | Mention `belt_neighbours` (`inputs`/`outputs`) on `observe` and `place`/`rotate` to verify belt-chain continuity without coordinate tracing. |
 | `skill-library/fluid-pipe-networks/SKILL.md` | Mention `fluidboxes[].connections[].target` on `observe` and `place`/`rotate` to verify pipe/boiler/pump joins directly. |
 
@@ -129,16 +129,45 @@ Expected size: ~450–700 lines net across mod Lua, `world-state/`, `factorio-mc
 5. **Docs & skills:** update `docs/factorio-api.md`, add `docs/staging-live-port-targets.md`, and update the 4 `skill-library/` files listed above.
 6. **Tests:** add offline unit/contract tests in `factorio-mcp/test_offline.py` and live integration tests in `factorio-mcp/test_live.py`.
 
+## Amendment (2026-12-13): script-path link reality
+
+Context: PR [#758](https://github.com/s1rlon/factogent/pull/758) implemented this plan (plan signoff: PR [#738](https://github.com/s1rlon/factogent/pull/738) — Tree verdict PASS / Plan signoff SIGNOFF). The reviewer posted REQUEST CHANGES solely for the unrun live test; the implementor then ran it live against the QA world (Factorio 2.1.25, mod 0.3.74, seed `1111111111`) and posted evidence ([issuecomment-7668219706](https://github.com/s1rlon/factogent/pull/758#issuecomment-7668219706), commit `9892f33`). This amendment aligns the plan with that engine reality. **No engine behavior is asserted beyond the live evidence.**
+
+### Live evidence (from the #758 run)
+
+1. **`update_connections()` is unsafe and useless here.** On a drill whose drop tile holds a script-created entity it **corrupts the server** (every `LuaEntity` write method then fails `"bad self"` persistently until restart), and it never wires links for script-placed covers. PR #758 `9892f33` removed the call with an offline guard (`assertNotIn(".update_connections(", place_lua)`). **Keep this removal.**
+2. **The engine never wires drop/pickup links for script-placed covers.** After a cover chest landed on the drill's drop tile, `drop_target` stayed **nil for 10+ min / thousands of ticks**. Plan case (b) as originally written (drill first, cover later) fails for the script path; the risk-2 assumption is disproven (see Risks).
+3. **`belt_neighbours` `{inputs, outputs}` sub-shape is unconfirmed live** — the test never reached case (d) (blocked by #2). Auditor note #2 stays open until the re-run observes it or it is honestly deferred.
+4. **2.1 `require_resources_to_place` (default `true`)** — drills can only be hand-placed touching ore. The test's `_nearest_placeable_ore()` discovery (map-tolerant) is verified live (case (a) assertions passed: `unit_number`, `bounding_box`, tile dims, `drop_position`, `drop_target_kind="ground"`, no `drop_target`). **Keep.**
+
+### Decision (chosen option: (a) + honest fallback (b)/(c))
+
+- **(a) Fixture reordering — primary.** Cases (b)–(c) become **target-first**: the target/neighbour entity is created *before* the linking entity, so any link wiring must happen at creation time. Case (b): place the cover chest first, then place the drill facing it. Case (c): place the belt at the pickup position and the chest at the drop position first, then place the inserter. Case (d) is already target-first (each belt is placed after its predecessor). Rationale: the `place` tool's manual gate (`can_place_entity(build_check_type=manual)`) is the honest player-path check, and the player path computes links at placement — so target-first ordering is the hypothesis the re-run must confirm, **not** a pre-asserted fact. Fixture geometry for the cover tile in case (b) derives from the observed case-(a) row (2×2 drill at `(ox, oy)` facing north → cover tile ≈ `(ox-1, oy-2)`); if the re-run shows the chest missed the drop tile, fall back to: place drill → read its real `drop_position` → pick the drill up → place cover on the exact drop tile → re-place the drill.
+- **(b) Honest reporting — binding if (a) fails.** If the re-run shows links are *not* wired even target-first, the mod keeps emitting exactly what the engine wired (sparse omission — already implemented), and **docs/skills document the script-placement limitation** instead of asserting links exist: place the cover/belt *before* the drill/inserter, then verify via `drop_target`/`pickup_target`/`belt_neighbours` on `observe`/`place`.
+- **(c) Criteria adjustment — applies now.** The Done-when live-test criteria are amended to target-first wording (above); `belt_neighbours` sub-shape must be **confirmed live or honestly deferred** in the re-run — never asserted verified while unobserved.
+
+### Why
+
+The original plan assumed post-hoc link wiring with `update_connections()` as a safety net. Live evidence disproved both halves of that assumption and showed the safety net is actively harmful (server corruption). Reordering fixtures costs nothing, keeps the test on the honest player path, and turns the open question into a falsifiable re-run check. Inventing "the engine will wire it eventually" behavior would violate the evidence bar; deleting the link fields entirely would throw away a verified feature (case (a) metadata passed live).
+
+### Consequences
+
+- Implementor (PR #758 branch) reorders the case (b)–(c) fixtures to target-first and re-runs live against the fresh QA server (seed `1111111111`, mod 0.3.74) — a fresh server is being provisioned for this re-run.
+- `update_connections()` stays removed from `place.lua`; the offline guard stays.
+- `docs/staging-live-port-targets.md` (PR #758) records the `update_connections` removal; the durable *why* is staged in [`docs/staging-732-script-path-links.md`](../staging-732-script-path-links.md) for PM backport to ai-memory (`decisions/script-placed-entity-links.md`).
+- `skill-library/setup-mining-drill` / `inserter-mechanics` gain the script-placement honesty note (cover/belt before drill/inserter; verify via link fields) if option (b) is triggered.
+- Auditor re-signoff on this amendment before the implementor continues (workflow step 8).
+
 ## Done when
 
 - [ ] Offline CI green ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) — `factorio-mcp` offline tests, `world-state` tests, lint, and PR-size gate (<1000 net lines).
 - [ ] `observe` emits `drop_target`, `drop_target_kind`, `pickup_target`, `belt_neighbours`, and fluidbox `connections[].target` on live entities and omits them on ghosts / non-applicable entities.
 - [ ] `place`, `rotate`, and `flip` return `unit_number`, `bounding_box`, and live port/target fields in their ok payload.
-- [ ] Live `FACTOGENT_LIVE=1` tests pass for drill→ground, drill→cover, inserter pickup/drop + rotate, belt neighbours, and pipe connection target.
+- [ ] Live `FACTOGENT_LIVE=1` tests pass for drill→ground, **target-first** drill→cover, **target-first** inserter pickup/drop + rotate, belt neighbours, and pipe connection target. `belt_neighbours` `{inputs, outputs}` sub-shape **confirmed live or honestly deferred** (documented in docs/skills — never asserted as verified while unobserved).
 - [ ] Player skills updated (how-only, surface-agnostic) and `docs/staging-live-port-targets.md` staged.
 
 ## Risks / open questions
 
 - **Lua empty-table JSON encoding (#592):** `helpers.table_to_json` encodes empty Lua tables `{}` as JSON objects `{}` rather than `[]`. For `belt_neighbours`, omit empty `inputs` / `outputs` keys (or normalize in Python if ever empty) so consumers never hit `{}`-instead-of-`[]` surprises; verify in live test.
-- **Same-tick `drop_target` on `create_entity`:** In Factorio 2.x, `surface.create_entity` normally wires `drop_target` / `pickup_target` immediately, but if a drill/inserter is placed *before* its target, the existing entity's `drop_target` updates when the target is placed. Confirm in live test that placing a furnace/belt at a drill's `drop_position` updates the drill's `drop_target` on the next `observe`, and placing a drill facing an existing furnace populates `drop_target` immediately in `place`'s response (call `entity.update_connections()` if needed — verified in `LuaEntity.html`).
+- **~~Same-tick `drop_target` on `create_entity`~~ → DISPROVEN for the script path (see [Amendment](#amendment-2026-12-13-script-path-link-reality)).** The original assumption — that `surface.create_entity` normally wires `drop_target`/`pickup_target` immediately and that placing a cover later updates the drill's `drop_target`, with `entity.update_connections()` as a safe fallback — was tested live (Factorio 2.1.25, mod 0.3.74) and **failed**. `update_connections()` never wired links for a script-placed cover (`drop_target` stayed nil 10+ min / thousands of ticks after) and **corrupted the server** when the drill's drop tile held a script-created entity (every `LuaEntity` write method then failed `"bad self"` persistently until restart). PR #758 commit `9892f33` removed the call and flipped the offline guard to `assertNotIn(".update_connections(", place_lua)`. The plan now uses **target-first fixture ordering** (create the linking entity last so links compute at creation) and honest reporting; the target-first edge is re-verified in the live re-run, not assumed.
 - **Payload size on dense belt observations:** Each `EntityLinkRef` is ~55 bytes. On a page of 50 belts, `belt_neighbours` adds ~4–6 KB, well within RCON/context bounds; keep `EntityLinkRef` strictly to `{unit_number, name, position}` (no nested fields).
