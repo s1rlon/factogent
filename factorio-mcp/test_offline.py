@@ -233,12 +233,32 @@ class TestServer(unittest.TestCase):
             self.assertFalse(place_preview_schema.get("additionalProperties", True))
             self.assertEqual(
                 set(place_preview_schema["properties"].keys()),
-                {"name", "x", "y", "direction", "directions", "radius", "surface", "force"},
+                {
+                    "name",
+                    "x",
+                    "y",
+                    "direction",
+                    "directions",
+                    "radius",
+                    "surface",
+                    "force",
+                    "cover_tile",
+                    "drop_at",
+                },
             )
             self.assertEqual(
                 place_preview_schema["properties"]["directions"].get("enum"),
                 ["cardinals"],
             )
+            # #733 scan filters: {x, y} objects, both coords required.
+            for filter_name in ("cover_tile", "drop_at"):
+                fschema = place_preview_schema["properties"][filter_name]
+                self.assertEqual(fschema.get("type"), "object")
+                self.assertEqual(fschema.get("required"), ["x", "y"])
+                self.assertFalse(fschema.get("additionalProperties", True))
+                self.assertEqual(
+                    set(fschema["properties"].keys()), {"x", "y"}
+                )
             get_research_schema = tool_map["get_research"]["inputSchema"]
             self.assertFalse(get_research_schema.get("additionalProperties", True))
             self.assertEqual(
@@ -1671,6 +1691,47 @@ class TestServer(unittest.TestCase):
         self.assertIn("place_preview", mod.ACTION_TOOLS)
         self.assertIn("place_preview", mod.SERVER_INSTRUCTIONS)
         self.assertNotIn("place_preview", mcp_announce.ANNOUNCE_TOOLS)
+        # #733: snapped bounds / projected ports / would_* / scan filters.
+        self.assertIn("function validate_point_arg", place_preview_lua)
+        self.assertIn("args.cover_tile", place_preview_lua)
+        self.assertIn("args.drop_at", place_preview_lua)
+        self.assertIn("cover_tile_match", place_preview_lua)
+        self.assertIn("drop_at_match", place_preview_lua)
+        self.assertIn("snapped_position", place_preview_lua)
+        self.assertIn("bounding_box", place_preview_lua)
+        self.assertIn("would_drop_on", place_preview_lua)
+        self.assertIn("would_pickup_from", place_preview_lua)
+        self.assertIn("would_cover_resources", place_preview_lua)
+        self.assertIn("fluid_ports", place_preview_lua)
+        # Geometry comes from placeable_orientation; link refs from the
+        # shared #732 entity_link_ref (amendment 3 — no forked pcall chain).
+        self.assertIn('require("placeable_orientation")', place_preview_lua)
+        self.assertIn('require("observe_entity_detail")', place_preview_lua)
+        self.assertIn("observe_entity_detail.entity_link_ref", place_preview_lua)
+        orient_lua = (mod_dir / "placeable_orientation.lua").read_text(
+            encoding="utf-8"
+        )
+        detail_lua = (mod_dir / "observe_entity_detail.lua").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "function placeable_orientation.snap_position", orient_lua
+        )
+        self.assertIn(
+            "function placeable_orientation.world_bounding_box", orient_lua
+        )
+        self.assertIn(
+            "function placeable_orientation.drill_drop_offset", orient_lua
+        )
+        self.assertIn(
+            "function placeable_orientation.rotate_offset", orient_lua
+        )
+        self.assertIn(
+            "function observe_entity_detail.entity_link_ref", detail_lua
+        )
+        # No update_connections() in preview — same #732 corruption guard
+        # rule as place.lua (amendment 2).
+        self.assertNotIn(".update_connections(", place_preview_lua)
 
     def test_set_recipe_lua_contract(self) -> None:
         """Static guard: set_recipe.lua assembling-machine only; furnace rejected (#253)."""

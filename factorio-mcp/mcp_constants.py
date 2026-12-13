@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.73"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.74"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -98,7 +98,11 @@ SERVER_INSTRUCTIONS = (
     "multi-site scan; engine can_place_entity, explored-only; single-point may include "
     "optional reason when placeable:false; compose inspect_terrain → "
     "place_preview → move/place — green ≠ items+reach; inserter station wagon preview "
-    "is not pump multi-site greens). "
+    "is not pump multi-site greens. Charted rows add snapped_position + world "
+    "bounding_box + projected ports (drop_position/would_drop_on, "
+    "pickup_position/would_pickup_from, fluid_ports, drill would_cover_resources); "
+    "cover_tile/drop_at {x,y} filters scan hits (e.g. a furnace site catching a "
+    "drill's drop_position). Omitted on fog.). "
     "Drills dump ore at drop_position (output port) onto ground or into "
     "chest/furnace/belt — observe/place/rotate expose drop_target + "
     "drop_target_kind ('ground' = spilling, needs a cover) so capture is "
@@ -1177,6 +1181,14 @@ TOOLS: list[dict[str, Any]] = [
             "occupied by … / water / cliff / terrain; omit when unclassified; "
             "fog stays reason-less). Scan omits reasons. "
             "directions=cardinals sweeps N/E/S/W (mutually exclusive with direction). "
+            "Charted rows add snapped bounds + projected ports (#733): "
+            "snapped_position, bounding_box, drop/pickup_position + would_drop_on/"
+            "would_pickup_from, fluid_ports, drill would_cover_resources; "
+            "omitted on fog / uncharted. "
+            "cover_tile/drop_at {x,y} scan filters: keep candidates whose "
+            "bounding_box covers the tile (point or [floor,floor+1) overlap) / "
+            "whose projected drop tile matches — e.g. a furnace/belt site that "
+            "catches a drill's drop_position. "
             "Does not check inventory or build_distance — green ≠ place will succeed. "
             "Placeability only: does not vacuum ground piles (vacuum is on place "
             "success). Compose inspect_terrain → place_preview → move/place. "
@@ -1222,6 +1234,34 @@ TOOLS: list[dict[str, Any]] = [
                 "force": {
                     "type": "string",
                     "description": "Would-be entity owner force (default player).",
+                },
+                "cover_tile": {
+                    "type": "object",
+                    "properties": {
+                        "x": {"type": "number"},
+                        "y": {"type": "number"},
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": False,
+                    "description": (
+                        "Filter: keep candidates whose bounding_box covers this "
+                        "tile ([floor,floor+1) overlap). E.g. a "
+                        "drill's drop_position finds a furnace/chest catch site."
+                    ),
+                },
+                "drop_at": {
+                    "type": "object",
+                    "properties": {
+                        "x": {"type": "number"},
+                        "y": {"type": "number"},
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": False,
+                    "description": (
+                        "Filter: keep candidates whose projected drop tile "
+                        "(floor x, floor y) matches this target. E.g. "
+                        "drop_at=chest tile finds an inserter dropping onto it."
+                    ),
                 },
             },
             "required": ["name", "x", "y"],

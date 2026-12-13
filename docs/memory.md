@@ -106,6 +106,7 @@ Canonical staging bodies:
 - [`staging-observe-map.md`](staging-observe-map.md) → ingest as `decisions/observe-map-ascii-grid.md` (compact 2D charted ASCII tile map tool `observe_map` with rulers, arrows, `oo` drill drops, 3-tier FoW, and capped legend; #734).
 - [`staging-live-port-targets.md`](staging-live-port-targets.md) → ingest as `decisions/observe-live-port-targets.md` (live `drop_target`/`pickup_target`/`belt_neighbours`/fluid conn `target` links on visible observe rows + `place`/`rotate`/`flip` port metadata; #732).
 - [`staging-732-script-path-links.md`](staging-732-script-path-links.md) → ingest as `decisions/script-placed-entity-links.md` (script-placed `create_entity` links: engine does not wire drop/pickup/belt links for neighbours placed later; `update_connections()` corrupted the server and was removed; target-first fixture ordering; 2.1 `require_resources_to_place` ore discovery; #732 live run).
+- [`staging-place-preview-ports-filters.md`](staging-place-preview-ports-filters.md) → ingest as `decisions/place-preview-ports-filters.md` (charted-only snapped bounds + projected ports + `would_*` + `cover_tile`/`drop_at` filters on `place_preview`; shared `entity_link_ref`; scan-lookup-after-cap; #733).
 
 ### PM detect / backport checklist
 
