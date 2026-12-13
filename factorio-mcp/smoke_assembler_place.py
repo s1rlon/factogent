@@ -6,7 +6,7 @@ Bootstrap path (sole documented live path): **test-only RCON tech unlock** for
 give (#261). Skill/play path stays honest ``lab-research-automation`` + gather.
 Assertion path uses MCP ``craft`` / ``place`` / ``observe`` only — never
 ``set_recipe``, never free ``create_entity``.
-Disposable world contract: map-gen seed ``284042001`` (#284/#288).
+Disposable world contract: map-gen seed ``1111111111`` — the single QA baseline (#284/#288/#767).
 """
 
 from __future__ import annotations
@@ -165,7 +165,7 @@ def run_vertical(
     summary: dict[str, Any] = {
         "status": "started",
         "bootstrap": "test-only-tech-unlock",
-        "map_gen_seed": 284042001,
+        "map_gen_seed": 1111111111,
     }
     try:
         if not ping_ok(tool_call(session, "ping", {})):

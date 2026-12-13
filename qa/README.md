@@ -74,7 +74,7 @@ Coordinator/operator: wipe+recreate Factorio (below), dispatch `qa` with that mi
 
 ### 1. Local Grok CLI (~80% of QA runtime)
 
-Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds; do not widen the QA shell for `rm` / `start-server`. Recreate uses the fixed default map-gen seed **`1111111111`** (`factorio-api/map-gen-settings.dev.json` + `--map-gen-seed`) so coords stay stable across wipes; coordinate-stable scripted live tests pin the QA baseline `284042001` via `FACTOGENT_MAP_GEN_SEED`.
+Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds; do not widen the QA shell for `rm` / `start-server`. Recreate uses the fixed default map-gen seed **`1111111111`** (`factorio-api/map-gen-settings.dev.json` + `--map-gen-seed`) so coords stay stable across wipes; scripted live tests are seed-agnostic against this baseline and discover coords on the live world (#767).
 
 ```bash
 # After TERM (or when no Factorio is up):
