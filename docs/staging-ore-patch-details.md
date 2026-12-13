@@ -60,3 +60,29 @@ within `FLUID_LINK_RADIUS=12` over a bounded seed-chunk ±2-chunk window. Caps
   `factorio_*` MCP tools" (not enumerated).
 - Docs/instructions/skills (`player/instructions.md`,
   `skill-library/setup-mining-drill`) updated same PR.
+
+## Review fix round (PR #778, second independent review — REQUEST CHANGES → fixed)
+
+- **Counted-on-pop coordinates (finding 2):** `visited`/`visited_spots` mark on
+  push; `count`/`total_amount`/`bbox`/`centroid` accumulate on pop. `row_runs`
+  (solid) and `spots` (fluid) are now built from a separate **`counted`** set
+  marked on pop only — truncated coordinates always match `tile_count`/`bbox`
+  exactly, never unpopped frontier tiles.
+- **FIFO BFS (nit, plan §2.4 compliance):** the flood queue is a `q_head` FIFO
+  (radial expansion), not `table.remove(stack)` LIFO (DFS snaking).
+- **Fluid spots cap off-by-one (finding 3):** `SPOTS_CAP` is checked
+  **before** the append (row_runs_of pattern) — exactly-400 spots no longer
+  set `coords_truncated`.
+- **Fluid window-truncation honesty (nit, both reviewers):** a visited spot's
+  ±`FLUID_LINK_RADIUS` box reaching an **explored** chunk outside the seed
+  ±2-chunk scan window sets `truncated = true` (alongside the fog loop) —
+  no silent window clipping.
+- **Solid centroid guard (nit):** mirrors the fluid `if count > 0` guard.
+- **Live assertion (finding 4):** row_runs sortedness now allows two disjoint
+  spans per y-row (`y > last_y or (y == last_y and x_min > last_x_max + 1)`,
+  plan §3 "sorted by y, then x_min"); the live suite shapes a 3x3-ring fixture
+  with an empty center so a real multi-span row is exercised.
+- **Gotcha (live-fixture work):** console-`create_entity` resources have
+  `unit_number == nil` (probed 2026-12-13) — fixtures must be tracked and
+  destroyed **by position**, not unit number. Both #737 fixtures now clean up
+  on the success path too (verified 0 iron residue after the run).

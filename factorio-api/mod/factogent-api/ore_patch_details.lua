@@ -18,6 +18,8 @@ local CHUNK = 32
 -- set (a pathological patch must not blow the payload); CHUNK_CAP bounds
 -- chunk loads (a 2000-tile patch spans ~3×3..7×7 chunks; 64 is a generous
 -- backstop). Frontier non-empty when a cap hits → stop cleanly, truncated.
+-- Coordinates (row_runs / spots) come from the pop-marked counted set only,
+-- so they always match tile_count/bbox under truncation (review #778).
 local TILE_CAP = 2000
 local CHUNK_CAP = 64
 -- Fluid resources (crude-oil): spots link within FLUID_LINK_RADIUS tiles
@@ -113,12 +115,15 @@ local function resource_category_of(ent)
   return nil
 end
 
--- Collect all visited tiles' x per y row, sort, and run-length encode
+-- Collect counted tiles' x per y row, sort, and run-length encode
 -- horizontal spans (plan §3): a 1,000-tile patch is ~30 rows instead of
--- 1,000 {x,y} objects. Returns capped runs + truncated flag.
-local function row_runs_of(visited, tiles)
+-- 1,000 {x,y} objects. `counted` is the pop-marked subset of visited keys
+-- (review #778 finding 2), so runs always match tile_count/bbox even when
+-- truncated. Returns capped runs + truncated flag (cap checked after
+-- building: #runs > ROW_RUNS_CAP).
+local function row_runs_of(counted, tiles)
   local by_row = {}
-  for key in pairs(visited) do
+  for key in pairs(counted) do
     local t = tiles[key]
     local row = by_row[t.y]
     if not row then
@@ -257,7 +262,8 @@ function ore_patch_details.run(args)
     end
 
     -- Load the seed's own chunk first (already explored), then BFS from the
-    -- seed tile.
+    -- seed tile (FIFO queue — plan §2.4: radial expansion, not DFS snaking;
+    -- review #778 nit).
     if chunks_loaded >= CHUNK_CAP then
       truncated = true
     else
@@ -268,12 +274,17 @@ function ore_patch_details.run(args)
       math.floor(seed.position.x),
       math.floor(seed.position.y)
     )
-    local stack = {}
+    local queue = {}
+    local q_head = 1
     local visited = {}
+    -- Review #778 finding 2: keys marked on POP only. row_runs is built from
+    -- `counted`, so coordinates always match tile_count/bbox even when a cap
+    -- breaks with an unpopped frontier on the queue.
+    local counted = {}
     local seed_tile = tiles[seed_key]
     if seed_tile and not visited[seed_key] then
       visited[seed_key] = true
-      stack[#stack + 1] = seed_tile
+      queue[#queue + 1] = { tile = seed_tile, key = seed_key }
     end
 
     local count = 0
@@ -283,13 +294,16 @@ function ore_patch_details.run(args)
     local minx, maxx = math.huge, -math.huge
     local miny, maxy = math.huge, -math.huge
 
-    while #stack > 0 do
-      if count >= TILE_CAP and #stack > 0 then
+    while q_head <= #queue do
+      if count >= TILE_CAP then
         -- Plan §2.4: frontier non-empty at the tile cap → clean stop.
         truncated = true
         break
       end
-      local t = table.remove(stack)
+      local entry = queue[q_head]
+      q_head = q_head + 1
+      local t = entry.tile
+      counted[entry.key] = true
       count = count + 1
       sum_amount = sum_amount + t.amount
       if min_amount == nil or t.amount < min_amount then
@@ -319,7 +333,7 @@ function ore_patch_details.run(args)
         local nt = tiles[nk]
         if nt and not visited[nk] then
           visited[nk] = true
-          stack[#stack + 1] = nt
+          queue[#queue + 1] = { tile = nt, key = nk }
         elseif nt == nil then
           -- Neighbor tile empty in a loaded chunk → patch boundary (no fog).
           -- Otherwise gate the neighbor's chunk BEFORE any engine query.
@@ -338,7 +352,7 @@ function ore_patch_details.run(args)
               nt = tiles[nk]
               if nt and not visited[nk] then
                 visited[nk] = true
-                stack[#stack + 1] = nt
+                queue[#queue + 1] = { tile = nt, key = nk }
               end
             else
               -- Plan §2.4: uncharted neighbor → touches_fog, never queried.
@@ -362,14 +376,19 @@ function ore_patch_details.run(args)
       left_top = { x = minx, y = miny },
       right_bottom = { x = maxx, y = maxy },
     }
-    payload.centroid =
-      { x = round1(sum_x / count), y = round1(sum_y / count) }
+    -- Review #778 nit: mirror the fluid branch's guard (division-by-zero
+    -- safety under future chunk-cap refactors).
+    if count > 0 then
+      payload.centroid =
+        { x = round1(sum_x / count), y = round1(sum_y / count) }
+    end
     payload.touches_fog = touched_fog
     payload.truncated = truncated
 
     if include_coords then
+      -- Review #778 finding 2: from `counted` (pop-marked), never `visited`.
       payload.row_runs,
-        payload.coords_truncated = row_runs_of(visited, tiles)
+        payload.coords_truncated = row_runs_of(counted, tiles)
       if payload.coords_truncated == false then
         payload.coords_truncated = nil
       end
@@ -426,7 +445,12 @@ function ore_patch_details.run(args)
     local link_r2 = FLUID_LINK_RADIUS * FLUID_LINK_RADIUS
     local seed_px, seed_py = seed.position.x, seed.position.y
     local visited_spots = {}
-    local stack = {}
+    -- Review #778 finding 2: indices marked on POP only — the spots payload
+    -- is built from `counted_spots` so coordinates match tile_count/bbox
+    -- even when TILE_CAP breaks with an unpopped frontier on the queue.
+    local counted_spots = {}
+    local queue = {}
+    local q_head = 1
     local seed_i = nil
     local best_d2 = math.huge
     for i, s in ipairs(spots) do
@@ -443,7 +467,7 @@ function ore_patch_details.run(args)
     end
     if seed_i then
       visited_spots[seed_i] = true
-      stack[#stack + 1] = seed_i
+      queue[#queue + 1] = seed_i
     end
 
     local count = 0
@@ -453,13 +477,24 @@ function ore_patch_details.run(args)
     local minx, maxx = math.huge, -math.huge
     local miny, maxy = math.huge, -math.huge
 
-    while #stack > 0 do
-      if count >= TILE_CAP and #stack > 0 then
+    -- Review #778 nit: scan-window bounds. A visited spot's link box reaching
+    -- an EXPLORED chunk OUTSIDE the window means the field may continue past
+    -- it unscanned → honest truncated=true (closes the silent window-clip gap
+    -- flagged by both reviewers).
+    local win_x0 = seed_cx - FLUID_WINDOW_CHUNKS
+    local win_x1 = seed_cx + FLUID_WINDOW_CHUNKS
+    local win_y0 = seed_cy - FLUID_WINDOW_CHUNKS
+    local win_y1 = seed_cy + FLUID_WINDOW_CHUNKS
+
+    while q_head <= #queue do
+      if count >= TILE_CAP then
         truncated = true
         break
       end
-      local i = table.remove(stack)
+      local i = queue[q_head]
+      q_head = q_head + 1
       local s = spots[i]
+      counted_spots[i] = true
       count = count + 1
       sum_amount = sum_amount + s.amount
       if min_amount == nil or s.amount < min_amount then
@@ -489,26 +524,30 @@ function ore_patch_details.run(args)
           local dx, dy = o.px - s.px, o.py - s.py
           if dx * dx + dy * dy <= link_r2 then
             visited_spots[j] = true
-            stack[#stack + 1] = j
+            queue[#queue + 1] = j
           end
         end
       end
       -- FoW honesty: chunks overlapping the spot's link radius that are
       -- unexplored mean the field may continue into fog — flag, never query.
+      -- Explored chunks outside the scan window set truncated (above bounds).
       local fcx0 = math.floor((s.px - FLUID_LINK_RADIUS) / CHUNK)
       local fcx1 = math.floor((s.px + FLUID_LINK_RADIUS) / CHUNK)
       local fcy0 = math.floor((s.py - FLUID_LINK_RADIUS) / CHUNK)
       local fcy1 = math.floor((s.py + FLUID_LINK_RADIUS) / CHUNK)
       for fcx = fcx0, fcx1 do
         for fcy = fcy0, fcy1 do
-          if
-            not agent.is_chunk_explored(
-              force,
-              surface,
-              { x = fcx, y = fcy }
-            )
-          then
+          local explored =
+            agent.is_chunk_explored(force, surface, { x = fcx, y = fcy })
+          if not explored then
             touched_fog = true
+          elseif
+            fcx < win_x0
+            or fcx > win_x1
+            or fcy < win_y0
+            or fcy > win_y1
+          then
+            truncated = true
           end
         end
       end
@@ -533,19 +572,22 @@ function ore_patch_details.run(args)
 
     if include_coords then
       -- spots: discrete pumpjack positions (plan §3) — no row runs for fluids.
+      -- Review #778: from counted_spots (pop-marked) only, and the cap is
+      -- checked BEFORE the append (row_runs_of pattern) so exactly-SPOTS_CAP
+      -- spots do NOT set coords_truncated.
       local coord_list = {}
       local coords_truncated = false
       for i, s in ipairs(spots) do
-        if visited_spots[i] then
+        if counted_spots[i] then
+          if #coord_list >= SPOTS_CAP then
+            coords_truncated = true
+            break
+          end
           coord_list[#coord_list + 1] = {
             x = s.px,
             y = s.py,
             amount = s.amount,
           }
-          if #coord_list >= SPOTS_CAP then
-            coords_truncated = true
-            break
-          end
         end
       end
       payload.spots = coord_list

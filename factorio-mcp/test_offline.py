@@ -1823,6 +1823,147 @@ class TestServer(unittest.TestCase):
         self.assertIn("ore_patch_details", mod.ACTION_TOOLS)
         self.assertIn("ore_patch_details", mod.SERVER_INSTRUCTIONS)
         self.assertNotIn("ore_patch_details", mcp_announce.ANNOUNCE_TOOLS)
+        # Review #778 fixes: FIFO BFS queue (plan §2.4, no LIFO table.remove),
+        # pop-marked counted sets feed row_runs/spots (coords match
+        # tile_count/bbox under truncation), fluid window-truncation honesty.
+        self.assertNotIn("table.remove(stack)", patch_lua)
+        self.assertIn("q_head", patch_lua)
+        self.assertIn("counted[entry.key] = true", patch_lua)
+        self.assertIn("counted_spots[i] = true", patch_lua)
+        self.assertIn("row_runs_of(counted, tiles)", patch_lua)
+        self.assertNotIn("row_runs_of(visited, tiles)", patch_lua)
+        self.assertIn("win_x0", patch_lua)
+        self.assertIn("win_y1", patch_lua)
+        # Fluid coord cap is checked BEFORE the append (finding 3 pattern).
+        coord_blk = patch_lua[patch_lua.find("local coord_list = {}") :]
+        self.assertGreater(coord_blk.find("if counted_spots[i] then"), 0)
+        self.assertLess(
+            coord_blk.find(">= SPOTS_CAP"),
+            coord_blk.find("coord_list[#coord_list + 1]"),
+        )
+
+    def test_ore_patch_details_truncation_contract(self) -> None:
+        """#737 review fixes 2+3: truncated coords == counted tiles exactly.
+
+        Method (disclosed per review): the caps cannot be forced on the QA
+        baseline live (largest charted patch ~633 tiles < TILE_CAP 2000; no
+        crude oil within ±1500 of spawn), so this test simulates the fixed
+        algorithm's visit sequence in Python (synthetic grid / spot counts)
+        AND asserts the shipped Lua marks `counted` on pop and feeds
+        row_runs/spots from it only.
+        """
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        patch_lua = (mod_dir / "ore_patch_details.lua").read_text(encoding="utf-8")
+
+        DIRS8 = (
+            (-1, -1), (0, -1), (1, -1),
+            (-1, 0), (1, 0),
+            (-1, 1), (0, 1), (1, 1),
+        )
+
+        def solid_flood(tiles, seed, tile_cap):
+            """Mirrors ore_patch_details.lua solid BFS: FIFO queue,
+            visited-on-push, counted-on-pop, cap break with frontier check."""
+            tiles = set(tiles)
+            queue = [seed]
+            q_head = 0
+            visited = {seed}
+            counted = []
+            counted_set = set()
+            truncated = False
+            while q_head < len(queue):
+                if len(counted) >= tile_cap:
+                    truncated = True
+                    break
+                t = queue[q_head]
+                q_head += 1
+                counted.append(t)
+                counted_set.add(t)
+                for dx, dy in DIRS8:
+                    nk = (t[0] + dx, t[1] + dy)
+                    if nk in tiles and nk not in visited:
+                        visited.add(nk)
+                        queue.append(nk)
+            return counted_set, visited, truncated
+
+        def row_runs_of(counted):
+            by_row: dict[int, list[int]] = {}
+            for tx, ty in counted:
+                by_row.setdefault(ty, []).append(tx)
+            runs = []
+            for y in sorted(by_row):
+                xs = sorted(by_row[y])
+                start = end = xs[0]
+                for x in xs[1:]:
+                    if x == end + 1:
+                        end = x
+                    else:
+                        runs.append((y, start, end))
+                        start = end = x
+                runs.append((y, start, end))
+            return runs
+
+        def runs_tiles(runs):
+            out = set()
+            for y, x0, x1 in runs:
+                for x in range(x0, x1 + 1):
+                    out.add((x, y))
+            return out
+
+        # (2a) Solid corridor: 30-tile line, cap 10 → exactly 10 counted,
+        # row_runs covers exactly those 10. The OLD visited-based emission
+        # would leak the unpopped frontier tile (10, 0) — proven present.
+        corridor = {(x, 0) for x in range(30)}
+        counted, visited, truncated = solid_flood(corridor, (0, 0), 10)
+        self.assertTrue(truncated)
+        self.assertEqual(len(counted), 10)
+        self.assertEqual(runs_tiles(row_runs_of(counted)), counted)
+        self.assertEqual(visited - counted, {(10, 0)})
+
+        # (2b) 2D plus shape, cap 5 → counted-only coords exact; visited
+        # strictly larger (frontier pushed but never counted).
+        plus = {
+            (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1),
+            (1, 1), (-1, -1), (1, -1), (-1, 1),
+        }
+        counted, visited, truncated = solid_flood(plus, (0, 0), 5)
+        self.assertTrue(truncated)
+        self.assertEqual(len(counted), 5)
+        self.assertEqual(runs_tiles(row_runs_of(counted)), counted)
+        self.assertGreater(len(visited), len(counted))
+
+        # (3) Fluid spots cap: exactly SPOTS_CAP=400 counted → NO
+        # coords_truncated (old append-then-check falsely set it); 401 →
+        # truncated with exactly 400 emitted (check-before-append).
+        def fluid_coords(n_counted, spots_cap=400):
+            coord_list = []
+            coords_truncated = False
+            for _ in range(n_counted):
+                if len(coord_list) >= spots_cap:
+                    coords_truncated = True
+                    break
+                coord_list.append(len(coord_list))
+            return coord_list, coords_truncated
+
+        coords, trunc = fluid_coords(400)
+        self.assertEqual(len(coords), 400)
+        self.assertFalse(trunc)
+        coords, trunc = fluid_coords(401)
+        self.assertEqual(len(coords), 400)
+        self.assertTrue(trunc)
+
+        # Source guards: shipped Lua marks counted on pop and feeds coords
+        # from it (both branches).
+        self.assertIn("counted[entry.key] = true", patch_lua)
+        self.assertIn("counted_spots[i] = true", patch_lua)
+        self.assertIn("row_runs_of(counted, tiles)", patch_lua)
+        self.assertNotIn("row_runs_of(visited, tiles)", patch_lua)
+        coord_blk = patch_lua[patch_lua.find("local coord_list = {}") :]
+        self.assertIn("if counted_spots[i] then", coord_blk)
+        self.assertLess(
+            coord_blk.find(">= SPOTS_CAP"),
+            coord_blk.find("coord_list[#coord_list + 1]"),
+        )
 
     def test_ore_patch_details_docs_synced(self) -> None:
         """#737: tool docs/instructions/skills/staging synced in-PR."""

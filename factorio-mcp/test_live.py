@@ -2914,7 +2914,9 @@ class TestLive(unittest.TestCase):
         the tool result catches divergence). The ``touches_fog`` fixture (e)
         creates one ore tile at a starting-pad edge via RCON and destroys it
         afterwards; the east edge is skipped when a walked corridor already
-        explored it (candidate list, not a skip).
+        explored it (candidate list, not a skip). The multi-span fixture (g)
+        builds a 3x3 ring with an empty center so one row_runs row carries two
+        disjoint spans (plan §3 "sorted by y, then x_min").
         """
         session = McpSession()
         fixture: dict[str, Any] | None = None
@@ -3052,12 +3054,21 @@ class TestLive(unittest.TestCase):
             self.assertNotIn("coords_truncated", coords)
             covered: set[tuple[int, int]] = set()
             last_y = None
+            last_x_max = None
             for run in runs:
                 y = int(run["y"])
+                x_min = int(run["x_min"])
+                x_max = int(run["x_max"])
                 if last_y is not None:
-                    self.assertGreater(y, last_y, "row_runs must be sorted by y")
+                    # Plan §3: sorted by y, then x_min — one y-row may carry
+                    # TWO disjoint horizontal spans (review #778 finding 4).
+                    self.assertTrue(
+                        y > last_y or (y == last_y and x_min > last_x_max + 1),
+                        f"row_runs must be sorted by y then x_min: {run}",
+                    )
                 last_y = y
-                for tx in range(int(run["x_min"]), int(run["x_max"]) + 1):
+                last_x_max = x_max
+                for tx in range(x_min, x_max + 1):
                     covered.add((tx, y))
             self.assertEqual(len(covered), int(detail["tile_count"]))
             self.assertEqual(
@@ -3158,6 +3169,20 @@ class TestLive(unittest.TestCase):
                 ("e", 223.5, 0.5),
             )
             fog_edge_verified = False
+            # Console-created resources have unit_number == nil (probed live),
+            # so fixtures are tracked/destroyed by POSITION, not unit number.
+            def destroy_tile(tx: float, ty: float) -> None:
+                try:
+                    _rcon_exec(
+                        "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                        "local box={{x=%s-0.5,y=%s},{x=%s+0.5,y=%s+1.0}};"
+                        "for _,e in pairs(surf.find_entities_filtered{area=box,type='resource',name='iron-ore'}) do"
+                        " if e.valid then e.destroy() end end; rcon.print('ok')"
+                        % (tx, ty, tx, ty)
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+
             for side, fix_x, fix_y in edges:
                 fixture_lua = (
                     "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
@@ -3174,8 +3199,7 @@ class TestLive(unittest.TestCase):
                     " end;"
                     "if ty==nil then rcon.print('FIXTURE_OCCUPIED') else"
                     " local e=surf.create_entity{name='iron-ore',position={x=%s,y=ty+0.5}};"
-                    " rcon.print(helpers.table_to_json({created=(e and e.valid) or false,"
-                    " unit=(e and e.unit_number) or -1,y=ty}))"
+                    " rcon.print(helpers.table_to_json({created=(e and e.valid) or false,y=ty}))"
                     "end"
                 ) % (fix_x, fix_y, fix_x, fix_x, fix_x)
                 fixture_out = _rcon_exec("/silent-command " + fixture_lua)
@@ -3186,13 +3210,7 @@ class TestLive(unittest.TestCase):
                 if not fix_res.get("touches_fog"):
                     # This edge's outward chunk is already explored (e.g. a
                     # walked corridor) — drop the fixture, try the next edge.
-                    _rcon_exec(
-                        "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
-                        "for _,e in pairs(surf.find_entities_filtered{type='resource',name='iron-ore'}) do"
-                        " if e.valid and e.unit_number=="
-                        + str(fixture["unit"])
-                        + " then e.destroy() end end; rcon.print('ok')"
-                    )
+                    destroy_tile(fix_x, float(fixture["y"]))
                     fixture = None
                     continue
                 self.assertTrue(fix_res.get("found"))
@@ -3214,7 +3232,9 @@ class TestLive(unittest.TestCase):
                     else:
                         self.assertLessEqual(int(run["y"]), 223)
                 print(f"[live] ore_patch_details touches_fog fixture OK (edge {side})")
-                fixture = None
+                # Keep `fixture` set so the outer finally destroys the tile
+                # (position-based) — the success path cleans up too.
+                fixture = {"x": fix_x, "y": float(fixture["y"])}
                 fog_edge_verified = True
                 break
             self.assertTrue(
@@ -3222,18 +3242,109 @@ class TestLive(unittest.TestCase):
                 "no starting-pad edge produced touches_fog (all outward "
                 "neighbor chunks already explored?)",
             )
+
+            # (g) row_runs multi-span fixture: one y-row with TWO disjoint
+            # horizontal spans — a 3x3 ring with the center tile left empty,
+            # created via RCON and destroyed afterwards. Proves the sortedness
+            # contract tolerates multi-run rows (review #778 finding 4).
+            ring_pos: tuple[int, int] | None = None
+            try:
+                ring_lua = (
+                    "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local bx,by=nil,nil;"
+                    "for ty=-20,14 do"
+                    " for tx=-20,14 do"
+                    "  local clear=true;"
+                    "  for yy=ty,ty+2 do"
+                    "   for xx=tx,tx+2 do"
+                    "    local box={{x=xx,y=yy},{x=xx+1.0,y=yy+1.0}};"
+                    "    local ents=surf.find_entities_filtered{area=box};"
+                    "    if ents and #ents>0 then clear=false break end"
+                    "   end"
+                    "   if not clear then break end"
+                    "  end"
+                    "  if clear then bx,by=tx,ty break end"
+                    " end"
+                    " if bx then break end"
+                    " end;"
+                    "if bx==nil then rcon.print('NO_CLEAR_3X3') else"
+                    " local okall=true;"
+                    " for dy=0,2 do for dx=0,2 do"
+                    "  if not (dx==1 and dy==1) then"
+                    "   local e=surf.create_entity{name='iron-ore',"
+                    "position={x=bx+dx+0.5,y=by+dy+0.5}};"
+                    "   if not (e and e.valid) then okall=false end"
+                    "  end"
+                    " end end;"
+                    " rcon.print(helpers.table_to_json({bx=bx,by=by,ok=okall}))"
+                    "end"
+                )
+                ring_out = _rcon_exec("/silent-command " + ring_lua)
+                self.assertNotIn("NO_CLEAR_3X3", ring_out, ring_out)
+                ring = json.loads(ring_out)
+                self.assertTrue(ring.get("ok"), ring)
+                bx, by = int(ring["bx"]), int(ring["by"])
+                ring_pos = (bx, by)
+                ring_res = call_details(
+                    {"x": bx + 0.5, "y": by + 1.5, "include_coords": True}
+                )
+                self.assertTrue(ring_res.get("found"))
+                self.assertEqual(ring_res.get("name"), "iron-ore")
+                self.assertGreaterEqual(int(ring_res["tile_count"]), 8)
+                ring_runs = ring_res.get("row_runs", [])
+                self.assertTrue(ring_runs, "fixture row_runs must be present")
+                # Same sortedness contract as (f) — multi-span rows allowed.
+                last_y = None
+                last_x_max = None
+                for run in ring_runs:
+                    ry = int(run["y"])
+                    rx_min = int(run["x_min"])
+                    rx_max = int(run["x_max"])
+                    if last_y is not None:
+                        self.assertTrue(
+                            ry > last_y
+                            or (ry == last_y and rx_min > last_x_max + 1),
+                            f"row_runs sorted by y then x_min: {run}",
+                        )
+                    last_y, last_x_max = ry, rx_max
+                # At least one y-row carries TWO disjoint spans (the ring's
+                # middle row: gap at the empty center tile).
+                per_row: dict[int, list[dict[str, Any]]] = {}
+                for run in ring_runs:
+                    per_row.setdefault(int(run["y"]), []).append(run)
+                self.assertTrue(
+                    any(len(v) >= 2 for v in per_row.values()),
+                    f"fixture row must have two disjoint spans: {ring_runs}",
+                )
+                # All 8 ring tiles covered; the empty center is not.
+                covered: set[tuple[int, int]] = set()
+                for run in ring_runs:
+                    for tx in range(int(run["x_min"]), int(run["x_max"]) + 1):
+                        covered.add((tx, int(run["y"])))
+                for dy in range(3):
+                    for dx in range(3):
+                        if not (dx == 1 and dy == 1):
+                            self.assertIn((bx + dx, by + dy), covered)
+                self.assertNotIn((bx + 1, by + 1), covered)
+                print("[live] ore_patch_details row_runs multi-span fixture OK")
+            finally:
+                if ring_pos is not None:
+                    rx, ry = ring_pos
+                    try:
+                        # The pre-creation scan guaranteed the 3x3 empty, so
+                        # every iron-ore there now is fixture. Position-based
+                        # (console-created resources have unit_number == nil).
+                        _rcon_exec(
+                            "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                            "for _,e in pairs(surf.find_entities_filtered{area={{x=%s,y=%s},{x=%s,y=%s}},type='resource',name='iron-ore'}) do"
+                            " if e.valid then e.destroy() end end; rcon.print('ok')"
+                            % (rx, ry, rx + 3, ry + 3)
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
         finally:
-            if fixture is not None and fixture.get("unit", -1) >= 0:
-                try:
-                    _rcon_exec(
-                        "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
-                        "for _,e in pairs(surf.find_entities_filtered{type='resource',name='iron-ore'}) do"
-                        " if e.valid and e.unit_number=="
-                        + str(fixture["unit"])
-                        + " then e.destroy() end end; rcon.print('ok')"
-                    )
-                except Exception:  # noqa: BLE001
-                    pass
+            if fixture is not None:
+                destroy_tile(fixture["x"], fixture["y"])
             session.close()
 
     def test_place_preview_charted_only(self) -> None:
