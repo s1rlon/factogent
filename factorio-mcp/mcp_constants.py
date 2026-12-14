@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.83"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.84"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -39,15 +39,22 @@ PLACE_DIRECTION_NAMES = (
     "northnorthwest",
 )
 SERVER_INSTRUCTIONS = (
-    "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
-    "get_entity, get_entity_inventory, observe_counts, observe, observe_map, "
-    "inspect_terrain, "
-    "find_nearest, find_patches, ore_patch_details, place_preview, "
-    "get_craft_queue, get_research, "
-    "get_item, get_production_stats) and "
-    "write (place, insert, take, mine, pickup_items, craft, set_research, set_recipe, "
-    "rotate, flip, move, chat) on "
-    "the visible mod-managed agent character. "
+    "Factorio tools over local RCON on the visible mod-managed agent "
+    "character. "
+    "Spatial read tools by scale: "
+    "Macro (find_patches, find_nearest, ore_patch_details) -> "
+    "Local 2D (observe_map: default local 2D layout + terrain + tile_counts + "
+    "ore + obstacles + footprints + orientations + drill drop markers; call "
+    "before building/routing/laying out belts, pipes, drills, or checking "
+    "water/cliffs; prefer over deprecated inspect_terrain) -> "
+    "Local structured (observe_counts for cheap tallies, observe for filtered "
+    "paginated detail) -> "
+    "Single entity (get_entity; get_entity_inventory deprecated) -> "
+    "Pre-build (place_preview). "
+    "Other reads: ping, get_state, get_inventory, get_craft_queue, "
+    "get_research, get_item, get_production_stats. "
+    "Writes: place, insert, take, mine, pickup_items, craft, set_research, "
+    "set_recipe, rotate, flip, move, chat. "
     "Every ok tool reply includes tick (60 ticks = 1s). "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
     "(status/answers for co-present humans; never secrets/PII/RCON). "
@@ -100,15 +107,16 @@ SERVER_INSTRUCTIONS = (
     "spacing can be chosen before stamp; tile/equipment items may include sparse "
     "move_speed (walking_speed_modifier / movement_bonus) — compose "
     "get_research for tech prereqs/science_cost (not live craftable counts). "
-    "Read explored tiles/walkability with inspect_terrain (not move probes; skips fog; "
-    "cliffs are entities — flags.cliff + capped cliffs sample under FoW, not tile-name "
-    "alone). "
+    "Prefer observe_map for local 2D layout, terrain, water/cliffs, and "
+    "charted tile_counts (not move probes; skips fog); inspect_terrain is "
+    "deprecated (still functional; cliffs are entities — flags.cliff + "
+    "capped cliffs sample under FoW, not tile-name alone). "
     "Find the nearest explored entity/resource/tile with find_nearest (vision/chart "
     "explored; empty hit when none in explored area — not a god-view / observe "
     "substitute; trees: filter type=tree — there is no entity named tree; cliffs: "
     "type=cliff, not name=cliff / force=player; water tiles: water=true or tile= — "
     "not type=water; nearest water tile ≠ offshore-pump green — compose "
-    "inspect_terrain / place_preview). "
+    "observe_map / place_preview). "
     "Macro-survey ALL charted ore patches / water bodies / player factory "
     "clusters at once with find_patches (kind=resources|water|factory; "
     "charted-only per-chunk gate, nearest-first capped scan) — compare patch "
@@ -120,7 +128,7 @@ SERVER_INSTRUCTIONS = (
     "fog-bounded patches report touches_fog. "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
     "multi-site scan; engine can_place_entity, explored-only; single-point may include "
-    "optional reason when placeable:false; compose inspect_terrain → "
+    "optional reason when placeable:false; compose observe_map → "
     "place_preview → move/place — green ≠ items+reach; inserter station wagon preview "
     "is not pump multi-site greens. Charted rows add snapped_position + world "
     "bounding_box + projected ports (drop_position/would_drop_on, "
@@ -147,9 +155,10 @@ SERVER_INSTRUCTIONS = (
     "machines, recipe (charted fog: player-force crafters/ghosts only). "
     "Prefer observe_counts for tallies/status; use observe with offset/limit and page "
     "until has_more and resource_has_more are false for positions/ghosts; "
-    "use observe_map for a compact 2D charted ASCII tile grid (default r=10, max 16) "
-    "with aligned x/y rulers, footprints, directional arrows, @@ agent, oo uncovered "
-    "drill drops, ?? fog, and capped legend. "
+    "use observe_map for a compact 2D charted ASCII tile grid (default r=10, "
+    "max 16) with aligned x/y rulers, tile_counts (top-24 charted tile "
+    "names), footprints, directional arrows, @@ agent, oo uncovered drill "
+    "drops, ?? fog, and capped legend. "
     "Read live production/consumption throughput (science/sec, item rates + "
     "totals) with get_production_stats (window 5s/1m/10m/1h; surface 'all' "
     "default; name/type/prefix filters; explicit name always returns the "
@@ -1156,13 +1165,16 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "observe_map",
         "description": (
-            "Render a compact 2D charted-only ASCII tile map (2 chars/tile, 1 space "
-            "between columns) with aligned x/y coordinate rulers, terrain/ore/obstacle "
-            "layers, multi-tile entity footprints, directional arrows (B/U/I + ^>v<), "
-            "@@ agent marker, uncovered drill drop tiles (oo), and capped legend "
-            "(LEGEND_CAP=60). Enforces #66 3-tier FoW: uncharted -> ??; charted fog "
-            "-> static terrain/ore/buildings only (hides ** piles, moving enemies, "
-            "live status/drop_target; marks visibility='charted'); visible -> full "
+            "Preferred local 2D layout & terrain view: render a compact 2D "
+            "charted-only ASCII tile map (2 chars/tile, 1 space between "
+            "columns) with aligned x/y coordinate rulers, tile_counts "
+            "(top-24 charted tile prototype counts in the window, empty on "
+            "fog), terrain/ore/obstacle layers, multi-tile entity footprints, "
+            "directional arrows (B/U/I + ^>v<), @@ agent marker, uncovered "
+            "drill drop tiles (oo), and capped legend (LEGEND_CAP=60). "
+            "Enforces #66 3-tier FoW: uncharted -> ??; charted fog -> static "
+            "terrain/ore/buildings only (hides ** piles, moving enemies, live "
+            "status/drop_target; marks visibility='charted'); visible -> full "
             "live detail. Omit both x and y to center on the agent character. "
             "Default radius 10 (21x21), min 1, clamped max 16 (33x33)."
         ),
@@ -1202,6 +1214,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "inspect_terrain",
         "description": (
+            "(Deprecated — prefer observe_map, which includes 2D layout and "
+            "tile_counts.) "
             "Read a compact explored-only tile/walkability summary around (x, y) "
             "(default radius 8, max 16). Skips unexplored chunks (force player "
             "vision/chart explored) — no god-view beyond fog. Returns counts, "
@@ -1210,8 +1224,9 @@ TOOLS: list[dict[str, Any]] = [
             "and when charted cliffs exist: cliff_count plus capped cliffs[{x,y,name}] "
             "(≤20, nearest-first; omit when empty). Cliffs are entities (type=cliff); "
             "flags.cliff is FoW-gated entity SoT (tile-name heuristic secondary). "
-            "Prefer this over probing move for water/cliffs. Unexplored-only queries "
-            "return an empty charted payload (ok), not an error."
+            "Prefer observe_map over probing move for water/cliffs. "
+            "Unexplored-only queries return an empty charted payload (ok), "
+            "not an error."
         ),
         "inputSchema": {
             "type": "object",

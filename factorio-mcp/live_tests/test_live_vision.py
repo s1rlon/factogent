@@ -2512,6 +2512,18 @@ class TestVision(LiveTestCase):
             self.assertIn("agent_tile", m_def)
             self.assertTrue(any("@@" in line for line in m_def["grid"]))
             self.assertIn("??=fog", m_def["symbol_key"])
+            # #772: charted tile_counts (top-24, sums to charted_tiles).
+            tc = m_def.get("tile_counts")
+            self.assertIsInstance(tc, dict)
+            self.assertGreater(len(tc), 0)
+            self.assertLessEqual(len(tc), 24)
+            self.assertTrue(
+                all(isinstance(v, int) and v > 0 for v in tc.values())
+            )
+            tc_sum = sum(tc.values())
+            self.assertLessEqual(tc_sum, m_def["charted_tiles"])
+            if len(tc) < 24:
+                self.assertEqual(tc_sum, m_def["charted_tiles"])
 
             # 2. Radius clamping (99 -> 16) and invalid args reject cleanly.
             r_clamp = session.request(
@@ -2541,6 +2553,7 @@ class TestVision(LiveTestCase):
             self.assertEqual(m_fog["charted_tiles"], 0)
             self.assertEqual(m_fog["uncharted_tiles"], 25)
             self.assertEqual(m_fog["legend"], [])
+            self.assertEqual(m_fog.get("tile_counts") or {}, {})
             data_rows = [ln for ln in m_fog["grid"] if "|" in ln]
             self.assertEqual(len(data_rows), 5)
             for ln in data_rows:

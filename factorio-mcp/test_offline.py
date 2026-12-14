@@ -4896,6 +4896,78 @@ class TestServer(unittest.TestCase):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("observe_map", text, rel)
 
+    def test_observe_map_tile_counts_and_deprecation_contract(self) -> None:
+        """Offline guards for #772: tile_counts, scale grouping, deprecation."""
+        mcp_mod = load_server()
+
+        # inspect_terrain remains registered & functional, marked deprecated.
+        self.assertIn("inspect_terrain", mcp_mod.ACTION_TOOLS)
+        it_tool = next(
+            t for t in mcp_mod.TOOLS if t["name"] == "inspect_terrain"
+        )
+        self.assertTrue(
+            it_tool["description"].startswith(
+                "(Deprecated — prefer observe_map"
+            ),
+            it_tool["description"],
+        )
+
+        # observe_map documents tile_counts.
+        om_tool = next(t for t in mcp_mod.TOOLS if t["name"] == "observe_map")
+        self.assertIn("tile_counts", om_tool["description"])
+
+        # SERVER_INSTRUCTIONS groups spatial read tools by scale.
+        instr = mcp_mod.SERVER_INSTRUCTIONS
+        for token in (
+            "Macro",
+            "Local 2D",
+            "Local structured",
+            "Single entity",
+            "Pre-build",
+            "tile_counts",
+            "deprecated inspect_terrain",
+        ):
+            self.assertIn(token, instr)
+
+        # observe_map.lua tallies charted tiles only, capped at 24.
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        map_lua = (mod_dir / "observe_map.lua").read_text(encoding="utf-8")
+        for token in (
+            "TILE_COUNTS_CAP = 24",
+            "cap_tile_counts",
+            "tile_counts = cap_tile_counts(name_counts)",
+            'vis_at(tx, ty) ~= "uncharted"',
+        ):
+            self.assertIn(token, map_lua)
+        # Ensure tally occurs after the charted visibility check.
+        vis_idx = map_lua.index('vis_at(tx, ty) ~= "uncharted"')
+        tally_idx = map_lua.index("name_counts[tname]")
+        self.assertGreater(tally_idx, vis_idx)
+
+        # Docs, instructions, and layout skills synced.
+        for rel in (
+            "docs/staging-observe-map-tile-counts.md",
+            "docs/memory.md",
+            "docs/factorio-api.md",
+            "factorio-mcp/README.md",
+            "player/instructions.md",
+            "qa/instructions.md",
+            "skill-library/coordinates-and-terrain/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("tile_counts", text, rel)
+            self.assertIn("observe_map", text, rel)
+
+        for rel in (
+            "skill-library/belt-lanes-and-splitters/SKILL.md",
+            "skill-library/machine-to-machine-feed/SKILL.md",
+            "skill-library/fluid-pipe-networks/SKILL.md",
+            "skill-library/craft-place-crafting-machine/SKILL.md",
+            "skill-library/power-poles-and-steam/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("observe_map", text, rel)
+
 
 class TestLiveSplitDiscovery(unittest.TestCase):
     """#832: the split live suite must discover exactly once.
