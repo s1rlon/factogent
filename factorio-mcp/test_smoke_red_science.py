@@ -207,6 +207,15 @@ class TestSmokeRedScienceOffline(unittest.TestCase):
         self.assertEqual(summary["packs"], 1)
         self.assertFalse(any(c[0] == "craft" for c in session.calls))
 
+    def test_stand_clear_outside_furnace_footprint(self) -> None:
+        """#794 geometry mirror of #792's stand-clear test: the furnace-loop
+        stand point stays FURNACE_STAND_CLEAR from the furnace center, off the
+        1×1 footprint (live copper phase is unreachable offline — the
+        pre-existing iron-phase fuel step exits 7 first)."""
+        sx, sy = smoke.stand_clear_of_furnace(10.0, 20.0)
+        self.assertEqual((sx, sy), (10.0 - smoke.FURNACE_STAND_CLEAR, 20.0))
+        self.assertGreaterEqual(abs(sx - 10.0), smoke.FURNACE_STAND_CLEAR)
+
 
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "FACTOGENT_LIVE!=1")
 class TestSmokeRedScienceLive(unittest.TestCase):

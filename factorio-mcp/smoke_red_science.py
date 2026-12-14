@@ -23,6 +23,9 @@ import smoke_mine_iron as iron  # noqa: E402
 GEAR, PACK = "iron-gear-wheel", "automation-science-pack"
 CABLE, CIRCUIT, BELT, LAB = "copper-cable", "electronic-circuit", "transport-belt", "lab"
 IP, CP, CO, FU = "iron-plate", "copper-plate", "copper-ore", "stone-furnace"
+# #794: stand outside the furnace footprint (mirrors #792 stand-clear in
+# smoke_assembler_place) so the furnace loop never walks onto an occupied tile.
+FURNACE_STAND_CLEAR = 3.0
 # Lab = 10 circuit + 10 gear + 4 belt; pack uses gear+copper (engine may autocraft gear).
 MIN_IRON, MIN_COPPER = 50, 25
 POLL, PMAX, MINE, CMAX = burner.POLL_S, burner.POLL_MAX, burner.MINE_FALLBACK, 180
@@ -126,6 +129,16 @@ def furnace_xy(session: Any, near: tuple[float, float], *, sleep_fn) -> tuple[fl
     raise RuntimeError("missing items")
 
 
+def stand_clear_of_furnace(fx: float, fy: float) -> tuple[float, float]:
+    """Point ``FURNACE_STAND_CLEAR`` from the furnace center (#794).
+
+    Keeps the character off the furnace footprint so ``move`` never targets an
+    occupied tile (same family as #792's assembler stand-clear). Insert/take
+    use entity coordinates, so the stand offset does not affect them.
+    """
+    return fx - FURNACE_STAND_CLEAR, fy
+
+
 def smelt_copper(session: Any, patch: Any, *, sleep_fn, want: int = 1) -> list[dict[str, Any]]:
     items = inventory(session)
     while item_count(items, CO) < max(1, want - item_count(items, CP)):
@@ -161,7 +174,8 @@ def smelt_copper(session: Any, patch: Any, *, sleep_fn, want: int = 1) -> list[d
     if fuel is None:
         raise RuntimeError("missing items")
     fx, fy = furnace_xy(session, (patch.position.x, patch.position.y), sleep_fn=sleep_fn)
-    burner.move_to(session, fx, fy, sleep_fn=sleep_fn)
+    sx, sy = stand_clear_of_furnace(fx, fy)
+    burner.move_to(session, sx, sy, sleep_fn=sleep_fn)
     burner.do_insert(session, fx, fy, FU, fuel, "fuel")
     items = inventory(session)
     n = item_count(items, CO)

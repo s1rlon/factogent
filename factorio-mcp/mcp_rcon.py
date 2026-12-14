@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import threading
 from pathlib import Path
 
 _API_DIR = Path(__file__).resolve().parent.parent / "factorio-api"
@@ -75,16 +76,52 @@ def _remote_call_cmd(fn: str, args_expr: str | None = None) -> str:
     )
 
 
+# --- persistent RCON connection (#831) -------------------------------------
+# One TCP + auth connection per process instead of one per call (~1,000
+# handshakes dominated the live-suite runtime). The MCP stdio server is
+# single-threaded; the lock keeps this correct if that ever changes.
+
+_PERSISTENT: RconClient | None = None
+_RCON_LOCK = threading.Lock()
+
+
+def _persistent_client() -> RconClient:
+    global _PERSISTENT
+    if _PERSISTENT is None:
+        password = load_password(None)  # may SystemExit → callers map to isError
+        host, port = host_port()
+        _PERSISTENT = RconClient(host, port, password)
+    return _PERSISTENT
+
+
+def _drop_persistent_client() -> None:
+    global _PERSISTENT
+    if _PERSISTENT is not None:
+        try:
+            _PERSISTENT.close()
+        except OSError:
+            pass
+        _PERSISTENT = None
+
+
+def _remote_call_once(cmd: str) -> str:
+    """Persistent connection with one automatic reconnect on OSError/RconError."""
+    with _RCON_LOCK:
+        try:
+            return _persistent_client().command(cmd)
+        except (OSError, RconError):
+            _drop_persistent_client()
+            # Second failure propagates → callers map via map_exception.
+            return _persistent_client().command(cmd)
+
+
 def remote_call(fn: str) -> str:
-    """One RCON connection; retry once on empty body (mirrors rcon_client CLI)."""
-    password = load_password(None)  # may SystemExit → callers map to isError
-    host, port = host_port()
+    """Persistent RCON connection (#831); retry once on empty body (mirrors CLI)."""
     cmd = _remote_call_cmd(fn)
-    with RconClient(host, port, password) as client:
-        out = client.command(cmd)
-        if not out.strip():
-            LOG.warning("empty RCON body; retrying once")
-            out = client.command(cmd)
+    out = _remote_call_once(cmd)
+    if not out.strip():
+        LOG.warning("empty RCON body; retrying once")
+        out = _remote_call_once(cmd)
     return out
 
 
@@ -101,23 +138,21 @@ def _lua_escape_json_for_single_quotes(args_json: str) -> str:
 
 
 def remote_call_with_args(fn: str, args_json: str) -> str:
-    """One RCON connection for argument-carrying calls; retry once on empty body.
+    """Persistent RCON connection (#831) for argument-carrying calls; retry
+    once on empty body.
 
     The JSON arg is single-quoted in the console command (JSON only uses double
     quotes), so this is safe as long as the arg contains no single quote.
     Callers must validate that before calling here. Backslashes are Lua-escaped
     so ``\\u`` / ``\\n`` JSON escapes reach ``helpers.json_to_table`` intact.
     """
-    password = load_password(None)  # may SystemExit → callers map to isError
-    host, port = host_port()
     safe_json = _lua_escape_json_for_single_quotes(args_json)
     args_expr = f"helpers.json_to_table('{safe_json}')"
     cmd = _remote_call_cmd(fn, args_expr)
-    with RconClient(host, port, password) as client:
-        out = client.command(cmd)
-        if not out.strip():
-            LOG.warning("empty RCON body; retrying once")
-            out = client.command(cmd)
+    out = _remote_call_once(cmd)
+    if not out.strip():
+        LOG.warning("empty RCON body; retrying once")
+        out = _remote_call_once(cmd)
     return out
 
 

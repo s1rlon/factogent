@@ -17,6 +17,15 @@ SERVERDATA_AUTH_RESPONSE = 2
 SERVERDATA_EXECCOMMAND = 2
 SERVERDATA_RESPONSE_VALUE = 0
 
+# Source-RCON packets cap near 4 KiB; a response only spills into
+# continuation packets when the first chunk is near that ceiling. Factorio
+# sends no trailing empty SERVERDATA_RESPONSE_VALUE, so draining
+# unconditionally stalls EVERY call for the drain timeout (#831: ~0.2 s ×
+# ~1,000 calls dominated the live-suite runtime). Gate on the ceiling and
+# keep the fallback drain short on loopback.
+CONTINUATION_THRESHOLD = 3800
+DRAIN_TIMEOUT = 0.02
+
 LOG = logging.getLogger("factogent.rcon")
 
 
@@ -28,6 +37,7 @@ class RconClient:
     def __init__(self, host: str, port: int, password: str, timeout: float = 10.0):
         self._host = host
         self._port = port
+        self._timeout = timeout
         self._req_id = 1
         LOG.info("connecting to %s:%s (timeout=%ss)", host, port, timeout)
         self._sock = socket.create_connection((host, port), timeout=timeout)
@@ -65,21 +75,28 @@ class RconClient:
                 continue
             chunks.append(payload)
             break
-        # Drain any continuation packets (large rcon.print payloads).
-        self._sock.settimeout(0.2)
-        try:
-            while True:
-                resp_id, resp_type, payload = self._recv()
-                if resp_id != req_id or resp_type != SERVERDATA_RESPONSE_VALUE:
-                    LOG.debug("stop drain on id=%s type=%s", resp_id, resp_type)
-                    break
-                if payload == "":
-                    break
-                chunks.append(payload)
-        except socket.timeout:
-            pass
-        finally:
-            self._sock.settimeout(10.0)
+        # Drain continuation packets ONLY when the first chunk is near the
+        # 4 KiB Source-RCON packet ceiling (large observe / get_research /
+        # get_entity payloads). Smaller responses are complete after the
+        # first packet — Factorio sends no trailing empty packet, so an
+        # unconditional drain would stall every call (#831). The drain
+        # still ends on the empty end-of-response sentinel, an id/type
+        # mismatch, or the (short) fallback timeout.
+        if len(chunks[0].encode("utf-8")) >= CONTINUATION_THRESHOLD:
+            self._sock.settimeout(DRAIN_TIMEOUT)
+            try:
+                while True:
+                    resp_id, resp_type, payload = self._recv()
+                    if resp_id != req_id or resp_type != SERVERDATA_RESPONSE_VALUE:
+                        LOG.debug("stop drain on id=%s type=%s", resp_id, resp_type)
+                        break
+                    if payload == "":
+                        break
+                    chunks.append(payload)
+            except socket.timeout:
+                pass
+            finally:
+                self._sock.settimeout(self._timeout)
         out = "".join(chunks)
         LOG.debug("command ok id=%s response (%d chars): %s", req_id, len(out), _preview(out))
         return out
