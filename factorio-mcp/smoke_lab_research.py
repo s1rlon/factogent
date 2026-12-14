@@ -203,7 +203,7 @@ def live_bootstrap_lab_research(session: Any) -> None:
     (assertion path). Play/skill: honest lab craft after ``electronics``.
     """
     del session
-    from test_live import _insert_items, _set_technologies_researched
+    from live_tests.support import _insert_items, _set_technologies_researched
 
     _set_technologies_researched([PACK_TECH], True)
     _insert_items({LAB: 1, PACK: 10})
@@ -215,7 +215,7 @@ def live_ensure_power(session: Any) -> None:
     Play/skill path builds offshore-pump → boiler → steam-engine + poles honestly.
     """
     del session
-    from test_live import _rcon_exec
+    from live_tests.support import _rcon_exec
 
     lua = (
         "local surf=game.surfaces['nauvis'] or game.surfaces[1];"

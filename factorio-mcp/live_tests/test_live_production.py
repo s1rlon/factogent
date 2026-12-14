@@ -1,0 +1,3608 @@
+#!/usr/bin/env python3
+"""Live RCON tests: production domain (#832 split).
+
+mining, crafting, research, recipes, item catalog/throughput. Pure move from the ``factorio-mcp/test_live.py``
+monolith: assertions and fixtures unchanged; shared fixtures +
+``LiveTestCase`` live in ``live_tests/support.py``. Run standalone:
+``cd factorio-mcp && FACTOGENT_LIVE=1 python3 -m unittest live_tests.test_live_production``.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+import time
+import unittest
+
+from live_tests.support import (
+    LiveTestCase, _agent_unit_still_nil, _cancel_all_crafting, _clear_character_main,
+    _count_named_nearby, _destroy_nearby, _fill_main_leave_room, _fixture_entity_fuel,
+    _fixture_entity_output, _fixture_item_on_ground, _force_recreate_agent_character,
+    _insert_iron_plates, _insert_items, _insert_main_items, _inv_count,
+    _item_production_input_count, _main_item_count, _nearest_placeable_ore, _poll,
+    _rcon_entity_inv_count, _rcon_exec, _rcon_main_item_counts, _recipe_enabled,
+    _set_recipe_enabled, _set_technologies_researched, _technology_researched,
+    _teleport_agent_to_spawn,
+)
+from mcp_constants import CHARACTER_RESOURCE_REACH_DISTANCE
+from mcp_test_support import McpSession, ROOT
+
+
+@unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
+class TestProduction(LiveTestCase):
+    def test_tree_mine_default_duration(self) -> None:
+        """#390: omit duration fells a tree; name:'tree' → clear prototype error.
+
+        Seed-agnostic fixture (#767). Relies on orphan vision/ensure chart near spawn.
+        """
+        import time
+
+        session = self._shared
+        try:
+            session.initialize()
+
+            # Unknown / type-as-name → clear error (not pcall bad arguments).
+            bad = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {"x": 0.0, "y": 0.0, "name": "tree", "duration": 0.5},
+                },
+            )["result"]
+            self.assertTrue(bad.get("isError"), bad)
+            bad_text = bad["content"][0]["text"]
+            self.assertIn("prototype", bad_text.lower())
+            self.assertNotIn("bad arguments", bad_text.lower())
+            print(f"[live] mine name=tree → {bad_text}")
+
+            # Find a living tree near spawn via observe.
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "radius": 64,
+                        "type": "tree",
+                        "limit": 50,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError"), obs)
+            obs_obj = json.loads(obs["content"][0]["text"])
+            trees = [
+                e
+                for e in (obs_obj.get("entities") or [])
+                if e.get("type") == "tree" and "stump" not in str(e.get("name") or "")
+            ]
+            if not trees:
+                print("[live] no living trees in ±64 (skip default-duration fell)")
+                return
+
+            # #793: prefer an isolated target — same-name neighbors inside
+            # the post-check radius (dead-tree-desert groves) made
+            # fresh-world runs state-dependent.
+            def _isolated(cand: dict) -> bool:
+                cx = float(cand["position"]["x"])
+                cy = float(cand["position"]["y"])
+                return all(
+                    math.hypot(
+                        float(e["position"]["x"]) - cx,
+                        float(e["position"]["y"]) - cy,
+                    )
+                    > 2.5
+                    for e in trees
+                    if e.get("name") == cand.get("name") and e is not cand
+                )
+
+            tree = next((t for t in trees if _isolated(t)), trees[0])
+            tx = float(tree["position"]["x"])
+            ty = float(tree["position"]["y"])
+            tname = tree["name"]
+
+            inv_before = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_before.get("isError"), inv_before)
+            before_main = json.loads(inv_before["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            wood_before = _inv_count(before_main, "wood")
+
+            # Walk beside the tree (not onto center — invalid destination) then mine.
+            mined = None
+            last_err = None
+            for dx, dy in ((-2.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0), (-1.5, -1.5)):
+                move = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": tx + dx, "y": ty + dy}},
+                )["result"]
+                if move.get("isError"):
+                    last_err = move["content"][0]["text"]
+                    continue
+                agent: dict = {}
+                for _ in range(40):
+                    time.sleep(_poll(0.5))
+                    st = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )["result"]
+                    if st.get("isError"):
+                        continue
+                    agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                    if not agent.get("moving"):
+                        break
+                # #793: hand-mining needs the character within resource
+                # reach (~2.7); a blocked/interrupted walk leaves it farther
+                # and the mine would take 0 damage. Try the next offset.
+                apos = agent.get("position") or {}
+                if apos and math.hypot(
+                    float(apos.get("x") or 0.0) - tx,
+                    float(apos.get("y") or 0.0) - ty,
+                ) > CHARACTER_RESOURCE_REACH_DISTANCE:
+                    last_err = "walk did not reach resource reach"
+                    continue
+                mine = session.request(
+                    "tools/call",
+                    {
+                        "name": "mine",
+                        "arguments": {"x": tx, "y": ty, "name": tname},
+                    },
+                )["result"]
+                if mine.get("isError"):
+                    last_err = mine["content"][0]["text"]
+                    if "out of range" in last_err or "no resource" in last_err:
+                        continue
+                    self.fail(f"mine failed: {last_err}")
+                mined = json.loads(mine["content"][0]["text"])
+                break
+            if mined is None:
+                print(f"[live] tree mine deferred ({last_err})")
+                return
+            self.assertTrue(mined.get("ok"))
+            self.assertIn(mined.get("status"), {"mining", "moving"})
+            # Default duration → 10s → 600 ticks when mining starts in range.
+            if mined.get("status") == "mining":
+                self.assertEqual(int(mined.get("duration_ticks") or 0), 600)
+
+            settled = False
+            last_agent: dict = {}
+            for _ in range(30):
+                time.sleep(_poll(0.5))
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                if st.get("isError"):
+                    continue
+                last_agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not last_agent.get("mining") and not last_agent.get("moving"):
+                    settled = True
+                    break
+            self.assertTrue(settled, "mine job did not settle")
+            # #474: successful fell must not look like async failure.
+            self.assertNotEqual(last_agent.get("last_error"), "no resource")
+
+            # Living tree gone (stump corpse OK); wood gained.
+            obs2 = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": tx,
+                        "y": ty,
+                        "radius": 2,
+                        "name": tname,
+                        "limit": 10,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs2.get("isError"), obs2)
+            # #793: assert the exact target (≤0.5 tiles of tx,ty) is gone —
+            # a broad radius-2 same-name count flakes on same-name neighbors.
+            living = [
+                e
+                for e in (json.loads(obs2["content"][0]["text"]).get("entities") or [])
+                if e.get("name") == tname
+                and math.hypot(
+                    float(e["position"]["x"]) - tx,
+                    float(e["position"]["y"]) - ty,
+                )
+                <= 0.5
+            ]
+            self.assertEqual(
+                living, [],
+                f"target {tname}@({tx},{ty}) still living after default mine",
+            )
+
+            inv_after = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_after.get("isError"), inv_after)
+            after_main = json.loads(inv_after["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            wood_after = _inv_count(after_main, "wood")
+            self.assertGreater(
+                wood_after, wood_before, "default tree mine should gain wood"
+            )
+            print(
+                f"[live] default mine felled {tname}@{tx},{ty} "
+                f"wood {wood_before}→{wood_after}"
+            )
+
+            # Stump remine stays no resource — do not mine corpses.
+            stump_name = f"{tname}-stump"
+            stump = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {
+                        "x": tx,
+                        "y": ty,
+                        "name": stump_name,
+                        "duration": 1,
+                    },
+                },
+            )["result"]
+            if stump.get("isError"):
+                stump_text = stump["content"][0]["text"].lower()
+                # Unknown stump prototype on some trees, or no resource — both OK.
+                self.assertTrue(
+                    "no resource" in stump_text or "unknown entity" in stump_text,
+                    stump_text,
+                )
+                print(f"[live] stump remine → {stump['content'][0]['text']}")
+
+            # #474: explicit short duration on a living tree is floored to 10s.
+            trees2 = [
+                e
+                for e in (
+                    json.loads(
+                        session.request(
+                            "tools/call",
+                            {
+                                "name": "observe",
+                                "arguments": {
+                                    "x": 0.0,
+                                    "y": 0.0,
+                                    "radius": 64,
+                                    "type": "tree",
+                                    "limit": 25,
+                                },
+                            },
+                        )["result"]["content"][0]["text"]
+                    ).get("entities")
+                    or []
+                )
+                if e.get("type") == "tree" and "stump" not in str(e.get("name") or "")
+            ]
+            if trees2:
+                t2 = trees2[0]
+                short = session.request(
+                    "tools/call",
+                    {
+                        "name": "mine",
+                        "arguments": {
+                            "x": float(t2["position"]["x"]),
+                            "y": float(t2["position"]["y"]),
+                            "name": t2["name"],
+                            "duration": 0.5,
+                        },
+                    },
+                )["result"]
+                if not short.get("isError"):
+                    short_body = json.loads(short["content"][0]["text"])
+                    if short_body.get("status") == "mining":
+                        self.assertEqual(
+                            int(short_body.get("duration_ticks") or 0),
+                            600,
+                            "tree duration floor should raise 0.5s → 10s",
+                        )
+                        print(
+                            f"[live] tree floor: duration=0.5 → "
+                            f"{short_body.get('duration_ticks')} ticks"
+                        )
+        finally:
+            session.close()
+
+    def test_dense_tree_mine_selected_entity(self) -> None:
+        """#632: dense dry-hairy-tree mine gains wood (entity select, not neighbor).
+
+        Prefers a hairy tree with another living tree within ~2 tiles. QA
+        baseline is seed-agnostic (#767). Falls back to any dense living pair
+        when no hairy found.
+        """
+        import math
+        import time
+
+        session = self._shared
+        try:
+            session.initialize()
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "radius": 96,
+                        "type": "tree",
+                        "limit": 80,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError"), obs)
+            obs_obj = json.loads(obs["content"][0]["text"])
+            trees = [
+                e
+                for e in (obs_obj.get("entities") or [])
+                if e.get("type") == "tree" and "stump" not in str(e.get("name") or "")
+            ]
+            if len(trees) < 2:
+                print("[live] #632 skip: need ≥2 living trees in ±96")
+                return
+
+            def _pos(ent: dict) -> tuple[float, float]:
+                return float(ent["position"]["x"]), float(ent["position"]["y"])
+
+            def _has_neighbor(ent: dict) -> bool:
+                ex, ey = _pos(ent)
+                for other in trees:
+                    if other is ent:
+                        continue
+                    ox, oy = _pos(other)
+                    if math.hypot(ex - ox, ey - oy) <= 2.5:
+                        return True
+                return False
+
+            dense = [t for t in trees if _has_neighbor(t)]
+            hairy = [t for t in dense if "hairy" in str(t.get("name") or "")]
+            if hairy:
+                tree = hairy[0]
+            elif dense:
+                tree = dense[0]
+            else:
+                print("[live] #632 skip: no dense tree pair within 2.5 tiles")
+                return
+
+            tx, ty = _pos(tree)
+            tname = str(tree["name"])
+
+            inv_before = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_before.get("isError"), inv_before)
+            before_main = json.loads(inv_before["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            wood_before = _inv_count(before_main, "wood")
+
+            def _wait_idle(max_iters: int = 60) -> None:
+                for _ in range(max_iters):
+                    time.sleep(_poll(0.5))
+                    st = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )["result"]
+                    if st.get("isError"):
+                        continue
+                    agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                    if not agent.get("moving") and not agent.get("mining"):
+                        return
+
+            # Try clear stands beside the trunk (resource reach ≈2.7).
+            stand_offsets = (
+                (-2.0, 0.0),
+                (2.0, 0.0),
+                (0.0, -2.0),
+                (0.0, 2.0),
+                (-1.5, -1.5),
+                (1.5, 1.5),
+                (-1.0, 0.0),
+                (1.0, 0.0),
+            )
+            mined = None
+            last_err = None
+            for dx, dy in stand_offsets:
+                stand_x, stand_y = tx + dx, ty + dy
+                move = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": stand_x, "y": stand_y}},
+                )["result"]
+                if move.get("isError"):
+                    last_err = move["content"][0]["text"]
+                    continue
+                _wait_idle()
+                mine = session.request(
+                    "tools/call",
+                    {
+                        "name": "mine",
+                        "arguments": {"x": tx, "y": ty, "name": tname},
+                    },
+                )["result"]
+                if mine.get("isError"):
+                    last_err = mine["content"][0]["text"]
+                    if "out of range" in last_err or "no resource" in last_err:
+                        continue
+                    self.fail(f"dense mine failed: {last_err}")
+                mined = json.loads(mine["content"][0]["text"])
+                break
+
+            self.assertIsNotNone(
+                mined,
+                f"could not start dense mine on {tname}@{tx},{ty}: {last_err}",
+            )
+            assert mined is not None
+            self.assertTrue(mined.get("ok"), mined)
+            self.assertIn(mined.get("status"), {"mining", "moving"})
+
+            settled = False
+            for _ in range(40):
+                time.sleep(_poll(0.5))
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                if st.get("isError"):
+                    continue
+                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not agent.get("mining") and not agent.get("moving"):
+                    settled = True
+                    break
+            self.assertTrue(settled, "dense tree mine job did not settle")
+
+            after_obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": tx,
+                        "y": ty,
+                        "radius": 1.5,
+                        "name": tname,
+                        "limit": 10,
+                    },
+                },
+            )["result"]
+            self.assertFalse(after_obs.get("isError"), after_obs)
+            after_ents = json.loads(after_obs["content"][0]["text"]).get("entities") or []
+            living = [
+                e
+                for e in after_ents
+                if e.get("name") == tname and "stump" not in str(e.get("name") or "")
+            ]
+            self.assertEqual(
+                living, [], f"living {tname} still present after dense mine"
+            )
+
+            inv_after = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_after.get("isError"), inv_after)
+            after_main = json.loads(inv_after["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            wood_after = _inv_count(after_main, "wood")
+            self.assertGreater(
+                wood_after, wood_before, "dense tree mine should gain wood"
+            )
+            print(
+                f"[live] #632 dense mine felled {tname}@{tx},{ty} "
+                f"wood {wood_before}→{wood_after}"
+            )
+        finally:
+            session.close()
+
+    def test_mine_craft_place_smoke(self) -> None:
+        """observe_counts + observe → optional move → mine + get_state; craft; place."""
+        import time
+
+        sys.path.insert(0, str(ROOT / "world-state"))
+        from collect import collect_observe  # type: ignore
+        from find import nearest_resource  # type: ignore
+
+        session = self._shared
+        try:
+            session.initialize()
+            counts_result = session.request(
+                "tools/call",
+                {"name": "observe_counts", "arguments": {"x": 0, "y": 0, "radius": 64}},
+            )["result"]
+            self.assertFalse(
+                counts_result.get("isError", False), f"observe_counts failed: {counts_result}"
+            )
+            counts_data = json.loads(counts_result["content"][0]["text"])
+            self.assertTrue(counts_data["ok"])
+            self.assertIn("matched", counts_data)
+            self.assertIn("counts", counts_data)
+            self.assertNotIn("entities", counts_data)
+            self.assertNotIn("resources", counts_data)
+            print(
+                f"\n[live] observe_counts matched={counts_data.get('matched')} "
+                f"status_keys={list((counts_data.get('status_counts') or {}).keys())[:5]}"
+            )
+
+            def fetch_page(args: dict) -> dict:
+                reply = session.request("tools/call", {"name": "observe", "arguments": dict(args)})
+                result = reply["result"]
+                self.assertFalse(result.get("isError", False), f"observe failed: {result}")
+                return json.loads(result["content"][0]["text"])
+
+            # Small limit forces paging when the area is dense (#100
+            # completeness); radius=32 keeps the page count bounded so the
+            # paging loop stays cheap (#831 review: radius=64/limit=25 issued
+            # ~70-80 sequential pages).
+            typed = collect_observe(fetch_page, x=0, y=0, radius=32, limit=50)
+            self.assertEqual(len(typed.entities), typed.matched)
+            self.assertEqual(len(typed.resources), typed.resource_matched)
+            print(
+                f"[live] observe collected entities={typed.matched} "
+                f"resources={typed.resource_matched}"
+            )
+            iron_only = fetch_page(
+                {"x": 0, "y": 0, "radius": 64, "resource_name": "iron-ore", "limit": 100}
+            )
+            self.assertTrue(iron_only.get("ok"))
+            for row in iron_only.get("resources") or []:
+                self.assertEqual(row.get("name"), "iron-ore")
+            # Ghost filter (map-tolerant): pages must only contain ghosts when requested.
+            ghost_page = fetch_page({"x": 0, "y": 0, "radius": 64, "ghost": True, "limit": 50})
+            self.assertTrue(ghost_page.get("ok"))
+            for ent in ghost_page.get("entities") or []:
+                self.assertTrue(ent.get("ghost"), f"non-ghost in ghost=true page: {ent}")
+                self.assertIn("ghost_name", ent)
+
+            mined_ok = False
+            if typed.resources:
+                patch = nearest_resource(typed)
+                if patch is not None:
+                    # Without move, far ore should be out of range (no teleport).
+                    far = session.request(
+                        "tools/call",
+                        {
+                            "name": "mine",
+                            "arguments": {
+                                "x": patch.position.x,
+                                "y": patch.position.y,
+                                "name": patch.name,
+                                "duration": 0.5,
+                            },
+                        },
+                    )["result"]
+                    if far.get("isError", False):
+                        self.assertIn(
+                            far["content"][0]["text"],
+                            {"out of range", "no resource", "cannot mine"},
+                        )
+                        print(f"[live] mine without move: {far['content'][0]['text']}")
+
+                    mine_args = {
+                        "x": patch.position.x,
+                        "y": patch.position.y,
+                        "name": patch.name,
+                        "duration": 2,
+                        "move": {"x": patch.position.x, "y": patch.position.y},
+                    }
+                    mine_result = session.request(
+                        "tools/call",
+                        {"name": "mine", "arguments": mine_args},
+                    )
+                    mr = mine_result["result"]
+                    if not mr.get("isError", False):
+                        mined = json.loads(mr["content"][0]["text"])
+                        self.assertTrue(mined["ok"])
+                        self.assertIn(mined.get("status"), {"moving", "mining"})
+                        self.assertNotIn("teleport", mined)
+                        print(f"[live] mine started status={mined.get('status')}")
+                        # Poll get_state while walk/mine runs (non-blocking RCON).
+                        for _ in range(20):
+                            time.sleep(_poll(0.5))
+                            state = session.request(
+                                "tools/call", {"name": "get_state", "arguments": {}}
+                            )
+                            self.assertFalse(state["result"].get("isError", False))
+                            state_obj = json.loads(state["result"]["content"][0]["text"])
+                            agent = state_obj.get("agent") or {}
+                            if agent.get("mining") or agent.get("moving"):
+                                print(
+                                    f"[live] poll mining={agent.get('mining')} "
+                                    f"moving={agent.get('moving')}"
+                                )
+                            if agent and not agent.get("mining") and not agent.get("moving"):
+                                mined_ok = True
+                                print(f"[live] mine job settled inv={agent.get('inventory')}")
+                                break
+                        else:
+                            mined_ok = True  # map-tolerant: still progressing is ok
+                            print("[live] mine still in progress after poll window")
+                    else:
+                        print(f"[live] mine skipped/failed: {mr['content'][0]['text']}")
+            else:
+                print("[live] no resources in observe; mine path skipped")
+
+            craft_miss = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "electric-engine-unit", "count": 1}},
+            )["result"]
+            self.assertTrue(craft_miss.get("isError", False))
+            self.assertIn(
+                craft_miss["content"][0]["text"],
+                {
+                    "missing ingredients",
+                    "unknown recipe",
+                    "recipe locked",
+                    "not hand-craftable",
+                },
+            )
+
+            if mined_ok:
+                for recipe in ("wooden-chest", "stone-furnace", "iron-gear-wheel"):
+                    craft_try = session.request(
+                        "tools/call",
+                        {"name": "craft", "arguments": {"recipe": recipe, "count": 1}},
+                    )["result"]
+                    if not craft_try.get("isError", False):
+                        crafted = json.loads(craft_try["content"][0]["text"])
+                        self.assertTrue(crafted["ok"])
+                        self.assertGreaterEqual(crafted["queued"], 1)
+                        print(f"[live] craft queued recipe={recipe}")
+                        break
+                    print(f"[live] craft {recipe}: {craft_try['content'][0]['text']}")
+
+            place_result = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": 120, "y": 120},
+                },
+            )["result"]
+            if place_result.get("isError", False):
+                # Far tile → out of range (#198); empty inventory → missing items.
+                self.assertIn(
+                    place_result["content"][0]["text"],
+                    {"missing items", "out of range"},
+                )
+                print(f"[live] place correctly refused: {place_result['content'][0]['text']}")
+            else:
+                placed = json.loads(place_result["content"][0]["text"])
+                self.assertTrue(placed["ok"])
+                print("[live] place succeeded after inventory had item")
+
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            self.assertFalse(state["result"].get("isError", False))
+            state_obj = json.loads(state["result"]["content"][0]["text"])
+            if "agent" in state_obj:
+                print(f"[live] get_state agent unit={state_obj['agent'].get('unit_number')}")
+        finally:
+            session.close()
+
+    def test_mine_pile_under_machine_cover_reject(self) -> None:
+        """#575: observe pile stack; covered pile → blocked by entity; pickup hatch.
+
+        Seed-agnostic fixture (#767).
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        piles: list[tuple[float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(12):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            self.assertGreater(_insert_main_items("assembling-machine-1", 2), 0)
+
+            assembler_pos = None
+            for ox, oy in ((8.5, 0.5), (10.5, 2.5), (-8.5, 0.5), (0.5, 8.5)):
+                session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": ox - 3.0, "y": oy}},
+                )
+                for _ in range(16):
+                    time.sleep(_poll(0.3))
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = (
+                        json.loads(state["result"]["content"][0]["text"]).get("agent")
+                        or {}
+                    )
+                    if not agent.get("moving"):
+                        break
+                place_a = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": "assembling-machine-1",
+                            "x": ox,
+                            "y": oy,
+                        },
+                    },
+                )["result"]
+                if not place_a.get("isError", False):
+                    obj = json.loads(place_a["content"][0]["text"])
+                    assembler_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(
+                        ("assembling-machine-1", assembler_pos[0], assembler_pos[1])
+                    )
+                    break
+
+            if assembler_pos is None:
+                self.skipTest("could not place assembling-machine-1 (map-tolerant)")
+
+            ax, ay = assembler_pos
+            # Inside AM1 collision (3×3 ≈ ±1.2): offset 0.8 from center.
+            pile_x, pile_y = ax + 0.8, ay
+            _fixture_item_on_ground(pile_x, pile_y, "automation-science-pack", 3)
+            piles.append((pile_x, pile_y))
+
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": pile_x - 2.0, "y": pile_y}},
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": pile_x,
+                        "y": pile_y,
+                        "radius": 4,
+                        "name": "item-on-ground",
+                        "limit": 20,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError"), obs)
+            obs_obj = json.loads(obs["content"][0]["text"])
+            pile_rows = [
+                e
+                for e in (obs_obj.get("entities") or [])
+                if e.get("name") == "item-on-ground"
+            ]
+            self.assertTrue(pile_rows, obs_obj)
+            stack = pile_rows[0].get("stack")
+            self.assertIsInstance(stack, dict, pile_rows[0])
+            self.assertEqual(stack.get("name"), "automation-science-pack")
+            self.assertEqual(int(stack.get("count") or 0), 3)
+
+            inv_before = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_before.get("isError"), inv_before)
+            before_main = json.loads(inv_before["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            am_before = _inv_count(before_main, "assembling-machine-1")
+            packs_before = _inv_count(before_main, "automation-science-pack")
+
+            blocked = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {
+                        "x": pile_x,
+                        "y": pile_y,
+                        "name": "item-on-ground",
+                        "duration": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(blocked.get("isError"), blocked)
+            blocked_text = blocked["content"][0]["text"]
+            self.assertIn("blocked by entity", blocked_text)
+            self.assertIn("assembling-machine-1", blocked_text)
+            self.assertEqual(
+                _count_named_nearby("assembling-machine-1", ax, ay),
+                1,
+                "covering machine must remain after cover-reject",
+            )
+
+            inv_after = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            after_main = json.loads(inv_after["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            self.assertEqual(_inv_count(after_main, "assembling-machine-1"), am_before)
+            self.assertEqual(
+                _inv_count(after_main, "automation-science-pack"), packs_before
+            )
+
+            # Control: uncovered pile still mines.
+            free_x, free_y = ax + 6.0, ay
+            _fixture_item_on_ground(free_x, free_y, "iron-plate", 2)
+            piles.append((free_x, free_y))
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": free_x - 1.5, "y": free_y}},
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            free_mine = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {
+                        "x": free_x,
+                        "y": free_y,
+                        "name": "item-on-ground",
+                        "duration": 2,
+                    },
+                },
+            )["result"]
+            self.assertFalse(free_mine.get("isError"), free_mine)
+            free_obj = json.loads(free_mine["content"][0]["text"])
+            self.assertTrue(free_obj.get("ok"))
+            self.assertIn(free_obj.get("status"), {"mining", "moving"})
+            for _ in range(20):
+                time.sleep(_poll(0.4))
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not agent.get("mining"):
+                    break
+            inv_free = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            free_main = json.loads(inv_free["content"][0]["text"])["inventories"][
+                "main"
+            ]["items"]
+            self.assertGreaterEqual(
+                _inv_count(free_main, "iron-plate"),
+                _inv_count(before_main, "iron-plate") + 2,
+            )
+
+            # Control: intentional machine pickup via name=<building>.
+            pickup = session.request(
+                "tools/call",
+                {
+                    "name": "mine",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "duration": 3,
+                    },
+                },
+            )["result"]
+            self.assertFalse(pickup.get("isError"), pickup)
+            pickup_obj = json.loads(pickup["content"][0]["text"])
+            self.assertTrue(pickup_obj.get("ok"))
+            self.assertIn(pickup_obj.get("status"), {"mining", "moving"})
+            for _ in range(30):
+                time.sleep(_poll(0.4))
+                st = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                agent = json.loads(st["content"][0]["text"]).get("agent") or {}
+                if not agent.get("mining"):
+                    break
+            self.assertEqual(
+                _count_named_nearby("assembling-machine-1", ax, ay),
+                0,
+                "intentional name=<machine> pickup should remove the building",
+            )
+            # Remove from teardown list — already mined.
+            placed[:] = [p for p in placed if p[0] != "assembling-machine-1"]
+            print("[live] mine pile under machine cover-reject ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] cover-reject teardown warn: {exc}")
+            for px, py in piles:
+                try:
+                    _destroy_nearby("item-on-ground", px, py)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] pile teardown warn: {exc}")
+            session.close()
+
+    def test_get_craft_queue_missing_empty_and_beyond_cap(self) -> None:
+        """get_craft_queue: no spawn; empty []; full queue beyond get_state QUEUE_CAP (#106)."""
+        _force_recreate_agent_character()
+        session = self._shared
+        try:
+            session.initialize()
+
+            # Missing character → isError; get_state still has no agent (no spawn).
+            missing = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertTrue(missing.get("isError", False), missing)
+            self.assertEqual(missing["content"][0]["text"], "no agent character")
+            state0 = session.request("tools/call", {"name": "get_state", "arguments": {}})[
+                "result"
+            ]
+            self.assertFalse(state0.get("isError", False))
+            self.assertNotIn("agent", json.loads(state0["content"][0]["text"]))
+
+            # Empty queue after create via move.
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            empty = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertFalse(empty.get("isError", False), empty)
+            empty_obj = json.loads(empty["content"][0]["text"])
+            self.assertTrue(empty_obj["ok"])
+            self.assertEqual(empty_obj["entries"], 0)
+            self.assertEqual(empty_obj["items"], [])
+
+            # Beyond QUEUE_CAP: insert plates (test fixture only), queue ≥30 crafts.
+            # Alternate two default-enabled recipes (pipe is steam-power-locked on
+            # 2.1 — #227): the engine merges consecutive identical crafts into one
+            # counted entry, and fast crafts complete between MCP round-trips —
+            # alternating + volume keeps >10 distinct entries even with drain
+            # (#767 triage). #831 step-4 re-check: with the 0.2s/call RCON
+            # stall gone, 30 crafts enqueue faster than the queue drains at
+            # any clamped speed (entries 29–30 at 12×, 3 consecutive runs) —
+            # the former _game_speed(1.0) wrap is no longer needed.
+            _insert_iron_plates(400)
+            recipes = ("iron-gear-wheel", "iron-chest")
+            queued_set: set[str] = set()
+            for i in range(30):
+                recipe = recipes[i % len(recipes)]
+                craft = session.request(
+                    "tools/call",
+                    {
+                        "name": "craft",
+                        "arguments": {"recipe": recipe, "count": 1},
+                    },
+                )["result"]
+                self.assertFalse(
+                    craft.get("isError", False),
+                    f"craft {recipe} failed: {craft}",
+                )
+                queued_set.add(recipe)
+
+            full = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertFalse(full.get("isError", False), full)
+            full_obj = json.loads(full["content"][0]["text"])
+            self.assertTrue(full_obj["ok"])
+            entries = full_obj["entries"]
+            items = full_obj["items"]
+            self.assertGreater(entries, 10, full_obj)
+            self.assertEqual(len(items), entries)
+            indices = [row["index"] for row in items]
+            self.assertEqual(len(indices), len(set(indices)))
+            for row in items:
+                self.assertIn(row["recipe"], queued_set)
+
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})[
+                "result"
+            ]
+            self.assertFalse(state.get("isError", False))
+            state_obj = json.loads(state["content"][0]["text"])
+            snippet_items = state_obj["agent"]["crafting_queue"]["items"]
+            self.assertLessEqual(len(snippet_items), 10)
+
+            size = full_obj.get("size")
+            print(
+                f"[live] get_craft_queue entries={entries} size={size} "
+                f"size_eq_entries={size == entries} snippet_items={len(snippet_items)}"
+            )
+        finally:
+            try:
+                _cancel_all_crafting()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] craft-queue teardown warn: {exc}")
+            session.close()
+
+    def test_craft_error_taxonomy_and_plates_only_pack(self) -> None:
+        """#227: recipe locked / not hand-craftable / missing ingredients; plates-only pack."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+
+            # Locked pack with direct ingredients present → recipe locked (not ingredients).
+            _clear_character_main()
+            _set_recipe_enabled("automation-science-pack", False)
+            _insert_items({"iron-gear-wheel": 2, "copper-plate": 2, "iron-plate": 4})
+            locked = session.request(
+                "tools/call",
+                {
+                    "name": "craft",
+                    "arguments": {"recipe": "automation-science-pack", "count": 1},
+                },
+            )["result"]
+            self.assertTrue(locked.get("isError", False), locked)
+            self.assertEqual(locked["content"][0]["text"], "recipe locked")
+
+            # Optional early locked probe (iron-stick) — still recipe locked, not ingredients.
+            _set_recipe_enabled("iron-stick", False)
+            stick = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "iron-stick", "count": 1}},
+            )["result"]
+            self.assertTrue(stick.get("isError", False), stick)
+            self.assertEqual(stick["content"][0]["text"], "recipe locked")
+
+            # Smelting recipe name → not hand-craftable (category), never false ingredients.
+            smelt = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "copper-plate", "count": 1}},
+            )["result"]
+            self.assertTrue(smelt.get("isError", False), smelt)
+            self.assertEqual(smelt["content"][0]["text"], "not hand-craftable")
+
+            # Enabled gear with empty ingredients → missing ingredients.
+            _clear_character_main()
+            _set_recipe_enabled("iron-gear-wheel", True)
+            miss = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "iron-gear-wheel", "count": 1}},
+            )["result"]
+            self.assertTrue(miss.get("isError", False), miss)
+            self.assertEqual(miss["content"][0]["text"], "missing ingredients")
+
+            # Q3a: plates-only while pack locked → recipe locked; inventory stays plates-only.
+            _clear_character_main()
+            _set_recipe_enabled("automation-science-pack", False)
+            _insert_items({"iron-plate": 10, "copper-plate": 5})
+            q3a = session.request(
+                "tools/call",
+                {
+                    "name": "craft",
+                    "arguments": {"recipe": "automation-science-pack", "count": 1},
+                },
+            )["result"]
+            self.assertTrue(q3a.get("isError", False), q3a)
+            self.assertEqual(q3a["content"][0]["text"], "recipe locked")
+            self.assertEqual(_main_item_count("iron-gear-wheel"), 0)
+            self.assertEqual(_main_item_count("automation-science-pack"), 0)
+            self.assertGreaterEqual(_main_item_count("iron-plate"), 10)
+            self.assertGreaterEqual(_main_item_count("copper-plate"), 5)
+
+            # Unlock pack (test-only) and craft from plates-only — engine intermediates (Q3b).
+            _set_recipe_enabled("automation-science-pack", True)
+            _set_recipe_enabled("iron-gear-wheel", True)
+            before_iron = _main_item_count("iron-plate")
+            before_copper = _main_item_count("copper-plate")
+            pack_craft = session.request(
+                "tools/call",
+                {
+                    "name": "craft",
+                    "arguments": {"recipe": "automation-science-pack", "count": 1},
+                },
+            )["result"]
+            self.assertFalse(
+                pack_craft.get("isError", False),
+                f"unlocked plates-only pack failed: {pack_craft}",
+            )
+            queued = json.loads(pack_craft["content"][0]["text"])
+            self.assertTrue(queued["ok"])
+            self.assertGreaterEqual(queued["queued"], 1)
+            queue = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertFalse(queue.get("isError", False), queue)
+            queue_obj = json.loads(queue["content"][0]["text"])
+            recipes_seen = {row.get("recipe") for row in queue_obj.get("items") or []}
+            print(
+                f"[live] #227 plates-only queue entries={queue_obj.get('entries')} "
+                f"recipes={sorted(recipes_seen)}"
+            )
+            # Wait for pack; accept gear prerequisite rows or final pack in inventory.
+            got_pack = False
+            for _ in range(120):
+                time.sleep(_poll(0.5))
+                if _main_item_count("automation-science-pack") >= 1:
+                    got_pack = True
+                    break
+                q = session.request(
+                    "tools/call", {"name": "get_craft_queue", "arguments": {}}
+                )["result"]
+                if not q.get("isError", False):
+                    qo = json.loads(q["content"][0]["text"])
+                    if int(qo.get("entries") or 0) == 0:
+                        got_pack = _main_item_count("automation-science-pack") >= 1
+                        break
+            self.assertTrue(got_pack, "unlocked plates-only pack never appeared")
+            self.assertLess(
+                _main_item_count("iron-plate"),
+                before_iron,
+                "plates should decrease when intermediates/pack craft",
+            )
+            self.assertLessEqual(_main_item_count("copper-plate"), before_copper)
+            print(
+                f"[live] #227 pack ok iron={_main_item_count('iron-plate')} "
+                f"copper={_main_item_count('copper-plate')} "
+                f"pack={_main_item_count('automation-science-pack')}"
+            )
+        finally:
+            try:
+                _cancel_all_crafting()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] #227 craft teardown warn: {exc}")
+            try:
+                # Restore default-ish lock for pack so later tests match fresh-save expectations.
+                _set_recipe_enabled("automation-science-pack", False)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] #227 recipe restore warn: {exc}")
+            session.close()
+
+    def test_craft_lab_credits_stats_and_unlocks_pack(self) -> None:
+        """#235: MCP craft lab → production input count + automation-science-pack unlock."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+
+            # Fixture: unlock lab recipe via tech flags (not recipe-enable cheat for pack).
+            # The 2.1 craft-item:lab research_trigger fires on the trigger tech
+            # ``automation-science-pack`` itself; on a reused world (no re-seed
+            # between slices) it may already be researched and the one-shot
+            # cannot re-arm, so record the trigger state and only assert the
+            # unlock when it was armed at start (#767/#768). Probe ``researched``
+            # — 2.1 single-level techs report ``level == 1`` both before and
+            # after research, so a level probe was unconditionally disarmed.
+            trigger_armed = not _technology_researched("automation-science-pack")
+            _set_technologies_researched(["steam-power", "electronics"], True)
+            _set_recipe_enabled("automation-science-pack", False)
+            self.assertFalse(
+                _recipe_enabled("automation-science-pack"),
+                "pack must start locked for this regression",
+            )
+
+            _clear_character_main()
+            # Lab = 10 circuit + 10 gear + 4 belt.
+            _insert_items(
+                {
+                    "electronic-circuit": 10,
+                    "iron-gear-wheel": 10,
+                    "transport-belt": 4,
+                }
+            )
+            before_lab_stats = _item_production_input_count("lab")
+
+            craft = session.request(
+                "tools/call",
+                {"name": "craft", "arguments": {"recipe": "lab", "count": 1}},
+            )["result"]
+            self.assertFalse(craft.get("isError", False), f"craft lab failed: {craft}")
+            queued = json.loads(craft["content"][0]["text"])
+            self.assertTrue(queued["ok"])
+            self.assertGreaterEqual(queued["queued"], 1)
+
+            got_lab = False
+            for _ in range(180):
+                time.sleep(_poll(0.5))
+                if _main_item_count("lab") >= 1:
+                    got_lab = True
+                    break
+                q = session.request(
+                    "tools/call", {"name": "get_craft_queue", "arguments": {}}
+                )["result"]
+                if not q.get("isError", False):
+                    qo = json.loads(q["content"][0]["text"])
+                    if int(qo.get("entries") or 0) == 0:
+                        got_lab = _main_item_count("lab") >= 1
+                        break
+            self.assertTrue(got_lab, "lab never appeared in inventory")
+
+            # Give the craft-stats tick a moment after queue drain.
+            time.sleep(_poll(0.5))
+            after_lab_stats = _item_production_input_count("lab")
+            self.assertGreaterEqual(
+                after_lab_stats,
+                before_lab_stats + 1,
+                f"lab production input count did not rise: "
+                f"before={before_lab_stats} after={after_lab_stats}",
+            )
+            if trigger_armed:
+                print(
+                    "[live] #235 trigger armed "
+                    "(automation-science-pack unresearched); asserting unlock"
+                )
+                self.assertTrue(
+                    _recipe_enabled("automation-science-pack"),
+                    "automation-science-pack recipe should unlock after crafting lab",
+                )
+            else:
+                # Reused world: the one-shot research_trigger already fired on
+                # an earlier run and cannot re-arm (level is at minimum). The
+                # unlock cannot be re-verified here; fixture-enable the recipe
+                # so the plates-only pack craft below still exercises the
+                # honest craft path (#767).
+                _set_recipe_enabled("automation-science-pack", True)
+                print(
+                    "[live] #235 automation trigger already spent (reused "
+                    "world); unlock not re-verified, recipe fixture-enabled"
+                )
+
+            # Plates-only pack craft without recipe-enable helper.
+            _clear_character_main()
+            _insert_items({"iron-plate": 10, "copper-plate": 5})
+            pack_craft = session.request(
+                "tools/call",
+                {
+                    "name": "craft",
+                    "arguments": {"recipe": "automation-science-pack", "count": 1},
+                },
+            )["result"]
+            self.assertFalse(
+                pack_craft.get("isError", False),
+                f"honest pack craft after lab unlock failed: {pack_craft}",
+            )
+            got_pack = False
+            for _ in range(120):
+                time.sleep(_poll(0.5))
+                if _main_item_count("automation-science-pack") >= 1:
+                    got_pack = True
+                    break
+                q = session.request(
+                    "tools/call", {"name": "get_craft_queue", "arguments": {}}
+                )["result"]
+                if not q.get("isError", False):
+                    qo = json.loads(q["content"][0]["text"])
+                    if int(qo.get("entries") or 0) == 0:
+                        got_pack = _main_item_count("automation-science-pack") >= 1
+                        break
+            self.assertTrue(got_pack, "pack never appeared after honest unlock")
+            print(
+                f"[live] #235 lab_stats={after_lab_stats} "
+                f"pack={_main_item_count('automation-science-pack')}"
+            )
+        finally:
+            try:
+                _cancel_all_crafting()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] #235 craft teardown warn: {exc}")
+            try:
+                _set_recipe_enabled("automation-science-pack", False)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] #235 recipe restore warn: {exc}")
+            session.close()
+
+    def test_machine_inventory_insert_take_read(self) -> None:
+        """Fuel drill + furnace fuel/input; take output; FoW get / write reach (#135/#559)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            # Read with no character must not spawn (#559: get is FoW-only, not char-gated).
+            missing = session.request(
+                "tools/call",
+                {"name": "get_entity_inventory", "arguments": {"x": 0, "y": 0}},
+            )["result"]
+            self.assertTrue(missing.get("isError", False), missing)
+            self.assertIn(
+                missing["content"][0]["text"],
+                ("no entity", "uncharted"),
+            )
+            self.assertNotEqual(missing["content"][0]["text"], "no agent character")
+            self.assertTrue(_agent_unit_still_nil(), "get_entity_inventory must not spawn")
+
+            # Order-independent start (#767): home before the fixed-offset
+            # furnace/drill placements below.
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Ensure fuel + ore in main for insert path (starters may lack coal/ore).
+            self.assertGreater(_insert_main_items("coal", 20), 0)
+            self.assertGreater(_insert_main_items("iron-ore", 10), 0)
+
+            furnace_pos = None
+            drill_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                if furnace_pos is None:
+                    place_f = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                        },
+                    )["result"]
+                    if not place_f.get("isError", False):
+                        obj = json.loads(place_f["content"][0]["text"])
+                        furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                if drill_pos is None:
+                    place_d = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {
+                                "name": "burner-mining-drill",
+                                "x": ox + 2,
+                                "y": oy,
+                            },
+                        },
+                    )["result"]
+                    if not place_d.get("isError", False):
+                        obj = json.loads(place_d["content"][0]["text"])
+                        drill_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(("burner-mining-drill", drill_pos[0], drill_pos[1]))
+                if furnace_pos and drill_pos:
+                    break
+
+            if furnace_pos is None or drill_pos is None:
+                self.skipTest("could not place furnace+drill (map-tolerant)")
+
+            fx, fy = furnace_pos
+            dx, dy = drill_pos
+
+            # Walk next to furnace so reach succeeds.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.4))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                moving = agent.get("moving")
+                if not moving:
+                    break
+
+            ins_fuel = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 5,
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_fuel.get("isError", False), ins_fuel)
+            fuel_obj = json.loads(ins_fuel["content"][0]["text"])
+            self.assertEqual(fuel_obj["inventory"], "fuel")
+            self.assertEqual(fuel_obj["item"], "coal")
+            self.assertEqual(fuel_obj["count"], 5)
+            self.assertIn("agent_inventory", fuel_obj)
+
+            ins_ore = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "iron-ore",
+                        "inventory": "input",
+                        "count": 3,
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_ore.get("isError", False), ins_ore)
+
+            read_f = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": fx, "y": fy, "name": "stone-furnace"},
+                },
+            )["result"]
+            self.assertFalse(read_f.get("isError", False), read_f)
+            read_obj = json.loads(read_f["content"][0]["text"])
+            self.assertIn("fuel", read_obj["inventories"])
+            self.assertIn("input", read_obj["inventories"])
+            self.assertIn("output", read_obj["inventories"])
+            self.assertNotIn("module", read_obj["inventories"])
+            self.assertGreaterEqual(
+                _inv_count(read_obj["inventories"]["fuel"]["items"], "coal"), 5
+            )
+            self.assertGreaterEqual(
+                _inv_count(read_obj["inventories"]["input"]["items"], "iron-ore"), 3
+            )
+
+            _fixture_entity_output("stone-furnace", fx, fy, "iron-plate", 2)
+            take_plates = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "iron-plate",
+                        "inventory": "output",
+                        "count": 2,
+                    },
+                },
+            )["result"]
+            self.assertFalse(take_plates.get("isError", False), take_plates)
+            take_obj = json.loads(take_plates["content"][0]["text"])
+            self.assertEqual(take_obj["count"], 2)
+            self.assertEqual(take_obj["inventory"], "output")
+
+            # #523: omit count → take all available plates in output.
+            _fixture_entity_output("stone-furnace", fx, fy, "iron-plate", 3)
+            take_all = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "iron-plate",
+                        "inventory": "output",
+                    },
+                },
+            )["result"]
+            self.assertFalse(take_all.get("isError", False), take_all)
+            take_all_obj = json.loads(take_all["content"][0]["text"])
+            self.assertEqual(take_all_obj["count"], 3)
+            self.assertEqual(take_all_obj["inventory"], "output")
+
+            # #528: omit count → insert all held coal into furnace fuel.
+            held_coal = _main_item_count("coal")
+            if held_coal < 2:
+                self.assertGreater(_insert_main_items("coal", 4), 0)
+                held_coal = _main_item_count("coal")
+            self.assertGreaterEqual(held_coal, 2)
+            ins_all = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_all.get("isError", False), ins_all)
+            ins_all_obj = json.loads(ins_all["content"][0]["text"])
+            self.assertEqual(ins_all_obj["count"], held_coal)
+            self.assertEqual(ins_all_obj["inventory"], "fuel")
+            self.assertEqual(ins_all_obj["item"], "coal")
+            self.assertEqual(_main_item_count("coal"), 0)
+            # Re-seed coal for the drill fuel path below.
+            self.assertGreater(_insert_main_items("coal", 10), 0)
+
+            # Drill fuel + no input inventory.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": dx, "y": dy}},
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.4))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            ins_drill = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": dx,
+                        "y": dy,
+                        "name": "burner-mining-drill",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 3,
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins_drill.get("isError", False), ins_drill)
+
+            no_input = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": dx,
+                        "y": dy,
+                        "name": "burner-mining-drill",
+                        "item": "iron-ore",
+                        "inventory": "input",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(no_input.get("isError", False), no_input)
+            self.assertEqual(no_input["content"][0]["text"], "no inventory")
+
+            no_output = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": dx,
+                        "y": dy,
+                        "name": "burner-mining-drill",
+                        "item": "iron-ore",
+                        "inventory": "output",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(no_output.get("isError", False), no_output)
+            self.assertEqual(no_output["content"][0]["text"], "no inventory")
+
+            no_output_ins = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": dx,
+                        "y": dy,
+                        "name": "burner-mining-drill",
+                        "item": "coal",
+                        "inventory": "output",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(no_output_ins.get("isError", False), no_output_ins)
+            self.assertEqual(no_output_ins["content"][0]["text"], "no inventory")
+
+            read_d = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": dx, "y": dy, "name": "burner-mining-drill"},
+                },
+            )["result"]
+            self.assertFalse(read_d.get("isError", False), read_d)
+            drill_inv = json.loads(read_d["content"][0]["text"])["inventories"]
+            self.assertIn("fuel", drill_inv)
+            self.assertNotIn("output", drill_inv)
+            self.assertNotIn("input", drill_inv)
+            self.assertNotIn("module", drill_inv)
+            # Electric-drill modules must not appear as input (#195); type-gate is
+            # offline-asserted in entity_inventory.lua (CRAFTER_INV_TYPES).
+
+            # Empty far aim → no entity (not out of range on get).
+            far_empty = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": fx + 80, "y": fy + 80, "name": "stone-furnace"},
+                },
+            )["result"]
+            self.assertTrue(far_empty.get("isError", False), far_empty)
+            self.assertIn(
+                far_empty["content"][0]["text"], ("no entity", "uncharted")
+            )
+            self.assertNotEqual(far_empty["content"][0]["text"], "out of range")
+
+            # #559: walk beyond reach; charted get still ok; insert/take out of range.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx + 12, "y": fy + 12}},
+            )
+            for _ in range(30):
+                time.sleep(_poll(0.4))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            far_get = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": fx, "y": fy, "name": "stone-furnace"},
+                },
+            )["result"]
+            self.assertFalse(far_get.get("isError", False), far_get)
+            far_get_obj = json.loads(far_get["content"][0]["text"])
+            self.assertIn("fuel", far_get_obj["inventories"])
+            oor = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(oor.get("isError", False), oor)
+            self.assertEqual(oor["content"][0]["text"], "out of range")
+            oor_take = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(oor_take.get("isError", False), oor_take)
+            self.assertEqual(oor_take["content"][0]["text"], "out of range")
+
+            # Uncharted FoW entity → uncharted (no inventory leak).
+            fog_x, fog_y = 2400.5, 2400.5
+            fog_cx, fog_cy = int(fog_x // 32), int(fog_y // 32)
+            fog_lua = (
+                f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local f=game.forces['player'];"
+                f"s.request_to_generate_chunks({{x={fog_x},y={fog_y}}}, 1);"
+                f"s.force_generate_chunk_requests();"
+                f"for _,e in pairs(s.find_entities_filtered{{name='stone-furnace',"
+                f"position={{x={fog_x},y={fog_y}}},radius=2}}) do "
+                f"if e.valid then e.destroy() end end;"
+                f"local e=s.create_entity{{name='stone-furnace',"
+                f"position={{x={fog_x},y={fog_y}}},force=f,raise_built=false}};"
+                f"rcon.print(e and e.valid and 'ok' or 'fail')"
+            )
+            fog_out = _rcon_exec(f"/silent-command {fog_lua}")
+            self.assertIn("ok", fog_out, fog_out)
+            placed.append(("stone-furnace", fog_x, fog_y))
+            fog_get = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {
+                        "x": fog_x,
+                        "y": fog_y,
+                        "name": "stone-furnace",
+                    },
+                },
+            )["result"]
+            self.assertTrue(fog_get.get("isError", False), fog_get)
+            self.assertEqual(fog_get["content"][0]["text"], "uncharted")
+
+            # #66: charted-but-fogged (outside 5x5 live window) → not visible.
+            mark_fog = _rcon_exec(
+                "/silent-command __factogent-api__ "
+                "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                f"storage.agent_explored_chunks['nauvis:{fog_cx}:{fog_cy}']=true;"
+                "rcon.print('marked')"
+            )
+            if "marked" in mark_fog:
+                charted_get = session.request(
+                    "tools/call",
+                    {
+                        "name": "get_entity_inventory",
+                        "arguments": {
+                            "x": fog_x,
+                            "y": fog_y,
+                            "name": "stone-furnace",
+                        },
+                    },
+                )["result"]
+                self.assertTrue(charted_get.get("isError", False), charted_get)
+                self.assertEqual(
+                    charted_get["content"][0]["text"], "not visible"
+                )
+                _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['nauvis:{fog_cx}:{fog_cy}']=nil "
+                    "end; rcon.print('cleared')"
+                )
+
+            # Cross-surface charted-but-not-visible get → not visible (#66).
+            cross_name = "factogent-559-cross"
+            cross_lua = (
+                f"local name='{cross_name}';"
+                "local s=game.surfaces[name];"
+                "if not s then s=game.create_surface(name) end;"
+                "local f=game.forces['player'];"
+                "s.request_to_generate_chunks({x=0,y=0}, 1);"
+                "s.force_generate_chunk_requests();"
+                "for _,e in pairs(s.find_entities_filtered{name='stone-furnace',"
+                "position={x=0.5,y=0.5},radius=2}) do "
+                "if e.valid then e.destroy() end end;"
+                "local e=s.create_entity{name='stone-furnace',"
+                "position={x=0.5,y=0.5},force=f,raise_built=false};"
+                "rcon.print(helpers.table_to_json({"
+                "ok=e and e.valid and true or false, surface=s.name}))"
+            )
+            cross_raw = _rcon_exec(f"/silent-command {cross_lua}").strip()
+            try:
+                cross_info = json.loads(cross_raw) if cross_raw else {}
+            except json.JSONDecodeError:
+                cross_info = {}
+            if cross_info.get("ok"):
+                mark = _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                    f"storage.agent_explored_chunks['{cross_name}:0:0']=true;"
+                    "rcon.print('marked')"
+                )
+                if "marked" in mark:
+                    cross_get = session.request(
+                        "tools/call",
+                        {
+                            "name": "get_entity_inventory",
+                            "arguments": {
+                                "x": 0.5,
+                                "y": 0.5,
+                                "name": "stone-furnace",
+                                "surface": cross_name,
+                            },
+                        },
+                    )["result"]
+                    self.assertTrue(cross_get.get("isError", False), cross_get)
+                    self.assertEqual(
+                        cross_get["content"][0]["text"], "not visible"
+                    )
+                    cross_ins = session.request(
+                        "tools/call",
+                        {
+                            "name": "insert",
+                            "arguments": {
+                                "x": 0.5,
+                                "y": 0.5,
+                                "name": "stone-furnace",
+                                "item": "coal",
+                                "inventory": "fuel",
+                                "count": 1,
+                                "surface": cross_name,
+                            },
+                        },
+                    )["result"]
+                    self.assertTrue(cross_ins.get("isError", False), cross_ins)
+                    self.assertIn(
+                        cross_ins["content"][0]["text"],
+                        ("out of range", "no agent character"),
+                    )
+                    print("[live] cross-surface fogged get -> not visible; write denied")
+                else:
+                    print(
+                        "[live] cross-surface: could not mark mod explored "
+                        f"(mark={mark!r}); skip get assert"
+                    )
+                try:
+                    _rcon_exec(
+                        f"/silent-command local s=game.surfaces['{cross_name}'];"
+                        "if s then for _,e in pairs(s.find_entities_filtered{"
+                        "name='stone-furnace'}) do if e.valid then e.destroy() end end end;"
+                        "rcon.print('ok')"
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[live] cross-surface teardown warn: {exc}")
+            else:
+                print(f"[live] cross-surface fixture skip ({cross_raw!r})")
+
+            print(
+                f"[live] machine inventory furnace={furnace_pos} drill={drill_pos} "
+                "far-get/oor-write/uncharted/not-visible ok"
+            )
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_get_entity_unified_inspect(self) -> None:
+        """get_entity (#771): 3-tier FoW + assembler runtime + drill mining + module + fog.
+
+        (a) assembler recipe/crafting_speed/inventories/bounding_box;
+        (b) burner drill burner/mining_target/drop_position/fuel;
+        (c) electric drill module_slots + inventories.module;
+        (d) charted fog → static row only; hidden units/piles → "no entity";
+        (e) uncharted → fail-closed "uncharted" even when an entity exists.
+        Read path never spawns (#559/#66 invariant).
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            def _get(x: float, y: float, **kw: object) -> dict:
+                args = {"x": x, "y": y, **kw}
+                return session.request(
+                    "tools/call", {"name": "get_entity", "arguments": args}
+                )["result"]
+
+            def _fixture_machine(name: str, x: float, y: float) -> bool:
+                """Console fixture: generate chunks, clear a small pad, create entity."""
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    "s.request_to_generate_chunks({x=%s,y=%s}, 1);"
+                    "s.force_generate_chunk_requests();"
+                    "for _,e in pairs(s.find_entities_filtered{position={x=%s,y=%s},"
+                    "radius=3}) do "
+                    "if e.valid and e.name~='character' and e.type~='tree' "
+                    "and e.type~='resource' then e.destroy() end end;"
+                    "local e=s.create_entity{name='%s',position={x=%s,y=%s},"
+                    "force=f,raise_built=false};"
+                    "rcon.print(e and e.valid and 'ok' or 'fail')"
+                ) % (x, y, x, y, name, x, y)
+                out = _rcon_exec("/silent-command " + lua)
+                return "ok" in out
+
+            # No-spawn invariant (#559/#66): read with no character must not
+            # create one (find-only, same invariant as get_entity_inventory).
+            missing = _get(0, 0)
+            self.assertTrue(missing.get("isError", False), missing)
+            self.assertIn(missing["content"][0]["text"], ("no entity", "uncharted"))
+            self.assertTrue(_agent_unit_still_nil(), "get_entity must not spawn")
+
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # (a) Assembler with recipe: static layout + live runtime + inventories.
+            asm = None
+            for ax, ay in ((8.5, 8.5), (-8.5, 8.5), (8.5, -8.5), (12.5, 0.5)):
+                if _fixture_machine("assembling-machine-1", ax, ay):
+                    asm = (ax, ay)
+                    break
+            if asm is None:
+                self.skipTest("could not place assembling-machine-1 fixture (terrain)")
+            placed.append(("assembling-machine-1", asm[0], asm[1]))
+            rec = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "for _,e in pairs(s.find_entities_filtered{name='assembling-machine-1',"
+                "position={x=%s,y=%s},radius=1}) do "
+                "if e.set_recipe('iron-gear-wheel') then rcon.print('ok'); break end end"
+                % (asm[0], asm[1])
+            )
+            self.assertIn("ok", rec, rec)
+            res = _get(asm[0], asm[1], name="assembling-machine-1")
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            self.assertEqual(body.get("name"), "assembling-machine-1", body)
+            self.assertIsInstance(body.get("unit_number"), int, body)
+            self.assertEqual(body.get("recipe"), "iron-gear-wheel", body)
+            self.assertGreater(float(body.get("crafting_speed", 0)), 0.0, body)
+            self.assertIn("bounding_box", body, body)
+            inv = body.get("inventories") or {}
+            self.assertIn("input", inv, inv)
+            self.assertIn("output", inv, inv)
+            self.assertNotIn("fuel", inv, inv)
+            self.assertIn("tick", body, body)
+
+            # (b) Burner drill on ore: burner + mining runtime + drop port + fuel.
+            ore = _nearest_placeable_ore()
+            if ore is None:
+                self.skipTest("no placeable ore within 48 tiles (map-dependent)")
+            dx, dy = ore
+            self.assertTrue(
+                _fixture_machine("burner-mining-drill", dx, dy), "drill fixture failed"
+            )
+            placed.append(("burner-mining-drill", dx, dy))
+            self.assertGreater(
+                _fixture_entity_fuel("burner-mining-drill", dx, dy, "coal", 10), 0
+            )
+            session.request(
+                "tools/call", {"name": "move", "arguments": {"x": dx, "y": dy}}
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.4))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            body = None
+            for _ in range(30):
+                res = _get(dx, dy, name="burner-mining-drill")
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                if "mining_target" in body:
+                    break
+                time.sleep(_poll(0.5))
+            self.assertIsNotNone(body)
+            self.assertIn("mining_target", body, body)
+            self.assertIsInstance(body["mining_target"].get("name"), str, body)
+            self.assertIn("mining_progress", body, body)
+            self.assertIn("burner", body, body)
+            self.assertEqual(body["burner"].get("currently_burning"), "coal", body)
+            self.assertIn("drop_position", body, body)
+            inv = body.get("inventories") or {}
+            self.assertIn("fuel", inv, inv)
+            self.assertIn("tick", body, body)
+
+            # (c) Module-capable machine: module_slots + inventories.module.
+            em = None
+            for ex, ey in (
+                (dx + 6.5, dy + 0.5),
+                (dx - 6.5, dy + 0.5),
+                (dx + 0.5, dy + 6.5),
+                (dx + 0.5, dy - 6.5),
+            ):
+                if _fixture_machine("electric-mining-drill", ex, ey):
+                    em = (ex, ey)
+                    break
+            if em is None:
+                self.skipTest("could not place electric-mining-drill fixture (terrain)")
+            placed.append(("electric-mining-drill", em[0], em[1]))
+            res = _get(em[0], em[1], name="electric-mining-drill")
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            self.assertEqual(int(body.get("module_slots", 0)), 3, body)
+            inv = body.get("inventories") or {}
+            self.assertIn("module", inv, inv)
+            self.assertEqual(inv["module"].get("items"), [], inv)
+
+            # (d) Charted-but-fogged far chunk: static row only; hidden units/piles.
+            fog_x, fog_y = 2800.5, 2800.5
+            fog_cx, fog_cy = int(fog_x // 32), int(fog_y // 32)
+            self.assertTrue(
+                _fixture_machine("stone-furnace", fog_x, fog_y), "fog fixture failed"
+            )
+            placed.append(("stone-furnace", fog_x, fog_y))
+            mark = _rcon_exec(
+                "/silent-command __factogent-api__ "
+                "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                f"storage.agent_explored_chunks['nauvis:{fog_cx}:{fog_cy}']=true;"
+                "rcon.print('marked')"
+            )
+            self.assertIn("marked", mark, mark)
+            try:
+                res = _get(fog_x, fog_y, name="stone-furnace")
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                self.assertEqual(body.get("visibility"), "charted", body)
+                self.assertNotIn("inventories", body, body)
+                for key in (
+                    "crafting_progress",
+                    "burner",
+                    "mining_target",
+                    "energy",
+                    "status",
+                    "health_ratio",
+                ):
+                    self.assertNotIn(key, body, body)
+                self.assertIn("bounding_box", body, body)
+                self.assertIn("tick", body, body)
+
+                # Moving non-player units + ground piles stay hidden under fog.
+                pile_x, pile_y = fog_x + 2.5, fog_y + 2.5
+                pile = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local e=s.create_entity{name='item-on-ground',"
+                    "position={x=%s,y=%s},"
+                    "stack={name='iron-plate',count=1}};"
+                    "rcon.print(e and e.valid and 'ok' or 'fail')"
+                    % (pile_x, pile_y)
+                )
+                self.assertIn("ok", pile, pile)
+                placed.append(("item-on-ground", pile_x, pile_y))
+                hidden = _get(pile_x, pile_y, name="item-on-ground")
+                self.assertTrue(hidden.get("isError", False), hidden)
+                self.assertEqual(hidden["content"][0]["text"], "no entity", hidden)
+
+                biter_x, biter_y = fog_x - 2.5, fog_y - 2.5
+                biter = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['enemy'];"
+                    "local e=s.create_entity{name='small-biter',"
+                    "position={x=%s,y=%s},force=f};"
+                    "rcon.print(e and e.valid and 'ok' or 'fail')"
+                    % (biter_x, biter_y)
+                )
+                self.assertIn("ok", biter, biter)
+                placed.append(("small-biter", biter_x, biter_y))
+                hidden = _get(biter_x, biter_y, name="small-biter")
+                self.assertTrue(hidden.get("isError", False), hidden)
+                self.assertEqual(hidden["content"][0]["text"], "no entity", hidden)
+            finally:
+                _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['nauvis:{fog_cx}:{fog_cy}']=nil "
+                    "end; rcon.print('cleared')"
+                )
+
+            # (e) Uncharted: fail closed BEFORE the lookup — an entity that
+            # exists in an unexplored chunk still errors "uncharted".
+            un_x, un_y = 2860.5, 2860.5
+            self.assertTrue(
+                _fixture_machine("stone-furnace", un_x, un_y), "uncharted fixture failed"
+            )
+            placed.append(("stone-furnace", un_x, un_y))
+            res = _get(un_x, un_y, name="stone-furnace")
+            self.assertTrue(res.get("isError", False), res)
+            self.assertEqual(res["content"][0]["text"], "uncharted", res)
+
+            print(f"[live] get_entity assembler={asm} drill={ore} module={em} fog ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    if name == "small-biter":
+                        _rcon_exec(
+                            "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                            "for _,e in pairs(s.find_entities_filtered{name='small-biter',"
+                            "position={x=%s,y=%s},radius=16}) do "
+                            "if e.valid then e.destroy() end end; rcon.print('ok')"
+                            % (x, y)
+                        )
+                    else:
+                        _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_partial_insert_take_rolls_back(self) -> None:
+        """Partial capacity insert/take returns cannot insert with no net transfer (#196)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            # Order-independent start: teleport home so the fixed spawn-offset
+            # placements below are in reach regardless of earlier tests
+            # (#767: far-out agents made these skip "out of range").
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            furnace_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                place_f = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                    },
+                )["result"]
+                if not place_f.get("isError", False):
+                    obj = json.loads(place_f["content"][0]["text"])
+                    furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                    break
+
+            if furnace_pos is None:
+                self.skipTest("could not place stone-furnace (map-tolerant)")
+
+            fx, fy = furnace_pos
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.4))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            # --- insert: nearly-full fuel so only a few coal fit ---
+            fueled = _fixture_entity_fuel("stone-furnace", fx, fy, "coal", 49)
+            self.assertGreater(fueled, 0, "need some coal already in fuel")
+            self.assertLess(fueled, 50, "need free fuel capacity < requested count")
+            self.assertGreaterEqual(
+                _insert_main_items("coal", 20), 20, "need coal in character main"
+            )
+            main_before = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            fuel_before = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "fuel", "coal"
+            )
+            free_fuel = 50 - fuel_before
+            self.assertGreater(free_fuel, 0)
+            self.assertLess(free_fuel, 20)
+
+            ins = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 20,
+                    },
+                },
+            )["result"]
+            self.assertTrue(ins.get("isError", False), ins)
+            self.assertEqual(ins["content"][0]["text"], "cannot insert")
+            main_after = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            fuel_after = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "fuel", "coal"
+            )
+            self.assertEqual(main_after, main_before, "insert must not net-move coal from main")
+            self.assertEqual(fuel_after, fuel_before, "insert must not net-move coal into fuel")
+
+            # --- take: character main almost full so only a few plates fit ---
+            kept = _fill_main_leave_room("wood", "iron-plate", 5)
+            self.assertGreaterEqual(kept, 0)
+            _fixture_entity_output("stone-furnace", fx, fy, "iron-plate", 40)
+            plate_main_before = _rcon_main_item_counts(["iron-plate"])["per"].get(
+                "iron-plate", 0
+            )
+            plate_out_before = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "output", "iron-plate"
+            )
+            self.assertGreaterEqual(plate_out_before, 40)
+            self.assertEqual(plate_main_before, kept)
+
+            take = session.request(
+                "tools/call",
+                {
+                    "name": "take",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "iron-plate",
+                        "inventory": "output",
+                        "count": 40,
+                    },
+                },
+            )["result"]
+            self.assertTrue(take.get("isError", False), take)
+            self.assertEqual(take["content"][0]["text"], "cannot insert")
+            plate_main_after = _rcon_main_item_counts(["iron-plate"])["per"].get(
+                "iron-plate", 0
+            )
+            plate_out_after = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "output", "iron-plate"
+            )
+            self.assertEqual(
+                plate_main_after,
+                plate_main_before,
+                "take must not net-move plates into main",
+            )
+            self.assertEqual(
+                plate_out_after,
+                plate_out_before,
+                "take must not net-remove plates from output",
+            )
+            print(
+                f"[live] partial rollback furnace={furnace_pos} "
+                f"fuel_free={free_fuel} plate_kept={kept} ok"
+            )
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_crafter_output_insert_rejected(self) -> None:
+        """Coal→furnace output returns cannot insert with no inventory mutation (#208)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            # Order-independent start: teleport home so the fixed spawn-offset
+            # placements below are in reach regardless of earlier tests
+            # (#767: far-out agents made these skip "out of range").
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            self.assertGreater(_insert_main_items("coal", 5), 0)
+
+            furnace_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                place_f = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                    },
+                )["result"]
+                if not place_f.get("isError", False):
+                    obj = json.loads(place_f["content"][0]["text"])
+                    furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                    break
+
+            if furnace_pos is None:
+                self.skipTest("could not place stone-furnace (map-tolerant)")
+
+            fx, fy = furnace_pos
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.4))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            main_before = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            out_before = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "output", "coal"
+            )
+
+            rejected = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "output",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(rejected.get("isError", False), rejected)
+            self.assertEqual(rejected["content"][0]["text"], "cannot insert")
+
+            main_after = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            out_after = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "output", "coal"
+            )
+            self.assertEqual(main_after, main_before, "character coal must be unchanged")
+            self.assertEqual(out_after, out_before, "furnace output must stay empty of coal")
+            print(f"[live] crafter output insert reject furnace={furnace_pos} ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_lab_feed_and_set_research(self) -> None:
+        """Lab insert uses lab_input; set_research queues tech on force player (#229)."""
+        import time
+
+        def _player_force_research() -> tuple[str | None, float]:
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            payload = json.loads(state["result"]["content"][0]["text"])
+            for force in payload.get("forces") or []:
+                if force.get("name") == "player":
+                    return force.get("current_research"), float(
+                        force.get("research_progress") or 0
+                    )
+            return None, 0.0
+
+        def _cancel_research_queue() -> None:
+            lua = (
+                "local f=game.forces['player'];"
+                "if f then f.research_queue={}; f.cancel_current_research() end;"
+                "rcon.print('ok')"
+            )
+            out = _rcon_exec(f"/silent-command {lua}")
+            assert "ok" in out, f"cancel research failed: {out!r}"
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            # Order-independent start: teleport home so the fixed spawn-offset
+            # placements below are in reach regardless of earlier tests
+            # (#767: far-out agents made these skip "out of range").
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Fixture (#261): unlock automation-science-pack tech (2.1 prereq for
+            # automation) + lab item + red packs. Pack give alone leaves automation locked.
+            _set_technologies_researched(["automation-science-pack"], researched=True)
+            self.assertGreater(_insert_main_items("lab", 1), 0)
+            self.assertGreater(_insert_main_items("automation-science-pack", 10), 0)
+
+            lab_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                place_lab = session.request(
+                    "tools/call",
+                    {"name": "place", "arguments": {"name": "lab", "x": ox, "y": oy}},
+                )["result"]
+                if not place_lab.get("isError", False):
+                    obj = json.loads(place_lab["content"][0]["text"])
+                    lab_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("lab", lab_pos[0], lab_pos[1]))
+                    break
+
+            if lab_pos is None:
+                self.skipTest("could not place lab (map-tolerant)")
+
+            lx, ly = lab_pos
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": lx, "y": ly}},
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.4))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            feed = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": lx,
+                        "y": ly,
+                        "name": "lab",
+                        "item": "automation-science-pack",
+                        "inventory": "input",
+                        "count": 5,
+                    },
+                },
+            )["result"]
+            self.assertFalse(feed.get("isError", False), feed)
+            feed_obj = json.loads(feed["content"][0]["text"])
+            self.assertEqual(feed_obj["inventory"], "input")
+            self.assertEqual(feed_obj["item"], "automation-science-pack")
+            self.assertEqual(feed_obj["count"], 5)
+
+            read_lab = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity_inventory",
+                    "arguments": {"x": lx, "y": ly, "name": "lab"},
+                },
+            )["result"]
+            self.assertFalse(read_lab.get("isError", False), read_lab)
+            lab_inv = json.loads(read_lab["content"][0]["text"])["inventories"]
+            self.assertIn("input", lab_inv)
+            self.assertNotIn("fuel", lab_inv)
+            self.assertNotIn("output", lab_inv)
+            self.assertGreaterEqual(
+                _inv_count(lab_inv["input"]["items"], "automation-science-pack"), 5
+            )
+
+            # Lab fuel/output stay unavailable.
+            no_fuel = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": lx,
+                        "y": ly,
+                        "name": "lab",
+                        "item": "coal",
+                        "inventory": "fuel",
+                        "count": 1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(no_fuel.get("isError", False), no_fuel)
+            self.assertEqual(no_fuel["content"][0]["text"], "no inventory")
+
+            unknown = session.request(
+                "tools/call",
+                {
+                    "name": "set_research",
+                    "arguments": {"name": "not-a-real-technology-xyz"},
+                },
+            )["result"]
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"], "unknown technology")
+
+            _cancel_research_queue()
+            _set_technologies_researched(["automation"], researched=False)
+
+            available = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {"filter": "available", "name": "automation"},
+                },
+            )["result"]
+            self.assertFalse(available.get("isError", False), available)
+            avail_obj = json.loads(available["content"][0]["text"])
+            self.assertEqual(avail_obj.get("matched"), 1)
+            self.assertEqual(len(avail_obj.get("technologies") or []), 1)
+            auto_row = avail_obj["technologies"][0]
+            self.assertEqual(auto_row["name"], "automation")
+            self.assertTrue(auto_row.get("available"))
+            self.assertIsInstance(auto_row.get("prerequisites"), list)
+            cost = auto_row.get("science_cost") or {}
+            self.assertIn("count", cost)
+            self.assertIn("ingredients", cost)
+            self.assertIsInstance(cost["ingredients"], list)
+            self.assertTrue(
+                any(
+                    row.get("name") == "automation-science-pack"
+                    for row in cost["ingredients"]
+                ),
+                cost,
+            )
+            # Pack-cost tech has no research_trigger; omit key (not null).
+            self.assertNotIn("research_trigger", auto_row)
+
+            # #520: known 2.1 craft-item trigger tech.
+            pack_trig = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {
+                        "filter": ["researched", "available", "locked"],
+                        "name": "automation-science-pack",
+                    },
+                },
+            )["result"]
+            self.assertFalse(pack_trig.get("isError", False), pack_trig)
+            pack_obj = json.loads(pack_trig["content"][0]["text"])
+            self.assertEqual(pack_obj.get("matched"), 1)
+            pack_row = pack_obj["technologies"][0]
+            self.assertEqual(pack_row["name"], "automation-science-pack")
+            trigger = pack_row.get("research_trigger") or {}
+            self.assertEqual(trigger.get("type"), "craft-item")
+            self.assertEqual(trigger.get("item"), "lab")
+
+            queued = session.request(
+                "tools/call",
+                {"name": "set_research", "arguments": {"name": "automation"}},
+            )["result"]
+            self.assertFalse(queued.get("isError", False), queued)
+            queued_obj = json.loads(queued["content"][0]["text"])
+            self.assertTrue(queued_obj.get("queued"))
+            self.assertEqual(queued_obj.get("name"), "automation")
+            self.assertEqual(queued_obj.get("current_research"), "automation")
+
+            current, _progress = _player_force_research()
+            self.assertEqual(current, "automation")
+
+            current_list = session.request(
+                "tools/call",
+                {"name": "get_research", "arguments": {"filter": ["current", "queued"]}},
+            )["result"]
+            self.assertFalse(current_list.get("isError", False), current_list)
+            cur_obj = json.loads(current_list["content"][0]["text"])
+            self.assertEqual(cur_obj.get("current_research"), "automation")
+            self.assertIn("automation", cur_obj.get("queue") or [])
+            self.assertGreaterEqual(cur_obj.get("matched") or 0, 1)
+            self.assertTrue(
+                any(
+                    row.get("name") == "automation" and row.get("current")
+                    for row in cur_obj.get("technologies") or []
+                ),
+                cur_obj,
+            )
+
+            # Already researched → cannot research (no researched=true cheat on play path).
+            _cancel_research_queue()
+            _set_technologies_researched(["automation"], researched=True)
+            already = session.request(
+                "tools/call",
+                {"name": "set_research", "arguments": {"name": "automation"}},
+            )["result"]
+            self.assertTrue(already.get("isError", False), already)
+            self.assertEqual(already["content"][0]["text"], "cannot research")
+            print(f"[live] lab feed + set_research lab={lab_pos} ok")
+        finally:
+            try:
+                _cancel_research_queue()
+                _set_technologies_researched(["automation"], researched=False)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] research teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_get_research_effects_successors_and_levels(self) -> None:
+        """Sparse effects/unlocks + successors + level metadata on
+        get_research (#779).
+
+        automation (researched + queued rows): unlocks_recipes includes
+        assembling-machine-1, successors includes automation-2, other_effects
+        omitted (unlock-recipe-only tech), level fields omitted (single-level).
+        health (infinite): infinite=true on the live 4294967295 sentinel, no
+        max_level; other_effects character-health-bonus modifier. braking-
+        force-2 (finite multi-level): max_level=2 + train-braking-force-bonus.
+        Top-level research_progress stays in [0, 1] on active research
+        (pre-existing field, regression guard).
+        """
+
+        def _cancel_research_queue() -> None:
+            lua = (
+                "local f=game.forces['player'];"
+                "if f then f.research_queue={};"
+                " f.cancel_current_research() end;"
+                "rcon.print('ok')"
+            )
+            out = _rcon_exec(f"/silent-command {lua}")
+            assert "ok" in out, f"cancel research failed: {out!r}"
+
+        def _read_tech(name: str, filters: list[str]) -> dict:
+            res = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {"name": name, "filter": filters},
+                },
+            )["result"]
+            self.assertFalse(res.get("isError", False), res)
+            obj = json.loads(res["content"][0]["text"])
+            self.assertEqual(obj.get("matched"), 1, obj)
+            return obj
+
+        _cancel_research_queue()
+        _set_technologies_researched(["automation-science-pack"], True)
+        _set_technologies_researched(["automation"], researched=False)
+        session = self._shared
+        try:
+            session.initialize()
+
+            # Researched row: unlocks + successors present; single-level and
+            # recipe-only techs omit the other sparse keys.
+            _set_technologies_researched(["automation"], researched=True)
+            obj = _read_tech("automation", ["researched"])
+            row = obj["technologies"][0]
+            unlocks = row.get("unlocks_recipes") or []
+            self.assertIn("assembling-machine-1", unlocks)
+            self.assertEqual(unlocks, sorted(unlocks))
+            successors = row.get("successors") or []
+            self.assertIn("automation-2", successors)
+            self.assertEqual(successors, sorted(successors))
+            self.assertNotIn("other_effects", row)
+            self.assertNotIn("level", row)
+            self.assertNotIn("max_level", row)
+            self.assertNotIn("infinite", row)
+
+            # Queued row: same sparse fields; research_progress regression.
+            _set_technologies_researched(["automation"], researched=False)
+            queued = session.request(
+                "tools/call",
+                {"name": "set_research", "arguments": {"name": "automation"}},
+            )["result"]
+            self.assertFalse(queued.get("isError", False), queued)
+            obj = _read_tech("automation", ["queued"])
+            row = obj["technologies"][0]
+            self.assertTrue(row.get("queued"))
+            unlocks = row.get("unlocks_recipes") or []
+            self.assertIn("assembling-machine-1", unlocks)
+            self.assertIn("automation-2", row.get("successors") or [])
+            progress = obj.get("research_progress")
+            self.assertIsInstance(progress, (int, float))
+            self.assertGreaterEqual(progress, 0.0)
+            self.assertLessEqual(progress, 1.0)
+
+            # Infinite tech: live 0xffffffff sentinel → infinite=true, no
+            # max_level; other_effects carries the bonus modifier.
+            obj = _read_tech("health", ["researched", "available", "locked"])
+            row = obj["technologies"][0]
+            self.assertTrue(row.get("infinite"))
+            self.assertIsInstance(row.get("level"), int)
+            self.assertNotIn("max_level", row)
+            effects = row.get("other_effects") or []
+            self.assertEqual(len(effects), 1)
+            self.assertEqual(effects[0].get("type"), "character-health-bonus")
+            self.assertIsInstance(effects[0].get("modifier"), (int, float))
+
+            # Finite multi-level tech: max_level + level, no infinite;
+            # other_effects carries the braking-force bonus.
+            obj = _read_tech(
+                "braking-force-2", ["researched", "available", "locked"]
+            )
+            row = obj["technologies"][0]
+            self.assertEqual(row.get("max_level"), 2)
+            self.assertIsInstance(row.get("level"), int)
+            self.assertNotIn("infinite", row)
+            effects = row.get("other_effects") or []
+            self.assertEqual(len(effects), 1)
+            self.assertEqual(
+                effects[0].get("type"), "train-braking-force-bonus"
+            )
+            self.assertIsInstance(effects[0].get("modifier"), (int, float))
+            print("[live] get_research effects/successors/levels ok")
+        finally:
+            try:
+                _cancel_research_queue()
+                _set_technologies_researched(["automation"], researched=False)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] research teardown warn: {exc}")
+            session.close()
+
+    def test_get_research_path_to_and_filters(self) -> None:
+        """path_to planner + search/unlocks/available_packs/limit (#781).
+
+        (a) path_to="logistic-science-pack": topologically valid
+        missing_prerequisites (every unresearched prereq before its
+        dependent), summed total_science_cost matching per-row recompute,
+        blocking_triggers matching the missing rows' research_trigger set.
+        (b) unlocks="assembling-machine-1" returns automation.
+        (c) search matches case-insensitively (tech name + recipe name).
+        (d) available_packs keeps only subset-cost techs; bad arrays reject.
+        (e) limit caps; omitted limit + locked → default cap 50 + truncated.
+        """
+
+        def _cancel_queue() -> None:
+            lua = (
+                "local f=game.forces['player'];"
+                "if f then f.research_queue={};"
+                " f.cancel_current_research() end;"
+                "rcon.print('ok')"
+            )
+            out = _rcon_exec(f"/silent-command {lua}")
+            assert "ok" in out, f"cancel research failed: {out!r}"
+
+        def _call(session: McpSession, args: dict) -> dict:
+            res = session.request("tools/call", {"name": "get_research",
+                                                 "arguments": args})["result"]
+            self.assertFalse(res.get("isError", False), res)
+            return json.loads(res["content"][0]["text"])
+
+        def _read_row(session: McpSession, name: str) -> dict:
+            obj = _call(
+                session,
+                {
+                    "name": name,
+                    "filter": ["current", "queued", "locked",
+                               "researched", "available"],
+                },
+            )
+            self.assertEqual(obj.get("matched"), 1, obj)
+            return obj["technologies"][0]
+
+        ALL_FILTERS = ["current", "queued", "locked", "researched",
+                       "available"]
+        _cancel_queue()
+        _set_technologies_researched(["logistic-science-pack"],
+                                     researched=False)
+        session = self._shared
+        try:
+            session.initialize()
+
+            # (a) path_to planner: topological order + totals + triggers.
+            obj = _call(session, {"path_to": "logistic-science-pack"})
+            self.assertEqual(obj.get("path_to"), "logistic-science-pack")
+            self.assertFalse(obj.get("already_researched"))
+            missing = obj.get("missing_prerequisites") or []
+            self.assertGreater(len(missing), 0, obj)
+            self.assertEqual(obj.get("missing_count"), len(missing))
+            names = [row.get("name") for row in missing]
+            index = {n: i for i, n in enumerate(names)}
+            self.assertEqual(len(index), len(names), "duplicate rows")
+            # Every row carries available + science_cost.
+            for row in missing:
+                self.assertIsInstance(row.get("available"), bool)
+                self.assertIsInstance(row.get("science_cost"), dict)
+            # Topological validity + totals recompute from product rows.
+            totals: dict[str, float] = {}
+            expected_triggers: list[str] = []
+            for row in missing:
+                tname = row["name"]
+                trow = _read_row(session, tname)
+                self.assertFalse(trow.get("researched"), tname)
+                if "research_trigger" in trow:
+                    expected_triggers.append(tname)
+                for ing in (row.get("science_cost") or {}).get(
+                    "ingredients"
+                ) or []:
+                    count = (row.get("science_cost") or {}).get("count") or 0
+                    totals[ing["name"]] = (
+                        totals.get(ing["name"], 0) + ing["amount"] * count
+                    )
+                for pname in trow.get("prerequisites") or []:
+                    if pname in index:
+                        self.assertLess(
+                            index[pname], index[tname],
+                            f"{pname} must precede {tname}",
+                        )
+                    else:
+                        # Not missing → must already be researched.
+                        prow = _read_row(session, pname)
+                        self.assertTrue(prow.get("researched"), pname)
+            got_totals = obj.get("total_science_cost") or {}
+            self.assertGreater(len(got_totals), 0, obj)
+            for pack, amount in got_totals.items():
+                self.assertGreater(amount, 0, pack)
+                self.assertIn(pack, totals, pack)
+                self.assertAlmostEqual(amount, totals[pack], places=3)
+            for pack in totals:
+                self.assertIn(pack, got_totals, pack)
+            # blocking_triggers: exactly the missing trigger techs, in order.
+            triggers = obj.get("blocking_triggers") or []
+            self.assertIsInstance(triggers, list)
+            self.assertEqual(
+                [t.get("name") for t in triggers], expected_triggers
+            )
+            for t in triggers:
+                self.assertIsInstance(t.get("available"), bool)
+                self.assertIsInstance(t.get("research_trigger"), dict)
+
+            # already_researched target: empty plan.
+            _set_technologies_researched(["logistic-science-pack"], True)
+            obj = _call(session, {"path_to": "logistic-science-pack"})
+            self.assertTrue(obj.get("already_researched"))
+            self.assertEqual(obj.get("missing_count"), 0)
+            self.assertEqual(obj.get("missing_prerequisites"), [])
+            _set_technologies_researched(["logistic-science-pack"],
+                                         researched=False)
+
+            # Error cases: unknown tech; path_to + name exclusivity.
+            unknown = session.request(
+                "tools/call",
+                {"name": "get_research",
+                 "arguments": {"path_to": "not-a-real-tech-xyz"}},
+            )["result"]
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"],
+                             "unknown technology")
+            both = session.request(
+                "tools/call",
+                {"name": "get_research",
+                 "arguments": {"path_to": "automation",
+                               "name": "automation"}},
+            )["result"]
+            self.assertTrue(both.get("isError", False), both)
+            self.assertEqual(both["content"][0]["text"], "bad arguments")
+
+            # (b) unlocks: exact recipe name → automation.
+            obj = _call(session, {"unlocks": "assembling-machine-1"})
+            rows = obj.get("technologies") or []
+            self.assertGreaterEqual(len(rows), 1, obj)
+            self.assertIn(
+                "automation", [r.get("name") for r in rows]
+            )
+
+            # (c) search: case-insensitive tech-name + recipe-name match.
+            obj = _call(session, {"search": "SCIENCE"})
+            names = [r.get("name") for r in obj.get("technologies") or []]
+            self.assertIn("automation-science-pack", names)
+            obj = _call(session, {"search": "assembling-machine"})
+            names = [r.get("name") for r in obj.get("technologies") or []]
+            self.assertIn("automation", names)
+
+            # (d) available_packs: subset-cost filter + bad-array rejects.
+            packs = ["automation-science-pack"]
+            filtered = _call(
+                session, {"filter": ALL_FILTERS, "available_packs": packs}
+            )
+            allowed = set(packs)
+            for row in filtered.get("technologies") or []:
+                for ing in (row.get("science_cost") or {}).get(
+                    "ingredients"
+                ) or []:
+                    self.assertIn(ing["name"], allowed, row.get("name"))
+            unfiltered = _call(
+                session, {"filter": ALL_FILTERS, "limit": 200}
+            )
+            filtered_names = {
+                r.get("name") for r in filtered.get("technologies") or []
+            }
+            for row in unfiltered.get("technologies") or []:
+                outside = any(
+                    ing["name"] not in allowed
+                    for ing in (row.get("science_cost") or {}).get(
+                        "ingredients"
+                    ) or []
+                )
+                if outside:
+                    self.assertNotIn(row.get("name"), filtered_names)
+            for bad_args in ({"available_packs": []},
+                             {"available_packs": [""]}):
+                bad = session.request(
+                    "tools/call",
+                    {"name": "get_research", "arguments": bad_args},
+                )["result"]
+                self.assertTrue(bad.get("isError", False), bad_args)
+                self.assertEqual(bad["content"][0]["text"], "bad arguments")
+
+            # (e) limit: explicit cap + default locked cap with truncated.
+            obj = _call(session, {"filter": "locked", "limit": 5})
+            self.assertLessEqual(len(obj.get("technologies") or []), 5)
+            obj = _call(session, {"filter": "locked"})
+            techs = obj.get("technologies") or []
+            self.assertLessEqual(len(techs), 50)
+            if obj.get("truncated"):
+                self.assertEqual(len(techs), 50)
+                self.assertGreater(obj.get("matched"), 50)
+            else:
+                self.assertEqual(obj.get("matched"), len(techs))
+            for bad_limit in ({"filter": "locked", "limit": 0},
+                              {"filter": "locked", "limit": 201}):
+                bad = session.request(
+                    "tools/call",
+                    {"name": "get_research", "arguments": bad_limit},
+                )["result"]
+                self.assertTrue(bad.get("isError", False), bad_limit)
+
+            print("[live] get_research path_to + filters ok")
+        finally:
+            try:
+                _cancel_queue()
+                _set_technologies_researched(["logistic-science-pack"],
+                                             researched=False)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] research teardown warn: {exc}")
+            session.close()
+
+    def test_set_recipe_assembler_and_furnace_reject(self) -> None:
+        """Assembling-machine set/clear; furnace → not assembling-machine (#253).
+
+        Seed-agnostic fixture (#767; disposable world contract #284/#288).
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Test-only give: assembler item (play path crafts after Automation).
+            self.assertGreater(_insert_main_items("assembling-machine-1", 1), 0)
+            self.assertGreater(_insert_main_items("stone-furnace", 1), 0)
+            _set_recipe_enabled("iron-gear-wheel", True)
+
+            assembler_pos = None
+            furnace_pos = None
+            for ox, oy in ((4, 0), (5, 0), (4, 1), (-4, 0), (0, 4), (6, 0)):
+                if assembler_pos is None:
+                    # Stand west of 3×3 footprint so place is not blocked by character.
+                    session.request(
+                        "tools/call",
+                        {
+                            "name": "move",
+                            "arguments": {"x": ox - 3.0, "y": oy},
+                        },
+                    )
+                    for _ in range(16):
+                        time.sleep(_poll(0.3))
+                        state = session.request(
+                            "tools/call", {"name": "get_state", "arguments": {}}
+                        )
+                        agent = (
+                            json.loads(state["result"]["content"][0]["text"]).get("agent")
+                            or {}
+                        )
+                        if not agent.get("moving"):
+                            break
+                    place_a = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {
+                                "name": "assembling-machine-1",
+                                "x": ox,
+                                "y": oy,
+                            },
+                        },
+                    )["result"]
+                    if not place_a.get("isError", False):
+                        obj = json.loads(place_a["content"][0]["text"])
+                        assembler_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(
+                            ("assembling-machine-1", assembler_pos[0], assembler_pos[1])
+                        )
+                if furnace_pos is None:
+                    place_f = session.request(
+                        "tools/call",
+                        {
+                            "name": "place",
+                            "arguments": {
+                                "name": "stone-furnace",
+                                "x": ox + 6,
+                                "y": oy,
+                            },
+                        },
+                    )["result"]
+                    if not place_f.get("isError", False):
+                        obj = json.loads(place_f["content"][0]["text"])
+                        furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                        placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
+                if assembler_pos and furnace_pos:
+                    break
+
+            if assembler_pos is None:
+                self.skipTest("could not place assembling-machine-1 (map-tolerant)")
+            if furnace_pos is None:
+                self.skipTest("could not place stone-furnace (map-tolerant)")
+
+            ax, ay = assembler_pos
+            fx, fy = furnace_pos
+
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": ax - 3.0, "y": ay}},
+            )
+            for _ in range(16):
+                time.sleep(_poll(0.3))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            set_ok = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "iron-gear-wheel",
+                    },
+                },
+            )["result"]
+            self.assertFalse(set_ok.get("isError", False), set_ok)
+            set_obj = json.loads(set_ok["content"][0]["text"])
+            self.assertEqual(set_obj.get("recipe"), "iron-gear-wheel")
+            self.assertEqual(set_obj.get("name"), "assembling-machine-1")
+
+            clear_ok = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "",
+                    },
+                },
+            )["result"]
+            self.assertFalse(clear_ok.get("isError", False), clear_ok)
+            clear_obj = json.loads(clear_ok["content"][0]["text"])
+            self.assertIsNone(clear_obj.get("recipe"))
+
+            # After clear, observe status can show no_recipe (map-tolerant if omitted).
+            # An unpowered assembler reports no_power first — both are honest
+            # post-clear statuses without power infrastructure near spawn (#767).
+            obs = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "radius": 4,
+                        "name": "assembling-machine-1",
+                        "limit": 10,
+                    },
+                },
+            )["result"]
+            self.assertFalse(obs.get("isError", False), obs)
+            entities = json.loads(obs["content"][0]["text"]).get("entities") or []
+            if entities:
+                status = entities[0].get("status")
+                if status is not None:
+                    self.assertIn(status, ("no_recipe", "no_power"), status)
+
+            unknown = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "not-a-real-recipe-xyz",
+                    },
+                },
+            )["result"]
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"], "unknown recipe")
+
+            # Locked recipe: disable then attempt set (no cheat-enable on play path).
+            _set_recipe_enabled("iron-stick", False)
+            locked = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "iron-stick",
+                    },
+                },
+            )["result"]
+            self.assertTrue(locked.get("isError", False), locked)
+            self.assertEqual(locked["content"][0]["text"], "recipe locked")
+
+            # Category mismatch (smelting) → cannot set recipe.
+            _set_recipe_enabled("iron-plate", True)
+            cannot = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": ax,
+                        "y": ay,
+                        "name": "assembling-machine-1",
+                        "recipe": "iron-plate",
+                    },
+                },
+            )["result"]
+            self.assertTrue(cannot.get("isError", False), cannot)
+            self.assertEqual(cannot["content"][0]["text"], "cannot set recipe")
+
+            # Walk beside the furnace (not onto its center — the agent cannot
+            # stand on the footprint and a goal-on-entity move can be
+            # sync-rejected, leaving the agent out of range, #767).
+            moved = False
+            agent: dict = {}
+            for dx, dy in ((2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0)):
+                session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": fx + dx, "y": fy + dy}},
+                )
+                for _ in range(16):
+                    time.sleep(_poll(0.3))
+                    state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                    agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                    if not agent.get("moving"):
+                        break
+                cur = agent.get("position") or {}
+                if (
+                    abs(float(cur.get("x", fx)) - fx) <= 3.0
+                    and abs(float(cur.get("y", fy)) - fy) <= 3.0
+                ):
+                    moved = True
+                    break
+            self.assertTrue(moved, "could not walk beside the furnace fixture")
+
+            furnace_reject = session.request(
+                "tools/call",
+                {
+                    "name": "set_recipe",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "recipe": "iron-plate",
+                    },
+                },
+            )["result"]
+            self.assertTrue(furnace_reject.get("isError", False), furnace_reject)
+            self.assertEqual(
+                furnace_reject["content"][0]["text"], "not assembling-machine"
+            )
+
+            print(
+                f"[live] set_recipe assembler={assembler_pos} furnace={furnace_pos} ok"
+            )
+        finally:
+            try:
+                _set_recipe_enabled("iron-gear-wheel", True)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] recipe enable teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_get_item_catalog(self) -> None:
+        """Live get_item: craft cost, place_cost, locked unlock_path, unknown item (#258/#271)."""
+        session = self._shared
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            gear = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "iron-gear-wheel"}},
+            )["result"]
+            self.assertFalse(gear.get("isError", False), gear)
+            gear_obj = json.loads(gear["content"][0]["text"])
+            self.assertEqual(gear_obj.get("matched"), 1)
+            gear_row = (gear_obj.get("items") or [None])[0]
+            self.assertIsInstance(gear_row, dict)
+            self.assertEqual(gear_row.get("name"), "iron-gear-wheel")
+            recipes = gear_row.get("recipes") or []
+            self.assertGreaterEqual(len(recipes), 1)
+            self.assertTrue(
+                any(
+                    any(
+                        ing.get("name") == "iron-plate" and int(ing.get("amount") or 0) >= 1
+                        for ing in (rec.get("ingredients") or [])
+                        if isinstance(ing, dict)
+                    )
+                    for rec in recipes
+                    if isinstance(rec, dict)
+                ),
+                recipes,
+            )
+            for rec in recipes:
+                if isinstance(rec, dict):
+                    cat = rec.get("category")
+                    self.assertIsInstance(cat, str, rec)
+                    self.assertTrue(cat, rec)
+            self.assertTrue(gear_row.get("hand_craftable") or gear_row.get("unlocked"))
+            self.assertEqual(gear_row.get("type"), "item")
+
+            placeable = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "stone-furnace"}},
+            )["result"]
+            self.assertFalse(placeable.get("isError", False), placeable)
+            place_obj = json.loads(placeable["content"][0]["text"])
+            place_row = (place_obj.get("items") or [None])[0]
+            self.assertIsInstance(place_row, dict)
+            self.assertEqual(place_row.get("type"), "item")
+            self.assertEqual(place_row.get("place_result"), "stone-furnace")
+            self.assertEqual(place_row.get("place_result_type"), "furnace")
+            cost = place_row.get("place_cost") or {}
+            self.assertEqual(cost.get("name"), "stone-furnace")
+            self.assertGreaterEqual(int(cost.get("amount") or 0), 1)
+
+            # Filter spot-checks (#271): placeable rows have place_result; gear is hand-craftable.
+            placeable_list = session.request(
+                "tools/call",
+                {
+                    "name": "get_item",
+                    "arguments": {"filter": "placeable", "prefix": "stone-", "limit": 20},
+                },
+            )["result"]
+            self.assertFalse(placeable_list.get("isError", False), placeable_list)
+            placeable_obj = json.loads(placeable_list["content"][0]["text"])
+            placeable_items = placeable_obj.get("items") or []
+            self.assertGreaterEqual(len(placeable_items), 1, placeable_obj)
+            for row in placeable_items:
+                if isinstance(row, dict):
+                    self.assertIsNotNone(row.get("place_result"), row)
+
+            hand = session.request(
+                "tools/call",
+                {
+                    "name": "get_item",
+                    "arguments": {"filter": "hand-craftable", "prefix": "iron-gear"},
+                },
+            )["result"]
+            self.assertFalse(hand.get("isError", False), hand)
+            hand_obj = json.loads(hand["content"][0]["text"])
+            hand_names = {
+                row.get("name")
+                for row in (hand_obj.get("items") or [])
+                if isinstance(row, dict)
+            }
+            self.assertIn("iron-gear-wheel", hand_names, hand_obj)
+
+            by_type = session.request(
+                "tools/call",
+                {
+                    "name": "get_item",
+                    # 2.1 reclassified 1.1 "tool" items (gun/ammo/armor split);
+                    # no prototype carries type "tool" anymore — filter on a
+                    # type that still exists (#767).
+                    "arguments": {"type": "gun", "limit": 20},
+                },
+            )["result"]
+            self.assertFalse(by_type.get("isError", False), by_type)
+            by_type_obj = json.loads(by_type["content"][0]["text"])
+            by_type_items = by_type_obj.get("items") or []
+            self.assertGreaterEqual(len(by_type_items), 1, by_type_obj)
+            for row in by_type_items:
+                if isinstance(row, dict):
+                    self.assertEqual(row.get("type"), "gun", row)
+
+            # Early locked recipe item: assembler-1 needs automation tech unlock.
+            locked = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "assembling-machine-1"}},
+            )["result"]
+            self.assertFalse(locked.get("isError", False), locked)
+            locked_obj = json.loads(locked["content"][0]["text"])
+            locked_row = (locked_obj.get("items") or [None])[0]
+            self.assertIsInstance(locked_row, dict)
+            # Map-tolerant: either locked now, or already unlocked in this save.
+            if locked_row.get("locked"):
+                paths = []
+                for rec in locked_row.get("recipes") or []:
+                    if isinstance(rec, dict):
+                        paths.extend(rec.get("unlock_path") or [])
+                self.assertTrue(paths, locked_row)
+
+            unknown = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "not-a-real-item-xyz"}},
+            )["result"]
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"], "unknown item")
+
+            bad = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {}},
+            )["result"]
+            self.assertTrue(bad.get("isError", False), bad)
+            self.assertEqual(bad["content"][0]["text"], "bad arguments")
+
+            # Pre-place orientation (#546): fluids / inserter / belt.
+            for iname, expect_key in (
+                ("steam-engine", "fluid_ports_by_direction"),
+                ("boiler", "fluid_ports_by_direction"),
+                ("burner-inserter", "inserter"),
+                ("transport-belt", "belt"),
+                ("small-electric-pole", "electric_pole"),
+            ):
+                ori_res = session.request(
+                    "tools/call",
+                    {"name": "get_item", "arguments": {"name": iname}},
+                )["result"]
+                self.assertFalse(ori_res.get("isError", False), (iname, ori_res))
+                ori_row = (json.loads(ori_res["content"][0]["text"]).get("items") or [None])[0]
+                self.assertIsInstance(ori_row, dict, iname)
+                orientation = ori_row.get("orientation")
+                self.assertIsInstance(orientation, dict, ori_row)
+                self.assertEqual(orientation.get("reference_direction"), "north")
+                self.assertIs(orientation.get("reference_mirroring"), False)
+                self.assertIn(expect_key, orientation, orientation)
+                if expect_key == "fluid_ports_by_direction":
+                    by_dir = orientation["fluid_ports_by_direction"]
+                    self.assertIsInstance(by_dir, dict, by_dir)
+                    for cardinal in ("north", "east", "south", "west"):
+                        self.assertIn(cardinal, by_dir, by_dir)
+                        self.assertIsInstance(by_dir[cardinal], list, by_dir)
+                        self.assertGreaterEqual(len(by_dir[cardinal]), 1, (iname, cardinal))
+                elif expect_key == "inserter":
+                    ins = orientation["inserter"]
+                    self.assertIsInstance(ins.get("pickup"), dict, ins)
+                    self.assertIsInstance(ins.get("drop"), dict, ins)
+                elif expect_key == "belt":
+                    self.assertEqual(
+                        orientation["belt"].get("items_move"), "place_direction", orientation
+                    )
+                elif expect_key == "electric_pole":
+                    pole = orientation["electric_pole"]
+                    self.assertIsInstance(pole.get("supply_area_distance"), (int, float), pole)
+                    self.assertIsInstance(pole.get("supply_area_span"), (int, float), pole)
+                    self.assertAlmostEqual(
+                        float(pole["supply_area_span"]),
+                        float(pole["supply_area_distance"]) * 2,
+                        places=5,
+                    )
+                    self.assertIsInstance(pole.get("maximum_wire_distance"), (int, float), pole)
+                    self.assertGreater(float(pole["maximum_wire_distance"]), 0, pole)
+                    self.assertEqual(
+                        pole.get("wire_connects_within"),
+                        "min_maximum_wire_distance",
+                        pole,
+                    )
+                    self.assertNotIn("wire_reach", pole)
+                    self.assertNotIn("max_wire_distance", pole)
+
+            # Non-orientable placeable omits orientation (or lacks fluid/inserter/belt).
+            furnace_res = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "stone-furnace"}},
+            )["result"]
+            self.assertFalse(furnace_res.get("isError", False), furnace_res)
+            furnace_row = (json.loads(furnace_res["content"][0]["text"]).get("items") or [None])[0]
+            furnace_ori = (furnace_row or {}).get("orientation")
+            if isinstance(furnace_ori, dict):
+                self.assertNotIn("fluid_ports_by_direction", furnace_ori)
+                self.assertNotIn("inserter", furnace_ori)
+                self.assertNotIn("belt", furnace_ori)
+
+            # Placeable boxes: collision_box / selection_box with left_top / right_bottom.
+            for box_name in ("stone-furnace", "assembling-machine-1", "transport-belt"):
+                box_res = session.request(
+                    "tools/call",
+                    {"name": "get_item", "arguments": {"name": box_name}},
+                )["result"]
+                self.assertFalse(box_res.get("isError", False), (box_name, box_res))
+                box_row = (json.loads(box_res["content"][0]["text"]).get("items") or [None])[0]
+                self.assertIsInstance(box_row, dict, box_name)
+                for key in ("collision_box", "selection_box"):
+                    box = box_row.get(key)
+                    self.assertIsInstance(box, dict, (box_name, key, box_row))
+                    for corner in ("left_top", "right_bottom"):
+                        pt = box.get(corner)
+                        self.assertIsInstance(pt, dict, (box_name, key, corner))
+                        self.assertIsInstance(pt.get("x"), (int, float), pt)
+                        self.assertIsInstance(pt.get("y"), (int, float), pt)
+                    self.assertLess(box["left_top"]["x"], box["right_bottom"]["x"], box)
+                    self.assertLess(box["left_top"]["y"], box["right_bottom"]["y"], box)
+
+            # Fuel energy (#670): wood/coal compare; non-fuel omits; filter=fuel.
+            wood_res = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "wood"}},
+            )["result"]
+            self.assertFalse(wood_res.get("isError", False), wood_res)
+            wood_row = (json.loads(wood_res["content"][0]["text"]).get("items") or [None])[0]
+            self.assertIsInstance(wood_row, dict)
+            wood_fuel = wood_row.get("fuel")
+            self.assertIsInstance(wood_fuel, dict, wood_row)
+            self.assertIn("value_j", wood_fuel)
+            self.assertIn("value_mj", wood_fuel)
+            self.assertGreater(float(wood_fuel["value_j"]), 0)
+            self.assertAlmostEqual(
+                float(wood_fuel["value_mj"]),
+                float(wood_fuel["value_j"]) / 1e6,
+                places=5,
+            )
+
+            coal_res = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "coal"}},
+            )["result"]
+            self.assertFalse(coal_res.get("isError", False), coal_res)
+            coal_row = (json.loads(coal_res["content"][0]["text"]).get("items") or [None])[0]
+            self.assertIsInstance(coal_row, dict)
+            coal_fuel = coal_row.get("fuel")
+            self.assertIsInstance(coal_fuel, dict, coal_row)
+            self.assertGreaterEqual(
+                float(coal_fuel["value_mj"]),
+                float(wood_fuel["value_mj"]),
+                (coal_fuel, wood_fuel),
+            )
+            # Vanilla golden pair when present.
+            if abs(float(wood_fuel["value_mj"]) - 2.0) < 1e-6:
+                self.assertAlmostEqual(float(coal_fuel["value_mj"]), 4.0, places=5)
+
+            plate_res = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"name": "iron-plate"}},
+            )["result"]
+            self.assertFalse(plate_res.get("isError", False), plate_res)
+            plate_row = (json.loads(plate_res["content"][0]["text"]).get("items") or [None])[0]
+            self.assertIsInstance(plate_row, dict)
+            self.assertNotIn("fuel", plate_row)
+
+            fuel_list = session.request(
+                "tools/call",
+                {
+                    "name": "get_item",
+                    "arguments": {"filter": "fuel", "limit": 20},
+                },
+            )["result"]
+            self.assertFalse(fuel_list.get("isError", False), fuel_list)
+            fuel_obj = json.loads(fuel_list["content"][0]["text"])
+            fuel_items = fuel_obj.get("items") or []
+            self.assertGreaterEqual(len(fuel_items), 1, fuel_obj)
+            for row in fuel_items:
+                if isinstance(row, dict):
+                    self.assertIsInstance(row.get("fuel"), dict, row)
+                    self.assertIn("value_mj", row["fuel"])
+
+            bad_fuel_filter = session.request(
+                "tools/call",
+                {"name": "get_item", "arguments": {"filter": "not-a-filter"}},
+            )["result"]
+            self.assertTrue(bad_fuel_filter.get("isError", False), bad_fuel_filter)
+            self.assertEqual(bad_fuel_filter["content"][0]["text"], "bad arguments")
+
+            print("[live] get_item catalog ok")
+        finally:
+            session.close()
+
+    def test_get_item_throughput_module_stats(self) -> None:
+        """#728: recipes[].energy + machine_stats / module — exact live units.
+
+        Unit-conversion gates (plan: live adjudicates the constants):
+        craft seconds = energy; watts = engine energy/tick * 60;
+        belt items/sec = belt_speed * 480.
+        """
+        session = self._shared
+        try:
+            session.initialize()
+
+            def row_for(name: str) -> dict:
+                res = session.request(
+                    "tools/call",
+                    {"name": "get_item", "arguments": {"name": name}},
+                )["result"]
+                self.assertFalse(res.get("isError", False), (name, res))
+                rows = json.loads(res["content"][0]["text"]).get("items") or []
+                self.assertEqual(len(rows), 1, name)
+                return rows[0]
+
+            def recipe_named(row: dict, rname: str) -> dict:
+                for rec in row.get("recipes") or []:
+                    if isinstance(rec, dict) and rec.get("name") == rname:
+                        return rec
+                self.fail(f"recipe {rname} missing from {row.get('name')}")
+
+            # (a) exact craft seconds at speed 1 — even while the recipe is
+            # locked (fresh world: no research done).
+            red = recipe_named(
+                row_for("automation-science-pack"), "automation-science-pack"
+            )
+            self.assertEqual(float(red.get("energy")), 5.0, red)
+            green = recipe_named(
+                row_for("logistic-science-pack"), "logistic-science-pack"
+            )
+            self.assertEqual(float(green.get("energy")), 6.0, green)
+
+            # (b) machine stats: crafting speed + watts (energy/tick * 60).
+            asm = row_for("assembling-machine-1")
+            asm_stats = asm.get("machine_stats")
+            self.assertIsInstance(asm_stats, dict, asm)
+            self.assertEqual(float(asm_stats.get("crafting_speed")), 0.5, asm_stats)
+            self.assertEqual(
+                float(asm_stats.get("max_energy_usage_w")), 75000.0, asm_stats
+            )
+            self.assertIn(
+                "crafting", asm_stats.get("crafting_categories") or [], asm_stats
+            )
+            furnace = row_for("stone-furnace")
+            furn_stats = furnace.get("machine_stats")
+            self.assertIsInstance(furn_stats, dict, furnace)
+            self.assertEqual(float(furn_stats.get("crafting_speed")), 1.0, furn_stats)
+            boiler = row_for("boiler")
+            boiler_stats = boiler.get("machine_stats")
+            self.assertIsInstance(boiler_stats, dict, boiler)
+            self.assertEqual(
+                float(boiler_stats.get("max_energy_usage_w")), 1800000.0, boiler_stats
+            )
+            steam = row_for("steam-engine")
+            steam_stats = steam.get("machine_stats")
+            self.assertIsInstance(steam_stats, dict, steam)
+            self.assertEqual(
+                float(steam_stats.get("max_energy_production_w")), 900000.0, steam_stats
+            )
+
+            # (c) mining drill: mining_speed + module_slots + resource cats.
+            drill = row_for("electric-mining-drill")
+            drill_stats = drill.get("machine_stats")
+            self.assertIsInstance(drill_stats, dict, drill)
+            self.assertEqual(float(drill_stats.get("mining_speed")), 0.5, drill_stats)
+            self.assertEqual(int(drill_stats.get("module_slots")), 3, drill_stats)
+            self.assertTrue(drill_stats.get("resource_categories"), drill_stats)
+
+            # (d) belt: items/sec = belt_speed * 480 (yellow 0.03125 -> 15/s).
+            belt = row_for("transport-belt")
+            belt_stats = belt.get("machine_stats")
+            self.assertIsInstance(belt_stats, dict, belt)
+            self.assertEqual(
+                float(belt_stats.get("belt_items_per_sec")), 15.0, belt_stats
+            )
+            self.assertAlmostEqual(
+                float(belt_stats.get("belt_speed")), 0.03125, places=6
+            )
+
+            # (d2) pipe-to-ground: underground reach WITHOUT belt_speed
+            # (independent max_underground_distance section — #790 review).
+            pipe = row_for("pipe-to-ground")
+            pipe_stats = pipe.get("machine_stats")
+            self.assertIsInstance(pipe_stats, dict, pipe)
+            self.assertGreater(
+                int(pipe_stats.get("max_underground_distance")), 0, pipe_stats
+            )
+            self.assertNotIn("belt_speed", pipe_stats, pipe_stats)
+
+            # (e) module item specs: effects keep non-nil numeric keys.
+            speed_mod = row_for("speed-module")
+            self.assertEqual(speed_mod.get("type"), "module", speed_mod)
+            mod = speed_mod.get("module")
+            self.assertIsInstance(mod, dict, speed_mod)
+            effects = mod.get("effects") or {}
+            self.assertGreater(float(effects.get("speed")), 0.0, mod)
+
+            # (f) non-machines omit both sparse fields (back-compat).
+            for plain in ("iron-plate", "wooden-chest"):
+                row = row_for(plain)
+                self.assertNotIn("machine_stats", row, plain)
+                self.assertNotIn("module", row, plain)
+
+            print("[live] get_item throughput/module stats ok")
+        finally:
+            session.close()

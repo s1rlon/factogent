@@ -1,0 +1,1610 @@
+#!/usr/bin/env python3
+"""Live RCON tests: building domain (#832 split).
+
+place/rotate/flip, belt contents, port targets, pickup. Pure move from the ``factorio-mcp/test_live.py``
+monolith: assertions and fixtures unchanged; shared fixtures +
+``LiveTestCase`` live in ``live_tests/support.py``. Run standalone:
+``cd factorio-mcp && FACTOGENT_LIVE=1 python3 -m unittest live_tests.test_live_building``.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+import unittest
+
+from live_tests.support import (
+    LiveTestCase, _count_named_nearby, _destroy_nearby, _fixture_belt_line_items,
+    _fixture_item_on_ground, _force_recreate_agent_character, _insert_main_items,
+    _nearest_placeable_ore, _poll, _rcon_exec, _rcon_main_item_counts,
+    _teleport_agent_to_spawn,
+)
+
+
+@unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
+class TestBuilding(LiveTestCase):
+    def test_place_requires_items(self) -> None:
+        """place of a non-starter entity fails missing items (no free-place; #102)."""
+        session = self._shared
+        try:
+            session.initialize()
+            # transport-belt is not in freeplay starters — proves item-cost place.
+            # Checked before build_distance, so far coords still yield missing items.
+            place_result = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "transport-belt", "x": 100, "y": 100},
+                },
+            )
+            pr = place_result["result"]
+            self.assertTrue(pr.get("isError", False), f"expected missing items: {pr}")
+            self.assertEqual(pr["content"][0]["text"], "missing items")
+        finally:
+            session.close()
+
+    def test_place_far_tile_out_of_range(self) -> None:
+        """place beyond build_distance → out of range with no item spend (#198)."""
+        session = self._shared
+        try:
+            session.initialize()
+            # Ensure a body exists (place needs the agent; a prior test may
+            # have destroyed it — #225 no-auto-respawn).
+            warm = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(warm.get("isError", False), warm)
+            # ``_rcon_main_item_counts`` nests counts under "per" (#767: the
+            # old top-level read always yielded 0 → permanent skip).
+            before = _rcon_main_item_counts(["stone-furnace"])
+            furnace_before = int((before.get("per") or {}).get("stone-furnace") or 0)
+            if furnace_before < 1:
+                # Fixture: the baseline starter may have been spent by earlier
+                # craft tests in the same suite run (#767).
+                self.assertGreater(_insert_main_items("stone-furnace", 1), 0)
+                furnace_before = 1
+            place_result = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": 10000, "y": 10000},
+                },
+            )["result"]
+            self.assertTrue(place_result.get("isError", False), place_result)
+            self.assertEqual(place_result["content"][0]["text"], "out of range")
+            after = _rcon_main_item_counts(["stone-furnace"])
+            self.assertEqual(int((after.get("per") or {}).get("stone-furnace") or 0), furnace_before)
+            print("[live] place far tile out of range (no spend)")
+        finally:
+            session.close()
+
+    def test_place_direction_cardinals(self) -> None:
+        """place.direction string names orient a drill on all four cardinals (#197)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            # Order-independent start: teleport home so the fixed spawn-offset
+            # placements below are in reach regardless of earlier tests
+            # (#767: far-out agents made these skip "out of range").
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # Unknown / numeric directions must fail before placement.
+            bad = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "burner-mining-drill",
+                        "x": 50,
+                        "y": 50,
+                        "direction": "not-a-direction",
+                    },
+                },
+            )["result"]
+            self.assertTrue(bad.get("isError", False), bad)
+            self.assertEqual(bad["content"][0]["text"], "bad arguments")
+
+            bad_num = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "burner-mining-drill",
+                        "x": 50,
+                        "y": 50,
+                        "direction": 8,
+                    },
+                },
+            )["result"]
+            self.assertTrue(bad_num.get("isError", False), bad_num)
+            self.assertEqual(bad_num["content"][0]["text"], "bad arguments")
+
+            # Four drills for four cardinals (test fixture; starters only grant one).
+            self.assertGreaterEqual(_insert_main_items("burner-mining-drill", 4), 4)
+
+            expected = {
+                "north": 0,
+                "east": 4,
+                "south": 8,
+                "west": 12,
+            }
+            oriented: dict[str, bool] = {}
+            # 2.1 ``require_resources_to_place``: a drill only hand-places where
+            # its mining area touches ore — discover an ore tile and rotate all
+            # four directions on it (destroy between rotations) instead of
+            # fixed spawn-relative offsets that need ore on every seed (#767).
+            ore_tile = _nearest_placeable_ore()
+            self.assertIsNotNone(ore_tile, "no placeable ore within 48 of spawn")
+            ox, oy = ore_tile
+            # Walk beside the ore so the place reach succeeds.
+            for wx, wy in ((ox - 2.0, oy), (ox + 2.0, oy), (ox, oy - 2.0), (ox, oy + 2.0)):
+                walk = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": wx, "y": wy}},
+                )["result"]
+                if not walk.get("isError", False):
+                    break
+            # Ore can sit up to 48 tiles out: allow the same walk-settle budget
+            # as test_place_vacuums_ground_piles (#768 review).
+            for _ in range(40):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            for name, want in expected.items():
+                place = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": "burner-mining-drill",
+                            "x": float(ox),
+                            "y": float(oy),
+                            "direction": name,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(place.get("isError", False), place)
+                obj = json.loads(place["content"][0]["text"])
+                # Record before assertions: a mid-loop failure must not leak
+                # the drill past the finally teardown (#768 review).
+                pos0 = obj.get("position") or {}
+                px0, py0 = pos0.get("x"), pos0.get("y")
+                if px0 is not None and py0 is not None:
+                    placed.append(("burner-mining-drill", float(px0), float(py0)))
+                self.assertTrue(obj["ok"], obj)
+                self.assertEqual(obj["direction"], name)
+                px, py = obj["position"]["x"], obj["position"]["y"]
+                raw = _rcon_exec(
+                    "/silent-command "
+                    "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                    f"local ents=surf.find_entities_filtered{{name='burner-mining-drill',"
+                    f"position={{x={px},y={py}}},radius=1}};"
+                    "local d=-1;"
+                    "for _,e in pairs(ents) do if e.valid then d=e.direction break end end;"
+                    "rcon.print(tostring(d))"
+                )
+                self.assertEqual(
+                    int(raw.strip()),
+                    want,
+                    f"in-world direction for {name}: got {raw!r}, want {want}",
+                )
+                oriented[name] = True
+                # Free the tile for the next rotation (same ore, four cardinals).
+                _destroy_nearby("burner-mining-drill", px, py)
+            self.assertEqual(len(oriented), len(expected), oriented)
+            print(f"[live] place direction cardinals ok ({sorted(oriented)})")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place-direction teardown warn: {exc}")
+            session.close()
+
+    def test_rotate_flip_orientation(self) -> None:
+        """Live rotate absolute/relative + flip; silent no-op → cannot rotate (#501)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            # Order-independent start: teleport home so the fixed spawn-offset
+            # placements below are in reach regardless of earlier tests
+            # (#767: far-out agents made these skip "out of range").
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            both = session.request(
+                "tools/call",
+                {
+                    "name": "rotate",
+                    "arguments": {"x": 0, "y": 0, "direction": "east", "reverse": False},
+                },
+            )["result"]
+            self.assertTrue(both.get("isError", False), both)
+            self.assertEqual(both["content"][0]["text"], "bad arguments")
+
+            flip_both = session.request(
+                "tools/call",
+                {
+                    "name": "flip",
+                    "arguments": {"x": 0, "y": 0, "mirroring": True, "horizontal": True},
+                },
+            )["result"]
+            self.assertTrue(flip_both.get("isError", False), flip_both)
+            self.assertEqual(flip_both["content"][0]["text"], "bad arguments")
+
+            self.assertGreaterEqual(_insert_main_items("transport-belt", 1), 1)
+            ox, oy = 14.0, 14.0
+            place = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "transport-belt",
+                        "x": ox,
+                        "y": oy,
+                        "direction": "north",
+                    },
+                },
+            )["result"]
+            if place.get("isError", False):
+                self.skipTest(f"could not place transport-belt for rotate gate: {place}")
+            obj = json.loads(place["content"][0]["text"])
+            self.assertTrue(obj["ok"], obj)
+            px, py = float(obj["position"]["x"]), float(obj["position"]["y"])
+            placed.append(("transport-belt", px, py))
+
+            for want in ("east", "south", "west", "north"):
+                rot = session.request(
+                    "tools/call",
+                    {
+                        "name": "rotate",
+                        "arguments": {
+                            "x": px,
+                            "y": py,
+                            "name": "transport-belt",
+                            "direction": want,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(rot.get("isError", False), rot)
+                body = json.loads(rot["content"][0]["text"])
+                self.assertTrue(body["ok"], body)
+                self.assertEqual(body["direction"], want)
+                self.assertIn("mirroring", body)
+
+            before = session.request(
+                "tools/call",
+                {
+                    "name": "rotate",
+                    "arguments": {"x": px, "y": py, "name": "transport-belt"},
+                },
+            )["result"]
+            self.assertFalse(before.get("isError", False), before)
+            stepped = json.loads(before["content"][0]["text"])
+            self.assertTrue(stepped["ok"], stepped)
+            self.assertEqual(stepped["direction"], "east")
+
+            flip = session.request(
+                "tools/call",
+                {
+                    "name": "flip",
+                    "arguments": {
+                        "x": px,
+                        "y": py,
+                        "name": "transport-belt",
+                        "mirroring": True,
+                    },
+                },
+            )["result"]
+            if flip.get("isError", False):
+                self.assertEqual(flip["content"][0]["text"], "cannot flip")
+            else:
+                fbody = json.loads(flip["content"][0]["text"])
+                self.assertTrue(fbody["ok"], fbody)
+                self.assertIs(fbody["mirroring"], True)
+
+            # Square furnace often silently ignores direction writes.
+            self.assertGreaterEqual(_insert_main_items("stone-furnace", 1), 1)
+            fplace = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": 18.0, "y": 14.0},
+                },
+            )["result"]
+            if not fplace.get("isError", False):
+                fobj = json.loads(fplace["content"][0]["text"])
+                fx, fy = float(fobj["position"]["x"]), float(fobj["position"]["y"])
+                placed.append(("stone-furnace", fx, fy))
+                silent = session.request(
+                    "tools/call",
+                    {
+                        "name": "rotate",
+                        "arguments": {
+                            "x": fx,
+                            "y": fy,
+                            "name": "stone-furnace",
+                            "direction": "east",
+                        },
+                    },
+                )["result"]
+                if silent.get("isError", False):
+                    self.assertEqual(silent["content"][0]["text"], "cannot rotate")
+                else:
+                    # Idempotent success only if engine already reports east.
+                    sbody = json.loads(silent["content"][0]["text"])
+                    self.assertEqual(sbody.get("direction"), "east")
+
+            print(f"[live] rotate/flip belt=({px},{py}) ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_observe_belt_contents_lanes(self) -> None:
+        """#583 Option A: observe belt_contents per-lane + total from transport lines."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(12):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            self.assertGreater(_insert_main_items("transport-belt", 2), 0)
+
+            belt_pos = None
+            for ox, oy in ((6.5, 0.5), (8.5, 2.5), (-6.5, 0.5), (0.5, 6.5)):
+                session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": ox - 2.0, "y": oy}},
+                )
+                for _ in range(16):
+                    time.sleep(_poll(0.3))
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = (
+                        json.loads(state["result"]["content"][0]["text"]).get("agent")
+                        or {}
+                    )
+                    if not agent.get("moving"):
+                        break
+                place = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": "transport-belt",
+                            "x": ox,
+                            "y": oy,
+                            "direction": "east",
+                        },
+                    },
+                )["result"]
+                if not place.get("isError", False):
+                    obj = json.loads(place["content"][0]["text"])
+                    belt_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("transport-belt", belt_pos[0], belt_pos[1]))
+                    break
+
+            if belt_pos is None:
+                self.skipTest("could not place transport-belt (map-tolerant)")
+
+            bx, by = belt_pos
+            # Line 1 = left; seed iron-ore on left only.
+            _fixture_belt_line_items(bx, by, 1, "iron-ore", 2)
+
+            observe = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": bx,
+                        "y": by,
+                        "radius": 4,
+                        "name": "transport-belt",
+                    },
+                },
+            )["result"]
+            self.assertFalse(observe.get("isError", False), observe)
+            body = json.loads(observe["content"][0]["text"])
+            belts = [
+                e
+                for e in (body.get("entities") or [])
+                if e.get("name") == "transport-belt"
+                and abs(float(e["position"]["x"]) - bx) < 0.2
+                and abs(float(e["position"]["y"]) - by) < 0.2
+            ]
+            self.assertTrue(belts, body)
+            bc = belts[0].get("belt_contents")
+            self.assertIsInstance(bc, dict, belts[0])
+            lanes = bc.get("lanes") or []
+            self.assertEqual(len(lanes), 2, bc)
+            sides = {lane.get("side") for lane in lanes}
+            self.assertEqual(sides, {"left", "right"}, bc)
+            left = next(lane for lane in lanes if lane.get("side") == "left")
+            right = next(lane for lane in lanes if lane.get("side") == "right")
+            left_items = left.get("items") or []
+            self.assertTrue(
+                any(
+                    it.get("name") == "iron-ore" and int(it.get("count") or 0) >= 1
+                    for it in left_items
+                ),
+                left,
+            )
+            self.assertEqual(right.get("items") or [], [], right)
+            total = bc.get("total") or []
+            self.assertTrue(
+                any(
+                    it.get("name") == "iron-ore" and int(it.get("count") or 0) >= 1
+                    for it in total
+                ),
+                total,
+            )
+
+            # Measured max for transport-belt should be 2.
+            max_idx = _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local e=surf.find_entities_filtered{{name='transport-belt',"
+                f"position={{x={bx},y={by}}},radius=0.6}}[1];"
+                f"rcon.print(tostring(e and e.get_max_transport_line_index() or -1))"
+            )
+            self.assertEqual(int(max_idx.strip()), 2, max_idx)
+            print("[live] observe belt_contents lanes ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] belt_contents teardown warn: {exc}")
+            session.close()
+
+    def test_live_port_targets_and_place_metadata(self) -> None:
+        """#732: live link targets on observe/place + place metadata.
+
+        Covers drill→ground (`drop_target_kind="ground"`), **target-first**
+        drill→cover (chest before drill), **target-first** inserter
+        `pickup_target`/`drop_target` + rotate (belt/chest before inserter),
+        belt-chain `belt_neighbours`, connected pipe fluidbox `target`, and
+        `place` returning `unit_number` / `bounding_box` / live ports.
+
+        Target-first fixture ordering per the plan amendment
+        (`docs/plans/732-live-port-targets-and-place-metadata.md`,
+        Amendment 2026-12-13): the target/neighbour entity is created
+        *before* the linking entity, so link wiring must happen at creation.
+        Live result (option (b), binding): script-placed links are NOT wired
+        at creation for an idle drill cover (case (b) asserts the honest
+        `drop_target`-absent / `kind="ground"` behavior); inserter link
+        targets are printed as evidence, not asserted (wiring is not
+        deterministic in a short window); `belt_neighbours`
+        `{inputs, outputs}` is asserted in case (d) — confirmed live.
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            # Recreate the body before fixtures: get_state does not spawn
+            # (control.lua), so fire the spawning move and poll until the
+            # orphan exists — otherwise _insert_main_items finds no body and
+            # inserts 0 (same pattern as test_place_vacuums_ground_piles).
+            # Order-independent start (#767): home before fixed-offset places.
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            agent_unit = None
+            for _ in range(20):
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                agent_unit = agent.get("unit_number")
+                if agent_unit:
+                    break
+                time.sleep(_poll(0.3))
+            self.assertTrue(agent_unit, "agent body did not respawn")
+
+            def _move_settle(x: float, y: float) -> None:
+                session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": x, "y": y}},
+                )
+                # 60 × 0.3 s: long walks to discovered-ore staging must fit
+                # (early break on arrival keeps short walks cheap).
+                for _ in range(60):
+                    time.sleep(_poll(0.3))
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    raw = json.loads(state["result"]["content"][0]["text"])
+                    agent = raw.get("agent") or {}
+                    if not agent.get("moving"):
+                        break
+
+            def _place(
+                name: str, direction: str, x: float, y: float
+            ) -> dict | None:
+                _move_settle(x - 2.0, y)
+                res = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": name,
+                            "x": x,
+                            "y": y,
+                            "direction": direction,
+                        },
+                    },
+                )["result"]
+                if res.get("isError", False):
+                    print(f"[live] _place {name}@({x},{y}) error: "
+                          f"{res['content'][0]['text'][:200]}")
+                    return None
+                obj = json.loads(res["content"][0]["text"])
+                if not obj.get("ok"):
+                    print(f"[live] _place {name}@({x},{y}) not ok: {obj}")
+                    return None
+                placed.append(
+                    (
+                        name,
+                        float(obj["position"]["x"]),
+                        float(obj["position"]["y"]),
+                    )
+                )
+                return obj
+
+            def _observe_entity(
+                name: str, x: float, y: float, tol: float = 1.1
+            ) -> dict | None:
+                res = session.request(
+                    "tools/call",
+                    {
+                        "name": "observe",
+                        "arguments": {
+                            "x": x,
+                            "y": y,
+                            "radius": 4,
+                            "name": name,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                for ent in body.get("entities") or []:
+                    if (
+                        isinstance(ent, dict)
+                        and ent.get("name") == name
+                        and abs(float(ent["position"]["x"]) - x) < tol
+                        and abs(float(ent["position"]["y"]) - y) < tol
+                    ):
+                        return ent
+                return None
+
+            for item, count in (
+                ("burner-mining-drill", 2),
+                ("wooden-chest", 2),
+                ("inserter", 1),
+                # 4 belts: case (c) pickup neighbour + 3-belt chain in (d).
+                ("transport-belt", 4),
+                ("pipe", 2),
+            ):
+                _insert_main_items(item, count)
+
+            # (a) + (f): drill touching ore — place response carries
+            # unit_number / bounding_box / tile dims / drop ports, and
+            # drop_target_kind="ground" (drop tile uncovered). 2.1
+            # require_resources_to_place: drills cannot be hand-placed off
+            # ore, so discover the fixture position (map-tolerant).
+            ore = _nearest_placeable_ore()
+            if ore is None:
+                self.skipTest("no placeable ore near spawn (map-tolerant)")
+            drill = _place("burner-mining-drill", "north", ore[0], ore[1])
+            if drill is None:
+                self.skipTest("could not place drill (map-tolerant)")
+            self.assertIsInstance(drill.get("unit_number"), int, drill)
+            bb = drill.get("bounding_box")
+            self.assertIsInstance(bb, dict, drill)
+            assert isinstance(bb, dict)
+            self.assertIn("left_top", bb)
+            self.assertIn("right_bottom", bb)
+            self.assertEqual(
+                (drill.get("tile_width"), drill.get("tile_height")), (2, 2)
+            )
+            self.assertIsInstance(drill.get("drop_position"), dict, drill)
+            self.assertEqual(drill.get("drop_target_kind"), "ground", drill)
+            self.assertNotIn("drop_target", drill, drill)
+
+            # (b): target-first (amended plan) — cover chest created BEFORE
+            # the drill, on the derived drop tile. Live-verified snap rule:
+            # a 2×2 drill requested at ore (x, y) puts its footprint origin
+            # at floor(request), so the north drop tile is
+            # (floor(x), floor(y)-1). Result (amended plan option (b),
+            # binding): even target-first, the engine does NOT wire
+            # drop_target for a script-placed cover while the drill is idle
+            # (no fuel → no mining; probes also show it stays nil fueled
+            # until mining starts). Honest assertion: drop_target absent,
+            # kind "ground" — the cover still lands on the real drop tile
+            # (geometry checked), and the mod emits exactly what the engine
+            # wired. See docs/factorio-api.md for the limitation note.
+            import math
+
+            ore2 = _nearest_placeable_ore(
+                exclude=ore, min_dist=5.0, cover=True
+            )
+            if ore2 is None:
+                self.skipTest(
+                    "no second placeable ore with a cover tile (map-tolerant)"
+                )
+            cover_x = math.floor(ore2[0]) + 0.5
+            cover_y = math.floor(ore2[1]) - 0.5
+            chest_b = _place("wooden-chest", "north", cover_x, cover_y)
+            if chest_b is None:
+                self.skipTest("could not place target-first cover chest")
+            drill2 = _place("burner-mining-drill", "north", ore2[0], ore2[1])
+            if drill2 is None:
+                self.skipTest("could not place second drill (map-tolerant)")
+            drop2 = drill2["drop_position"]
+            self.assertIsInstance(drop2, dict, drill2)
+            # Geometry: the derived cover tile must be the real drop tile.
+            self.assertEqual(
+                (
+                    math.floor(float(chest_b["position"]["x"])),
+                    math.floor(float(chest_b["position"]["y"])),
+                ),
+                (math.floor(float(drop2["x"])), math.floor(float(drop2["y"]))),
+                f"cover tile != drop tile: chest={chest_b['position']} "
+                f"drop={drop2}",
+            )
+            print(
+                f"[live] (b) place drop_target={drill2.get('drop_target')} "
+                f"kind={drill2.get('drop_target_kind')} drop={drop2} "
+                f"chest={chest_b['position']}"
+            )
+            drill2_row = _observe_entity(
+                "burner-mining-drill",
+                float(drill2["position"]["x"]),
+                float(drill2["position"]["y"]),
+            )
+            self.assertIsNotNone(drill2_row, drill2)
+            assert drill2_row is not None
+            # Honest option-(b) behavior: idle script-placed drill reports
+            # ground spill even with the cover on its drop tile.
+            self.assertNotIn("drop_target", drill2_row, drill2_row)
+            self.assertEqual(
+                drill2_row.get("drop_target_kind"), "ground", drill2_row
+            )
+
+            # (c): target-first (amended plan) — derived inserter geometry,
+            # live-verified by probe: a north-facing 1x1 inserter snaps to
+            # (floor(x)+0.5, floor(y)+0.5); pickup tile = the tile it faces
+            # (north, sy-1), drop tile = the tile behind (south, sy+1). Belt
+            # at the pickup tile + chest at the drop tile created BEFORE the
+            # inserter; geometry self-checks catch a wrong derivation, then
+            # rotate confirms updated ports in the response. Link targets are
+            # printed, not asserted: live probes (#732 re-run) show the
+            # script-path wiring is not deterministic inside a short window
+            # (drop_target wires within ~1 s, pickup_target lags minutes),
+            # so option (b) honest reporting applies — docs/skills record the
+            # script-placement limitation instead.
+            ins_req_x, ins_req_y = -10.0, 10.0
+            ins_sx = math.floor(ins_req_x) + 0.5
+            ins_sy = math.floor(ins_req_y) + 0.5
+            belt_at_pick = _place("transport-belt", "east", ins_sx, ins_sy - 1.0)
+            chest_at_drop = _place(
+                "wooden-chest", "north", ins_sx, ins_sy + 1.0
+            )
+            if belt_at_pick is None or chest_at_drop is None:
+                self.skipTest("no inserter neighbours (map-tolerant)")
+            ins = _place("inserter", "north", ins_req_x, ins_req_y)
+            if ins is None:
+                self.skipTest("could not place inserter (map-tolerant)")
+            self.assertIsInstance(ins.get("bounding_box"), dict, ins)
+            self.assertIsInstance(ins.get("drop_position"), dict, ins)
+            pick = ins.get("pickup_position")
+            drop_i = ins["drop_position"]
+            self.assertIsInstance(pick, dict, ins)
+            assert isinstance(pick, dict)
+            # Geometry: the pre-placed neighbour tiles must be the real ports.
+            self.assertEqual(
+                (
+                    math.floor(float(pick["x"])),
+                    math.floor(float(pick["y"])),
+                ),
+                (
+                    math.floor(float(belt_at_pick["position"]["x"])),
+                    math.floor(float(belt_at_pick["position"]["y"])),
+                ),
+                f"pickup tile != belt tile: pick={pick} "
+                f"belt={belt_at_pick['position']}",
+            )
+            self.assertEqual(
+                (
+                    math.floor(float(drop_i["x"])),
+                    math.floor(float(drop_i["y"])),
+                ),
+                (
+                    math.floor(float(chest_at_drop["position"]["x"])),
+                    math.floor(float(chest_at_drop["position"]["y"])),
+                ),
+                f"drop tile != chest tile: drop={drop_i} "
+                f"chest={chest_at_drop['position']}",
+            )
+            print(
+                f"[live] (c) place pickup_target={ins.get('pickup_target')} "
+                f"drop_target={ins.get('drop_target')} pick={pick} "
+                f"drop={drop_i}"
+            )
+            ins_row = _observe_entity(
+                "inserter",
+                float(ins["position"]["x"]),
+                float(ins["position"]["y"]),
+            )
+            self.assertIsNotNone(ins_row, ins)
+            assert ins_row is not None
+            print(
+                f"[live] (c) observe pickup_target={ins_row.get('pickup_target')} "
+                f"drop_target={ins_row.get('drop_target')}"
+            )
+            rot = session.request(
+                "tools/call",
+                {
+                    "name": "rotate",
+                    "arguments": {
+                        "x": float(ins["position"]["x"]),
+                        "y": float(ins["position"]["y"]),
+                        "direction": "south",
+                        "name": "inserter",
+                    },
+                },
+            )["result"]
+            self.assertFalse(rot.get("isError", False), rot)
+            rot_obj = json.loads(rot["content"][0]["text"])
+            self.assertTrue(rot_obj.get("ok"), rot_obj)
+            self.assertEqual(rot_obj.get("direction"), "south", rot_obj)
+            self.assertIsInstance(rot_obj.get("drop_position"), dict, rot_obj)
+            self.assertIsInstance(rot_obj.get("bounding_box"), dict, rot_obj)
+
+            # (d): belt chain — middle belt shows inputs + outputs; end
+            # belts show one side; place responses carry belt_neighbours.
+            b1 = _place("transport-belt", "east", 10.5, -10.5)
+            if b1 is None:
+                self.skipTest("could not place belt chain (map-tolerant)")
+            b2 = _place("transport-belt", "east", 11.5, -10.5)
+            b3 = _place("transport-belt", "east", 12.5, -10.5)
+            if b2 is None or b3 is None:
+                self.skipTest("could not place belt chain (map-tolerant)")
+            self.assertIn("belt_neighbours", b3, b3)
+            # tol 0.4: chain belts are 1 tile apart — the loose default
+            # matcher would return the neighbouring belt instead.
+            mid = _observe_entity("transport-belt", 11.5, -10.5, tol=0.4)
+            self.assertIsNotNone(mid, b2)
+            assert mid is not None
+            bn = mid.get("belt_neighbours")
+            self.assertIsInstance(bn, dict, mid)
+            assert isinstance(bn, dict)
+            inputs = bn.get("inputs") or []
+            outputs = bn.get("outputs") or []
+            self.assertTrue(inputs, mid)
+            self.assertTrue(outputs, mid)
+
+            def _near(refs: list, x: float, y: float) -> bool:
+                for r in refs:
+                    if not isinstance(r, dict):
+                        continue
+                    pos = r.get("position")
+                    if not isinstance(pos, dict):
+                        continue
+                    if abs(float(pos["x"]) - x) < 1.1 and abs(
+                        float(pos["y"]) - y
+                    ) < 1.1:
+                        return True
+                return False
+
+            self.assertTrue(_near(inputs, 10.5, -10.5), mid)
+            self.assertTrue(_near(outputs, 12.5, -10.5), mid)
+
+            # (e): connected pipes — observe connection target + place
+            # response fluidboxes with the connection target already wired.
+            p1 = _place("pipe", "north", -10.0, -10.0)
+            if p1 is None:
+                self.skipTest("could not place pipe pair (map-tolerant)")
+            p2 = _place("pipe", "north", -9.0, -10.0)
+            if p2 is None:
+                self.skipTest("could not place pipe pair (map-tolerant)")
+
+            def _conn_targets(row: dict) -> list:
+                targets = []
+                for box in row.get("fluidboxes") or []:
+                    if not isinstance(box, dict):
+                        continue
+                    for conn in box.get("connections") or []:
+                        if not isinstance(conn, dict):
+                            continue
+                        if isinstance(conn.get("target"), dict):
+                            targets.append(conn["target"])
+                return targets
+
+            p2_targets = _conn_targets(p2)
+            self.assertTrue(p2.get("fluidboxes"), p2)
+            self.assertTrue(
+                any(t.get("name") == "pipe" for t in p2_targets), p2
+            )
+            p1_row = _observe_entity("pipe", -10.0, -10.0)
+            self.assertIsNotNone(p1_row, p1)
+            assert p1_row is not None
+            p1_targets = _conn_targets(p1_row)
+            self.assertTrue(
+                any(
+                    t.get("name") == "pipe"
+                    and abs(float(t["position"]["x"]) + 9.0) < 1.1
+                    for t in p1_targets
+                ),
+                p1_row,
+            )
+            print("[live] port targets + place metadata ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] port-targets teardown warn: {exc}")
+            session.close()
+
+    def test_place_vacuums_ground_piles(self) -> None:
+        """Live #598: successful place vacuums footprint piles; drill overlap still blocks."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        piles: list[tuple[float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(12):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            self.assertGreater(_insert_main_items("stone-furnace", 3), 0)
+            self.assertGreater(_insert_main_items("burner-mining-drill", 1), 0)
+
+            # Clear pad near spawn for furnace place-over-pile.
+            fx, fy = 12.0, 2.0
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx - 3.0, "y": fy}},
+            )
+            for _ in range(20):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            # Destroy blockers in the pad.
+            _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"for _,e in pairs(surf.find_entities_filtered{{area={{{{{fx-1.5},{fy-1.5}}},"
+                f"{{{fx+1.5},{fy+1.5}}}}}}}) do "
+                "if e.valid and e.name~='character' and e.type~='resource' then "
+                "e.destroy() end end; rcon.print('ok')"
+            )
+
+            # Control: clear pad place without pile.
+            clear = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(clear.get("isError", False), clear)
+            clear_body = json.loads(clear["content"][0]["text"])
+            self.assertTrue(clear_body.get("ok"), clear_body)
+            placed.append(("stone-furnace", fx, fy))
+            _destroy_nearby("stone-furnace", fx, fy)
+            placed.pop()
+
+            # Fixture pile + place → vacuum into main.
+            _fixture_item_on_ground(fx, fy, "iron-ore", 11)
+            piles.append((fx, fy))
+            before = _rcon_main_item_counts(["iron-ore"])
+            iron_before = int(before.get("per", {}).get("iron-ore") or 0)
+
+            preview = session.request(
+                "tools/call",
+                {
+                    "name": "place_preview",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(preview.get("isError", False), preview)
+            preview_body = json.loads(preview["content"][0]["text"])
+            checks = preview_body.get("checks") or []
+            self.assertTrue(
+                any(c.get("placeable") for c in checks),
+                preview_body,
+            )
+
+            place = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(place.get("isError", False), place)
+            place_body = json.loads(place["content"][0]["text"])
+            self.assertTrue(place_body.get("ok"), place_body)
+            placed.append(("stone-furnace", fx, fy))
+
+            after = _rcon_main_item_counts(["iron-ore"])
+            self.assertEqual(
+                int(after.get("per", {}).get("iron-ore") or 0),
+                iron_before + 11,
+            )
+            left = _count_named_nearby("item-on-ground", fx, fy, radius=1.2)
+            self.assertEqual(left, 0, "pile should be vacuumed when inventory had room")
+
+            # Drill footprint overlap at drop still cannot place (not a pile
+            # false-block). 2.1 require_resources_to_place: the drill needs ore
+            # under its mining area — use a discovered ore tile, not a fixed
+            # spawn-relative pad that may be ore-free on this seed (#767).
+            ore = _nearest_placeable_ore()
+            self.assertIsNotNone(ore, "no placeable ore for drill overlap control")
+            dx, dy = ore
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": dx - 3.0, "y": dy}},
+            )
+            # Long walk to the ore pad: allow enough settle time before the
+            # place (reach is position-based) (#767).
+            for _ in range(40):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"for _,e in pairs(surf.find_entities_filtered{{area={{{{{dx-3},{dy-3}}},"
+                f"{{{dx+3},{dy+3}}}}}}}) do "
+                "if e.valid and e.name~='character' and e.type~='resource' then "
+                "e.destroy() end end; rcon.print('ok')"
+            )
+            drill = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "burner-mining-drill",
+                        "x": dx,
+                        "y": dy,
+                        "direction": "east",
+                    },
+                },
+            )["result"]
+            self.assertFalse(drill.get("isError", False), drill)
+            drill_body = json.loads(drill["content"][0]["text"])
+            self.assertTrue(drill_body.get("ok"), drill_body)
+            placed.append(("burner-mining-drill", dx, dy))
+            # Read live drop_position and aim furnace there while drill remains.
+            drop_raw = _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local e=surf.find_entities_filtered{{name='burner-mining-drill',"
+                f"position={{x={dx},y={dy}}},radius=1.0}}[1];"
+                "if e and e.valid and e.drop_position then "
+                "rcon.print(string.format('%.4f,%.4f',e.drop_position.x,e.drop_position.y)) "
+                "else rcon.print('fail') end"
+            )
+            self.assertNotIn("fail", drop_raw, drop_raw)
+            drop_x_s, drop_y_s = drop_raw.strip().split(",")
+            drop_x, drop_y = float(drop_x_s), float(drop_y_s)
+            blocked = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "stone-furnace",
+                        "x": drop_x,
+                        "y": drop_y,
+                    },
+                },
+            )["result"]
+            self.assertTrue(blocked.get("isError", False), blocked)
+            # Place refusals are plain-text reasons, not JSON (#767 triage).
+            err = str(blocked["content"][0]["text"]).lower()
+            self.assertIn("cannot place", err)
+            self.assertIn("occupied by", err)
+            self.assertIn("burner-mining-drill", err)
+            self.assertNotRegex(err, r"occupied by .*-ore")
+            self.assertNotIn("occupied by iron-ore", err)
+            self.assertNotIn("occupied by copper-ore", err)
+            self.assertNotIn("occupied by coal", err)
+            self.assertNotIn("occupied by stone", err)
+            print("[live] place vacuum + drill-overlap control ok")
+        finally:
+            for px, py in piles:
+                try:
+                    _destroy_nearby("item-on-ground", px, py)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] pile teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place-vacuum teardown warn: {exc}")
+            session.close()
+
+    def test_place_cannot_place_reasons(self) -> None:
+        """Live #506: character / occupied / terrain suffixes; clear pad still ok."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            # Ensure a body exists before fixture inserts: destroy + #225
+            # no-auto-respawn means only a write-ensure recreates it (#767).
+            warm = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(warm.get("isError", False), warm)
+
+            self.assertGreater(_insert_main_items("stone-furnace", 4), 0)
+
+            fx, fy = 28.0, 4.0
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx, "y": fy}},
+            )
+            for _ in range(24):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"for _,e in pairs(surf.find_entities_filtered{{area={{{{{fx-2},{fy-2}}},"
+                f"{{{fx+2},{fy+2}}}}}}}) do "
+                "if e.valid and e.name~='character' and e.type~='resource' then "
+                "e.destroy() end end; rcon.print('ok')"
+            )
+
+            # Character standing on furnace footprint → character on footprint.
+            on_pad = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertTrue(on_pad.get("isError", False), on_pad)
+            # Place refusals are plain-text reasons, not JSON (#767 triage).
+            self.assertIn(
+                "character on footprint",
+                str(on_pad["content"][0]["text"]).lower(),
+            )
+
+            preview = session.request(
+                "tools/call",
+                {
+                    "name": "place_preview",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(preview.get("isError", False), preview)
+            preview_body = json.loads(preview["content"][0]["text"])
+            checks = preview_body.get("checks") or []
+            self.assertTrue(checks, preview_body)
+            self.assertFalse(checks[0].get("placeable"), checks[0])
+            self.assertEqual(
+                str(checks[0].get("reason", "")).lower(),
+                "character on footprint",
+            )
+
+            # Step off pad → place ok.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": fx - 3.0, "y": fy}},
+            )
+            for _ in range(20):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            clear = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertFalse(clear.get("isError", False), clear)
+            clear_body = json.loads(clear["content"][0]["text"])
+            self.assertTrue(clear_body.get("ok"), clear_body)
+            placed.append(("stone-furnace", fx, fy))
+
+            # Occupied: second furnace on same pad.
+            occupied = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": fx, "y": fy},
+                },
+            )["result"]
+            self.assertTrue(occupied.get("isError", False), occupied)
+            # Place refusals are plain-text reasons, not JSON (#767 triage).
+            occ_err = str(occupied["content"][0]["text"]).lower()
+            self.assertIn("cannot place", occ_err)
+            self.assertIn("occupied by", occ_err)
+            self.assertIn("stone-furnace", occ_err)
+
+            # Terrain / water: aim into water when inspect_terrain finds it.
+            terrain = session.request(
+                "tools/call",
+                {
+                    "name": "inspect_terrain",
+                    "arguments": {"x": 0, "y": 0, "radius": 16},
+                },
+            )["result"]
+            self.assertFalse(terrain.get("isError", False), terrain)
+            terrain_body = json.loads(terrain["content"][0]["text"])
+            flags = terrain_body.get("flags") or {}
+            sample = terrain_body.get("sample") or []
+            water_tile = next(
+                (
+                    s
+                    for s in sample
+                    if isinstance(s.get("name"), str) and "water" in s["name"]
+                ),
+                None,
+            )
+            if flags.get("water") and water_tile:
+                wx, wy = float(water_tile["x"]) + 0.5, float(water_tile["y"]) + 0.5
+                session.request(
+                    "tools/call",
+                    {
+                        "name": "move",
+                        "arguments": {"x": wx - 2.0, "y": wy},
+                    },
+                )
+                for _ in range(24):
+                    time.sleep(_poll(0.3))
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = (
+                        json.loads(state["result"]["content"][0]["text"]).get("agent")
+                        or {}
+                    )
+                    if not agent.get("moving"):
+                        break
+                wet = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": "stone-furnace",
+                            "x": wx,
+                            "y": wy,
+                        },
+                    },
+                )["result"]
+                self.assertTrue(wet.get("isError", False), wet)
+                # Place refusals are plain-text reasons, not JSON (#767 triage).
+                wet_err = str(wet["content"][0]["text"]).lower()
+                self.assertIn("cannot place", wet_err)
+                self.assertTrue(
+                    ("water" in wet_err)
+                    or ("terrain" in wet_err)
+                    or ("cliff" in wet_err),
+                    wet_err,
+                )
+                print(f"[live] place cannot-place water/terrain ok: {wet_err}")
+            else:
+                print("[live] place cannot-place: no water sample in ±16 (skip)")
+
+            print("[live] place cannot-place reasons ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place-reasons teardown warn: {exc}")
+            session.close()
+
+    def test_place_ore_not_occupied(self) -> None:
+        """Live #655: place on resource tile ok; character/drill reasons not *-ore."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            # Ensure a body exists before fixture inserts: destroy + #225
+            # no-auto-respawn means only a write-ensure recreates it (#767).
+            warm = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(warm.get("isError", False), warm)
+
+            # Map-tolerant: nearest charted resource (any ore name) near spawn.
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local best=nil; local best_d=nil;"
+                "for _,e in pairs(s.find_entities_filtered{area={{-96,-96},{96,96}},"
+                "type='resource'}) do "
+                "if e.valid and e.name~='crude-oil' then "
+                "local d=e.position.x*e.position.x+e.position.y*e.position.y;"
+                "if not best_d or d<best_d then best=e; best_d=d end end end;"
+                "if best then "
+                "rcon.print(string.format('%s,%.4f,%.4f',best.name,best.position.x,"
+                "best.position.y)) else rcon.print('none') end"
+            )
+            ore_raw = _rcon_exec(f"/silent-command {lua}").strip()
+            if ore_raw == "none" or not ore_raw:
+                self.skipTest("no non-oil resource in ±96 for #655 live gate")
+            ore_name, ox_s, oy_s = ore_raw.split(",")
+            ox, oy = float(ox_s), float(oy_s)
+            # Aim at resource center; clear non-resource blockers on the pad.
+            _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"for _,e in pairs(surf.find_entities_filtered{{area={{{{{ox-2},{oy-2}}},"
+                f"{{{ox+2},{oy+2}}}}}}}) do "
+                "if e.valid and e.name~='character' and e.type~='resource' then "
+                "e.destroy() end end; rcon.print('ok')"
+            )
+
+            self.assertGreater(_insert_main_items("stone-furnace", 3), 0)
+            self.assertGreater(_insert_main_items("burner-mining-drill", 1), 0)
+
+            # Mislabel gate: character on ore-overlapping footprint → character class.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": ox, "y": oy}},
+            )
+            for _ in range(30):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            on_pad = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                },
+            )["result"]
+            self.assertTrue(on_pad.get("isError", False), on_pad)
+            # Place refusals are plain-text reasons, not JSON (#767 triage).
+            on_pad_err = str(on_pad["content"][0]["text"]).lower()
+            self.assertIn("character on footprint", on_pad_err)
+            self.assertNotIn("occupied by", on_pad_err)
+            self.assertNotIn(ore_name.lower(), on_pad_err)
+
+            preview = session.request(
+                "tools/call",
+                {
+                    "name": "place_preview",
+                    "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                },
+            )["result"]
+            self.assertFalse(preview.get("isError", False), preview)
+            checks = json.loads(preview["content"][0]["text"]).get("checks") or []
+            self.assertTrue(checks, preview)
+            self.assertFalse(checks[0].get("placeable"), checks[0])
+            self.assertEqual(
+                str(checks[0].get("reason", "")).lower(),
+                "character on footprint",
+            )
+
+            # Control: step off pad → place furnace on ore succeeds.
+            session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": ox - 3.0, "y": oy}},
+            )
+            for _ in range(24):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            clear = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                },
+            )["result"]
+            self.assertFalse(clear.get("isError", False), clear)
+            clear_body = json.loads(clear["content"][0]["text"])
+            self.assertTrue(clear_body.get("ok"), clear_body)
+            placed.append(("stone-furnace", ox, oy))
+            _destroy_nearby("stone-furnace", ox, oy)
+            placed.clear()
+
+            # Real occupied on ore: drill then furnace at live drop → drill name.
+            dx, dy = ox, oy
+            drill = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "burner-mining-drill",
+                        "x": dx,
+                        "y": dy,
+                        "direction": "east",
+                    },
+                },
+            )["result"]
+            self.assertFalse(drill.get("isError", False), drill)
+            drill_body = json.loads(drill["content"][0]["text"])
+            self.assertTrue(drill_body.get("ok"), drill_body)
+            placed.append(("burner-mining-drill", dx, dy))
+
+            drop_raw = _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local e=surf.find_entities_filtered{{name='burner-mining-drill',"
+                f"position={{x={dx},y={dy}}},radius=1.0}}[1];"
+                "if e and e.valid and e.drop_position then "
+                "rcon.print(string.format('%.4f,%.4f',e.drop_position.x,e.drop_position.y)) "
+                "else rcon.print('fail') end"
+            )
+            self.assertNotIn("fail", drop_raw, drop_raw)
+            drop_x_s, drop_y_s = drop_raw.strip().split(",")
+            drop_x, drop_y = float(drop_x_s), float(drop_y_s)
+
+            blocked = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "stone-furnace",
+                        "x": drop_x,
+                        "y": drop_y,
+                    },
+                },
+            )["result"]
+            self.assertTrue(blocked.get("isError", False), blocked)
+            # Place refusals are plain-text reasons, not JSON (#767 triage).
+            blocked_err = str(blocked["content"][0]["text"]).lower()
+            self.assertIn("cannot place", blocked_err)
+            self.assertIn("occupied by", blocked_err)
+            self.assertIn("burner-mining-drill", blocked_err)
+            self.assertNotIn(f"occupied by {ore_name.lower()}", blocked_err)
+            self.assertNotRegex(blocked_err, r"occupied by .*-ore")
+
+            print(
+                f"[live] place ore-not-occupied ok ore={ore_name}@{ox},{oy} "
+                f"drop={drop_x},{drop_y}"
+            )
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place-ore teardown warn: {exc}")
+            session.close()
+
+    def test_pickup_items_ground_piles(self) -> None:
+        """Live #582: character-centered F pickup; multi-pile; buildings untouched."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            # Settle on the REAL walk: ``moving.pathing`` only exists during
+            # async pathfinding (agent.lua moving_snippet), so the old
+            # ``.get("pathing")`` check exited on poll 1 mid-walk and the
+            # spill landed behind the moving agent (#838 review). Match the
+            # belt tests + tearDown: wait for ``moving`` to clear.
+            agent = {}
+            for _ in range(30):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            self.assertFalse(agent.get("moving"), f"agent did not settle before spill: {agent}")
+
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
+            pos = agent.get("position") or {}
+            cx, cy = float(pos["x"]), float(pos["y"])
+
+            empty = session.request(
+                "tools/call", {"name": "pickup_items", "arguments": {}}
+            )["result"]
+            self.assertFalse(empty.get("isError", False), empty)
+            empty_body = json.loads(empty["content"][0]["text"])
+            self.assertTrue(empty_body.get("ok"), empty_body)
+            # Empty Lua table serializes as JSON {} — treat {} and [] alike (#767).
+            self.assertFalse(empty_body.get("picked"), empty_body)
+            self.assertEqual(empty_body.get("remaining"), 0)
+            self.assertAlmostEqual(float(empty_body.get("radius") or 0), 1.0, places=3)
+
+            # Spill two nearby piles + one far pile; place a furnace that must stay.
+            lua = (
+                f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local force=game.forces['player'];"
+                f"local cx={cx}; local cy={cy};"
+                "surf.spill_item_stack({position={x=cx+0.4,y=cy},stack={name='iron-ore',count=7},"
+                "enable_looted=false,force=force,allow_belts=false});"
+                "surf.spill_item_stack({position={x=cx,y=cy+0.4},stack={name='copper-plate',count=3},"
+                "enable_looted=false,force=force,allow_belts=false});"
+                "surf.spill_item_stack({position={x=cx+8,y=cy},stack={name='coal',count=5},"
+                "enable_looted=false,force=force,allow_belts=false});"
+                "local f=surf.create_entity{name='stone-furnace',position={cx+2,cy+2},"
+                "force=force,raise_built=false};"
+                "rcon.print(f and f.valid and 'ok' or 'fail')"
+            )
+            raw = _rcon_exec(f"/silent-command {lua}")
+            self.assertIn("ok", raw, raw)
+            placed.append(("stone-furnace", cx + 2, cy + 2))
+
+            before = _rcon_main_item_counts(["iron-ore", "copper-plate", "coal"])
+            iron_before = int(before.get("per", {}).get("iron-ore") or 0)
+            copper_before = int(before.get("per", {}).get("copper-plate") or 0)
+            coal_before = int(before.get("per", {}).get("coal") or 0)
+
+            pick = session.request(
+                "tools/call", {"name": "pickup_items", "arguments": {}}
+            )["result"]
+            self.assertFalse(pick.get("isError", False), pick)
+            body = json.loads(pick["content"][0]["text"])
+            self.assertTrue(body.get("ok"), body)
+            picked = {row["name"]: int(row["count"]) for row in body.get("picked") or []}
+            self.assertEqual(picked.get("iron-ore"), 7)
+            self.assertEqual(picked.get("copper-plate"), 3)
+            self.assertNotIn("coal", picked)
+            rem = body.get("remaining")
+            self.assertIsNotNone(rem, body)
+            self.assertEqual(int(rem), 0)
+            self.assertAlmostEqual(float(body.get("radius") or 0), 1.0, places=3)
+
+            after = _rcon_main_item_counts(["iron-ore", "copper-plate", "coal"])
+            self.assertEqual(
+                int(after.get("per", {}).get("iron-ore") or 0), iron_before + 7
+            )
+            self.assertEqual(
+                int(after.get("per", {}).get("copper-plate") or 0), copper_before + 3
+            )
+            self.assertEqual(int(after.get("per", {}).get("coal") or 0), coal_before)
+
+            # Far coal still on ground; furnace still present.
+            left = _rcon_exec(
+                "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local n=0; for _,e in pairs(surf.find_entities_filtered{type='item-entity'}) do "
+                "if e.valid and e.stack and e.stack.valid_for_read and e.stack.name=='coal' then "
+                "n=n+e.stack.count end end; rcon.print(tostring(n))"
+            )
+            self.assertGreaterEqual(int(left.strip()), 5, left)
+            furnace_n = _rcon_exec(
+                f"/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local n=0; for _,e in pairs(surf.find_entities_filtered{{name='stone-furnace',"
+                f"area={{{{ {cx+1},{cy+1} }},{{ {cx+3},{cy+3} }}}}}}) do "
+                "if e.valid then n=n+1 end end; rcon.print(tostring(n))"
+            )
+            self.assertGreaterEqual(int(furnace_n.strip()), 1, furnace_n)
+            print("[live] pickup_items multi-pile + building untouched ok")
+        finally:
+            try:
+                _rcon_exec(
+                    "/silent-command local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "for _,e in pairs(surf.find_entities_filtered{type='item-entity'}) do "
+                    "if e.valid then e.destroy() end end; rcon.print('ok')"
+                )
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] pile teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] pickup teardown warn: {exc}")
+            session.close()

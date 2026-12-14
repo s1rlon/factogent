@@ -4897,5 +4897,68 @@ class TestServer(unittest.TestCase):
             self.assertIn("observe_map", text, rel)
 
 
+class TestLiveSplitDiscovery(unittest.TestCase):
+    """#832: the split live suite must discover exactly once.
+
+    After the ``test_live.py`` → ``live_tests/`` split, ``unittest discover``
+    sees BOTH the ``test_live.py`` ``load_tests`` shim AND the
+    ``live_tests/test_live_*.py`` domain modules. The shim stays silent when
+    the discover pattern also matches the domain modules, so no test loads
+    twice (#832 audit finding 3).
+    """
+
+    LIVE_TEST_COUNT = 53  # #836/#832 inventory; update with any test add/drop
+
+    def test_discover_counts_each_live_test_exactly_once(self):
+        loader = unittest.TestLoader()
+        suite = loader.discover(
+            str(ROOT / "factorio-mcp"), pattern="test_live*.py"
+        )
+        self.assertEqual(suite.countTestCases(), self.LIVE_TEST_COUNT)
+
+    def test_shim_silent_under_broad_discover_pattern(self):
+        import test_live
+
+        suite = test_live.load_tests(
+            unittest.TestLoader(), unittest.TestSuite(), "test*.py"
+        )
+        self.assertEqual(suite.countTestCases(), 0)
+
+    def test_shim_loads_full_suite_for_narrow_pattern(self):
+        import test_live
+
+        suite = test_live.load_tests(
+            unittest.TestLoader(), unittest.TestSuite(), "test_live.py"
+        )
+        self.assertEqual(suite.countTestCases(), self.LIVE_TEST_COUNT)
+
+    def test_first_discovered_live_test_is_core(self):
+        """#838 review: plan order — TestCore runs first under broad discover."""
+        loader = unittest.TestLoader()
+        suite = loader.discover(
+            str(ROOT / "factorio-mcp"), pattern="test_live*.py"
+        )
+
+        def flatten(s):
+            for t in s:
+                if isinstance(t, unittest.TestSuite):
+                    yield from flatten(t)
+                else:
+                    yield t
+
+        first = next(flatten(suite))
+        self.assertTrue(
+            first.id().startswith("live_tests.test_live_core."),
+            f"expected core-first plan order, got {first.id()}",
+        )
+
+    def test_vision_narrow_pattern_discovers_exactly_twelve(self):
+        loader = unittest.TestLoader()
+        suite = loader.discover(
+            str(ROOT / "factorio-mcp"), pattern="test_live_vision.py"
+        )
+        self.assertEqual(suite.countTestCases(), 12)
+
+
 if __name__ == "__main__":
     unittest.main()

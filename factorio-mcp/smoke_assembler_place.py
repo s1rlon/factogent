@@ -226,7 +226,7 @@ def live_bootstrap_automation(session: Any) -> None:
     Not lab compose / pack-give (#261). Play/skill path stays honest research + gather.
     """
     del session
-    from test_live import _insert_items, _set_technologies_researched
+    from live_tests.support import _insert_items, _set_technologies_researched
 
     _set_technologies_researched(["automation"], True)
     # Enough for two assemblers (classic 9 plate / 5 gear / 3 circuit each); confirm live via get_item.
