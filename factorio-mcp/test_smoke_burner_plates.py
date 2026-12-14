@@ -269,7 +269,7 @@ class TestSmokeBurnerPlatesLive(unittest.TestCase):
         # asserts iron-plate==0 exactly), then restore the exact #338
         # baseline — the smoke spends 2 wood, more than the baseline grants,
         # and the next run's #225 asserts wood==1 exactly.
-        from test_live import _drop_main_items, _restore_baseline_starters
+        from live_tests.support import _drop_main_items, _restore_baseline_starters
 
         _restore_baseline_starters(wood_target=2)
         session = McpSession()

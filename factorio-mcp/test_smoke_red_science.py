@@ -235,7 +235,7 @@ class TestSmokeRedScienceLive(unittest.TestCase):
             # plates (next run's #225 asserts iron-plate==0), restore wood.
             try:
                 from test_smoke_burner_plates import _recover_placed
-                from test_live import _drop_main_items, _restore_baseline_starters
+                from live_tests.support import _drop_main_items, _restore_baseline_starters
 
                 for sub in summary.get("iron_plates") or []:
                     if isinstance(sub, dict):

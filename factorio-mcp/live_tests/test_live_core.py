@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+"""Live RCON tests: core domain (#832 split).
+
+ping/get_state/ticks, starter inventory, chat, production stats. Pure move from the ``factorio-mcp/test_live.py``
+monolith: assertions and fixtures unchanged; shared fixtures +
+``LiveTestCase`` live in ``live_tests/support.py``. Run standalone:
+``cd factorio-mcp && FACTOGENT_LIVE=1 python3 -m unittest live_tests.test_live_core``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import unittest
+
+from live_tests.support import (
+    LiveTestCase, _DISTINCT_FIXTURE_ITEMS, _agent_unit_still_nil, _clear_character_main,
+    _force_recreate_agent_character, _gun_ammo_counts, _insert_distinct_main_items,
+    _inv_count, _poll, _rcon_main_item_counts, _remove_main_items,
+    _restore_baseline_starters, _seed_production_input_count,
+)
+from mcp_test_support import ROOT, version_pins
+
+
+@unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
+class TestCore(LiveTestCase):
+    def test_ping_and_get_state(self) -> None:
+        session = self._shared
+        try:
+            session.initialize()
+            ping = session.request("tools/call", {"name": "ping", "arguments": {}})
+            self.assertFalse(ping["result"].get("isError", False))
+            ping_body = json.loads(ping["result"]["content"][0]["text"])
+            self.assertEqual(ping_body["ok"], "pong")
+            self.assertEqual(ping_body["mcp_version"], version_pins()["mcp"])
+            self.assertEqual(ping_body["mod_version"], version_pins()["mod"])
+            # Seed sidecar fields (#703): present on every success path; types
+            # int|null / str|null; consistent with the configured sidecar when
+            # present. Read-only — no console command (achievements).
+            self.assertIn("seed", ping_body)
+            self.assertIn("seed_source", ping_body)
+            seed = ping_body["seed"]
+            self.assertTrue(seed is None or isinstance(seed, int), ping_body)
+            self.assertEqual(
+                ping_body["seed_source"],
+                "launcher-recorded" if seed is not None else None,
+            )
+            seed_file = os.environ.get("FACTOGENT_SEED_FILE", "").strip()
+            if not seed_file:
+                cache = os.environ.get("FACTOGENT_CACHE", "").strip()
+                base = cache or os.path.join(str(ROOT), ".cache")
+                seed_file = os.path.join(base, "map-seed")
+            try:
+                with open(seed_file, encoding="utf-8") as fh:
+                    recorded = int(fh.read().strip())
+            except (OSError, ValueError):
+                recorded = None
+            self.assertEqual(seed, recorded, "ping seed disagrees with sidecar file")
+            state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            self.assertFalse(state["result"].get("isError", False))
+            self.assertIsInstance(json.loads(state["result"]["content"][0]["text"])["tick"], int)
+        finally:
+            session.close()
+
+    def test_tick_on_ok_replies(self) -> None:
+        """ping / observe_counts / get_inventory all carry int tick >= 0 (#800).
+
+        Monotonic across consecutive calls: game time only advances. Read-only.
+        """
+        session = self._shared
+        try:
+            session.initialize()
+            state = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )
+            self.assertFalse(state["result"].get("isError", False))
+            state_obj = json.loads(state["result"]["content"][0]["text"])
+            agent = state_obj.get("agent") or {}
+            pos = agent.get("position") or {"x": 0, "y": 0}
+            ticks: list[int] = []
+            calls = (
+                ("ping", {}),
+                ("observe_counts", {"x": pos["x"], "y": pos["y"]}),
+                ("get_inventory", {}),
+            )
+            for name, args in calls:
+                result = session.request(
+                    "tools/call", {"name": name, "arguments": args}
+                )
+                self.assertFalse(
+                    result["result"].get("isError", False), f"{name}: {result}"
+                )
+                body = json.loads(result["result"]["content"][0]["text"])
+                self.assertIn("tick", body, f"{name} ok reply missing tick")
+                tick = body["tick"]
+                self.assertIsInstance(tick, int)
+                self.assertGreaterEqual(tick, 0)
+                ticks.append(tick)
+            for prev, nxt in zip(ticks, ticks[1:]):
+                self.assertLessEqual(
+                    prev, nxt, "tick went backwards between calls"
+                )
+        finally:
+            session.close()
+
+    def test_character_readable_before_write_and_no_tick_respawn(self) -> None:
+        """World-ready bootstrap: reads see agent before write; destroy does not tick-respawn (#225).
+
+        Seed/version-agnostic (#767): the mod bootstraps at world init and
+        grants baseline starters **once per save** (``agent_starters_granted``
+        in mod storage — console cannot re-trigger it, #248/#310), so part 1
+        reads that ready state with zero MCP writes on the fresh-world
+        contract. The destroy cycle then proves no tick auto-respawn, and the
+        write-ensure recreate restores the baseline fixture for downstream
+        tests (the recreated body is legitimately empty).
+        """
+        import time
+
+        session = self._shared
+        try:
+            session.initialize()
+            # World-ready: reads see the agent with no MCP write (init bootstrap).
+            agent_payload = None
+            for _ in range(20):
+                time.sleep(_poll(0.25))
+                state = session.request("tools/call", {"name": "get_state", "arguments": {}})[
+                    "result"
+                ]
+                self.assertFalse(state.get("isError", False), state)
+                agent_payload = json.loads(state["content"][0]["text"]).get("agent")
+                if agent_payload:
+                    break
+            self.assertIsInstance(agent_payload, dict, "expected get_state.agent after bootstrap")
+            self.assertIn("unit_number", agent_payload)
+
+            inv = session.request("tools/call", {"name": "get_inventory", "arguments": {}})[
+                "result"
+            ]
+            self.assertFalse(inv.get("isError", False), inv)
+            inv_obj = json.loads(inv["content"][0]["text"])
+            self.assertTrue(inv_obj["ok"])
+            main_items = inv_obj["inventories"]["main"]["items"]
+            for name in ("burner-mining-drill", "stone-furnace", "wood"):
+                self.assertEqual(
+                    _inv_count(main_items, name),
+                    1,
+                    f"expected starter {name} after bootstrap: {main_items}",
+                )
+            self.assertEqual(
+                _inv_count(main_items, "iron-plate"),
+                0,
+                f"project starters must not grant iron-plate: {main_items}",
+            )
+            pos = agent_payload.get("position") or {"x": 0, "y": 0}
+            observe = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": float(pos.get("x") or 0),
+                        "y": float(pos.get("y") or 0),
+                        "type": "character",
+                        "radius": 8,
+                    },
+                },
+            )["result"]
+            self.assertFalse(observe.get("isError", False), observe)
+            obs_obj = json.loads(observe["content"][0]["text"])
+            self.assertGreaterEqual(
+                int(obs_obj.get("matched") or 0),
+                1,
+                f"expected observable character after bootstrap: {obs_obj}",
+            )
+            print(
+                f"[live] #225 bootstrap reads-before-write unit={agent_payload.get('unit_number')}"
+            )
+
+            # Destroy the body; bootstrapped flag stays set → no tick respawn.
+            _force_recreate_agent_character()
+            for _ in range(6):
+                time.sleep(_poll(0.25))
+                missing = session.request(
+                    "tools/call", {"name": "get_inventory", "arguments": {}}
+                )["result"]
+                self.assertTrue(missing.get("isError", False), missing)
+                self.assertEqual(missing["content"][0]["text"], "no agent character")
+                state_miss = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                self.assertFalse(state_miss.get("isError", False), state_miss)
+                self.assertNotIn("agent", json.loads(state_miss["content"][0]["text"]))
+                self.assertTrue(_agent_unit_still_nil(), "tick must not auto-respawn after destroy")
+
+            # Write ensure recreates the body. The grant is once-per-save
+            # (#338 gate in mod storage), so the recreated body is empty —
+            # restore the baseline fixture for downstream tests.
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            state_after = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )["result"]
+            self.assertFalse(state_after.get("isError", False), state_after)
+            agent_after = json.loads(state_after["content"][0]["text"]).get("agent")
+            self.assertIsInstance(agent_after, dict, "write ensure must recreate agent")
+            self.assertIn("unit_number", agent_after)
+            _restore_baseline_starters()
+            print("[live] #225 destroy no-respawn + write recreate + baseline restore ok")
+        finally:
+            session.close()
+
+    def test_project_starter_inventory(self) -> None:
+        """Create grants project baseline starters + gun-slot pistol; no re-grant (#338).
+
+        Seed/version-agnostic (#767): the mod grants baseline starters **once
+        per save** (mod storage — console cannot re-trigger), so this test
+        fixture-clears main, restores the #338 baseline exactly
+        (``_restore_baseline_starters``), then asserts the still-valid
+        regressions: re-ensure must not double-grant, pistol/magazines live in
+        the gun/ammo slots, and spending a starter is never restored. The
+        fresh-grant-on-create semantics are covered by #225 part 1 on the
+        fresh-world contract.
+        """
+        session = self._shared
+        try:
+            session.initialize()
+            # Ensure the body exists, then fixture the baseline exactly.
+            move1 = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 1, "y": 0}},
+            )["result"]
+            self.assertFalse(move1.get("isError", False), f"move failed: {move1}")
+            _clear_character_main()
+            _restore_baseline_starters()
+
+            state1 = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            self.assertFalse(state1["result"].get("isError", False))
+            agent1 = json.loads(state1["result"]["content"][0]["text"]).get("agent") or {}
+            inv1 = agent1.get("inventory")
+            print(f"\n[live] starters after baseline fixture inv={inv1}")
+            for name in ("burner-mining-drill", "stone-furnace", "wood"):
+                self.assertEqual(
+                    _inv_count(inv1, name),
+                    1,
+                    f"expected starter {name} after create: {inv1}",
+                )
+            self.assertEqual(
+                _inv_count(inv1, "iron-plate"),
+                0,
+                f"project starters must not grant iron-plate: {inv1}",
+            )
+            furnace_before = _inv_count(inv1, "stone-furnace")
+            drill_before = _inv_count(inv1, "burner-mining-drill")
+            wood_before = _inv_count(inv1, "wood")
+
+            guns = _gun_ammo_counts()
+            print(f"[live] gun/ammo slots={guns}")
+            self.assertEqual(guns.get("pistol", 0), 1, f"pistol not in gun slot: {guns}")
+            self.assertEqual(
+                guns.get("magazine", 0), 2, f"expected firearm-magazine×2 in ammo: {guns}"
+            )
+
+            # Second ensure-after-find must not double-grant.
+            move2 = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 2, "y": 0}},
+            )["result"]
+            self.assertFalse(move2.get("isError", False), f"move2 failed: {move2}")
+            state2 = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            inv2 = (json.loads(state2["result"]["content"][0]["text"]).get("agent") or {}).get(
+                "inventory"
+            )
+            self.assertEqual(_inv_count(inv2, "stone-furnace"), furnace_before)
+            self.assertEqual(_inv_count(inv2, "burner-mining-drill"), drill_before)
+            self.assertEqual(_inv_count(inv2, "wood"), wood_before)
+            guns2 = _gun_ammo_counts()
+            self.assertEqual(guns2.get("pistol"), guns.get("pistol"))
+            self.assertEqual(guns2.get("magazine"), guns.get("magazine"))
+
+            # Spend one starter; re-ensure must not restore it.
+            place = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {"name": "stone-furnace", "x": 4, "y": 0},
+                },
+            )["result"]
+            if place.get("isError", False):
+                # Map-tolerant: cannot place at that tile — still prove no re-grant below.
+                print(f"[live] place stone-furnace skipped: {place['content'][0]['text']}")
+                spent = False
+            else:
+                spent = True
+                self.assertTrue(json.loads(place["content"][0]["text"])["ok"])
+
+            move3 = session.request(
+                "tools/call",
+                {"name": "move", "arguments": {"x": 3, "y": 0}},
+            )["result"]
+            self.assertFalse(move3.get("isError", False), f"move3 failed: {move3}")
+            state3 = session.request("tools/call", {"name": "get_state", "arguments": {}})
+            inv3 = (json.loads(state3["result"]["content"][0]["text"]).get("agent") or {}).get(
+                "inventory"
+            )
+            if spent:
+                self.assertEqual(
+                    _inv_count(inv3, "stone-furnace"),
+                    furnace_before - 1,
+                    f"re-grant after spend: {inv3}",
+                )
+            else:
+                self.assertEqual(_inv_count(inv3, "stone-furnace"), furnace_before)
+            print(f"[live] after ensure-after-spend inv={inv3} spent={spent}")
+        finally:
+            session.close()
+
+    def test_get_inventory_starters_beyond_cap_and_no_spawn(self) -> None:
+        """get_inventory: starters by slot; >20 distinct; missing char no spawn (#105)."""
+        _force_recreate_agent_character()
+        session = self._shared
+        inserted: list[str] = []
+        try:
+            session.initialize()
+
+            # Missing character → isError; unit_number stays nil (no spawn).
+            missing = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertTrue(missing.get("isError", False), missing)
+            self.assertEqual(missing["content"][0]["text"], "no agent character")
+            self.assertTrue(_agent_unit_still_nil(), "get_inventory must not spawn")
+
+            # Create via move; fixture the once-per-save baseline (#767: the
+            # recreated body is legitimately empty), then assert slot placement.
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            _restore_baseline_starters()
+
+            inv_result = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(inv_result.get("isError", False), inv_result)
+            inv_obj = json.loads(inv_result["content"][0]["text"])
+            self.assertTrue(inv_obj["ok"])
+            inventories = inv_obj["inventories"]
+            for key in ("main", "guns", "ammo", "armor", "trash"):
+                self.assertIn(key, inventories, inventories)
+                self.assertIsInstance(inventories[key]["items"], list)
+
+            main_items = inventories["main"]["items"]
+            for name in ("burner-mining-drill", "stone-furnace", "wood"):
+                self.assertEqual(
+                    _inv_count(main_items, name),
+                    1,
+                    f"expected starter {name} in main: {main_items}",
+                )
+            self.assertEqual(
+                _inv_count(main_items, "iron-plate"),
+                0,
+                f"project starters must not grant iron-plate: {main_items}",
+            )
+            self.assertEqual(
+                _inv_count(inventories["guns"]["items"], "pistol"),
+                1,
+                inventories["guns"],
+            )
+            self.assertEqual(
+                _inv_count(inventories["ammo"]["items"], "firearm-magazine"),
+                2,
+                inventories["ammo"],
+            )
+            guns = _gun_ammo_counts()
+            self.assertEqual(guns.get("pistol", 0), 1, guns)
+            self.assertEqual(guns.get("magazine", 0), 2, guns)
+            print(
+                f"[live] get_inventory starters main_distinct="
+                f"{inventories['main']['distinct']} guns={guns}"
+            )
+
+            # >20 distinct: insert 25 common items; all must round-trip with exact counts.
+            inserted = _insert_distinct_main_items(_DISTINCT_FIXTURE_ITEMS)
+            self.assertGreaterEqual(len(inserted), 25, inserted)
+            beyond = session.request(
+                "tools/call", {"name": "get_inventory", "arguments": {}}
+            )["result"]
+            self.assertFalse(beyond.get("isError", False), beyond)
+            beyond_obj = json.loads(beyond["content"][0]["text"])
+            main = beyond_obj["inventories"]["main"]
+            self.assertGreater(main["distinct"], 20, main)
+            names_returned = {row["name"] for row in main["items"]}
+            for name in inserted:
+                self.assertIn(name, names_returned, main["items"])
+
+            rcon_counts = _rcon_main_item_counts(inserted)
+            per = rcon_counts.get("per") or {}
+            for name in inserted:
+                self.assertEqual(
+                    _inv_count(main["items"], name),
+                    int(per.get(name) or 0),
+                    f"count mismatch for {name}",
+                )
+            self.assertEqual(main["count"], int(rcon_counts.get("total") or 0))
+            print(
+                f"[live] get_inventory beyond_cap distinct={main['distinct']} "
+                f"count={main['count']} inserted={len(inserted)}"
+            )
+        finally:
+            try:
+                _remove_main_items(inserted)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] inventory fixture teardown warn: {exc}")
+            session.close()
+
+    def test_chat_unicode_and_truncate(self) -> None:
+        """chat ASCII / Unicode / truncate → {ok:true}; apostrophe still invalid (#601)."""
+        session = self._shared
+        try:
+            session.initialize()
+
+            def call_chat(message: str) -> dict:
+                return session.request(
+                    "tools/call",
+                    {"name": "chat", "arguments": {"message": message}},
+                )["result"]
+
+            ascii_ok = call_chat("live ascii smoke")
+            self.assertFalse(ascii_ok.get("isError", False), ascii_ok)
+            self.assertTrue(json.loads(ascii_ok["content"][0]["text"]).get("ok"))
+
+            unicode_ok = call_chat("status — continue")
+            self.assertFalse(unicode_ok.get("isError", False), unicode_ok)
+            self.assertTrue(json.loads(unicode_ok["content"][0]["text"]).get("ok"))
+            self.assertNotEqual(
+                unicode_ok["content"][0]["text"],
+                "action reply was not JSON",
+            )
+
+            long_ok = call_chat("x" * 200)
+            self.assertFalse(long_ok.get("isError", False), long_ok)
+            self.assertTrue(json.loads(long_ok["content"][0]["text"]).get("ok"))
+            self.assertNotEqual(
+                long_ok["content"][0]["text"],
+                "action reply was not JSON",
+            )
+
+            bad = call_chat("don't")
+            self.assertTrue(bad.get("isError", False), bad)
+            self.assertEqual(bad["content"][0]["text"], "invalid arguments")
+            print("[live] chat ascii/unicode/truncate/apostrophe control ok")
+        finally:
+            session.close()
+
+    def test_get_production_stats(self) -> None:
+        """#717: read-only flow stats — rates, totals, filters, error paths."""
+        session = self._shared
+        try:
+            session.initialize()
+
+            def call_ok(args: dict) -> dict:
+                res = session.request(
+                    "tools/call",
+                    {"name": "get_production_stats", "arguments": args},
+                )["result"]
+                self.assertFalse(res.get("isError", False), res)
+                return json.loads(res["content"][0]["text"])
+
+            def call_err(args: dict, want: str) -> None:
+                res = session.request(
+                    "tools/call",
+                    {"name": "get_production_stats", "arguments": args},
+                )["result"]
+                self.assertTrue(res.get("isError", False), (args, res))
+                self.assertEqual(res["content"][0]["text"], want)
+
+            # Seed known flows so produced_total is non-zero (test fixture;
+            # same on_flow credit path as craft_stats #235).
+            _seed_production_input_count("iron-gear-wheel", 7)
+            _seed_production_input_count("automation-science-pack", 5)
+
+            # Envelope defaults: window 1m, surface all, every surface listed.
+            body = call_ok({"window": "1m"})
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["window"], "1m")
+            self.assertEqual(body["surface"], "all")
+            self.assertIsInstance(body["surfaces"], list)
+            self.assertGreaterEqual(len(body["surfaces"]), 1)
+            self.assertEqual(body["offset"], 0)
+            self.assertFalse(body["has_more"])
+            names = [row["name"] for row in body["items"]]
+            self.assertEqual(names, sorted(names))
+            for row in body["items"]:
+                for key in (
+                    "name",
+                    "produced_per_sec",
+                    "consumed_per_sec",
+                    "produced_total",
+                    "consumed_total",
+                ):
+                    self.assertIn(key, row)
+
+            # type="item" (Factorio 2.1 engine probe #717: science packs are
+            # prototype type "item", NOT "tool"): seeded science pack shows
+            # up with its total.
+            body = call_ok({"type": "item"})
+            pack_row = next(
+                (
+                    row
+                    for row in body["items"]
+                    if row["name"] == "automation-science-pack"
+                ),
+                None,
+            )
+            self.assertIsNotNone(pack_row, "seeded item row missing")
+            self.assertGreaterEqual(pack_row["produced_total"], 5)
+            self.assertEqual(pack_row.get("type"), "item")
+
+            # Explicit name: seeded item present with non-zero produced_total;
+            # requested items always return even at zero flow (pinned #717
+            # include_zero decision — presence is the deterministic part).
+            body = call_ok({"name": "iron-gear-wheel"})
+            row = next(
+                r for r in body["items"] if r["name"] == "iron-gear-wheel"
+            )
+            self.assertGreaterEqual(row["produced_total"], 7)
+            body = call_ok({"name": "wood"})
+            self.assertEqual(len(body["items"]), 1)
+            self.assertEqual(body["items"][0]["name"], "wood")
+
+            # #721 review fix: include_zero=true + filter scans prototypes —
+            # zero-flow items are returned too (matched at least the
+            # history-only call; every row is type "item").
+            body_hist = call_ok({"type": "item"})
+            body_zero = call_ok({"type": "item", "include_zero": True})
+            self.assertGreaterEqual(body_zero["matched"], body_hist["matched"])
+            for row in body_zero["items"]:
+                self.assertEqual(row.get("type"), "item")
+
+            # #721 review nit: type/prefix ANDs with explicit name (wood is
+            # not type=tool → empty result).
+            body = call_ok({"name": "wood", "type": "tool"})
+            self.assertEqual(body["items"], [])
+
+            # Error paths per plan.
+            call_err({"window": "2s"}, "bad arguments")
+            call_err({"surface": "no-such-surface"}, "unknown surface")
+            call_err({"name": "not-a-real-item"}, "unknown item")
+            call_err({"include_zero": True}, "bad arguments")
+
+            print("[live] get_production_stats ok")
+        finally:
+            session.close()

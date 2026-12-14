@@ -24,7 +24,8 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `smoke_assembler_place.py` | No-LLM assembler craft+place (#290): test-only Automation unlock → craft → place → verify |
 | `smoke_move.py` | No-LLM standalone walk (#89): `move` → poll `get_state.agent.position` |
 | `demo_join_watch_move_mine.py` | Join-and-watch demo (#93): move + mine loop for a human observer |
-| `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`) |
+| `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`; `test_live.py` is a `load_tests` compat shim since #832) |
+| `live_tests/` | Live test suite (#832 split): `support.py` shared fixtures + 5 domain modules `test_live_{core,movement,vision,building,production}.py` (53 tests) |
 | `test_mcp_trace.py` | Offline unit tests for `FACTOGENT_TRACE_LOG` / `mcp_trace.py` (#482) |
 | `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
 | `test_smoke_burner_plates.py` | Offline sequence tests + live burner plates vertical |
@@ -55,7 +56,7 @@ Env (same as `factorio-api`):
 | `FACTOGENT_LOG_LEVEL` | `WARNING` (logs → stderr only) |
 | `FACTOGENT_SEED_FILE` | unset — explicit path to the launcher-recorded seed sidecar (e.g. compose run-data on a docker host: `<host run-data>/map-seed`). Wins over `FACTOGENT_CACHE` (#703). |
 | `FACTOGENT_CACHE` | `<repo>/.cache` — default seed-sidecar location `<cache>/map-seed`, the path `start-server.sh` / compose entrypoint write at create (#703). |
-| `FACTOGENT_LIVE_SPEED` | `12.0` for the **live test suite only** (`test_live.py`, #831): `game.speed` multiplier applied in `setUpClass` (clamped `[1.0, 20.0]`; `1.0` disables the speedup for real-time debugging) and restored to `1.0` in `tearDownClass` + `addClassCleanup` — covers normal exit and test failures; a mid-run Ctrl-C/SIGKILL bypasses both, and the fresh-world reset is the backstop. No effect on the MCP server or player harness. |
+| `FACTOGENT_LIVE_SPEED` | `12.0` for the **live test suite only** (`live_tests/` suite, #831): `game.speed` multiplier applied in `LiveTestCase.setUpClass` (clamped `[1.0, 20.0]`; `1.0` disables the speedup for real-time debugging) and restored to `1.0` in `tearDownClass` + `addClassCleanup` — covers normal exit and test failures; a mid-run Ctrl-C/SIGKILL bypasses both, and the fresh-world reset is the backstop. No effect on the MCP server or player harness. |
 
 Stdout is JSON-RPC only. Logs go to stderr.
 
@@ -200,7 +201,7 @@ python3 -m unittest discover -s factorio-mcp -v
 python3 factorio-mcp/smoke_mine_iron.py
 # or the live unittest (skips unless FACTOGENT_LIVE=1):
 FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
-# live suite runs at game.speed=8 by default (#831); FACTOGENT_LIVE_SPEED=1
+# live suite runs at game.speed=12 by default (#831); FACTOGENT_LIVE_SPEED=1
 # forces real time. Speed is restored to 1.0 when the suite exits.
 ```
 
@@ -340,9 +341,15 @@ Exit `0` when move and mine both succeed. Exit `4` is the **barren-map fallback*
 # offline (no Factorio)
 python3 -m unittest discover -s factorio-mcp -v
 
-# live (headless server already up)
+# live full suite — 53 tests across 5 domain modules (headless server up)
 FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
+
+# live single domain module (core / movement / vision / building / production)
+FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -p 'test_live_vision.py' -v
+# or from factorio-mcp/: FACTOGENT_LIVE=1 python3 -m unittest live_tests.test_live_vision
 ```
+
+The live suite is split per domain (#832): `live_tests/test_live_{core,movement,vision,building,production}.py` subclass `live_tests/support.py::LiveTestCase` (shared session, `FACTOGENT_LIVE_SPEED` boost/restore, `_wait_ticks`, timing report). `factorio-mcp/test_live.py` is a `load_tests` compat shim: under `discover` it stays silent because the domain modules are discovered directly (offline guard in `test_offline.py` proves each test loads exactly once). The dotted/path form `python3 -m unittest factorio-mcp/test_live.py` never worked (#202 family — hyphenated dir); use the discover forms above.
 
 The same offline discover runs on every PR/`main` push via [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (see [Offline CI vs live](../docs/operations.md#offline-ci-vs-live)). Live tests need the local headless stack (`factorio-api/scripts/start-server.sh` + RCON). Cloud Agents may run that recipe **inside their own VM** for e2e smoke; they still must not attach this MCP as a Cloud agent tool. Full Cloud start/stop recipe: [`docs/cursor-cloud.md`](../docs/cursor-cloud.md#live-mcp-tests-e2e).
 
