@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.81"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.82"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -82,7 +82,9 @@ SERVER_INSTRUCTIONS = (
     "insert inventory=input; browse techs with get_research (filter current/queued/"
     "locked/researched/available — each row has prerequisites + science_cost, "
     "optional research_trigger for 2.1 / Space Age unlocks, and sparse "
-    "unlocks_recipes / other_effects / successors / level+max_level-infinite); "
+    "unlocks_recipes / other_effects / successors / level+max_level-infinite; "
+    "path_to=<tech> plans the full prereq chain in one call; search/unlocks/"
+    "available_packs filter the list); "
     "queue "
     "with set_research; poll get_state.forces[] or get_research for progress. "
     "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable/fuel, "
@@ -731,15 +733,28 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "List force-player technologies with filter current/queued/locked/"
             "researched/available (string or array; OR across values; default "
-            "current+queued+available). Each row includes prerequisites and "
-            "science_cost (count/energy/ingredients); optional research_trigger "
-            "(type + item/entity/count as the engine exposes) for 2.1 / Space Age "
+            "current+queued+available). path_to=<tech> plans the full "
+            "prerequisite chain in one call: topologically ordered "
+            "missing_prerequisites (each with available + science_cost), "
+            "summed total_science_cost, and blocking_triggers (mutually "
+            "exclusive with name). Browse filters (AND-combined): search = "
+            "case-insensitive substring on tech name / unlocked recipe / "
+            "space location; unlocks = exact unlocked recipe or "
+            "space-location name; available_packs = keep techs whose "
+            "science_cost ingredients are all in the list (search/unlocks "
+            "without filter search all states). limit caps the list (1-200); "
+            "omitted limit with locked included caps at 50 with truncated + "
+            "matched=total. Each row includes prerequisites and "
+            "science_cost (count/energy/ingredients); optional "
+            "research_trigger "
+            "(type + item/entity/count as the engine exposes) for 2.1 / "
+            "Space Age "
             "trigger techs; sparse unlocks_recipes (sorted) + other_effects "
             "(compact non-recipe modifiers) + successors (sorted forward "
             "edges); "
             "level/max_level/infinite on multi-level or infinite techs only "
-            "(omitted when empty / single-level). Optional name narrows to one "
-            "tech. Prefer over guessing the tech tree; progress also on "
+            "(omitted when empty / single-level). Optional name narrows to "
+            "one tech. Prefer over guessing the tech tree; progress also on "
             "get_state."
         ),
         "inputSchema": {
@@ -770,6 +785,51 @@ TOOLS: list[dict[str, Any]] = [
                 "name": {
                     "type": "string",
                     "description": "Optional technology prototype id to inspect.",
+                },
+                "path_to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": (
+                        "Technology id to plan: one-call topological "
+                        "prerequisite chain (missing_prerequisites + "
+                        "total_science_cost + blocking_triggers); mutually "
+                        "exclusive with name."
+                    ),
+                },
+                "search": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": (
+                        "Case-insensitive substring on tech name, unlocked "
+                        "recipe names, or unlocked space-location names."
+                    ),
+                },
+                "unlocks": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": (
+                        "Exact unlocked recipe or space-location name (which "
+                        "tech unlocks it)."
+                    ),
+                },
+                "available_packs": {
+                    "type": "array",
+                    "items": {"type": "string", "minLength": 1},
+                    "minItems": 1,
+                    "description": (
+                        "Keep only techs whose science_cost ingredients are "
+                        "all in this pack list (trigger techs with no "
+                        "ingredients are included)."
+                    ),
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "description": (
+                        "Cap the returned technologies. Omitted with locked "
+                        "included: default cap 50 + truncated + matched=total."
+                    ),
                 },
             },
             "additionalProperties": False,

@@ -6065,6 +6065,221 @@ class TestLive(unittest.TestCase):
                 print(f"[live] research teardown warn: {exc}")
             session.close()
 
+    def test_get_research_path_to_and_filters(self) -> None:
+        """path_to planner + search/unlocks/available_packs/limit (#781).
+
+        (a) path_to="logistic-science-pack": topologically valid
+        missing_prerequisites (every unresearched prereq before its
+        dependent), summed total_science_cost matching per-row recompute,
+        blocking_triggers matching the missing rows' research_trigger set.
+        (b) unlocks="assembling-machine-1" returns automation.
+        (c) search matches case-insensitively (tech name + recipe name).
+        (d) available_packs keeps only subset-cost techs; bad arrays reject.
+        (e) limit caps; omitted limit + locked → default cap 50 + truncated.
+        """
+
+        def _cancel_queue() -> None:
+            lua = (
+                "local f=game.forces['player'];"
+                "if f then f.research_queue={};"
+                " f.cancel_current_research() end;"
+                "rcon.print('ok')"
+            )
+            out = _rcon_exec(f"/silent-command {lua}")
+            assert "ok" in out, f"cancel research failed: {out!r}"
+
+        def _call(session: McpSession, args: dict) -> dict:
+            res = session.request("tools/call", {"name": "get_research",
+                                                 "arguments": args})["result"]
+            self.assertFalse(res.get("isError", False), res)
+            return json.loads(res["content"][0]["text"])
+
+        def _read_row(session: McpSession, name: str) -> dict:
+            obj = _call(
+                session,
+                {
+                    "name": name,
+                    "filter": ["current", "queued", "locked",
+                               "researched", "available"],
+                },
+            )
+            self.assertEqual(obj.get("matched"), 1, obj)
+            return obj["technologies"][0]
+
+        ALL_FILTERS = ["current", "queued", "locked", "researched",
+                       "available"]
+        _cancel_queue()
+        _set_technologies_researched(["logistic-science-pack"],
+                                     researched=False)
+        session = McpSession()
+        try:
+            session.initialize()
+
+            # (a) path_to planner: topological order + totals + triggers.
+            obj = _call(session, {"path_to": "logistic-science-pack"})
+            self.assertEqual(obj.get("path_to"), "logistic-science-pack")
+            self.assertFalse(obj.get("already_researched"))
+            missing = obj.get("missing_prerequisites") or []
+            self.assertGreater(len(missing), 0, obj)
+            self.assertEqual(obj.get("missing_count"), len(missing))
+            names = [row.get("name") for row in missing]
+            index = {n: i for i, n in enumerate(names)}
+            self.assertEqual(len(index), len(names), "duplicate rows")
+            # Every row carries available + science_cost.
+            for row in missing:
+                self.assertIsInstance(row.get("available"), bool)
+                self.assertIsInstance(row.get("science_cost"), dict)
+            # Topological validity + totals recompute from product rows.
+            totals: dict[str, float] = {}
+            expected_triggers: list[str] = []
+            for row in missing:
+                tname = row["name"]
+                trow = _read_row(session, tname)
+                self.assertFalse(trow.get("researched"), tname)
+                if "research_trigger" in trow:
+                    expected_triggers.append(tname)
+                for ing in (row.get("science_cost") or {}).get(
+                    "ingredients"
+                ) or []:
+                    count = (row.get("science_cost") or {}).get("count") or 0
+                    totals[ing["name"]] = (
+                        totals.get(ing["name"], 0) + ing["amount"] * count
+                    )
+                for pname in trow.get("prerequisites") or []:
+                    if pname in index:
+                        self.assertLess(
+                            index[pname], index[tname],
+                            f"{pname} must precede {tname}",
+                        )
+                    else:
+                        # Not missing → must already be researched.
+                        prow = _read_row(session, pname)
+                        self.assertTrue(prow.get("researched"), pname)
+            got_totals = obj.get("total_science_cost") or {}
+            self.assertGreater(len(got_totals), 0, obj)
+            for pack, amount in got_totals.items():
+                self.assertGreater(amount, 0, pack)
+                self.assertIn(pack, totals, pack)
+                self.assertAlmostEqual(amount, totals[pack], places=3)
+            for pack in totals:
+                self.assertIn(pack, got_totals, pack)
+            # blocking_triggers: exactly the missing trigger techs, in order.
+            triggers = obj.get("blocking_triggers") or []
+            self.assertIsInstance(triggers, list)
+            self.assertEqual(
+                [t.get("name") for t in triggers], expected_triggers
+            )
+            for t in triggers:
+                self.assertIsInstance(t.get("available"), bool)
+                self.assertIsInstance(t.get("research_trigger"), dict)
+
+            # already_researched target: empty plan.
+            _set_technologies_researched(["logistic-science-pack"], True)
+            obj = _call(session, {"path_to": "logistic-science-pack"})
+            self.assertTrue(obj.get("already_researched"))
+            self.assertEqual(obj.get("missing_count"), 0)
+            self.assertEqual(obj.get("missing_prerequisites"), [])
+            _set_technologies_researched(["logistic-science-pack"],
+                                         researched=False)
+
+            # Error cases: unknown tech; path_to + name exclusivity.
+            unknown = session.request(
+                "tools/call",
+                {"name": "get_research",
+                 "arguments": {"path_to": "not-a-real-tech-xyz"}},
+            )["result"]
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"],
+                             "unknown technology")
+            both = session.request(
+                "tools/call",
+                {"name": "get_research",
+                 "arguments": {"path_to": "automation",
+                               "name": "automation"}},
+            )["result"]
+            self.assertTrue(both.get("isError", False), both)
+            self.assertEqual(both["content"][0]["text"], "bad arguments")
+
+            # (b) unlocks: exact recipe name → automation.
+            obj = _call(session, {"unlocks": "assembling-machine-1"})
+            rows = obj.get("technologies") or []
+            self.assertGreaterEqual(len(rows), 1, obj)
+            self.assertIn(
+                "automation", [r.get("name") for r in rows]
+            )
+
+            # (c) search: case-insensitive tech-name + recipe-name match.
+            obj = _call(session, {"search": "SCIENCE"})
+            names = [r.get("name") for r in obj.get("technologies") or []]
+            self.assertIn("automation-science-pack", names)
+            obj = _call(session, {"search": "assembling-machine"})
+            names = [r.get("name") for r in obj.get("technologies") or []]
+            self.assertIn("automation", names)
+
+            # (d) available_packs: subset-cost filter + bad-array rejects.
+            packs = ["automation-science-pack"]
+            filtered = _call(
+                session, {"filter": ALL_FILTERS, "available_packs": packs}
+            )
+            allowed = set(packs)
+            for row in filtered.get("technologies") or []:
+                for ing in (row.get("science_cost") or {}).get(
+                    "ingredients"
+                ) or []:
+                    self.assertIn(ing["name"], allowed, row.get("name"))
+            unfiltered = _call(
+                session, {"filter": ALL_FILTERS, "limit": 200}
+            )
+            filtered_names = {
+                r.get("name") for r in filtered.get("technologies") or []
+            }
+            for row in unfiltered.get("technologies") or []:
+                outside = any(
+                    ing["name"] not in allowed
+                    for ing in (row.get("science_cost") or {}).get(
+                        "ingredients"
+                    ) or []
+                )
+                if outside:
+                    self.assertNotIn(row.get("name"), filtered_names)
+            for bad_args in ({"available_packs": []},
+                             {"available_packs": [""]}):
+                bad = session.request(
+                    "tools/call",
+                    {"name": "get_research", "arguments": bad_args},
+                )["result"]
+                self.assertTrue(bad.get("isError", False), bad_args)
+                self.assertEqual(bad["content"][0]["text"], "bad arguments")
+
+            # (e) limit: explicit cap + default locked cap with truncated.
+            obj = _call(session, {"filter": "locked", "limit": 5})
+            self.assertLessEqual(len(obj.get("technologies") or []), 5)
+            obj = _call(session, {"filter": "locked"})
+            techs = obj.get("technologies") or []
+            self.assertLessEqual(len(techs), 50)
+            if obj.get("truncated"):
+                self.assertEqual(len(techs), 50)
+                self.assertGreater(obj.get("matched"), 50)
+            else:
+                self.assertEqual(obj.get("matched"), len(techs))
+            for bad_limit in ({"filter": "locked", "limit": 0},
+                              {"filter": "locked", "limit": 201}):
+                bad = session.request(
+                    "tools/call",
+                    {"name": "get_research", "arguments": bad_limit},
+                )["result"]
+                self.assertTrue(bad.get("isError", False), bad_limit)
+
+            print("[live] get_research path_to + filters ok")
+        finally:
+            try:
+                _cancel_queue()
+                _set_technologies_researched(["logistic-science-pack"],
+                                             researched=False)
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] research teardown warn: {exc}")
+            session.close()
+
     def test_set_recipe_assembler_and_furnace_reject(self) -> None:
         """Assembling-machine set/clear; furnace → not assembling-machine (#253).
 
