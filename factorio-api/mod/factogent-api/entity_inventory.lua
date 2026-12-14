@@ -455,7 +455,6 @@ function entity_inventory.get(args)
     name = ctx.entity.name,
     position = { x = ctx.entity.position.x, y = ctx.entity.position.y },
     unit_number = ctx.entity.unit_number,
-    tick = game.tick,
     inventories = inventories,
   })
 end

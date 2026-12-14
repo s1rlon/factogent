@@ -640,6 +640,87 @@ class TestServer(unittest.TestCase):
             self.assertEqual(payload["seed"], 424242)
             self.assertEqual(payload["seed_source"], "launcher-recorded")
 
+    def test_ping_tick_forwarding(self) -> None:
+        """Ping carries the mod game tick when present; omits when None (#800).
+
+        Full-dict ping asserts (#266/#335/#703 tests) stay green because the
+        RCON-down and plain-pong paths pass tick=None → key omitted, never
+        invented. decode_ping_result forwards an int tick from the mod JSON;
+        missing / non-int / bool ticks degrade to omitted.
+        """
+        mod = load_server()
+        with tempfile.TemporaryDirectory() as td:
+            seed_file = os.path.join(td, "map-seed")
+            env = {"FACTOGENT_SEED_FILE": seed_file}
+            with mock.patch.dict(os.environ, env):
+                # Explicit int tick → forwarded onto the success body.
+                payload = mod._ping_success_payload("0.3.81", tick=4242)
+                self.assertEqual(payload["tick"], 4242)
+                # None → omitted (plain-pong / RCON-down full-dict compat).
+                payload = mod._ping_success_payload(None)
+                self.assertNotIn("tick", payload)
+
+                # Mod JSON with tick → decode forwards it.
+                mod_json = json.dumps(
+                    {"ok": "pong", "mod_version": "0.3.81", "tick": 777},
+                    separators=(",", ":"),
+                )
+                result = mod._decode_ping_result(mod_json)
+                self.assertFalse(result.get("isError", False))
+                body = json.loads(result["content"][0]["text"])
+                self.assertEqual(body["tick"], 777)
+
+                # Mod JSON without tick (pre-#800 mod) → omitted.
+                mod_json = json.dumps(
+                    {"ok": "pong", "mod_version": "0.3.81"},
+                    separators=(",", ":"),
+                )
+                body = json.loads(
+                    mod._decode_ping_result(mod_json)["content"][0]["text"]
+                )
+                self.assertNotIn("tick", body)
+
+                # Non-int / bool tick → not forwarded (never invented).
+                for bad in ('"777"', "true", "null", "{}"):
+                    mod_json = (
+                        '{"ok":"pong","mod_version":"0.3.81","tick":'
+                        + bad
+                        + "}"
+                    )
+                    body = json.loads(
+                        mod._decode_ping_result(mod_json)["content"][0]["text"]
+                    )
+                    self.assertNotIn("tick", body, f"tick={bad}")
+
+    def test_ok_result_tick_lua_contract(self) -> None:
+        """Static guard: util.ok_result stamps game.tick; ping has it (#800).
+
+        util.ok_result is the single source of truth: inventory.lua /
+        entity_inventory.lua no longer set their own tick; control.lua ping
+        and get_state keep their explicit game.tick reads.
+        """
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        util_lua = (mod_dir / "util.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        inv_lua = (mod_dir / "inventory.lua").read_text(encoding="utf-8")
+        ei_lua = (mod_dir / "entity_inventory.lua").read_text(encoding="utf-8")
+        # ok_result injects game.tick unless the caller already set one.
+        ok_fn = util_lua.find("function util.ok_result")
+        self.assertGreater(ok_fn, 0)
+        next_fn = util_lua.find("function util.", ok_fn + 1)
+        ok_body = util_lua[ok_fn:next_fn if next_fn > 0 else ok_fn + 400]
+        self.assertIn("extra.tick = game.tick", ok_body)
+        self.assertIn("extra.tick == nil", ok_body)
+        # ping payload carries the mod tick (table key — not the tick local).
+        ping_fn = control_lua.find("ping = function")
+        announce_fn = control_lua.find("announce = function")
+        self.assertGreater(ping_fn, 0)
+        self.assertGreater(announce_fn, ping_fn)
+        self.assertIn("tick = game.tick", control_lua[ping_fn:announce_fn])
+        # Redundant per-endpoint tick removed — ok_result is the SoT.
+        self.assertNotIn("tick = game.tick", inv_lua)
+        self.assertNotIn("tick = game.tick", ei_lua)
+
     def test_missing_remote_maps_to_mod_too_old(self) -> None:
         """Unknown factogent.<fn> → loaded mod too old — missing <fn> (#266)."""
         mod = load_server()

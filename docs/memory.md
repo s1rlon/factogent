@@ -118,6 +118,7 @@ Canonical staging bodies:
 - [`staging-ore-patch-details.md`](staging-ore-patch-details.md) → ingest as `decisions/ore-patch-details-single-patch-flood-fill.md` (single charted patch deep readout `ore_patch_details` — exact tile-sum flood-fill from one `(x, y)` seed; chunk-batched 8-connected BFS + fluid spot clusters; per-chunk FoW gate + `touches_fog`; `TILE_CAP=2000`/`CHUNK_CAP=64`; complements `find_patches` macro overview; #737).
 - [`staging-get-item-throughput-stats.md`](staging-get-item-throughput-stats.md) → ingest as `decisions/get-item-throughput-module-stats.md` (`get_item` `recipes[].energy` + sparse `machine_stats` / `module` via shared `prototype_stats.lua`; watts ×60 / belt ×480 live-gated; additive back-compat; #728).
 - [`staging-get-research-effects.md`](staging-get-research-effects.md) → ingest as `decisions/get-research-effects-and-progress.md` (`get_research` sparse `unlocks_recipes` / `other_effects` / `successors` / `level`+`max_level`/`infinite` via shared `research.extract_effects` (reused by #781); top-level `research_progress` keep-always unchanged; live-confirmed `0xffffffff` infinite sentinel; additive back-compat; #779).
+- [`staging-tick-on-ok-replies.md`](staging-tick-on-ok-replies.md) → ingest as `decisions/tick-on-ok-replies.md` (`util.ok_result` stamps `tick = game.tick` on every ok reply — single source of truth; `ping` forwards mod tick, omitted when None / RCON-down; errors tick-free; additive back-compat; #800).
 
 ### PM detect / backport checklist
 
