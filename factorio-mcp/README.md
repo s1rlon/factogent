@@ -55,7 +55,7 @@ Env (same as `factorio-api`):
 | `FACTOGENT_LOG_LEVEL` | `WARNING` (logs → stderr only) |
 | `FACTOGENT_SEED_FILE` | unset — explicit path to the launcher-recorded seed sidecar (e.g. compose run-data on a docker host: `<host run-data>/map-seed`). Wins over `FACTOGENT_CACHE` (#703). |
 | `FACTOGENT_CACHE` | `<repo>/.cache` — default seed-sidecar location `<cache>/map-seed`, the path `start-server.sh` / compose entrypoint write at create (#703). |
-| `FACTOGENT_LIVE_SPEED` | `8.0` for the **live test suite only** (`test_live.py`, #831): `game.speed` multiplier applied in `setUpClass` (clamped `[1.0, 20.0]`; `1.0` disables the speedup for real-time debugging) and restored to `1.0` in `tearDownClass` + `addClassCleanup` (KeyboardInterrupt-safe). No effect on the MCP server or player harness. |
+| `FACTOGENT_LIVE_SPEED` | `12.0` for the **live test suite only** (`test_live.py`, #831): `game.speed` multiplier applied in `setUpClass` (clamped `[1.0, 20.0]`; `1.0` disables the speedup for real-time debugging) and restored to `1.0` in `tearDownClass` + `addClassCleanup` — covers normal exit and test failures; a mid-run Ctrl-C/SIGKILL bypasses both, and the fresh-world reset is the backstop. No effect on the MCP server or player harness. |
 
 Stdout is JSON-RPC only. Logs go to stderr.
 

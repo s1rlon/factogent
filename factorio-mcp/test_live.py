@@ -15,7 +15,6 @@ pinned to retired-seed map coords. Runs against the disposable QA world
 
 from __future__ import annotations
 
-import contextlib
 import json
 import math
 import os
@@ -38,24 +37,44 @@ def _inv_count(inventory: Any, name: str) -> int:
     return total
 
 
-def _rcon_exec(body: str) -> str:
-    """One-shot RCON for live asserts (gun slot / recreate). Never log the password."""
-    sys.path.insert(0, str(ROOT / "factorio-api"))
-    from rcon_client import RconClient, load_password  # type: ignore
+#: Persistent RCON connection for the live-test process (#831): one TCP +
+#: auth handshake per process instead of per call (~1,000 handshakes were
+#: pure overhead). Auto-reconnects once on OSError/RconError (covers QA-world
+#: restarts between runs). The suite is single-threaded, so no lock is needed.
+_RCON_CLIENT: Any = None
 
-    host = os.environ.get("FACTOGENT_RCON_HOST", "127.0.0.1")
-    port = int(os.environ.get("FACTOGENT_RCON_PORT", "27015"))
-    with RconClient(host, port, load_password(None)) as client:
-        return client.command(body)
+
+def _rcon_exec(body: str) -> str:
+    """RCON for live asserts (gun slot / recreate). Never log the password."""
+    global _RCON_CLIENT
+    sys.path.insert(0, str(ROOT / "factorio-api"))
+    from rcon_client import RconClient, RconError, load_password  # type: ignore
+
+    for attempt in (0, 1):
+        try:
+            if _RCON_CLIENT is None:
+                host = os.environ.get("FACTOGENT_RCON_HOST", "127.0.0.1")
+                port = int(os.environ.get("FACTOGENT_RCON_PORT", "27015"))
+                _RCON_CLIENT = RconClient(host, port, load_password(None))
+            return _RCON_CLIENT.command(body)
+        except (OSError, RconError):
+            if attempt == 1:
+                raise
+            try:
+                if _RCON_CLIENT is not None:
+                    _RCON_CLIENT.close()
+            finally:
+                _RCON_CLIENT = None
 
 
 # --- #831 live-suite speedup: game.speed boost + shared session + ticks ---
 
-#: FACTOGENT_LIVE_SPEED: game.speed multiplier for the live suite. Default 8.0,
+#: FACTOGENT_LIVE_SPEED: game.speed multiplier for the live suite. Default 12.0,
 #: clamped to [1.0, 20.0]; ``1.0`` disables the speedup (real-time debugging).
 #: Engine: ``game.speed`` is an RW float (1.0 = 60 UPS, min 0.01), so boosts
-#: compress wall time while every wait stays on real game ticks.
-_LIVE_SPEED_DEFAULT = 8.0
+#: compress wall time while every wait stays on real game ticks. 12.0 chosen
+#: per #831 review (within clamp; 16+ risks UPS drops that erase the gain).
+_LIVE_SPEED_DEFAULT = 12.0
 
 
 def _live_speed() -> float:
@@ -75,43 +94,26 @@ def _poll(original: float) -> float:
     """Poll cadence: tightened at boosted speed (#831), original at 1×.
 
     Keeps ``FACTOGENT_LIVE_SPEED=1`` debug budgets generous (plan risk note)
-    while 8× runs poll ~6–10× faster to match the tick rate.
+    while boosted runs poll fast to match the tick rate. 0.02s (was 0.05) is
+    safe now that RCON calls no longer pay a 200ms drain stall (#831 step 1).
     """
-    return 0.05 if _LIVE_SPEED > 1.0 else original
+    return 0.02 if _LIVE_SPEED > 1.0 else original
 
 
 def _set_game_speed(speed: float) -> float:
-    """Set ``game.speed`` via console and read it back; returns the actual."""
-    _rcon_exec(f"/silent-command game.speed = {speed!r}")
-    out = _rcon_exec("/silent-command rcon.print(tostring(game.speed))")
+    """Set ``game.speed`` via console and read it back — ONE RCON call (#831).
+
+    ``game.speed = …; rcon.print(tostring(game.speed))`` is a single Lua
+    chunk, so set + readback share one packet/response instead of two.
+    """
+    out = _rcon_exec(
+        f"/silent-command game.speed = {speed!r}; "
+        "rcon.print(tostring(game.speed))"
+    )
     try:
         return float(out.strip())
     except ValueError:
         return speed
-
-
-def _read_game_speed() -> float:
-    """Current ``game.speed`` (1.0 when unreadable — the safe default)."""
-    out = _rcon_exec("/silent-command rcon.print(tostring(game.speed))")
-    try:
-        return float(out.strip())
-    except ValueError:
-        return 1.0
-
-
-@contextlib.contextmanager
-def _game_speed(speed: float):
-    """Temporarily set ``game.speed``, always restoring the prior value (#831).
-
-    For speed-sensitive assertions that must run at a known rate (e.g. a craft
-    queue that drains at 8×) without changing the suite-wide boost.
-    """
-    prev = _read_game_speed()
-    _set_game_speed(speed)
-    try:
-        yield
-    finally:
-        _set_game_speed(prev)
 
 
 def _current_tick(session: McpSession) -> int:
@@ -145,10 +147,27 @@ class _SharedMcpSession:
     ``close()`` is a no-op — the shared session lives until ``tearDownClass``
     (one ``server.py`` spawn for the whole suite instead of 53). Tests needing
     a custom ``env=`` keep opening their own scoped ``McpSession(env=...)``.
+
+    ``request`` also records whether the test invoked ``move``/``mine``
+    (#831): ``tearDown`` only pays the settle poll for those tests.
     """
 
     def __init__(self, session: McpSession) -> None:
         self._session = session
+        self.invoked_move_mine = False
+
+    def request(self, method: str, params: dict | None = None) -> dict:
+        reply = self._session.request(method, params)
+        if (
+            method == "tools/call"
+            and isinstance(params, dict)
+            and params.get("name") in ("move", "mine")
+        ):
+            self.invoked_move_mine = True
+        return reply
+
+    def reset_flags(self) -> None:
+        self.invoked_move_mine = False
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._session, name)
@@ -614,6 +633,43 @@ def _insert_main_items(item: str, count: int) -> int:
     return inserted
 
 
+def _insert_main_items_batch(pairs: list[tuple[str, int]]) -> dict[str, int]:
+    """Test-only RCON fixture: insert several stacks in ONE call (#831).
+
+    Same agent resolution as ``_insert_main_items``; returns ``{item: inserted}``
+    and fails loudly on a 0-insert for a positive count (mirrors the single
+    helper's #732 guard).
+    """
+    assigns = "".join(
+        f"n{i}=e.insert({{name='{item}',count={int(n)}}});"
+        for i, (item, n) in enumerate(pairs)
+    )
+    collects = "".join(f"out[#out+1]=tostring(n{i});" for i in range(len(pairs)))
+    lua = (
+        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        "local force=game.forces['player'];"
+        "local out={};"
+        "if surf and force then "
+        "for _,e in pairs(surf.find_entities_filtered"
+        "{name='character',force=force}) do "
+        "if e.valid and (e.player==nil or not e.player.valid) then "
+        + assigns + collects +
+        "break end end end;"
+        "rcon.print(table.concat(out,','))"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    counts = out.strip().split(",")
+    assert len(counts) == len(pairs), f"batch insert failed: {out!r}"
+    inserted: dict[str, int] = {}
+    for (item, count), raw in zip(pairs, counts):
+        assert raw.isdigit(), f"insert {item} failed: {out!r}"
+        val = int(raw)
+        if count > 0:
+            assert val > 0, f"inserted 0 of {count} {item}: {out!r}"
+        inserted[item] = val
+    return inserted
+
+
 def _nearest_placeable_ore(
     exclude: tuple[float, float] | None = None,
     min_dist: float = 0.0,
@@ -988,7 +1044,9 @@ class TestLive(unittest.TestCase):
         cls._session.initialize()
         cls._shared = _SharedMcpSession(cls._session)
         cls._speed = _LIVE_SPEED
-        # Restore game.speed=1 even on KeyboardInterrupt / failure (#831).
+        # Restore game.speed=1 on normal exit and on test failure (#831).
+        # A mid-test Ctrl-C/SIGKILL bypasses both tearDownClass and the
+        # class cleanups — the fresh-world reset is the backstop for that.
         cls.addClassCleanup(cls._restore_and_close)
         _set_game_speed(cls._speed)
         cls._timings: list[tuple[float, str]] = []
@@ -1024,14 +1082,19 @@ class TestLive(unittest.TestCase):
 
     def setUp(self) -> None:
         self._t0 = time.monotonic()
+        self._shared.reset_flags()
 
     def tearDown(self) -> None:
         cls = type(self)
         cls._timings.append((time.monotonic() - self._t0, self.id()))
         # Do not bleed an in-flight move/mine into the next test (#831):
-        # bounded settle wait on real state. The mod cancels stale jobs on the
-        # next move/mine anyway (#321/#323), so a still-active job after the
-        # budget is left to that policy — never force-kill the agent body.
+        # bounded settle wait on real state — only for tests that actually
+        # invoked move/mine (read-only tests cannot leave one behind). The
+        # mod cancels stale jobs on the next move/mine anyway (#321/#323),
+        # so a still-active job after the budget is left to that policy —
+        # never force-kill the agent body.
+        if not getattr(self._shared, "invoked_move_mine", False):
+            return
         try:
             for _ in range(30):
                 agent = json.loads(
@@ -4266,8 +4329,11 @@ class TestLive(unittest.TestCase):
                 self.assertFalse(result.get("isError", False), f"observe failed: {result}")
                 return json.loads(result["content"][0]["text"])
 
-            # Small limit forces paging when the area is dense (#100 completeness).
-            typed = collect_observe(fetch_page, x=0, y=0, radius=64, limit=25)
+            # Small limit forces paging when the area is dense (#100
+            # completeness); radius=32 keeps the page count bounded so the
+            # paging loop stays cheap (#831 review: radius=64/limit=25 issued
+            # ~70-80 sequential pages).
+            typed = collect_observe(fetch_page, x=0, y=0, radius=32, limit=50)
             self.assertEqual(len(typed.entities), typed.matched)
             self.assertEqual(len(typed.resources), typed.resource_matched)
             print(
@@ -4449,42 +4515,42 @@ class TestLive(unittest.TestCase):
             # 2.1 — #227): the engine merges consecutive identical crafts into one
             # counted entry, and fast crafts complete between MCP round-trips —
             # alternating + volume keeps >10 distinct entries even with drain
-            # (#767 triage). Run at 1× (#831): at 8× the queue drains faster
-            # than the 30 sequential crafts enqueue, so the >10 threshold is
-            # 1×-tuned — _game_speed keeps the #767 conditions honest.
-            with _game_speed(1.0):
-                _insert_iron_plates(400)
-                recipes = ("iron-gear-wheel", "iron-chest")
-                queued_set: set[str] = set()
-                for i in range(30):
-                    recipe = recipes[i % len(recipes)]
-                    craft = session.request(
-                        "tools/call",
-                        {
-                            "name": "craft",
-                            "arguments": {"recipe": recipe, "count": 1},
-                        },
-                    )["result"]
-                    self.assertFalse(
-                        craft.get("isError", False),
-                        f"craft {recipe} failed: {craft}",
-                    )
-                    queued_set.add(recipe)
-
-                full = session.request(
-                    "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            # (#767 triage). #831 step-4 re-check: with the 0.2s/call RCON
+            # stall gone, 30 crafts enqueue faster than the queue drains at
+            # any clamped speed (entries 29–30 at 12×, 3 consecutive runs) —
+            # the former _game_speed(1.0) wrap is no longer needed.
+            _insert_iron_plates(400)
+            recipes = ("iron-gear-wheel", "iron-chest")
+            queued_set: set[str] = set()
+            for i in range(30):
+                recipe = recipes[i % len(recipes)]
+                craft = session.request(
+                    "tools/call",
+                    {
+                        "name": "craft",
+                        "arguments": {"recipe": recipe, "count": 1},
+                    },
                 )["result"]
-                self.assertFalse(full.get("isError", False), full)
-                full_obj = json.loads(full["content"][0]["text"])
-                self.assertTrue(full_obj["ok"])
-                entries = full_obj["entries"]
-                items = full_obj["items"]
-                self.assertGreater(entries, 10, full_obj)
-                self.assertEqual(len(items), entries)
-                indices = [row["index"] for row in items]
-                self.assertEqual(len(indices), len(set(indices)))
-                for row in items:
-                    self.assertIn(row["recipe"], queued_set)
+                self.assertFalse(
+                    craft.get("isError", False),
+                    f"craft {recipe} failed: {craft}",
+                )
+                queued_set.add(recipe)
+
+            full = session.request(
+                "tools/call", {"name": "get_craft_queue", "arguments": {}}
+            )["result"]
+            self.assertFalse(full.get("isError", False), full)
+            full_obj = json.loads(full["content"][0]["text"])
+            self.assertTrue(full_obj["ok"])
+            entries = full_obj["entries"]
+            items = full_obj["items"]
+            self.assertGreater(entries, 10, full_obj)
+            self.assertEqual(len(items), entries)
+            indices = [row["index"] for row in items]
+            self.assertEqual(len(indices), len(set(indices)))
+            for row in items:
+                self.assertIn(row["recipe"], queued_set)
 
             state = session.request("tools/call", {"name": "get_state", "arguments": {}})[
                 "result"
@@ -8547,6 +8613,9 @@ class TestLive(unittest.TestCase):
         _force_recreate_agent_character()
         session = self._shared
         placed: list[tuple[str, float, float]] = []
+        #: Last _move_settle stand point (#831): consecutive _place calls at
+        #: the same stand (the 4-cardinal loop) skip the redundant re-walk.
+        last_stand: list[tuple[float, float] | None] = [None]
 
         def _call(tool: str, args: dict) -> dict:
             res = session.request(
@@ -8565,7 +8634,15 @@ class TestLive(unittest.TestCase):
                     break
 
         def _place(name: str, direction: str, x: float, y: float):
-            _move_settle(x - 2.0, y)
+            stand = (x - 2.0, y)
+            prev = last_stand[0]
+            if (
+                prev is None
+                or abs(stand[0] - prev[0]) > 0.75
+                or abs(stand[1] - prev[1]) > 0.75
+            ):
+                _move_settle(stand[0], stand[1])
+            last_stand[0] = stand
             res = session.request(
                 "tools/call",
                 {"name": "place", "arguments": {
@@ -8587,10 +8664,22 @@ class TestLive(unittest.TestCase):
             return obj
 
         def _destroy(name: str, obj) -> None:
-            if obj is not None:
-                _destroy_nearby(
-                    name, float(obj["position"]["x"]), float(obj["position"]["y"])
+            if obj is None:
+                return
+            px = float(obj["position"]["x"])
+            py = float(obj["position"]["y"])
+            _destroy_nearby(name, px, py)
+            # #831: drop from `placed` so the finally teardown does not
+            # re-destroy the same entity (was 9 redundant RCON calls).
+            placed[:] = [
+                row
+                for row in placed
+                if not (
+                    row[0] == name
+                    and abs(row[1] - px) < 1e-6
+                    and abs(row[2] - py) < 1e-6
                 )
+            ]
 
         try:
             session.initialize()
@@ -8614,11 +8703,11 @@ class TestLive(unittest.TestCase):
                 time.sleep(_poll(0.3))
             self.assertTrue(agent_unit, "agent body did not respawn")
 
-            for item, count in (
+            # One RCON call for all five stacks (#831; was 5 sequential calls).
+            _insert_main_items_batch([
                 ("burner-mining-drill", 5), ("electric-mining-drill", 1),
                 ("stone-furnace", 2), ("wooden-chest", 2), ("inserter", 2),
-            ):
-                _insert_main_items(item, count)
+            ])
 
             ore = _nearest_placeable_ore()
             if ore is None:
@@ -8733,17 +8822,26 @@ class TestLive(unittest.TestCase):
             print("[live] (a2) electric drill snapped/drop == placed")
 
             # (a3) empty ground: geometry stays, would_cover_resources omitted.
+            # Probe every offset in ONE Lua loop (#831; was up to 6 RCON
+            # round-trips, one per offset).
             empty = None
-            for dx, dy in ((4, 0), (-4, 0), (0, 4), (0, -4), (6, 6), (-6, -6)):
-                ex, ey = agent_pos[0] + dx, agent_pos[1] + dy
-                lua = (
-                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
-                    "rcon.print(tostring(#s.find_entities_filtered{type='resource',"
-                    f"area={{{{{ex - 3.0},{ey - 3.0}}}, {{{ex + 3.0},{ey + 3.0}}}}}}}));"
-                )
-                if _rcon_exec(f"/silent-command {lua}").strip() == "0":
-                    empty = (ex, ey)
-                    break
+            offs = ((4, 0), (-4, 0), (0, 4), (0, -4), (6, 6), (-6, -6))
+            offs_lua = "{" + ",".join(f"{{{dx},{dy}}}" for dx, dy in offs) + "}"
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local offs=" + offs_lua + ";"
+                "local ax,ay=" + repr(agent_pos[0]) + "," + repr(agent_pos[1]) + ";"
+                "for i,o in ipairs(offs) do "
+                "local ex,ey=ax+o[1],ay+o[2]; "
+                "if #s.find_entities_filtered{type='resource',"
+                "area={{ex-3.0,ey-3.0},{ex+3.0,ey+3.0}}}==0 then "
+                "rcon.print(tostring(i)); return end end;"
+                "rcon.print('0')"
+            )
+            idx = _rcon_exec(f"/silent-command {lua}").strip()
+            if idx.isdigit() and int(idx) > 0:
+                dx, dy = offs[int(idx) - 1]
+                empty = (agent_pos[0] + dx, agent_pos[1] + dy)
             if empty is None:
                 print("[live] (a3) no ore-free tile found (skip empty-ground)")
             else:
@@ -8759,27 +8857,34 @@ class TestLive(unittest.TestCase):
 
             # (c) drop_at scan: inserter sites dropping onto a pre-placed
             # chest; would_drop_on names the chest (plan test 3). Spiral
-            # outward for a clear tile; fall back to clearing one tree/rock
+            # outward for a clear tile — probed in ONE Lua loop (#831; was up
+            # to 56 RCON round-trips); fall back to clearing one tree/rock
             # tile (QA seed world — no fixture preservation needed).
             chest_xy = None
-            offsets = [(dx, dy) for r in range(2, 9)
-                       for dx, dy in ((r, 0), (-r, 0), (0, r), (0, -r),
-                                      (r, r), (-r, -r), (r, -r), (-r, r))]
-            for dx, dy in offsets:
-                cx, cy = agent_pos[0] + dx, agent_pos[1] + dy
-                lua = (
-                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
-                    "local n=0;"
-                    "for _,e in pairs(s.find_entities_filtered{position={x="
-                    f"{cx},y={cy}}}) do if e.valid and e.name~='character' "
-                    "then n=n+1 end end;"
-                    "rcon.print(tostring(n))"
-                )
-                if _rcon_exec(f"/silent-command {lua}").strip() == "0":
-                    chest_xy = (cx, cy)
-                    break
-            if chest_xy is None and offsets:
-                cx, cy = agent_pos[0] + offsets[0][0], agent_pos[1] + offsets[0][1]
+            spiral = [(dx, dy) for r in range(2, 9)
+                      for dx, dy in ((r, 0), (-r, 0), (0, r), (0, -r),
+                                     (r, r), (-r, -r), (r, -r), (-r, r))]
+            spiral_lua = (
+                "{" + ",".join(f"{{{dx},{dy}}}" for dx, dy in spiral) + "}"
+            )
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local offs=" + spiral_lua + ";"
+                "local ax,ay=" + repr(agent_pos[0]) + "," + repr(agent_pos[1]) + ";"
+                "for i,o in ipairs(offs) do "
+                "local cx,cy=ax+o[1],ay+o[2]; "
+                "local n=0; "
+                "for _,e in pairs(s.find_entities_filtered{position={x=cx,y=cy}}) do "
+                "if e.valid and e.name~='character' then n=n+1 end end; "
+                "if n==0 then rcon.print(tostring(i)); return end end;"
+                "rcon.print('0')"
+            )
+            idx = _rcon_exec(f"/silent-command {lua}").strip()
+            if idx.isdigit() and int(idx) > 0:
+                dx, dy = spiral[int(idx) - 1]
+                chest_xy = (agent_pos[0] + dx, agent_pos[1] + dy)
+            if chest_xy is None and spiral:
+                cx, cy = agent_pos[0] + spiral[0][0], agent_pos[1] + spiral[0][1]
                 _rcon_exec(
                     "/silent-command local s=game.surfaces['nauvis'] or "
                     f"game.surfaces[1];for _,e in pairs(s.find_entities_filtered{{position={{x={cx},y={cy}}}}}) do "
