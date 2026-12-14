@@ -1,7 +1,7 @@
 # Plan: Add square-1 milestone quest DAG and `get_milestones` MCP tool in `factorio-mcp/`
 
 **GitHub issue:** [#813](https://github.com/s1rlon/factogent/issues/813)
-**After merge:** [#797](https://github.com/s1rlon/factogent/pull/797) @ `126f182` on `main` (mod **0.3.80** / MCP **0.3.79**)
+**After merge:** [#776](https://github.com/s1rlon/factogent/pull/776) @ `ed40080` on `main` (mod **0.3.83** / MCP **0.3.83**)
 
 > **Queue note:** `P2, parallel`. Self-contained additive slice inside `factorio-mcp/` + `factorio-api/mod/factogent-api/milestone_snapshot.lua`. Retiring the legacy `goal-stack/` and `critic/` directories and migrating `player/` + `qa/` + skills + CI to `get_milestones` follows in [#814](https://github.com/s1rlon/factogent/issues/814) (PR [#816](https://github.com/s1rlon/factogent/pull/816)).
 
@@ -9,10 +9,15 @@
 
 Roll the entire milestone system cleanly into **`factorio-mcp/`** from square 1 — one self-contained Python module (`factorio-mcp/milestones.py`) + one tiny read-only mod helper (`milestone_snapshot.lua`) → one MCP tool **`get_milestones`** mirroring `get_research` (`#781`):
 
-1. **Progression-accurate quest DAG** (`prerequisites`, `optional`, `tier`, `skills`, `unlocks`) from `spawn` through Space Age `victory`, fixing `steam-power` before `red-science`, parallel early mining, parallel midgame branches, and parallel inner planets.
-2. **Declarative, non-regressing live checks:**
-   - **`production_stats` lifetime counters** (`produced_total >= N` for ores/plates/steel/intermediates; `consumed_total >= N` for every science pack color — never regresses when items are spent or research finishes).
-   - **Whole-surface player-force placed entities** (`surface.count_entities_filtered({force = "player", name = ...})` — never misses distant steam islands or oilfields, zero FoW leak).
+1. **Progression-accurate quest DAG with explicit automation & scale-up gates** (`prerequisites`, `optional`, `tier`, `skills`, `unlocks`) from `spawn` through Space Age `victory`:
+   - Starter bootstrap (`smelt-iron` / `smelt-copper` ≥ 10, `steam-power`, `red-science-start`)
+   - Early automation transition (`electric-mining`, `automated-smelting`, `first-assemblers`, `red-science-scaled`, `green-circuits`) so agents stop hand-mining and hand-crafting
+   - Mid-game scale-up (`scale-mining`, `scale-smelting`, `power-expansion`, `oil-processing`, `red-circuits`, `blue-science-scaled`) so agents don't try to limp through midgame on 4 stone furnaces
+   - Late-Nauvis scale-up (`scale-smelting-2`, `blue-circuits`, `robotics`, `purple-science-scaled`, `yellow-science-scaled`, `rocket-silo`, `space-science`)
+   - Space Age parallel inner planets (Vulcanus, Fulgora, Gleba) → Aquilo → `fusion-power` → `victory`
+2. **Declarative, non-regressing live checks (1 RCON round-trip, zero brittle tile-layout assertions):**
+   - **Whole-surface player-force placed entities with minimum counts** (`placed_all` / `placed_any` over `surface.count_entities_filtered({force = "player", name = ...})`) — proves real arrays (`>= 4` drills, `>= 8`/`24`/`48` furnaces, `>= 3` assemblers) without prescribing exact tile geometry, zero FoW leak.
+   - **`production_stats` `rate_or_total` checks** (`1m` `produced_per_sec` / `consumed_per_sec >= R` **OR** lifetime `produced_total` / `consumed_total >= T`) — forces real sustained automation while **never regressing** if research or a line briefly pauses later.
 3. **`get_milestones` MCP tool** (`filter="available"|"done"|"locked"|"all"`, `id`, `path_to`, `include_optional`) evaluated in **1 RCON round-trip** with structured `missing[]` diagnostics, zero world writes, never spawns the character, never uses achievements.
 
 **No implement until auditor `Plan signoff: SIGNOFF`. Agents do not merge.**
@@ -21,12 +26,24 @@ Roll the entire milestone system cleanly into **`factorio-mcp/`** from square 1 
 
 ```python
 @dataclass(frozen=True)
+class RateOrTotal:
+    item: str
+    min_per_sec: float = 0.0   # 1m window rate; 0 = total-only check
+    min_total: int = 0         # lifetime total fallback/threshold
+
+@dataclass(frozen=True)
+class PlacedReq:
+    entities: tuple[str, ...]  # OR across tiers (e.g. stone/steel/electric furnace)
+    min_count: int = 1
+
+@dataclass(frozen=True)
 class MilestoneCheck:
     agent_alive: bool = False
-    produced_all: tuple[tuple[str, int], ...] = ()
-    produced_any: tuple[tuple[str, int], ...] = ()
-    consumed_all: tuple[tuple[str, int], ...] = ()
-    placed_all: tuple[tuple[str, ...], ...] = ()   # OR within group, AND across groups
+    produced_all: tuple[RateOrTotal, ...] = ()     # AND across items
+    produced_any: tuple[RateOrTotal, ...] = ()     # OR across items
+    consumed_all: tuple[RateOrTotal, ...] = ()     # AND across items
+    placed_all: tuple[PlacedReq, ...] = ()         # AND across groups
+    placed_any: tuple[tuple[PlacedReq, ...], ...] = ()  # OR across alternative setups (e.g. steam vs solar vs nuclear)
     victory: bool = False
 
 @dataclass(frozen=True)
@@ -42,46 +59,70 @@ class Milestone:
     surface: str = "nauvis"
 ```
 
+Common entity-tier groups:
+- `POLE_NAMES = ("small-electric-pole", "medium-electric-pole", "big-electric-pole", "substation")`
+- `FURNACE_NAMES = ("stone-furnace", "steel-furnace", "electric-furnace", "foundry")`
+- `FAST_FURNACE_NAMES = ("steel-furnace", "electric-furnace", "foundry")`
+- `ELECTRIC_DRILL_NAMES = ("electric-mining-drill", "big-mining-drill")`
+- `ASSEMBLER_NAMES = ("assembling-machine-1", "assembling-machine-2", "assembling-machine-3")`
+- `BELT_NAMES = ("transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt")`
+- `INSERTER_NAMES = ("burner-inserter", "inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter", "stack-inserter")`
+- `LAB_NAMES = ("lab", "biolab")`
+- `TURRET_NAMES = ("gun-turret", "laser-turret", "flamethrower-turret")`
+
+### Full Quest Table
+
 | Tier | ID | Prerequisites | Declarative Check | Optional |
 |---|---|---|---|---|
 | 0 | `spawn` | `()` | `agent_alive=True` | no |
-| 0 | `mine-iron` | `("spawn",)` | `produced_all=(("iron-ore", 1),)` | no |
-| 0 | `mine-copper` | `("spawn",)` | `produced_all=(("copper-ore", 1),)` | no |
-| 0 | `mine-coal` | `("spawn",)` | `produced_all=(("coal", 1),)` | no |
-| 0 | `mine-stone` | `("spawn",)` | `produced_all=(("stone", 1),)` | no |
-| 0 | `smelt-iron` | `("mine-iron",)` | `produced_all=(("iron-plate", 1),)` | no |
-| 0 | `smelt-copper` | `("mine-copper",)` | `produced_all=(("copper-plate", 1),)` | no |
-| 1 | `steam-power` | `("smelt-iron", "smelt-copper", "mine-coal")` | `placed_all=(("offshore-pump",), ("boiler",), ("steam-engine",), POLE_NAMES)` | no |
-| 1 | `red-science` | `("steam-power", "smelt-iron", "smelt-copper")` | `consumed_all=(("automation-science-pack", 1),)` | no |
-| 2 | `green-science` | `("red-science",)` | `consumed_all=(("logistic-science-pack", 1),)` | no |
-| 2 | `steel-smelting` | `("red-science",)` | `produced_all=(("steel-plate", 1),)` | no |
-| 2 | `defense` | `("red-science",)` | `placed_all=(("stone-wall", "gate"), ("gun-turret", "laser-turret", "flamethrower-turret"))` | **yes** |
-| 3 | `oil-processing` | `("green-science", "steel-smelting")` | `placed_all=(("pumpjack",), ("oil-refinery",), ("chemical-plant",))` | no |
-| 3 | `blue-science` | `("oil-processing",)` | `consumed_all=(("chemical-science-pack", 1),)` | no |
-| 3 | `robotics` | `("blue-science",)` | `placed_all=(("roboport",),)` + `produced_all=(("construction-robot", 1),)` | **yes** |
-| 4 | `purple-science` | `("blue-science",)` | `consumed_all=(("production-science-pack", 1),)` | no |
-| 4 | `yellow-science` | `("blue-science",)` | `consumed_all=(("utility-science-pack", 1),)` | no |
-| 4 | `rocket-silo` | `("blue-science",)` | `placed_all=(("rocket-silo",),)` | no |
-| 4 | `space-science` | `("rocket-silo",)` | `consumed_all=(("space-science-pack", 1),)` | no |
-| 5 | `vulcanus-foundry` | `("space-science",)` | `placed_all=(("foundry",),)` (`surface="vulcanus"`) | no |
-| 5 | `vulcanus-tungsten` | `("vulcanus-foundry",)` | `produced_any=(("tungsten-plate", 1), ("tungsten-carbide", 1))` (`surface="vulcanus"`) | no |
-| 5 | `metallurgic-science` | `("vulcanus-tungsten",)` | `consumed_all=(("metallurgic-science-pack", 1),)` | no |
-| 5 | `fulgora-em-plant` | `("space-science",)` | `placed_all=(("electromagnetic-plant",), ("recycler",))` (`surface="fulgora"`) | no |
-| 5 | `fulgora-superconductor` | `("fulgora-em-plant",)` | `produced_any=(("superconductor", 1), ("supercapacitor", 1))` (`surface="fulgora"`) | no |
-| 5 | `electromagnetic-science` | `("fulgora-superconductor",)` | `consumed_all=(("electromagnetic-science-pack", 1),)` | no |
-| 5 | `gleba-biochamber` | `("space-science",)` | `placed_all=(("biochamber",), ("agricultural-tower",))` (`surface="gleba"`) | no |
-| 5 | `gleba-carbon-fiber` | `("gleba-biochamber",)` | `produced_all=(("carbon-fiber", 1),)` (`surface="gleba"`) | no |
-| 5 | `agricultural-science` | `("gleba-carbon-fiber",)` | `consumed_all=(("agricultural-science-pack", 1),)` | no |
-| 5 | `aquilo-cryo-plant` | `("metallurgic-science", "electromagnetic-science", "agricultural-science", "purple-science", "yellow-science")` | `placed_all=(("cryogenic-plant",), ("heat-pipe",))` (`surface="aquilo"`) | no |
-| 5 | `aquilo-quantum` | `("aquilo-cryo-plant",)` | `produced_all=(("quantum-processor", 1),)` (`surface="aquilo"`) | no |
-| 5 | `cryogenic-science` | `("aquilo-quantum",)` | `consumed_all=(("cryogenic-science-pack", 1),)` | no |
-| 5 | `fusion-power` | `("cryogenic-science",)` | `placed_all=(("fusion-reactor",), ("fusion-generator",))` | no |
+| 0 | `mine-iron` | `("spawn",)` | `produced: iron-ore >= 10` | no |
+| 0 | `mine-copper` | `("spawn",)` | `produced: copper-ore >= 10` | no |
+| 0 | `mine-coal` | `("spawn",)` | `produced: coal >= 10` | no |
+| 0 | `mine-stone` | `("spawn",)` | `produced: stone >= 10` | no |
+| 0 | `smelt-iron` | `("mine-iron",)` | `produced: iron-plate >= 10` | no |
+| 0 | `smelt-copper` | `("mine-copper",)` | `produced: copper-plate >= 10` | no |
+| 1 | `steam-power` | `("smelt-iron", "smelt-copper", "mine-coal")` | `placed: 1 offshore-pump, 1 boiler, 1 steam-engine, 1 pole` | no |
+| 1 | `red-science-start` | `("steam-power", "smelt-iron", "smelt-copper")` | `consumed: automation-science-pack >= 10` | no |
+| 1 | `electric-mining` | `("red-science-start",)` | `placed: >=4 electric/big drills` | no |
+| 1 | `automated-smelting` | `("red-science-start",)` | `placed: >=8 furnaces, >=15 belts, >=4 inserters` + `produced: iron-plate >=1.0/s or 200` | no |
+| 1 | `first-assemblers` | `("red-science-start",)` | `placed: >=3 assemblers, >=3 inserters` | no |
+| 2 | `red-science-scaled` | `("electric-mining", "automated-smelting", "first-assemblers")` | `placed: >=2 labs` + `consumed: automation-science-pack >=0.3/s or 150` | no |
+| 2 | `green-circuits` | `("electric-mining", "automated-smelting", "first-assemblers")` | `produced: electronic-circuit >=0.5/s or 200` | no |
+| 2 | `steel-smelting` | `("automated-smelting",)` | `produced: steel-plate >=20` | no |
+| 2 | `defense` | `("red-science-scaled",)` | `placed: >=10 wall/gate, >=4 turrets` | **yes** |
+| 2 | `green-science-scaled` | `("red-science-scaled", "green-circuits")` | `consumed: logistic-science-pack >=0.3/s or 150` | no |
+| 3 | `scale-mining` | `("green-science-scaled",)` | `placed: >=12 electric/big drills` | no |
+| 3 | `scale-smelting` | `("green-science-scaled", "steel-smelting")` | `placed_any: (>=24 furnaces) OR (>=12 steel/electric/foundry)` + `produced: iron-plate >=4.0/s or 1500, copper-plate >=2.0/s or 800` | no |
+| 3 | `power-expansion` | `("green-science-scaled",)` | `placed_any: (>=4 boilers & >=8 steam-engines) OR (>=20 solar-panel) OR (>=1 nuclear-reactor)` | no |
+| 3 | `oil-processing` | `("green-science-scaled", "steel-smelting")` | `placed: >=1 pumpjack, >=1 oil-refinery, >=2 chemical-plant` | no |
+| 3 | `red-circuits` | `("oil-processing", "scale-smelting")` | `produced: advanced-circuit >=0.25/s or 100` | no |
+| 3 | `blue-science-scaled` | `("red-circuits", "power-expansion", "scale-mining")` | `consumed: chemical-science-pack >=0.25/s or 150` | no |
+| 4 | `robotics` | `("blue-science-scaled",)` | `placed: >=1 roboport` + `produced: construction-robot >=10` | **yes** |
+| 4 | `scale-smelting-2` | `("blue-science-scaled",)` | `placed_any: (>=48 furnaces) OR (>=16 steel/electric/foundry)` + `produced: iron-plate >=8.0/s or 5000, copper-plate >=5.0/s or 3000, steel-plate >=0.5/s or 300` | no |
+| 4 | `blue-circuits` | `("blue-science-scaled", "scale-smelting-2")` | `produced: processing-unit >=0.1/s or 50` | no |
+| 4 | `purple-science-scaled` | `("scale-smelting-2",)` | `consumed: production-science-pack >=0.2/s or 150` | no |
+| 4 | `yellow-science-scaled` | `("blue-circuits",)` | `consumed: utility-science-pack >=0.2/s or 150` | no |
+| 4 | `rocket-silo` | `("blue-circuits",)` | `placed: >=1 rocket-silo` + `produced: rocket-part >=10` | no |
+| 4 | `space-science` | `("rocket-silo",)` | `consumed: space-science-pack >=0.1/s or 100` | no |
+| 5 | `vulcanus-foundry` | `("space-science",)` | `placed: >=1 foundry` (`surface="vulcanus"`) | no |
+| 5 | `vulcanus-tungsten` | `("vulcanus-foundry",)` | `produced_any: tungsten-plate >=10 OR tungsten-carbide >=10` (`surface="vulcanus"`) | no |
+| 5 | `metallurgic-science` | `("vulcanus-tungsten",)` | `consumed: metallurgic-science-pack >=0.1/s or 100` | no |
+| 5 | `fulgora-em-plant` | `("space-science",)` | `placed: >=1 electromagnetic-plant, >=1 recycler` (`surface="fulgora"`) | no |
+| 5 | `fulgora-superconductor` | `("fulgora-em-plant",)` | `produced_any: superconductor >=10 OR supercapacitor >=10` (`surface="fulgora"`) | no |
+| 5 | `electromagnetic-science` | `("fulgora-superconductor",)` | `consumed: electromagnetic-science-pack >=0.1/s or 100` | no |
+| 5 | `gleba-biochamber` | `("space-science",)` | `placed: >=1 biochamber, >=1 agricultural-tower` (`surface="gleba"`) | no |
+| 5 | `gleba-carbon-fiber` | `("gleba-biochamber",)` | `produced: carbon-fiber >=10` (`surface="gleba"`) | no |
+| 5 | `agricultural-science` | `("gleba-carbon-fiber",)` | `consumed: agricultural-science-pack >=0.1/s or 100` | no |
+| 5 | `aquilo-cryo-plant` | `("metallurgic-science", "electromagnetic-science", "agricultural-science", "purple-science-scaled", "yellow-science-scaled")` | `placed: >=1 cryogenic-plant, >=10 heat-pipe` (`surface="aquilo"`) | no |
+| 5 | `aquilo-quantum` | `("aquilo-cryo-plant",)` | `produced: quantum-processor >=10` (`surface="aquilo"`) | no |
+| 5 | `cryogenic-science` | `("aquilo-quantum",)` | `consumed: cryogenic-science-pack >=0.1/s or 100` | no |
+| 5 | `fusion-power` | `("cryogenic-science",)` | `placed: >=1 fusion-reactor, >=1 fusion-generator` | no |
 | 5 | `victory` | `("fusion-power",)` | `victory=True` | no |
 
 Graph & evaluator helpers in `factorio-mcp/milestones.py`:
 - `validate_dag()` (unique IDs, valid prerequisites, Kahn's topological sort — zero cycles)
 - `unlocks_of(id)`, `available_milestones(completed)`, `status_of(id, completed)`, `path_to(target_id, completed)`
-- `evaluate_snapshot(snapshot)` → `(completed_ids, missing_by_id)`
+- `evaluate_snapshot(snapshot)` → `(completed_ids, missing_by_id)` where `missing[]` prints exact progress gaps (e.g. `"placed:furnaces 4/24"`, `"produced:iron-plate 0.8/4.0 per_sec (total 310/1500)"`) so the agent knows *how much* to scale up!
 - `snapshot_request_args()` → derives `{items, entities, surfaces}` automatically from `MILESTONES` so the mod never hardcodes quest names.
 
 ## Contract
@@ -90,10 +131,10 @@ Graph & evaluator helpers in `factorio-mcp/milestones.py`:
 - Read-only, non-spawning remote **`factogent.milestone_snapshot(args)`**:
   - `agent_alive`: `agent.find_agent_character(surface, force) ~= nil` (never spawns)
   - `surfaces`: existing surface names
-  - `production`: per-surface + summed `"all"` `{[item] = {produced_total, consumed_total}}` via `force.get_item_production_statistics(surface)` (quality-aware, dot-calls only, matching `production_stats.lua`)
+  - `production`: per-surface + summed `"all"` `{[item] = {produced_total, consumed_total, produced_per_sec, consumed_per_sec}}` via `force.get_item_production_statistics(surface)` using `get_input_count`, `get_output_count`, and `get_flow_count` on `defines.flow_precision_index.one_minute` `/ 60` (quality-aware, dot-calls only, matching `production_stats.lua`)
   - `placed`: per-surface `{[entity] = count}` via `surface.count_entities_filtered({force = "player", name = entity})` (non-ghost player-owned entities only — zero FoW leak)
   - `victory`: boolean via `pcall(function() return game.finished end)` (never achievements)
-- Wrapped in `util.ok_result(...)` (automatically carries `tick` once `#800` lands).
+- Wrapped in `util.ok_result(...)` (automatically carries `tick`).
 
 ### 2. MCP tool: `get_milestones` (`factorio-mcp/mcp_constants.py` + `mcp_actions.py` + `server.py`)
 - `readOnlyHint: true`, `idempotentHint: true`, `additionalProperties: false`.
@@ -103,7 +144,7 @@ Graph & evaluator helpers in `factorio-mcp/milestones.py`:
   - `path_to` (optional string) — ordered remaining quest chain to reach `path_to` (`unknown milestone` if missing).
   - `include_optional` (optional boolean, default `true`) — filters optional side-quests in browse mode only.
   - Mutual exclusion: `id` cannot combine with `filter`/`path_to`; `path_to` cannot combine with `filter` (`bad arguments`).
-- Response: `{ok: true, summary: {done, available, locked, total}, milestones: [{id, title, summary, tier, optional, status, prerequisites, unlocks, skills, missing?}]}` (`missing` present on incomplete `available`/explicit `id` rows, omitted on `done` rows).
+- Response: `{ok: true, tick, summary: {done, available, locked, total}, milestones: [{id, title, summary, tier, optional, status, prerequisites, unlocks, skills, missing?}]}` (`missing` present on incomplete `available`/explicit `id` rows, omitted on `done` rows).
 
 ### 3. Version pins
 - Bump `factorio-api/mod/factogent-api/info.json` and `factorio-mcp/mcp_constants.py` `SERVER_INFO` sequentially from `main` at implement time.
@@ -111,12 +152,12 @@ Graph & evaluator helpers in `factorio-mcp/milestones.py`:
 ## Scope
 
 ### In scope
-- `factorio-mcp/milestones.py` — square-1 quest DAG, graph helpers (`validate_dag`, `available_milestones`, `path_to`, `unlocks_of`), and declarative snapshot evaluator.
+- `factorio-mcp/milestones.py` — square-1 quest DAG (starter → automation → mid-game scale-up → late-Nauvis scale-up → Space Age), graph helpers (`validate_dag`, `available_milestones`, `path_to`, `unlocks_of`), and declarative snapshot evaluator with progress-bearing `missing[]` messages.
 - `factorio-api/mod/factogent-api/milestone_snapshot.lua` + `control.lua` + `info.json`.
 - `factorio-mcp/mcp_constants.py`, `mcp_actions.py`, `server.py`, `README.md`.
 - `docs/factorio-api.md`, `docs/staging-milestone-quest-dag.md`, `docs/memory.md`.
-- `factorio-mcp/test_offline.py` — DAG invariants (acyclic, valid prereqs, `steam-power` before `red-science`, parallel branches), declarative evaluator tests, `get_milestones` tool schema/routing/error tests, Lua `no-spawn`/`force="player"` guards.
-- `factorio-mcp/test_live.py` — live Factorio 2.1 verification (`get_milestones()` before spawn never spawns character; after spawn shows 4 parallel mining quests `available`; `path_to="red-science"` includes `steam-power`; `id="steam-power"` lists `missing`; unknown `id` errors).
+- `factorio-mcp/test_offline.py` — DAG invariants (acyclic, valid prereqs, `steam-power` before `red-science-start`, scale-up gates before `blue-science-scaled`/`purple-science-scaled`, parallel branches), declarative evaluator tests (`placed_all`, `placed_any`, `rate_or_total` pass on rate OR total), `get_milestones` tool schema/routing/error tests, Lua `no-spawn`/`force="player"` guards.
+- `factorio-mcp/live_tests/test_live_core.py` (or `test_live_production.py` post-#832) — live Factorio 2.1 verification (`get_milestones()` before spawn never spawns character; after spawn shows 4 parallel mining quests `available`; `path_to="blue-science-scaled"` includes `automated-smelting` and `scale-smelting`; `id="steam-power"` lists `missing`; unknown `id` errors).
 
 ### Out of scope
 - Deleting `goal-stack/` and `critic/` directories, updating `player/`/`qa/`/`skill-library/`/`ci.yml` — tracked cleanly in [#814](https://github.com/s1rlon/factogent/issues/814) (PR [#816](https://github.com/s1rlon/factogent/pull/816)) right after this PR lands so both PRs stay small and reviewable.
@@ -128,5 +169,5 @@ Graph & evaluator helpers in `factorio-mcp/milestones.py`:
 
 ## Risks & Notes
 
-- **Factorio 2.1 `game.finished`:** verify under `pcall` in `test_live.py`.
-- **Expected diff size:** ~480–680 lines net — clean, additive, well under the 1,000-line CI gate.
+- **Factorio 2.1 `game.finished` and `get_flow_count`:** verify under `pcall` in live tests (reuse `production_stats.lua`'s exact quality-aware `get_flow_count` + `defines.flow_precision_index.one_minute` pattern).
+- **Expected diff size:** ~520–720 lines net — clean, additive, well under the 1,000-line CI gate.
