@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.79"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.80"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -47,6 +47,7 @@ SERVER_INSTRUCTIONS = (
     "write (place, insert, take, mine, pickup_items, craft, set_research, set_recipe, "
     "rotate, flip, move, chat) on "
     "the visible mod-managed agent character. "
+    "Every ok tool reply includes tick (60 ticks = 1s). "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
     "(status/answers for co-present humans; never secrets/PII/RCON). "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "

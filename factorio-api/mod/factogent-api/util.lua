@@ -44,6 +44,11 @@ end
 
 function util.ok_result(extra)
   extra.ok = true
+  -- Single source of truth for the ok-tick stamp (#800): every ok_result
+  -- caller gets game.tick unless it already set one explicitly.
+  if extra.tick == nil and game then
+    extra.tick = game.tick
+  end
   return util.json_encode(extra)
 end
 

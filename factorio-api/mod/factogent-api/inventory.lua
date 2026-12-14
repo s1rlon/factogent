@@ -42,7 +42,6 @@ function inventory.run()
   )
   return util.ok_result({
     unit_number = character.unit_number,
-    tick = game.tick,
     inventories = inventories,
   })
 end

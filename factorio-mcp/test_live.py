@@ -905,6 +905,47 @@ class TestLive(unittest.TestCase):
         finally:
             session.close()
 
+    def test_tick_on_ok_replies(self) -> None:
+        """ping / observe_counts / get_inventory all carry int tick >= 0 (#800).
+
+        Monotonic across consecutive calls: game time only advances. Read-only.
+        """
+        session = McpSession()
+        try:
+            session.initialize()
+            state = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )
+            self.assertFalse(state["result"].get("isError", False))
+            state_obj = json.loads(state["result"]["content"][0]["text"])
+            agent = state_obj.get("agent") or {}
+            pos = agent.get("position") or {"x": 0, "y": 0}
+            ticks: list[int] = []
+            calls = (
+                ("ping", {}),
+                ("observe_counts", {"x": pos["x"], "y": pos["y"]}),
+                ("get_inventory", {}),
+            )
+            for name, args in calls:
+                result = session.request(
+                    "tools/call", {"name": name, "arguments": args}
+                )
+                self.assertFalse(
+                    result["result"].get("isError", False), f"{name}: {result}"
+                )
+                body = json.loads(result["result"]["content"][0]["text"])
+                self.assertIn("tick", body, f"{name} ok reply missing tick")
+                tick = body["tick"]
+                self.assertIsInstance(tick, int)
+                self.assertGreaterEqual(tick, 0)
+                ticks.append(tick)
+            for prev, nxt in zip(ticks, ticks[1:]):
+                self.assertLessEqual(
+                    prev, nxt, "tick went backwards between calls"
+                )
+        finally:
+            session.close()
+
     def test_place_requires_items(self) -> None:
         """place of a non-starter entity fails missing items (no free-place; #102)."""
         session = McpSession()

@@ -103,6 +103,7 @@ def ping_success_payload(
     mod_version: str | None = None,
     *,
     rcon: str | None = None,
+    tick: int | None = None,
 ) -> dict[str, Any]:
     """Successful MCP ping body: process mcp_version (+ optional mod_version / rcon).
 
@@ -112,6 +113,9 @@ def ping_success_payload(
     Every success path also carries seed + seed_source (#703): the launcher-recorded
     sidecar seed when present, else null/null — this one construction site covers
     plain-pong, JSON-pong, and the RCON-down path. Ping never hard-fails on the sidecar.
+    Game tick (#800): forward the mod's ``tick`` when present (RCON-connected
+    JSON pong); omit when None (plain-pong / RCON-down) so existing full-dict
+    asserts stay green — never invented.
     """
     seed = read_recorded_seed()
     body: dict[str, Any] = {
@@ -121,6 +125,8 @@ def ping_success_payload(
         "seed": seed,
         "seed_source": "launcher-recorded" if seed is not None else None,
     }
+    if tick is not None:
+        body["tick"] = tick
     if rcon is not None:
         body["rcon"] = rcon
     return body
@@ -141,8 +147,15 @@ def decode_ping_result(raw: str) -> dict[str, Any]:
     mod_version = obj.get("mod_version")
     if mod_version is not None and not isinstance(mod_version, str):
         mod_version = None
+    # Game tick (#800): forward the mod tick when it is an int; anything
+    # else (missing / plain-pong / malformed) → None → omitted.
+    tick = obj.get("tick")
+    if not isinstance(tick, int) or isinstance(tick, bool):
+        tick = None
     return tool_result(
-        json.dumps(ping_success_payload(mod_version), separators=(",", ":"))
+        json.dumps(
+            ping_success_payload(mod_version, tick=tick), separators=(",", ":")
+        )
     )
 
 

@@ -36,6 +36,7 @@ local function register_interface()
       return util.json_encode({
         ok = "pong",
         mod_version = script.active_mods["factogent-api"] or nil,
+        tick = game.tick,
       })
     end,
 
