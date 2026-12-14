@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.80"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.81"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -40,7 +40,8 @@ PLACE_DIRECTION_NAMES = (
 )
 SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON: read (ping, get_state, get_inventory, "
-    "get_entity_inventory, observe_counts, observe, observe_map, inspect_terrain, "
+    "get_entity, get_entity_inventory, observe_counts, observe, observe_map, "
+    "inspect_terrain, "
     "find_nearest, find_patches, ore_patch_details, place_preview, "
     "get_craft_queue, get_research, "
     "get_item, get_production_stats) and "
@@ -57,7 +58,11 @@ SERVER_INSTRUCTIONS = (
     "path tiles / exoskeleton modify speed — do not treat 0.15 as tiles/s. "
     "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
     "character inventory contents matter. "
-    "Use insert/take for hand-reach machines; get_entity_inventory reads live-visible "
+    "Use insert/take for hand-reach machines; get_entity is the primary "
+    "single-entity inspect (layout + live runtime + inventories incl. "
+    "module; 3-tier FoW: uncharted -> error, charted fog -> static row "
+    "only, visible -> full payload; never spawns); get_entity_inventory "
+    "(deprecated) reads live-visible "
     "machines without hand-reach (5x5 character chunk window or engine live vision, "
     "cross-surface OK when visible; uncharted -> uncharted, charted fog -> not visible; "
     "burner drill fuel only; stone furnace fuel+input+output; lab input via lab_input; "
@@ -181,6 +186,7 @@ ACTION_TOOLS = frozenset(
         "find_patches",
         "ore_patch_details",
         "place_preview",
+        "get_entity",
         "place",
         "insert",
         "take",
@@ -366,15 +372,54 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {"readOnlyHint": True},
     },
     {
+        "name": "get_entity",
+        "description": (
+            "Unified single-entity inspect (#771, supersedes "
+            "get_entity_inventory): nearest valid non-character entity "
+            "within 1 tile of (x, y) (optional name filter) returns static "
+            "layout (direction/mirroring, bounding_box, ports, collision/"
+            "selection boxes, fluidboxes, belt_contents, drop/pickup "
+            "targets) + live runtime (recipe, crafting_progress, effective "
+            "crafting_speed, effects bonuses, mining_progress/mining_target, "
+            "burner, energy, connected_to_electric_network, module_slots) + "
+            "machine inventories (fuel/input/output/module — player-force "
+            "entities only). 3-tier FoW (agent.chunk_visibility, find-only, "
+            "never spawns): uncharted -> error 'uncharted' (fail closed, "
+            "never reveals existence); charted fog -> static row only "
+            "(visibility='charted'; no inventories / live runtime; moving "
+            "non-player units + ground piles hidden); visible -> full live "
+            "payload. Every ok reply carries tick."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number", "description": "Aim x coordinate."},
+                "y": {"type": "number", "description": "Aim y coordinate."},
+                "name": {
+                    "type": "string",
+                    "description": "Optional entity prototype name filter.",
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
         "name": "get_entity_inventory",
         "description": (
-            "Read fuel/input/output inventories on a live-visible player-force "
-            "machine nearest (x, y) — 5x5 character chunk window or engine live "
-            "vision (cross-surface OK when visible; deny uncharted -> 'uncharted', "
-            "charted fog -> 'not visible'). Omits nil inventories (burner drill: "
-            "fuel only — no input/output; ore dumps at drop_position). Does not "
-            "spawn; no hand-reach. Insert/take still need reach on the entity "
-            "surface. Module slots are out of scope."
+            "Deprecated — use get_entity (#771). Read fuel/input/output "
+            "(+ module where present) inventories on a live-visible "
+            "player-force machine nearest (x, y) — 5x5 character chunk "
+            "window or engine live vision (cross-surface OK when visible; "
+            "deny uncharted -> 'uncharted', charted fog -> 'not visible'). "
+            "Omits nil inventories (burner drill: fuel only — no "
+            "input/output; ore dumps at drop_position). Does not spawn; no "
+            "hand-reach. Insert/take still need reach on the entity surface."
         ),
         "inputSchema": {
             "type": "object",

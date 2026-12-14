@@ -52,7 +52,9 @@ __all__ = [
 ]
 
 _INVENTORY_KEYS = ("main", "guns", "ammo", "armor", "trash")
-_ENTITY_INVENTORY_KEYS = ("fuel", "input", "output")
+# #771: module joins the read set (READ-only; insert/take writes stay
+# fuel/input/output — #163 owns module writes).
+_ENTITY_INVENTORY_KEYS = ("fuel", "input", "output", "module")
 
 
 def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
@@ -282,6 +284,20 @@ def _normalize_production_stats_lists(obj: dict[str, Any]) -> None:
     _normalize_empty_list_field(obj, "surfaces")
 
 
+def _normalize_entity_inventories(obj: dict[str, Any]) -> None:
+    """Normalize empty Lua {} items lists on get_entity payloads (#771).
+
+    inventories.<key>.items is the only list field; no-op when the key is
+    absent (charts-tier rows, entities without inventories).
+    """
+    inventories = obj.get("inventories")
+    if not isinstance(inventories, dict):
+        return
+    for inv in inventories.values():
+        if isinstance(inv, dict):
+            _normalize_empty_list_field(inv, "items")
+
+
 def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     """Decode a {ok,...} JSON result from the mod into a tool result dict."""
     obj, err = _parse_ok_envelope(raw, fn=fn)
@@ -298,6 +314,8 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     _normalize_research_lists(obj)
     _normalize_item_lists(obj)
     _normalize_production_stats_lists(obj)
+    # get_entity inventories.*.items (#771; no-op when key absent).
+    _normalize_entity_inventories(obj)
     return tool_result(json.dumps(obj, separators=(",", ":")))
 
 

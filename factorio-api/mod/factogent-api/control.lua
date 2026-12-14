@@ -16,6 +16,7 @@ local craft = require("craft")
 local craft_queue = require("craft_queue")
 local inventory = require("inventory")
 local entity_inventory = require("entity_inventory")
+local get_entity = require("get_entity")
 local research = require("research")
 local set_recipe = require("set_recipe")
 local rotate_flip = require("rotate_flip")
@@ -220,6 +221,15 @@ local function register_interface()
       if not ok then
         util.flog("get_entity_inventory pcall error: " .. tostring(result))
         return util.err_result("entity inventory error")
+      end
+      return result
+    end,
+
+    get_entity = function(args)
+      local ok, result = pcall(get_entity.run, args or {})
+      if not ok then
+        util.flog("get_entity pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
       end
       return result
     end,

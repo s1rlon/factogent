@@ -119,6 +119,7 @@ Canonical staging bodies:
 - [`staging-get-item-throughput-stats.md`](staging-get-item-throughput-stats.md) → ingest as `decisions/get-item-throughput-module-stats.md` (`get_item` `recipes[].energy` + sparse `machine_stats` / `module` via shared `prototype_stats.lua`; watts ×60 / belt ×480 live-gated; additive back-compat; #728).
 - [`staging-get-research-effects.md`](staging-get-research-effects.md) → ingest as `decisions/get-research-effects-and-progress.md` (`get_research` sparse `unlocks_recipes` / `other_effects` / `successors` / `level`+`max_level`/`infinite` via shared `research.extract_effects` (reused by #781); top-level `research_progress` keep-always unchanged; live-confirmed `0xffffffff` infinite sentinel; additive back-compat; #779).
 - [`staging-tick-on-ok-replies.md`](staging-tick-on-ok-replies.md) → ingest as `decisions/tick-on-ok-replies.md` (`util.ok_result` stamps `tick = game.tick` on every ok reply — single source of truth; `ping` forwards mod tick, omitted when None / RCON-down; errors tick-free; additive back-compat; #800).
+- [`staging-get-entity.md`](staging-get-entity.md) → ingest as `decisions/unified-get-entity-tool.md` (unified `get_entity` single-entity inspect: 3-tier fail-closed FoW with seed-chunk check before lookup, sparse `entity_runtime.live_state`, `entity_inventory.read_all` incl. read-only `module`, `module_slots` + world `bounding_box`; `get_entity_inventory` stays a deprecated alias; #771).
 
 ### PM detect / backport checklist
 

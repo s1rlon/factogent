@@ -56,6 +56,7 @@ class TestServer(unittest.TestCase):
                     "ping",
                     "get_state",
                     "get_inventory",
+                    "get_entity",
                     "get_entity_inventory",
                     "observe_counts",
                     "observe",
@@ -83,14 +84,15 @@ class TestServer(unittest.TestCase):
                     "chat",
                 ],
             )
-            # readOnly: ping/get_state/get_inventory/get_entity_inventory/
-            # observe_counts/observe/observe_map/inspect_terrain/find_nearest/
-            # find_patches/ore_patch_details/place_preview/get_craft_queue/
-            # get_research/get_item; writes NOT.
+            # readOnly: ping/get_state/get_inventory/get_entity/
+            # get_entity_inventory/observe_counts/observe/observe_map/
+            # inspect_terrain/find_nearest/find_patches/ore_patch_details/
+            # place_preview/get_craft_queue/get_research/get_item; writes NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_inventory"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tool_map["get_entity"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_entity_inventory"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe_counts"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
@@ -118,6 +120,16 @@ class TestServer(unittest.TestCase):
             self.assertFalse(entity_inv_schema.get("additionalProperties", True))
             self.assertNotIn("inventory", entity_inv_schema["properties"])
             self.assertNotIn("module", entity_inv_schema["properties"])
+            # get_entity (#771): x,y required; name/surface optional; closed.
+            get_entity_schema = tool_map["get_entity"]["inputSchema"]
+            self.assertEqual(get_entity_schema["required"], ["x", "y"])
+            self.assertFalse(get_entity_schema.get("additionalProperties", True))
+            self.assertIn("name", get_entity_schema["properties"])
+            self.assertIn("surface", get_entity_schema["properties"])
+            self.assertIn("get_entity", tool_map["get_entity"]["description"])
+            import mcp_constants as consts
+            self.assertIn("get_entity", consts.SERVER_INSTRUCTIONS)
+            self.assertIn("Deprecated", tool_map["get_entity_inventory"]["description"])
             cq_schema = tool_map["get_craft_queue"]["inputSchema"]
             self.assertEqual(cq_schema.get("properties"), {})
             self.assertFalse(cq_schema.get("additionalProperties", True))
@@ -1427,12 +1439,22 @@ class TestServer(unittest.TestCase):
         self.assertTrue(result_count["isError"])
         self.assertEqual(result_count["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
 
-        # Unknown key (e.g. module) rejected.
+        # #771: module key now ACCEPTED (read set includes module).
         with_module = json.loads(ok_raw)
         with_module["inventories"]["module"] = inv(items={})
         result_mod = mod._decode_entity_inventory_result(json.dumps(with_module))
-        self.assertTrue(result_mod["isError"])
-        self.assertEqual(result_mod["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE)
+        self.assertFalse(result_mod.get("isError", False), result_mod)
+        mod_parsed = json.loads(result_mod["content"][0]["text"])
+        self.assertEqual(mod_parsed["inventories"]["module"]["items"], [])
+
+        # Truly unknown key rejected.
+        with_banana = json.loads(ok_raw)
+        with_banana["inventories"]["banana"] = inv(items={})
+        result_banana = mod._decode_entity_inventory_result(json.dumps(with_banana))
+        self.assertTrue(result_banana["isError"])
+        self.assertEqual(
+            result_banana["content"][0]["text"], mod.ERR_INVENTORY_INCOMPLETE
+        )
 
         # Empty inventories map.
         empty_map = json.dumps(
@@ -1508,7 +1530,11 @@ class TestServer(unittest.TestCase):
         self.assertIn("skip non-complete", stats_lua)
 
     def test_entity_inventory_lua_contract(self) -> None:
-        """Static guard: entity_inventory.lua type-gated inventories; no module."""
+        """Static guard: entity_inventory.lua type-gated inventories.
+
+        #771: module READS join the read set (get_module_inventory,
+        pcall-gated in read_all); module WRITES stay rejected (#163).
+        """
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
         ei_lua = (mod_dir / "entity_inventory.lua").read_text(encoding="utf-8")
         inv_lua = (mod_dir / "inventory.lua").read_text(encoding="utf-8")
@@ -1530,8 +1556,12 @@ class TestServer(unittest.TestCase):
         self.assertIn("inventory_contents", util_lua)
         self.assertIn("util.inventory_contents", inv_lua)
         self.assertNotIn("teleport", ei_lua)
-        self.assertNotIn("get_module_inventory", ei_lua)
-        self.assertNotIn('"module"', ei_lua)
+        # #771: module READS via pcall-gated get_module_inventory() in the
+        # read path (read_all / READ_KEY_ORDER); writes stay fuel/input/output.
+        self.assertIn("get_module_inventory", ei_lua)
+        self.assertIn("READ_KEY_ORDER", ei_lua)
+        self.assertIn('if key == "module" then', ei_lua)
+        self.assertIn("pcall", ei_lua)
         # Read path must find-only (never ensure/spawn); FoW-only (#559).
         get_fn = ei_lua.find("function entity_inventory.get")
         insert_fn = ei_lua.find("function entity_inventory.insert")
@@ -1541,6 +1571,11 @@ class TestServer(unittest.TestCase):
         self.assertGreater(take_fn, 0)
         get_body = ei_lua[get_fn:]
         write_body = ei_lua[insert_fn:get_fn]
+        # #771: insert/take key validation still rejects "module" (writes = #163).
+        self.assertIn(
+            'inv_key ~= "fuel" and inv_key ~= "input" and inv_key ~= "output"',
+            write_body,
+        )
         charted_fn = ei_lua.find("local function resolve_charted_entity")
         self.assertGreater(charted_fn, 0)
         charted_body = ei_lua[charted_fn:get_fn]
@@ -1652,6 +1687,87 @@ class TestServer(unittest.TestCase):
         remove_idx = insert_body.find("main.remove")
         self.assertGreater(gate_idx, 0)
         self.assertGreater(remove_idx, gate_idx)
+
+    def test_get_entity_lua_contract(self) -> None:
+        """Static guard (#771): get_entity 3-tier fail-closed read, no spawn."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        ge_lua = (mod_dir / "get_entity.lua").read_text(encoding="utf-8")
+        er_lua = (mod_dir / "entity_runtime.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        # No-spawn invariant (#559 / #66): find-only, never ensure/spawn.
+        self.assertNotIn("ensure_agent_character", ge_lua)
+        self.assertNotIn("teleport", ge_lua)
+        self.assertIn("chunk_visibility", ge_lua)
+        # Fail closed on the SEED chunk BEFORE the entity lookup: fogged
+        # coordinates never reveal whether an entity exists.
+        run_fn = ge_lua.find("function get_entity.run")
+        self.assertGreater(run_fn, 0)
+        run_body = ge_lua[run_fn:]
+        seed_idx = run_body.find("seed_chunk")
+        lookup_idx = run_body.find("find_target(")
+        self.assertGreater(seed_idx, 0)
+        self.assertGreater(lookup_idx, seed_idx)
+        self.assertIn('"uncharted"', ge_lua)
+        self.assertIn('"no entity"', ge_lua)
+        # charted tier hides moving non-player units + ground piles (observe parity).
+        self.assertIn("is_hidden_under_fog", ge_lua)
+        # Composes the shared helpers (no duplicated domain logic).
+        self.assertIn("entity_inventory.read_all", ge_lua)
+        self.assertIn("entity_runtime.live_state", ge_lua)
+        self.assertIn("prototype_stats.machine_stats", ge_lua)
+        self.assertIn("bounding_box", ge_lua)
+        # Inventories only on player-force entities (plan §2).
+        self.assertIn("ent.force == chart_force", ge_lua)
+        # live_state lives in entity_runtime.lua with pcall-guarded reads.
+        self.assertIn("function entity_runtime.live_state", er_lua)
+        self.assertIn("pcall_read", er_lua)
+        # control.lua registration + pcall wrapper.
+        self.assertIn('require("get_entity")', control_lua)
+        self.assertIn("get_entity.run", control_lua)
+        # Docs / skills / instructions gates (player-skills PASS, auditor #775).
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        self.assertIn("get_entity", docs_api)
+        staging = (ROOT / "docs" / "staging-get-entity.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("get_entity", staging)
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("get_entity", readme)
+        self.assertIn("Twenty-nine", readme)
+        player_md = (ROOT / "player" / "instructions.md").read_text(encoding="utf-8")
+        self.assertIn("get_entity", player_md)
+        qa_md = (ROOT / "qa" / "instructions.md").read_text(encoding="utf-8")
+        self.assertIn("get_entity", qa_md)
+        skill_coords = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("get_entity", skill_coords)
+
+    def test_get_entity_decoder_normalizes_empty_items(self) -> None:
+        """decode_action_result normalizes inventories.*.items {} → [] (#771)."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "name": "assembling-machine-1",
+                "position": {"x": 0, "y": 0},
+                "unit_number": 1,
+                "tick": 100,
+                "inventories": {
+                    "input": {
+                        "slots": 2,
+                        "free_slots": 2,
+                        "distinct": 0,
+                        "count": 0,
+                        "items": {},
+                    }
+                },
+            }
+        )
+        result = mod._decode_action_result(raw, fn="get_entity")
+        self.assertFalse(result.get("isError", False), result)
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["inventories"]["input"]["items"], [])
 
     def test_set_research_lua_contract(self) -> None:
         """Static guard: research.lua get/set; add_research; no researched=true cheat."""
