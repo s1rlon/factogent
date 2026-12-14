@@ -1,6 +1,6 @@
 ---
 name: lab-research-automation
-description: How to place a powered lab, feed science packs, set_research by tech name for pack/lab research, and verify via live get_research — trigger techs complete instantly without set_research; Factorio MCP; Automation is the pack-lab worked example.
+description: How to place a powered lab, feed science packs, set_research by tech name for pack/lab research, plan multi-step tech chains with get_research path_to, and verify via live get_research — trigger techs complete instantly without set_research; Factorio MCP; Automation is the pack-lab worked example.
 ---
 
 # Lab research automation
@@ -26,6 +26,12 @@ You hold (or can craft) the required pack item(s) and can craft/place a `lab`, a
 1. **`get_research`** `name=<tech>` (and/or filters) — read `prerequisites`, optional **`research_trigger`**, `science_cost`, and lock/`researched` flags; when choosing technologies also read the sparse **`unlocks_recipes`** (recipes the tech unlocks), **`other_effects`** (non-recipe bonuses), and **`successors`** (techs that depend on it — forward chain; all omitted when empty). Never invent.
 2. **Trigger path:** when the row has a **`research_trigger`** (craft-item / mine-entity / build-entity / …), that tech is researched **instantly** when the trigger is met. Meet the live trigger (compose **`craft`** / **`mine`** / **`place`** / … as the field says); poll **`get_research`** until `researched=true`. Do **not** **`set_research`** trigger techs — packs, labs, and `set_research` are the wrong tools for them. Worked example: craft a **`lab` item** → tech `automation-science-pack` completes without `set_research` (details → **`make-red-science`** / **`hand-craft`**).
 3. **Pack/lab path:** when there is **no** `research_trigger` (or you already confirmed live `science_cost` packs), use the lab feed + **`set_research`** loop below.
+
+### Tech-tree planning queries
+
+1. **Plan a multi-step chain** — **`get_research`** `path_to=<target-tech>` returns, in one call, the topologically ordered `missing_prerequisites` (each `{name, available, science_cost}`; immediately-available leaves first), the summed `total_science_cost` across the chain, and `blocking_triggers` (unresearched trigger techs along the path — meet their trigger instead of lab-researching them). Walk the order: queue each concrete **available** tech via the pack/lab loop (or trigger path) below; the planner is read-side only — it does not queue anything.
+2. **Find what unlocks an item / recipe / space location** — **`get_research`** `unlocks=<recipe-or-space-location-name>` (exact match; searches all states when `filter` is omitted). Fuzzy keyword lookup: `search=<fragment>` (case-insensitive substring on tech names, unlocked recipes, space locations).
+3. **Filter to your current science production** — **`get_research`** `available_packs=[...]` keeps only techs whose `science_cost` ingredients are all in the listed packs (pack-cost-free trigger techs pass). Cap big lists with `limit` (omitted + `filter=locked` defaults to 50 rows + `truncated`).
 
 ### Pack/lab MCP sequence
 

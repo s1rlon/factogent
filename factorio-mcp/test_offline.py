@@ -322,10 +322,33 @@ class TestServer(unittest.TestCase):
             self.assertFalse(get_research_schema.get("additionalProperties", True))
             self.assertEqual(
                 set(get_research_schema["properties"].keys()),
-                {"filter", "name"},
+                {
+                    "filter",
+                    "name",
+                    "path_to",
+                    "search",
+                    "unlocks",
+                    "available_packs",
+                    "limit",
+                },
             )
             filter_schema = get_research_schema["properties"]["filter"]
             self.assertIn("oneOf", filter_schema)
+            # #781: path_to planner + browse query filters.
+            for query_name in ("path_to", "search", "unlocks"):
+                qs = get_research_schema["properties"][query_name]
+                self.assertEqual(qs.get("type"), "string", query_name)
+                self.assertEqual(qs.get("minLength"), 1, query_name)
+            packs_schema = get_research_schema["properties"]["available_packs"]
+            self.assertEqual(packs_schema.get("type"), "array")
+            self.assertEqual(packs_schema.get("minItems"), 1)
+            self.assertEqual(
+                packs_schema["items"].get("type"), "string"
+            )
+            limit_schema = get_research_schema["properties"]["limit"]
+            self.assertEqual(limit_schema.get("type"), "integer")
+            self.assertEqual(limit_schema.get("minimum"), 1)
+            self.assertEqual(limit_schema.get("maximum"), 200)
             get_item_schema = tool_map["get_item"]["inputSchema"]
             self.assertFalse(get_item_schema.get("additionalProperties", True))
             self.assertEqual(
@@ -1825,6 +1848,76 @@ class TestServer(unittest.TestCase):
             "max_level",
         ):
             self.assertIn(field, gr_desc)
+        # #781: description documents the path_to planner + query filters.
+        for field in (
+            "path_to",
+            "missing_prerequisites",
+            "total_science_cost",
+            "blocking_triggers",
+            "search",
+            "unlocks",
+            "available_packs",
+            "truncated",
+        ):
+            self.assertIn(field, gr_desc)
+
+    def test_research_query_lua_contract(self) -> None:
+        """Static guard: research_query.lua path_to DFS + #781 predicates."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        research_lua = (mod_dir / "research.lua").read_text(encoding="utf-8")
+        query_lua = (mod_dir / "research_query.lua").read_text(encoding="utf-8")
+
+        # research.lua delegates query planning to the sibling module.
+        self.assertIn('require("research_query")', research_lua)
+        # Factorio forbids require outside the mod load phase: research.lua
+        # binds its module table into research_query at load time.
+        self.assertIn("research_query.bind(research)", research_lua)
+        self.assertIn("function research_query.bind", query_lua)
+        self.assertNotIn('require("research")', query_lua)
+        self.assertIn("research_query.plan_path", research_lua)
+        self.assertIn("research_query.matches_search", research_lua)
+        self.assertIn("research_query.matches_unlocks", research_lua)
+        self.assertIn("research_query.matches_packs", research_lua)
+        # Shared extraction helpers are exposed for reuse, not re-implemented.
+        self.assertIn("research.prereqs_met = prereqs_met", research_lua)
+        self.assertIn("research.science_cost = science_cost", research_lua)
+        self.assertIn(
+            "research.research_trigger_row = research_trigger_row",
+            research_lua,
+        )
+
+        # path_to: cycle-safe post-order DFS over prerequisites, alphabetical
+        # tie-break, unresearched ancestors only.
+        self.assertIn("function research_query.plan_path", query_lua)
+        self.assertIn("function missing_order", query_lua)
+        self.assertIn("tech.prerequisites", query_lua)
+        self.assertIn("table.sort(prereqs)", query_lua)
+        self.assertIn("visited[name]", query_lua)
+        self.assertIn("tech.researched", query_lua)
+        self.assertIn("missing_prerequisites", query_lua)
+        self.assertIn("total_science_cost", query_lua)
+        self.assertIn("blocking_triggers", query_lua)
+        self.assertIn("already_researched", query_lua)
+        # Predicates: row-based (consume tech_row / extract_effects output).
+        self.assertIn("function research_query.matches_search", query_lua)
+        self.assertIn("function research_query.matches_unlocks", query_lua)
+        self.assertIn("function research_query.matches_packs", query_lua)
+        self.assertIn("unlocks_recipes", query_lua)
+        self.assertIn("space_location", query_lua)
+        # Cap constants (limit 1..200, default 50 for locked dumps).
+        self.assertIn("LIMIT_DEFAULT = 50", query_lua)
+        self.assertIn("LIMIT_MAX = 200", query_lua)
+        # No cheat unlock writes in the query module either.
+        import re
+
+        self.assertIsNone(
+            re.search(r"\.researched\s*=(?!=)", query_lua),
+            "must not assign .researched (cheat unlock)",
+        )
+        # research_query does not re-walk prototype effects directly; it
+        # consumes row fields (extract_effects stays single-sourced).
+        self.assertNotIn("proto.effects", query_lua)
+        self.assertNotIn(".prototype.effects", query_lua)
 
     def test_inspect_terrain_lua_contract(self) -> None:
         """Static guard: inspect_terrain charted-only + walkability + cliffs (#358/#366/#468/#630)."""
@@ -4076,6 +4169,67 @@ class TestServer(unittest.TestCase):
         oil_trig = parsed["technologies"][1].get("research_trigger") or {}
         self.assertEqual(oil_trig.get("type"), "mine-entity")
         self.assertEqual(oil_trig.get("entities"), [])
+
+    def test_get_research_path_to_normalization(self) -> None:
+        """#781: decode normalizes empty Lua {} lists on path_to payloads."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "path_to": "logistic-science-pack",
+                "already_researched": False,
+                "missing_count": 1,
+                "missing_prerequisites": [
+                    {
+                        "name": "logistic-science-pack",
+                        "available": True,
+                        "science_cost": {
+                            "count": 10,
+                            "energy": 2,
+                            "ingredients": {},
+                        },
+                    }
+                ],
+                "total_science_cost": {"logistic-science-pack": 100},
+                "blocking_triggers": {},
+                "current_research": None,
+                "queue": [],
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["path_to"], "logistic-science-pack")
+        self.assertEqual(parsed["missing_count"], 1)
+        self.assertEqual(
+            parsed["missing_prerequisites"][0]["science_cost"]["ingredients"],
+            [],
+        )
+        self.assertEqual(parsed["blocking_triggers"], [])
+        # total_science_cost is a map: empty stays {} (not []).
+        self.assertEqual(
+            parsed["total_science_cost"], {"logistic-science-pack": 100}
+        )
+        raw_empty = json.dumps(
+            {
+                "ok": True,
+                "path_to": "logistic-science-pack",
+                "already_researched": True,
+                "missing_count": 0,
+                "missing_prerequisites": {},
+                "total_science_cost": {},
+                "blocking_triggers": {},
+                "current_research": None,
+                "queue": {},
+            }
+        )
+        parsed_empty = json.loads(
+            mod._decode_action_result(raw_empty)["content"][0]["text"]
+        )
+        self.assertTrue(parsed_empty["already_researched"])
+        self.assertEqual(parsed_empty["missing_prerequisites"], [])
+        self.assertEqual(parsed_empty["blocking_triggers"], [])
+        self.assertEqual(parsed_empty["queue"], [])
 
     def test_get_item_empty_list_normalization(self) -> None:
         """decode_action_result: Lua {} get_item lists → []."""

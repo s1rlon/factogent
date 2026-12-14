@@ -1,7 +1,13 @@
 -- Research queue write (add_research) + filtered technology read.
--- No researched=true cheats on the play path.
+-- No researched=true cheats on the play path. Query planning (path_to
+-- topological DFS + search/unlocks/available_packs predicates) lives in
+-- research_query.lua (#781).
 
 local util = require("util")
+-- research_query.bind(research) below hands it the shared extraction
+-- helpers; Factorio forbids require outside the load phase, so no lazy
+-- require in either direction (#781).
+local research_query = require("research_query")
 
 local research = {}
 
@@ -158,6 +164,14 @@ local function research_trigger_row(tech)
   -- create-space-platform / scripted: type only (skip LocalisedString bodies).
   return out
 end
+
+-- Shared prototype-extraction helpers reused by research_query (#781): one
+-- extractor, not a copy (docs/staging-get-research-effects.md). Bind hands
+-- the module table to the query helpers at load time.
+research.prereqs_met = prereqs_met
+research.science_cost = science_cost
+research.research_trigger_row = research_trigger_row
+research_query.bind(research)
 
 -- Compact non-unlock-recipe TechnologyModifier (#779). Deliberately drops
 -- give-item (item/count) and change-recipe-productivity (change) payloads;
@@ -344,19 +358,95 @@ local function matches_filters(row, filters)
   return false
 end
 
+-- #781 browse predicates (AND-combined): search / unlocks / available_packs.
+-- Row-based: consumes tech_row output (unlocks_recipes / other_effects /
+-- science_cost), so extract_effects runs once per tech, not twice.
+local function query_matches(row, search, unlocks, packs_allowed)
+  if search and not research_query.matches_search(row, search) then
+    return false
+  end
+  if unlocks and not research_query.matches_unlocks(row, unlocks) then
+    return false
+  end
+  if packs_allowed
+    and not research_query.matches_packs(row, packs_allowed) then
+    return false
+  end
+  return true
+end
+
 function research.get(args)
   args = args or {}
-  local filters, filter_list, ferr = normalize_filters(args.filter)
-  if ferr then
-    return util.err_result(ferr)
-  end
 
+  -- #781 argument validation (before any world read).
   local name_filter = args.name
   if name_filter ~= nil and type(name_filter) ~= "string" then
     return util.err_result("bad arguments")
   end
   if name_filter == "" then
     return util.err_result("bad arguments")
+  end
+
+  local path_to = args.path_to
+  if path_to ~= nil then
+    if type(path_to) ~= "string" or path_to == "" then
+      return util.err_result("bad arguments")
+    end
+    if name_filter ~= nil then
+      return util.err_result("bad arguments")
+    end
+  end
+
+  local search = args.search
+  if search ~= nil and (type(search) ~= "string" or search == "") then
+    return util.err_result("bad arguments")
+  end
+  local unlocks = args.unlocks
+  if unlocks ~= nil and (type(unlocks) ~= "string" or unlocks == "") then
+    return util.err_result("bad arguments")
+  end
+
+  local packs_allowed = nil
+  if args.available_packs ~= nil then
+    if type(args.available_packs) ~= "table" then
+      return util.err_result("bad arguments")
+    end
+    packs_allowed = {}
+    local pack_count = 0
+    for _, item in pairs(args.available_packs) do
+      if type(item) ~= "string" or item == "" then
+        return util.err_result("bad arguments")
+      end
+      if not packs_allowed[item] then
+        packs_allowed[item] = true
+        pack_count = pack_count + 1
+      end
+    end
+    if pack_count == 0 then
+      return util.err_result("bad arguments")
+    end
+  end
+
+  local limit = args.limit
+  if limit ~= nil then
+    if type(limit) ~= "number" or limit ~= math.floor(limit)
+      or limit < research_query.LIMIT_MIN
+      or limit > research_query.LIMIT_MAX then
+      return util.err_result("bad arguments")
+    end
+  end
+
+  -- search/unlocks without an explicit filter search all states, so a
+  -- locked recipe/planet lookup works in one call (#781).
+  local raw_filter = args.filter
+  if raw_filter == nil and (search ~= nil or unlocks ~= nil) then
+    raw_filter = {
+      "current", "queued", "available", "locked", "researched",
+    }
+  end
+  local filters, filter_list, ferr = normalize_filters(raw_filter)
+  if ferr then
+    return util.err_result(ferr)
   end
 
   local force, forcerr = util.resolve_force("player")
@@ -367,6 +457,12 @@ function research.get(args)
   local queued_set, queue_names = queue_snapshot(force)
   local current = force.current_research
   local current_name = current and current.name or nil
+
+  if path_to ~= nil then
+    return research_query.plan_path(
+      force, path_to, current_name, queue_names
+    )
+  end
 
   local technologies = {}
   if name_filter then
@@ -382,7 +478,8 @@ function research.get(args)
     for _, tech in pairs(force.technologies) do
       if tech and tech.valid then
         local row = tech_row(tech, force, queued_set, current_name)
-        if matches_filters(row, filters) then
+        if matches_filters(row, filters)
+          and query_matches(row, search, unlocks, packs_allowed) then
           technologies[#technologies + 1] = row
         end
       end
@@ -392,16 +489,41 @@ function research.get(args)
     end)
   end
 
-  util.flog("get_research matched=" .. tostring(#technologies))
-  return util.ok_result({
+  -- #781 caps: an explicit limit caps the list; an omitted limit with
+  -- locked included (no name/path_to) caps at LIMIT_DEFAULT and reports
+  -- truncated + matched=total so Space Age locked dumps stay compact.
+  local cap = limit
+  local default_cap = false
+  if cap == nil and filters.locked and name_filter == nil then
+    cap = research_query.LIMIT_DEFAULT
+    default_cap = true
+  end
+  local matched_total = #technologies
+  local truncated = false
+  if cap ~= nil and matched_total > cap then
+    local kept = {}
+    for i = 1, cap do
+      kept[i] = technologies[i]
+    end
+    technologies = kept
+    truncated = default_cap
+  end
+  local matched = truncated and matched_total or #technologies
+
+  util.flog("get_research matched=" .. tostring(matched))
+  local payload = {
     current_research = current_name,
     research_progress = force.research_progress,
     research_enabled = force.research_enabled == true,
     queue = queue_names,
     filter = filter_list,
-    matched = #technologies,
+    matched = matched,
     technologies = technologies,
-  })
+  }
+  if truncated then
+    payload.truncated = true
+  end
+  return util.ok_result(payload)
 end
 
 function research.set(args)

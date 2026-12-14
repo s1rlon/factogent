@@ -237,6 +237,16 @@ def _normalize_research_lists(obj: dict[str, Any]) -> None:
     _normalize_empty_list_field(obj, "technologies")
     _normalize_empty_list_field(obj, "queue")
     _normalize_empty_list_field(obj, "filter")
+    # #781 path_to payload: list fields + nested ingredient lists.
+    _normalize_empty_list_field(obj, "missing_prerequisites")
+    _normalize_empty_list_field(obj, "blocking_triggers")
+    prereqs = obj.get("missing_prerequisites")
+    if isinstance(prereqs, list):
+        for row in prereqs:
+            if isinstance(row, dict):
+                cost = row.get("science_cost")
+                if isinstance(cost, dict):
+                    _normalize_empty_list_field(cost, "ingredients")
     techs = obj.get("technologies")
     if not isinstance(techs, list):
         return
