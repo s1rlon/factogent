@@ -15,13 +15,16 @@ pinned to retired-seed map coords. Runs against the disposable QA world
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
 import sys
+import time
 import unittest
 from typing import Any
 
+from mcp_constants import CHARACTER_RESOURCE_REACH_DISTANCE
 from mcp_test_support import ROOT, McpSession, version_pins
 
 
@@ -44,6 +47,114 @@ def _rcon_exec(body: str) -> str:
     port = int(os.environ.get("FACTOGENT_RCON_PORT", "27015"))
     with RconClient(host, port, load_password(None)) as client:
         return client.command(body)
+
+
+# --- #831 live-suite speedup: game.speed boost + shared session + ticks ---
+
+#: FACTOGENT_LIVE_SPEED: game.speed multiplier for the live suite. Default 8.0,
+#: clamped to [1.0, 20.0]; ``1.0`` disables the speedup (real-time debugging).
+#: Engine: ``game.speed`` is an RW float (1.0 = 60 UPS, min 0.01), so boosts
+#: compress wall time while every wait stays on real game ticks.
+_LIVE_SPEED_DEFAULT = 8.0
+
+
+def _live_speed() -> float:
+    try:
+        speed = float(os.environ.get("FACTOGENT_LIVE_SPEED", ""))
+    except ValueError:
+        speed = _LIVE_SPEED_DEFAULT
+    if not speed:
+        speed = _LIVE_SPEED_DEFAULT
+    return max(1.0, min(20.0, speed))
+
+
+_LIVE_SPEED = _live_speed()
+
+
+def _poll(original: float) -> float:
+    """Poll cadence: tightened at boosted speed (#831), original at 1×.
+
+    Keeps ``FACTOGENT_LIVE_SPEED=1`` debug budgets generous (plan risk note)
+    while 8× runs poll ~6–10× faster to match the tick rate.
+    """
+    return 0.05 if _LIVE_SPEED > 1.0 else original
+
+
+def _set_game_speed(speed: float) -> float:
+    """Set ``game.speed`` via console and read it back; returns the actual."""
+    _rcon_exec(f"/silent-command game.speed = {speed!r}")
+    out = _rcon_exec("/silent-command rcon.print(tostring(game.speed))")
+    try:
+        return float(out.strip())
+    except ValueError:
+        return speed
+
+
+def _read_game_speed() -> float:
+    """Current ``game.speed`` (1.0 when unreadable — the safe default)."""
+    out = _rcon_exec("/silent-command rcon.print(tostring(game.speed))")
+    try:
+        return float(out.strip())
+    except ValueError:
+        return 1.0
+
+
+@contextlib.contextmanager
+def _game_speed(speed: float):
+    """Temporarily set ``game.speed``, always restoring the prior value (#831).
+
+    For speed-sensitive assertions that must run at a known rate (e.g. a craft
+    queue that drains at 8×) without changing the suite-wide boost.
+    """
+    prev = _read_game_speed()
+    _set_game_speed(speed)
+    try:
+        yield
+    finally:
+        _set_game_speed(prev)
+
+
+def _current_tick(session: McpSession) -> int:
+    """Live game tick via read-only ``get_state`` (no RCON path needed)."""
+    state = session.request(
+        "tools/call", {"name": "get_state", "arguments": {}}
+    )
+    return int(json.loads(state["result"]["content"][0]["text"])["tick"])
+
+
+def _wait_ticks(
+    session: McpSession, n_ticks: int, *, timeout_s: float = 120.0
+) -> None:
+    """Wait until the game has advanced ``n_ticks`` on the real tick counter.
+
+    Tick-aware replacement for fixed wall-clock sleeps (#831): fast at boosted
+    ``game.speed`` and immune to CPU hiccups; wall-clock ``timeout_s`` bounds
+    the wait when ticks stall.
+    """
+    start = _current_tick(session)
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        time.sleep(_poll(0.3))
+        if _current_tick(session) - start >= n_ticks:
+            return
+
+
+class _SharedMcpSession:
+    """Per-test handle on the class-level session (#831).
+
+    ``close()`` is a no-op — the shared session lives until ``tearDownClass``
+    (one ``server.py`` spawn for the whole suite instead of 53). Tests needing
+    a custom ``env=`` keep opening their own scoped ``McpSession(env=...)``.
+    """
+
+    def __init__(self, session: McpSession) -> None:
+        self._session = session
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._session, name)
+
+    def close(self) -> None:
+        return None
 
 
 def _agent_resolve_prelude() -> str:
@@ -867,8 +978,75 @@ def _count_named_nearby(name: str, x: float, y: float, radius: float = 1.5) -> i
 
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
 class TestLive(unittest.TestCase):
+    # --- #831: shared session + game.speed boost + per-test timing report ---
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        # One class-level session for all default-env tests (53× spawn → 1×).
+        # Tests that need a custom env= keep opening a scoped McpSession(env=…).
+        cls._session = McpSession()
+        cls._session.initialize()
+        cls._shared = _SharedMcpSession(cls._session)
+        cls._speed = _LIVE_SPEED
+        # Restore game.speed=1 even on KeyboardInterrupt / failure (#831).
+        cls.addClassCleanup(cls._restore_and_close)
+        _set_game_speed(cls._speed)
+        cls._timings: list[tuple[float, str]] = []
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._restore_and_close()
+        timings = sorted(getattr(cls, "_timings", []), reverse=True)
+        total = sum(t for t, _ in timings)
+        lines = [
+            f"[live] timing: {len(timings)} tests, total {total:.1f}s "
+            f"(game.speed={getattr(cls, '_speed', '?')})"
+        ]
+        for dur, tid in timings[:10]:
+            lines.append(f"[live]   top: {dur:6.2f}s  {tid}")
+        print("\n".join(lines), file=sys.stderr, flush=True)
+
+    @classmethod
+    def _restore_and_close(cls) -> None:
+        """Idempotent: restore game.speed=1.0 and close the shared session."""
+        if getattr(cls, "_restored", False):
+            return
+        cls._restored = True
+        try:
+            _set_game_speed(1.0)
+        except Exception as exc:  # never mask the real test result
+            print(
+                f"[live] WARNING speed restore failed: {exc}", file=sys.stderr
+            )
+        session = getattr(cls, "_session", None)
+        if session is not None:
+            session.close()
+
+    def setUp(self) -> None:
+        self._t0 = time.monotonic()
+
+    def tearDown(self) -> None:
+        cls = type(self)
+        cls._timings.append((time.monotonic() - self._t0, self.id()))
+        # Do not bleed an in-flight move/mine into the next test (#831):
+        # bounded settle wait on real state. The mod cancels stale jobs on the
+        # next move/mine anyway (#321/#323), so a still-active job after the
+        # budget is left to that policy — never force-kill the agent body.
+        try:
+            for _ in range(30):
+                agent = json.loads(
+                    self._session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not (agent.get("moving") or agent.get("mining")):
+                    break
+                time.sleep(0.1)
+        except Exception:
+            pass
+
     def test_ping_and_get_state(self) -> None:
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             ping = session.request("tools/call", {"name": "ping", "arguments": {}})
@@ -910,7 +1088,7 @@ class TestLive(unittest.TestCase):
 
         Monotonic across consecutive calls: game time only advances. Read-only.
         """
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             state = session.request(
@@ -948,7 +1126,7 @@ class TestLive(unittest.TestCase):
 
     def test_place_requires_items(self) -> None:
         """place of a non-starter entity fails missing items (no free-place; #102)."""
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             # transport-belt is not in freeplay starters — proves item-cost place.
@@ -968,7 +1146,7 @@ class TestLive(unittest.TestCase):
 
     def test_place_far_tile_out_of_range(self) -> None:
         """place beyond build_distance → out of range with no item spend (#198)."""
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             # Ensure a body exists (place needs the agent; a prior test may
@@ -1006,7 +1184,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -1014,13 +1192,13 @@ class TestLive(unittest.TestCase):
             # placements below are in reach regardless of earlier tests
             # (#767: far-out agents made these skip "out of range").
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -1085,7 +1263,7 @@ class TestLive(unittest.TestCase):
             # Ore can sit up to 48 tiles out: allow the same walk-settle budget
             # as test_place_vacuums_ground_piles (#768 review).
             for _ in range(40):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -1157,13 +1335,13 @@ class TestLive(unittest.TestCase):
         """
         import time
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             # World-ready: reads see the agent with no MCP write (init bootstrap).
             agent_payload = None
             for _ in range(20):
-                time.sleep(0.25)
+                time.sleep(_poll(0.25))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})[
                     "result"
                 ]
@@ -1219,7 +1397,7 @@ class TestLive(unittest.TestCase):
             # Destroy the body; bootstrapped flag stays set → no tick respawn.
             _force_recreate_agent_character()
             for _ in range(6):
-                time.sleep(0.25)
+                time.sleep(_poll(0.25))
                 missing = session.request(
                     "tools/call", {"name": "get_inventory", "arguments": {}}
                 )["result"]
@@ -1263,7 +1441,7 @@ class TestLive(unittest.TestCase):
         fresh-grant-on-create semantics are covered by #225 part 1 on the
         fresh-world contract.
         """
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             # Ensure the body exists, then fixture the baseline exactly.
@@ -1360,7 +1538,7 @@ class TestLive(unittest.TestCase):
         """move walks without mine; verify via get_state.agent.position (map-tolerant)."""
         import time
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             # Ensure character exists and record start position.
@@ -1381,7 +1559,7 @@ class TestLive(unittest.TestCase):
             toward_goal = False
             still_moving = False
             for _ in range(24):
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 self.assertFalse(state["result"].get("isError", False))
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
@@ -1425,7 +1603,7 @@ class TestLive(unittest.TestCase):
         """
         import time
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             # Order-independent start: teleport home and clear any fixture
@@ -1433,7 +1611,7 @@ class TestLive(unittest.TestCase):
             # regardless of what earlier tests left behind (#767).
             _teleport_agent_to_spawn()
             _clear_near_spawn_pad(8.0)
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             good = session.request(
                 "tools/call",
                 {"name": "move", "arguments": {"x": 4.0, "y": 0.0}},
@@ -1456,7 +1634,7 @@ class TestLive(unittest.TestCase):
         """
         import time
 
-        session = McpSession()
+        session = self._shared
         placed_occupied: tuple[str, float, float] | None = None
         try:
             session.initialize()
@@ -1464,7 +1642,7 @@ class TestLive(unittest.TestCase):
             # out (fog-corridor walks); teleport home so the warm move settles
             # quickly and pos is spawn-relative (#767).
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             # Ensure orphan exists / near spawn charted.
             warm = session.request(
                 "tools/call",
@@ -1472,7 +1650,7 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertFalse(warm.get("isError"), warm)
             for _ in range(16):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 st = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
                 if not agent.get("moving"):
@@ -1535,7 +1713,7 @@ class TestLive(unittest.TestCase):
             self.assertEqual(land_payload.get("status"), "moving")
             progressed = False
             for _ in range(24):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 st = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 cur = json.loads(st["result"]["content"][0]["text"]).get("agent") or {}
                 cpos = cur.get("position") or {}
@@ -1587,7 +1765,7 @@ class TestLive(unittest.TestCase):
                     "tools/call",
                     {"name": "move", "arguments": {"x": fx - 4.0, "y": fy}},
                 )
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
             blocked = session.request(
                 "tools/call",
                 {"name": "move", "arguments": {"x": fx, "y": fy}},
@@ -1607,7 +1785,7 @@ class TestLive(unittest.TestCase):
                 )
                 settled = False
                 for _ in range(24):
-                    time.sleep(0.4)
+                    time.sleep(_poll(0.4))
                     st = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
                     )
@@ -1640,7 +1818,7 @@ class TestLive(unittest.TestCase):
         """
         import time
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -1654,14 +1832,14 @@ class TestLive(unittest.TestCase):
                 for _ in range(max_loops):
                     if not cur.get("moving"):
                         return cur
-                    time.sleep(0.4)
+                    time.sleep(_poll(0.4))
                     cur = _agent()
                 return cur
 
             # Warm near spawn so chart/vision exists. Teleport home first:
             # a prior corridor test may have left the agent far out (#767).
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             warm = session.request(
                 "tools/call",
                 {"name": "move", "arguments": {"x": 8.0, "y": 0.0}},
@@ -1685,7 +1863,7 @@ class TestLive(unittest.TestCase):
             progressed = False
             mid_pos = pos0
             for _ in range(30):
-                time.sleep(0.35)
+                time.sleep(_poll(0.35))
                 mid = _agent()
                 mid_pos = mid.get("position") or mid_pos
                 if abs(float(mid_pos.get("x", 0)) - x0) > 2.0:
@@ -1737,7 +1915,7 @@ class TestLive(unittest.TestCase):
 
             hop_moved = hop_payload.get("status") == "arrived"
             for _ in range(30):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 cur = _agent()
                 cpos = cur.get("position") or {}
                 if abs(float(cpos.get("x", 0)) - float(after_pos.get("x", 0))) > 0.3:
@@ -1796,7 +1974,7 @@ class TestLive(unittest.TestCase):
         """
         import time
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -1810,7 +1988,7 @@ class TestLive(unittest.TestCase):
                 for _ in range(max_loops):
                     if not cur.get("moving"):
                         return cur
-                    time.sleep(0.4)
+                    time.sleep(_poll(0.4))
                     cur = _agent()
                 return cur
 
@@ -1823,7 +2001,7 @@ class TestLive(unittest.TestCase):
             # Teleport home first: a prior corridor run may have left the
             # agent far out; the frontier hops are spawn-relative (#767).
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
 
             # Charted hops toward the Issue frontier (~x≈200).
             for gx in (80.0, 200.0):
@@ -1873,7 +2051,7 @@ class TestLive(unittest.TestCase):
             progressed = False
             mid_pos = small_pos
             for _ in range(40):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 cur = _agent()
                 mid_pos = cur.get("position") or mid_pos
                 dx = float(mid_pos.get("x", sx)) - sx
@@ -1924,7 +2102,7 @@ class TestLive(unittest.TestCase):
 
             # Sync controls still hold — from spawn, not the far corridor end.
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             water_tile = _discover_deep_water_tile()
             self.assertIsNotNone(water_tile, "no deep-water tile within ±200")
             water = _move(water_tile[0], water_tile[1])
@@ -1952,7 +2130,7 @@ class TestLive(unittest.TestCase):
         import math
         import time
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -1966,7 +2144,7 @@ class TestLive(unittest.TestCase):
                 for _ in range(max_loops):
                     if not cur.get("moving"):
                         return cur
-                    time.sleep(0.4)
+                    time.sleep(_poll(0.4))
                     cur = _agent()
                 return cur
 
@@ -1975,7 +2153,7 @@ class TestLive(unittest.TestCase):
 
             # Teleport home first: long_fog may have left the agent far out (#767).
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             warm = session.request(
                 "tools/call",
                 {"name": "move", "arguments": {"x": 3.0, "y": 0.0}},
@@ -2126,7 +2304,7 @@ class TestLive(unittest.TestCase):
         ±200 starting chart (#591) + continuous 5×5 vision (#366/#468) explore spawn;
         a point outside ±200 stays empty without a long walk.
         """
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             # Touch ensure/vision via a short land move so spawn pad is charted.
@@ -2262,7 +2440,7 @@ class TestLive(unittest.TestCase):
         """
         import time
 
-        session = McpSession()
+        session = self._shared
         cliff_pos: dict | None = None
         try:
             session.initialize()
@@ -2303,7 +2481,9 @@ class TestLive(unittest.TestCase):
                 _teleport_agent_near(float(cliff_pos["x"]), float(cliff_pos["y"])),
                 "could not teleport agent beside discovered cliffs",
             )
-            time.sleep(1.2)  # ≥30-tick idle vision cadence marks the 5×5 window.
+            # ≥30-tick idle vision cadence marks the 5×5 window (#831: real
+            # ticks, not wall clock — fast at 8×, correct at 1×).
+            _wait_ticks(session, 30)
 
             terrain = session.request(
                 "tools/call",
@@ -2439,7 +2619,7 @@ class TestLive(unittest.TestCase):
         """
         import time
 
-        session = McpSession()
+        session = self._shared
         pocket: dict | None = None
         try:
             session.initialize()
@@ -2454,7 +2634,7 @@ class TestLive(unittest.TestCase):
                 for _ in range(max_loops):
                     if not cur.get("moving"):
                         return cur
-                    time.sleep(0.4)
+                    time.sleep(_poll(0.4))
                     cur = _agent()
                 return cur
 
@@ -2596,7 +2776,7 @@ class TestLive(unittest.TestCase):
 
         Seed-agnostic fixture (#767). Relies on orphan vision/ensure chart near spawn.
         """
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             move = session.request(
@@ -2699,7 +2879,7 @@ class TestLive(unittest.TestCase):
         coast water near spawn (deepwater location is seed-dependent; the tool
         discovers it, nothing is pinned to a retired-seed coord).
         """
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             move = session.request(
@@ -2798,7 +2978,7 @@ class TestLive(unittest.TestCase):
         (raise_built=false) near the agent and is destroyed afterwards.
         """
         bearings = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -3011,7 +3191,7 @@ class TestLive(unittest.TestCase):
         builds a 3x3 ring with an empty center so one row_runs row carries two
         disjoint spans (plan §3 "sorted by y, then x_min").
         """
-        session = McpSession()
+        session = self._shared
         fixture: dict[str, Any] | None = None
         try:
             session.initialize()
@@ -3237,7 +3417,10 @@ class TestLive(unittest.TestCase):
             self.assertTrue(empty_res.get("ok"))
             self.assertFalse(empty_res.get("found"))
             self.assertTrue(empty_res.get("charted"))
-            self.assertEqual(set(empty_res.keys()), {"ok", "found", "charted", "center"})
+            self.assertEqual(
+                set(empty_res.keys()),
+                {"ok", "found", "charted", "center", "tick"},
+            )
             self.assertAlmostEqual(float(empty_res["center"]["x"]), float(empty_tile["x"]))
             self.assertAlmostEqual(float(empty_res["center"]["y"]), float(empty_tile["y"]))
             print("[live] ore_patch_details charted empty tile OK")
@@ -3247,7 +3430,10 @@ class TestLive(unittest.TestCase):
             self.assertTrue(fog_res.get("ok"))
             self.assertFalse(fog_res.get("found"))
             self.assertFalse(fog_res.get("charted"))
-            self.assertEqual(set(fog_res.keys()), {"ok", "found", "charted", "center"})
+            self.assertEqual(
+                set(fog_res.keys()),
+                {"ok", "found", "charted", "center", "tick"},
+            )
             self.assertAlmostEqual(float(fog_res["center"]["x"]), 50000.0)
             self.assertAlmostEqual(float(fog_res["center"]["y"]), 50000.0)
             print("[live] ore_patch_details far fog → charted:false OK")
@@ -3445,7 +3631,7 @@ class TestLive(unittest.TestCase):
 
         Seed-agnostic fixture (#767). Relies on orphan vision/ensure chart near spawn.
         """
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             move = session.request(
@@ -3559,9 +3745,9 @@ class TestLive(unittest.TestCase):
                         "arguments": {"x": float(hit["x"]) + 2.0, "y": float(hit["y"])},
                     },
                 )
-                import time
-
-                time.sleep(2.0)
+                # Walk-settle before the soft place (#831: 2.0s @1× ≈ 120
+                # ticks; tick-aware so it is fast at 8× and honest at 1×).
+                _wait_ticks(session, 120)
                 placed = session.request(
                     "tools/call",
                     {
@@ -3591,7 +3777,7 @@ class TestLive(unittest.TestCase):
         """
         import time
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -3634,7 +3820,23 @@ class TestLive(unittest.TestCase):
                 print("[live] no living trees in ±64 (skip default-duration fell)")
                 return
 
-            tree = trees[0]
+            # #793: prefer an isolated target — same-name neighbors inside
+            # the post-check radius (dead-tree-desert groves) made
+            # fresh-world runs state-dependent.
+            def _isolated(cand: dict) -> bool:
+                cx = float(cand["position"]["x"])
+                cy = float(cand["position"]["y"])
+                return all(
+                    math.hypot(
+                        float(e["position"]["x"]) - cx,
+                        float(e["position"]["y"]) - cy,
+                    )
+                    > 2.5
+                    for e in trees
+                    if e.get("name") == cand.get("name") and e is not cand
+                )
+
+            tree = next((t for t in trees if _isolated(t)), trees[0])
             tx = float(tree["position"]["x"])
             ty = float(tree["position"]["y"])
             tname = tree["name"]
@@ -3659,8 +3861,9 @@ class TestLive(unittest.TestCase):
                 if move.get("isError"):
                     last_err = move["content"][0]["text"]
                     continue
+                agent: dict = {}
                 for _ in range(40):
-                    time.sleep(0.5)
+                    time.sleep(_poll(0.5))
                     st = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
                     )["result"]
@@ -3669,6 +3872,16 @@ class TestLive(unittest.TestCase):
                     agent = json.loads(st["content"][0]["text"]).get("agent") or {}
                     if not agent.get("moving"):
                         break
+                # #793: hand-mining needs the character within resource
+                # reach (~2.7); a blocked/interrupted walk leaves it farther
+                # and the mine would take 0 damage. Try the next offset.
+                apos = agent.get("position") or {}
+                if apos and math.hypot(
+                    float(apos.get("x") or 0.0) - tx,
+                    float(apos.get("y") or 0.0) - ty,
+                ) > CHARACTER_RESOURCE_REACH_DISTANCE:
+                    last_err = "walk did not reach resource reach"
+                    continue
                 mine = session.request(
                     "tools/call",
                     {
@@ -3695,7 +3908,7 @@ class TestLive(unittest.TestCase):
             settled = False
             last_agent: dict = {}
             for _ in range(30):
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
                 st = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )["result"]
@@ -3724,12 +3937,22 @@ class TestLive(unittest.TestCase):
                 },
             )["result"]
             self.assertFalse(obs2.get("isError"), obs2)
+            # #793: assert the exact target (≤0.5 tiles of tx,ty) is gone —
+            # a broad radius-2 same-name count flakes on same-name neighbors.
             living = [
                 e
                 for e in (json.loads(obs2["content"][0]["text"]).get("entities") or [])
                 if e.get("name") == tname
+                and math.hypot(
+                    float(e["position"]["x"]) - tx,
+                    float(e["position"]["y"]) - ty,
+                )
+                <= 0.5
             ]
-            self.assertEqual(living, [], f"living {tname} still present after default mine")
+            self.assertEqual(
+                living, [],
+                f"target {tname}@({tx},{ty}) still living after default mine",
+            )
 
             inv_after = session.request(
                 "tools/call", {"name": "get_inventory", "arguments": {}}
@@ -3832,7 +4055,7 @@ class TestLive(unittest.TestCase):
         import math
         import time
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             obs = session.request(
@@ -3896,7 +4119,7 @@ class TestLive(unittest.TestCase):
 
             def _wait_idle(max_iters: int = 60) -> None:
                 for _ in range(max_iters):
-                    time.sleep(0.5)
+                    time.sleep(_poll(0.5))
                     st = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
                     )["result"]
@@ -3954,7 +4177,7 @@ class TestLive(unittest.TestCase):
 
             settled = False
             for _ in range(40):
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
                 st = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )["result"]
@@ -4016,7 +4239,7 @@ class TestLive(unittest.TestCase):
         from collect import collect_observe  # type: ignore
         from find import nearest_resource  # type: ignore
 
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             counts_result = session.request(
@@ -4108,7 +4331,7 @@ class TestLive(unittest.TestCase):
                         print(f"[live] mine started status={mined.get('status')}")
                         # Poll get_state while walk/mine runs (non-blocking RCON).
                         for _ in range(20):
-                            time.sleep(0.5)
+                            time.sleep(_poll(0.5))
                             state = session.request(
                                 "tools/call", {"name": "get_state", "arguments": {}}
                             )
@@ -4191,7 +4414,7 @@ class TestLive(unittest.TestCase):
     def test_get_craft_queue_missing_empty_and_beyond_cap(self) -> None:
         """get_craft_queue: no spawn; empty []; full queue beyond get_state QUEUE_CAP (#106)."""
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -4226,36 +4449,42 @@ class TestLive(unittest.TestCase):
             # 2.1 — #227): the engine merges consecutive identical crafts into one
             # counted entry, and fast crafts complete between MCP round-trips —
             # alternating + volume keeps >10 distinct entries even with drain
-            # (#767 triage).
-            _insert_iron_plates(400)
-            recipes = ("iron-gear-wheel", "iron-chest")
-            queued_set: set[str] = set()
-            for i in range(30):
-                recipe = recipes[i % len(recipes)]
-                craft = session.request(
-                    "tools/call",
-                    {"name": "craft", "arguments": {"recipe": recipe, "count": 1}},
-                )["result"]
-                self.assertFalse(
-                    craft.get("isError", False),
-                    f"craft {recipe} failed: {craft}",
-                )
-                queued_set.add(recipe)
+            # (#767 triage). Run at 1× (#831): at 8× the queue drains faster
+            # than the 30 sequential crafts enqueue, so the >10 threshold is
+            # 1×-tuned — _game_speed keeps the #767 conditions honest.
+            with _game_speed(1.0):
+                _insert_iron_plates(400)
+                recipes = ("iron-gear-wheel", "iron-chest")
+                queued_set: set[str] = set()
+                for i in range(30):
+                    recipe = recipes[i % len(recipes)]
+                    craft = session.request(
+                        "tools/call",
+                        {
+                            "name": "craft",
+                            "arguments": {"recipe": recipe, "count": 1},
+                        },
+                    )["result"]
+                    self.assertFalse(
+                        craft.get("isError", False),
+                        f"craft {recipe} failed: {craft}",
+                    )
+                    queued_set.add(recipe)
 
-            full = session.request(
-                "tools/call", {"name": "get_craft_queue", "arguments": {}}
-            )["result"]
-            self.assertFalse(full.get("isError", False), full)
-            full_obj = json.loads(full["content"][0]["text"])
-            self.assertTrue(full_obj["ok"])
-            entries = full_obj["entries"]
-            items = full_obj["items"]
-            self.assertGreater(entries, 10, full_obj)
-            self.assertEqual(len(items), entries)
-            indices = [row["index"] for row in items]
-            self.assertEqual(len(indices), len(set(indices)))
-            for row in items:
-                self.assertIn(row["recipe"], queued_set)
+                full = session.request(
+                    "tools/call", {"name": "get_craft_queue", "arguments": {}}
+                )["result"]
+                self.assertFalse(full.get("isError", False), full)
+                full_obj = json.loads(full["content"][0]["text"])
+                self.assertTrue(full_obj["ok"])
+                entries = full_obj["entries"]
+                items = full_obj["items"]
+                self.assertGreater(entries, 10, full_obj)
+                self.assertEqual(len(items), entries)
+                indices = [row["index"] for row in items]
+                self.assertEqual(len(indices), len(set(indices)))
+                for row in items:
+                    self.assertIn(row["recipe"], queued_set)
 
             state = session.request("tools/call", {"name": "get_state", "arguments": {}})[
                 "result"
@@ -4282,7 +4511,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             move = session.request(
@@ -4381,7 +4610,7 @@ class TestLive(unittest.TestCase):
             # Wait for pack; accept gear prerequisite rows or final pack in inventory.
             got_pack = False
             for _ in range(120):
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
                 if _main_item_count("automation-science-pack") >= 1:
                     got_pack = True
                     break
@@ -4422,7 +4651,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             move = session.request(
@@ -4468,7 +4697,7 @@ class TestLive(unittest.TestCase):
 
             got_lab = False
             for _ in range(180):
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
                 if _main_item_count("lab") >= 1:
                     got_lab = True
                     break
@@ -4483,7 +4712,7 @@ class TestLive(unittest.TestCase):
             self.assertTrue(got_lab, "lab never appeared in inventory")
 
             # Give the craft-stats tick a moment after queue drain.
-            time.sleep(0.5)
+            time.sleep(_poll(0.5))
             after_lab_stats = _item_production_input_count("lab")
             self.assertGreaterEqual(
                 after_lab_stats,
@@ -4528,7 +4757,7 @@ class TestLive(unittest.TestCase):
             )
             got_pack = False
             for _ in range(120):
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
                 if _main_item_count("automation-science-pack") >= 1:
                     got_pack = True
                     break
@@ -4559,7 +4788,7 @@ class TestLive(unittest.TestCase):
     def test_get_inventory_starters_beyond_cap_and_no_spawn(self) -> None:
         """get_inventory: starters by slot; >20 distinct; missing char no spawn (#105)."""
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         inserted: list[str] = []
         try:
             session.initialize()
@@ -4660,7 +4889,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -4681,13 +4910,13 @@ class TestLive(unittest.TestCase):
             # Order-independent start (#767): home before the fixed-offset
             # furnace/drill placements below.
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -4743,7 +4972,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": fx, "y": fy}},
             )
             for _ in range(16):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 moving = agent.get("moving")
@@ -4881,7 +5110,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": dx, "y": dy}},
             )
             for _ in range(16):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not agent.get("moving"):
@@ -4990,7 +5219,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": fx + 12, "y": fy + 12}},
             )
             for _ in range(30):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not agent.get("moving"):
@@ -5209,7 +5438,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -5246,13 +5475,13 @@ class TestLive(unittest.TestCase):
             self.assertTrue(_agent_unit_still_nil(), "get_entity must not spawn")
 
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -5309,7 +5538,7 @@ class TestLive(unittest.TestCase):
                 "tools/call", {"name": "move", "arguments": {"x": dx, "y": dy}}
             )
             for _ in range(16):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -5325,7 +5554,7 @@ class TestLive(unittest.TestCase):
                 body = json.loads(res["content"][0]["text"])
                 if "mining_target" in body:
                     break
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
             self.assertIsNotNone(body)
             self.assertIn("mining_target", body, body)
             self.assertIsInstance(body["mining_target"].get("name"), str, body)
@@ -5463,7 +5692,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -5471,14 +5700,14 @@ class TestLive(unittest.TestCase):
             # placements below are in reach regardless of earlier tests
             # (#767: far-out agents made these skip "out of range").
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
 
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -5508,7 +5737,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": fx, "y": fy}},
             )
             for _ in range(16):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not agent.get("moving"):
@@ -5614,7 +5843,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -5622,14 +5851,14 @@ class TestLive(unittest.TestCase):
             # placements below are in reach regardless of earlier tests
             # (#767: far-out agents made these skip "out of range").
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
 
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -5661,7 +5890,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": fx, "y": fy}},
             )
             for _ in range(16):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not agent.get("moving"):
@@ -5728,7 +5957,7 @@ class TestLive(unittest.TestCase):
             assert "ok" in out, f"cancel research failed: {out!r}"
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -5736,14 +5965,14 @@ class TestLive(unittest.TestCase):
             # placements below are in reach regardless of earlier tests
             # (#767: far-out agents made these skip "out of range").
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
 
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -5776,7 +6005,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": lx, "y": ly}},
             )
             for _ in range(16):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not agent.get("moving"):
@@ -5991,7 +6220,7 @@ class TestLive(unittest.TestCase):
         _cancel_research_queue()
         _set_technologies_researched(["automation-science-pack"], True)
         _set_technologies_researched(["automation"], researched=False)
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -6111,7 +6340,7 @@ class TestLive(unittest.TestCase):
         _cancel_queue()
         _set_technologies_researched(["logistic-science-pack"],
                                      researched=False)
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -6288,7 +6517,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -6299,7 +6528,7 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -6323,7 +6552,7 @@ class TestLive(unittest.TestCase):
                         },
                     )
                     for _ in range(16):
-                        time.sleep(0.3)
+                        time.sleep(_poll(0.3))
                         state = session.request(
                             "tools/call", {"name": "get_state", "arguments": {}}
                         )
@@ -6382,7 +6611,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": ax - 3.0, "y": ay}},
             )
             for _ in range(16):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not agent.get("moving"):
@@ -6504,7 +6733,7 @@ class TestLive(unittest.TestCase):
                     {"name": "move", "arguments": {"x": fx + dx, "y": fy + dy}},
                 )
                 for _ in range(16):
-                    time.sleep(0.3)
+                    time.sleep(_poll(0.3))
                     state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                     agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                     if not agent.get("moving"):
@@ -6555,7 +6784,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -6563,13 +6792,13 @@ class TestLive(unittest.TestCase):
             # placements below are in reach regardless of earlier tests
             # (#767: far-out agents made these skip "out of range").
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -6709,7 +6938,7 @@ class TestLive(unittest.TestCase):
 
     def test_get_item_catalog(self) -> None:
         """Live get_item: craft cost, place_cost, locked unlock_path, unknown item (#258/#271)."""
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
             session.notify("notifications/initialized")
@@ -7009,7 +7238,7 @@ class TestLive(unittest.TestCase):
         craft seconds = energy; watts = engine energy/tick * 60;
         belt items/sec = belt_speed * 480.
         """
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -7117,7 +7346,7 @@ class TestLive(unittest.TestCase):
 
     def test_get_production_stats(self) -> None:
         """#717: read-only flow stats — rates, totals, filters, error paths."""
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -7220,7 +7449,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -7228,13 +7457,13 @@ class TestLive(unittest.TestCase):
             # placements below are in reach regardless of earlier tests
             # (#767: far-out agents made these skip "out of range").
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -7405,7 +7634,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         piles: list[tuple[float, float]] = []
         try:
@@ -7417,7 +7646,7 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(12):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -7434,7 +7663,7 @@ class TestLive(unittest.TestCase):
                     {"name": "move", "arguments": {"x": ox - 3.0, "y": oy}},
                 )
                 for _ in range(16):
-                    time.sleep(0.3)
+                    time.sleep(_poll(0.3))
                     state = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
                     )
@@ -7477,7 +7706,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": pile_x - 2.0, "y": pile_y}},
             )
             for _ in range(16):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -7563,7 +7792,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": free_x - 1.5, "y": free_y}},
             )
             for _ in range(16):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -7587,7 +7816,7 @@ class TestLive(unittest.TestCase):
             self.assertTrue(free_obj.get("ok"))
             self.assertIn(free_obj.get("status"), {"mining", "moving"})
             for _ in range(20):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 st = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )["result"]
@@ -7623,7 +7852,7 @@ class TestLive(unittest.TestCase):
             self.assertTrue(pickup_obj.get("ok"))
             self.assertIn(pickup_obj.get("status"), {"mining", "moving"})
             for _ in range(30):
-                time.sleep(0.4)
+                time.sleep(_poll(0.4))
                 st = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )["result"]
@@ -7656,7 +7885,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -7664,13 +7893,13 @@ class TestLive(unittest.TestCase):
             # placements below are in reach regardless of earlier tests
             # (#767: far-out agents made these skip "out of range").
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
                 if not (agent.get("moving") or {}).get("pathing"):
@@ -7777,7 +8006,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -7788,7 +8017,7 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(12):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -7805,7 +8034,7 @@ class TestLive(unittest.TestCase):
                     {"name": "move", "arguments": {"x": ox - 2.0, "y": oy}},
                 )
                 for _ in range(16):
-                    time.sleep(0.3)
+                    time.sleep(_poll(0.3))
                     state = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
                     )
@@ -7928,7 +8157,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -7940,7 +8169,7 @@ class TestLive(unittest.TestCase):
             # inserts 0 (same pattern as test_place_vacuums_ground_piles).
             # Order-independent start (#767): home before fixed-offset places.
             _teleport_agent_to_spawn()
-            time.sleep(0.3)
+            time.sleep(_poll(0.3))
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
@@ -7954,7 +8183,7 @@ class TestLive(unittest.TestCase):
                 agent_unit = agent.get("unit_number")
                 if agent_unit:
                     break
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
             self.assertTrue(agent_unit, "agent body did not respawn")
 
             def _move_settle(x: float, y: float) -> None:
@@ -7965,7 +8194,7 @@ class TestLive(unittest.TestCase):
                 # 60 × 0.3 s: long walks to discovered-ore staging must fit
                 # (early break on arrival keeps short walks cheap).
                 for _ in range(60):
-                    time.sleep(0.3)
+                    time.sleep(_poll(0.3))
                     state = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
                     )
@@ -8316,7 +8545,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
 
         def _call(tool: str, args: dict) -> dict:
@@ -8331,7 +8560,7 @@ class TestLive(unittest.TestCase):
                 "tools/call", {"name": "move", "arguments": {"x": x, "y": y}}
             )
             for _ in range(60):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 if not (_call("get_state", {}).get("agent") or {}).get("moving"):
                     break
 
@@ -8382,7 +8611,7 @@ class TestLive(unittest.TestCase):
                     agent_pos = (float(pos["x"]), float(pos["y"]))
                 if agent_unit:
                     break
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
             self.assertTrue(agent_unit, "agent body did not respawn")
 
             for item, count in (
@@ -8663,7 +8892,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         piles: list[tuple[float, float]] = []
         try:
@@ -8675,7 +8904,7 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(12):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -8693,7 +8922,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": fx - 3.0, "y": fy}},
             )
             for _ in range(20):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -8780,7 +9009,7 @@ class TestLive(unittest.TestCase):
             # Long walk to the ore pad: allow enough settle time before the
             # place (reach is position-based) (#767).
             for _ in range(40):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -8863,7 +9092,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -8884,7 +9113,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": fx, "y": fy}},
             )
             for _ in range(24):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -8938,7 +9167,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": fx - 3.0, "y": fy}},
             )
             for _ in range(20):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -9003,7 +9232,7 @@ class TestLive(unittest.TestCase):
                     },
                 )
                 for _ in range(24):
-                    time.sleep(0.3)
+                    time.sleep(_poll(0.3))
                     state = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
                     )
@@ -9052,7 +9281,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
@@ -9101,7 +9330,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": ox, "y": oy}},
             )
             for _ in range(30):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -9145,7 +9374,7 @@ class TestLive(unittest.TestCase):
                 {"name": "move", "arguments": {"x": ox - 3.0, "y": oy}},
             )
             for _ in range(24):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -9232,7 +9461,7 @@ class TestLive(unittest.TestCase):
 
     def test_chat_unicode_and_truncate(self) -> None:
         """chat ASCII / Unicode / truncate → {ok:true}; apostrophe still invalid (#601)."""
-        session = McpSession()
+        session = self._shared
         try:
             session.initialize()
 
@@ -9273,7 +9502,7 @@ class TestLive(unittest.TestCase):
         """#66/#657: 3-tier FoW (uncharted/charted/visible) + radar probe."""
         import time
 
-        session = McpSession()
+        session = self._shared
         fx, fy = 2800.5, 2800.5
         fcx, fcy = int(fx // 32), int(fy // 32)
         near_pos: tuple[float, float] | None = None
@@ -9463,7 +9692,7 @@ class TestLive(unittest.TestCase):
                 f"rcon.print('ok')"
             )
             _rcon_exec(f"/silent-command {radar_lua}")
-            time.sleep(0.5)
+            time.sleep(_poll(0.5))
             probe_vis = _rcon_exec(
                 f"/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
                 f"local pf=game.forces['player'];"
@@ -9506,7 +9735,7 @@ class TestLive(unittest.TestCase):
         import time
 
         _force_recreate_agent_character()
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         fx, fy = 2900.5, 2900.5  # far uncharted fixture chunk
         fcx, fcy = int(fx // 32), int(fy // 32)
@@ -9521,7 +9750,7 @@ class TestLive(unittest.TestCase):
             )["result"]
             self.assertFalse(move.get("isError", False), move)
             for _ in range(10):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -9545,7 +9774,7 @@ class TestLive(unittest.TestCase):
                         "tools/call", {"name": "move", "arguments": {"x": ox - 3.0, "y": oy}}
                     )
                     for _ in range(16):
-                        time.sleep(0.3)
+                        time.sleep(_poll(0.3))
                         state = session.request(
                             "tools/call", {"name": "get_state", "arguments": {}}
                         )
@@ -9624,7 +9853,7 @@ class TestLive(unittest.TestCase):
                     "tools/call", {"name": "move", "arguments": {"x": x - 3.0, "y": y}}
                 )
                 for _ in range(16):
-                    time.sleep(0.3)
+                    time.sleep(_poll(0.3))
                     state = session.request(
                         "tools/call", {"name": "get_state", "arguments": {}}
                     )
@@ -9694,7 +9923,7 @@ class TestLive(unittest.TestCase):
                 },
             )
             for _ in range(16):
-                time.sleep(0.3)
+                time.sleep(_poll(0.3))
                 state = session.request(
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
@@ -9729,7 +9958,7 @@ class TestLive(unittest.TestCase):
             self.assertFalse(ins_coal.get("isError", False), ins_coal)
             smelt_recipe = None
             for _ in range(16):
-                time.sleep(0.5)
+                time.sleep(_poll(0.5))
                 row = _observe_row("stone-furnace", fx2, fy2, radius=2.0)
                 if row is not None and row.get("recipe"):
                     smelt_recipe = row["recipe"]
@@ -9858,7 +10087,7 @@ class TestLive(unittest.TestCase):
     )
     def test_observe_map_live(self) -> None:
         """Live #734: default center @@, drill oo->covered, FoW ??, rulers."""
-        session = McpSession()
+        session = self._shared
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()

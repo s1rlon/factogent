@@ -55,6 +55,7 @@ Env (same as `factorio-api`):
 | `FACTOGENT_LOG_LEVEL` | `WARNING` (logs → stderr only) |
 | `FACTOGENT_SEED_FILE` | unset — explicit path to the launcher-recorded seed sidecar (e.g. compose run-data on a docker host: `<host run-data>/map-seed`). Wins over `FACTOGENT_CACHE` (#703). |
 | `FACTOGENT_CACHE` | `<repo>/.cache` — default seed-sidecar location `<cache>/map-seed`, the path `start-server.sh` / compose entrypoint write at create (#703). |
+| `FACTOGENT_LIVE_SPEED` | `8.0` for the **live test suite only** (`test_live.py`, #831): `game.speed` multiplier applied in `setUpClass` (clamped `[1.0, 20.0]`; `1.0` disables the speedup for real-time debugging) and restored to `1.0` in `tearDownClass` + `addClassCleanup` (KeyboardInterrupt-safe). No effect on the MCP server or player harness. |
 
 Stdout is JSON-RPC only. Logs go to stderr.
 
@@ -199,6 +200,8 @@ python3 -m unittest discover -s factorio-mcp -v
 python3 factorio-mcp/smoke_mine_iron.py
 # or the live unittest (skips unless FACTOGENT_LIVE=1):
 FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
+# live suite runs at game.speed=8 by default (#831); FACTOGENT_LIVE_SPEED=1
+# forces real time. Speed is restored to 1.0 when the suite exits.
 ```
 
 Iron search: `observe` with `resource_name="iron-ore"` + `collect_observe` at `(0,0)` radius 64, then a fixed 9-point grid with centers `|x|,|y| ≤ 128` (still radius ≤ 64). Filters / paging keep iron findable among other ores. `mine` `move` aims just short of the patch (reach range), not onto the resource tile. Exit `0` only when inventory gains `iron-ore`; otherwise a fixed short stderr reason (`no iron nearby`, `mine refused`, …). Map-gen without nearby iron is an explicit failure — the smoke never invents ore.
