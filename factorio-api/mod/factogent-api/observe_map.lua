@@ -11,6 +11,7 @@ local observe_map = {}
 local DEFAULT_RADIUS = 10
 local MAX_RADIUS = 16
 local LEGEND_CAP = 60
+local TILE_COUNTS_CAP = 24
 
 local ALLOWED = { x = true, y = true, radius = true, surface = true }
 
@@ -362,6 +363,24 @@ local function sort_legend(list)
   end)
 end
 
+local function cap_tile_counts(name_counts)
+  local rows = {}
+  for name, count in pairs(name_counts) do
+    rows[#rows + 1] = { name = name, count = count }
+  end
+  table.sort(rows, function(a, b)
+    if a.count ~= b.count then
+      return a.count > b.count
+    end
+    return a.name < b.name
+  end)
+  local out = {}
+  for i = 1, math.min(#rows, TILE_COUNTS_CAP) do
+    out[rows[i].name] = rows[i].count
+  end
+  return out
+end
+
 function observe_map.run(args)
   if type(args) ~= "table" or not reject_unknown(args) then
     return util.err_result("bad arguments")
@@ -426,7 +445,8 @@ function observe_map.run(args)
     { x = x_max + 1, y = y_max + 1 },
   }
 
-  -- Layer 2: base terrain (walkable / water / blocked).
+  -- Layer 2: base terrain (walkable / water / blocked) + charted tile_counts.
+  local name_counts = {}
   local tiles = surface.find_tiles_filtered({ area = area }) or {}
   for _, tile in pairs(tiles) do
     if tile and tile.valid then
@@ -440,6 +460,9 @@ function observe_map.run(args)
         and vis_at(tx, ty) ~= "uncharted"
       then
         local tname = tile.name
+        if type(tname) == "string" then
+          name_counts[tname] = (name_counts[tname] or 0) + 1
+        end
         if type(tname) == "string" and string.find(tname, "water", 1, true) then
           cells[ty][tx] = "~~"
         elseif move.tile_blocks_player(tile) then
@@ -618,6 +641,7 @@ function observe_map.run(args)
     },
     charted_tiles = charted_tiles,
     uncharted_tiles = uncharted_tiles,
+    tile_counts = cap_tile_counts(name_counts),
     grid = grid,
     legend = legend,
     legend_truncated = legend_truncated,
