@@ -4932,6 +4932,33 @@ class TestLiveSplitDiscovery(unittest.TestCase):
         )
         self.assertEqual(suite.countTestCases(), self.LIVE_TEST_COUNT)
 
+    def test_first_discovered_live_test_is_core(self):
+        """#838 review: plan order — TestCore runs first under broad discover."""
+        loader = unittest.TestLoader()
+        suite = loader.discover(
+            str(ROOT / "factorio-mcp"), pattern="test_live*.py"
+        )
+
+        def flatten(s):
+            for t in s:
+                if isinstance(t, unittest.TestSuite):
+                    yield from flatten(t)
+                else:
+                    yield t
+
+        first = next(flatten(suite))
+        self.assertTrue(
+            first.id().startswith("live_tests.test_live_core."),
+            f"expected core-first plan order, got {first.id()}",
+        )
+
+    def test_vision_narrow_pattern_discovers_exactly_twelve(self):
+        loader = unittest.TestLoader()
+        suite = loader.discover(
+            str(ROOT / "factorio-mcp"), pattern="test_live_vision.py"
+        )
+        self.assertEqual(suite.countTestCases(), 12)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1050,6 +1050,9 @@ class LiveTestCase(unittest.TestCase):
         cls._session.initialize()
         cls._shared = _SharedMcpSession(cls._session)
         cls._speed = _LIVE_SPEED
+        # Explicit per-class flag: a subclass would otherwise inherit a
+        # parent's ``_restored = True`` and skip its own restore (#838 nit).
+        cls._restored = False
         # Restore game.speed=1 on normal exit and on test failure (#831).
         # A mid-test Ctrl-C/SIGKILL bypasses both tearDownClass and the
         # class cleanups — the fresh-world reset is the backstop for that.

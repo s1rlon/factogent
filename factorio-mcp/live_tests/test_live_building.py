@@ -1493,21 +1493,25 @@ class TestBuilding(LiveTestCase):
         placed: list[tuple[str, float, float]] = []
         try:
             session.initialize()
-            # Order-independent start: teleport home so the fixed spawn-offset
-            # placements below are in reach regardless of earlier tests
-            # (#767: far-out agents made these skip "out of range").
-            _teleport_agent_to_spawn()
-            time.sleep(_poll(0.3))
             move = session.request(
                 "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
             )["result"]
             self.assertFalse(move.get("isError", False), move)
-            for _ in range(10):
+            # Settle on the REAL walk: ``moving.pathing`` only exists during
+            # async pathfinding (agent.lua moving_snippet), so the old
+            # ``.get("pathing")`` check exited on poll 1 mid-walk and the
+            # spill landed behind the moving agent (#838 review). Match the
+            # belt tests + tearDown: wait for ``moving`` to clear.
+            agent = {}
+            for _ in range(30):
                 time.sleep(_poll(0.3))
-                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
+            self.assertFalse(agent.get("moving"), f"agent did not settle before spill: {agent}")
 
             state = session.request("tools/call", {"name": "get_state", "arguments": {}})
             agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}

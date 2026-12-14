@@ -30,14 +30,15 @@ The 10,322-line `factorio-mcp/test_live.py` monolith (53 tests, one
   `test_live_production.py` (17, includes #835's
   `test_get_research_path_to_and_filters`). Test bodies are byte-identical
   moves; assertions unchanged.
-- **`test_live.py`** (~49 lines) — `load_tests` compat shim with a
-  **double-discovery guard**: when the `unittest discover` pattern also
-  matches the domain modules (`test*.py`, `test_live*.py`), the shim stays
-  silent because `live_tests/` is a package and is discovered directly;
-  narrow patterns (`-p 'test_live.py'`) and direct module loads still load
-  the full 53 from the shim. An offline guard
+- **`test_live.py`** (~55 lines) — `load_tests` compat shim importing
+  `live_tests.DOMAIN_MODULES` with a **double-discovery guard**: when the
+  `unittest discover` pattern also matches the domain modules
+  (`test*.py`, `test_live*.py`), the shim stays silent because
+  `live_tests/__init__.py::load_tests` loads them directly in plan order
+  (`core` first); narrow patterns (`-p 'test_live.py'`) and direct module
+  loads still load the full 53 from the shim. An offline guard
   (`test_offline.py::TestLiveSplitDiscovery`) proves each live test loads
-  exactly once under `discover -p 'test_live*.py'`.
+  exactly once and `core` runs first.
 - **Single PR under a consultant size-gate waiver:** `check_pr_contract.py`
   counts additions + deletions and fails ≥2000; a pure move is ~10.4k churn.
   The ~10-PR incremental-extraction alternative was rejected; the failing
@@ -80,3 +81,36 @@ The 10,322-line `factorio-mcp/test_live.py` monolith (53 tests, one
 - Domain line counts (production 3,605 / vision 2,621) exceed the plan's
   1,200–2,500 aspiration — the fixed per-domain assignment is binding; noted
   here, not rebalanced.
+
+## Review fixes (#838 REQUEST CHANGES, consultant 2026-12-14)
+
+Live gates surfaced two order-dependent failures that the consultant review
+root-caused; fixes applied per the review's directive:
+
+- **Pickup settle check (`test_live_building.py::test_pickup_items_ground_piles`).**
+  The old loop checked `(agent.get("moving") or {}).get("pathing")` — but
+  `moving_snippet` only sets `pathing` during async pathfinding; once
+  `storage.agent_walk` starts there is no `pathing` key, so the loop exited
+  on poll 1 mid-walk and the ground spills landed behind the moving agent
+  (`2 != 7`). The dead pre-spawn `_teleport_agent_to_spawn()` (always
+  `'nochar'` right after `_force_recreate_agent_character()`) was removed,
+  the settle condition now matches the belt tests + `tearDown`
+  (`if not agent.get("moving"):`), the poll budget rose `range(10)` →
+  `range(30)`, and the test asserts the agent actually stopped before
+  reading `cx, cy`.
+- **Plan-order discovery (`live_tests/__init__.py::load_tests`).**
+  Alphabetical discovery loaded `building` before `core`, so TestBuilding's
+  character recreation + starter-item consumption broke TestCore's
+  fresh-world bootstrap assertions. The canonical `DOMAIN_MODULES` tuple +
+  `load_tests` now live in `live_tests/__init__.py` (unittest calls a
+  package's `load_tests` and does not recurse alphabetically), enforcing
+  plan order (`core` first) under every discover form; `test_live.py`
+  imports `DOMAIN_MODULES` instead of duplicating it and keeps the
+  broad-pattern silence guard. Offline order assertions
+  (`TestLiveSplitDiscovery`) pin core-first + the 12-test vision narrow
+  form.
+- **Nit:** `LiveTestCase.setUpClass` sets `cls._restored = False`
+  explicitly — a subclass would otherwise inherit a parent's
+  `_restored = True` and skip its own `game.speed` restore.
+- **Out of scope (per review):** the 10 other pre-existing
+  `.get("pathing")` poll sites are untouched in this PR.
