@@ -284,7 +284,9 @@ function observe_common.entity_visibility(ent, filters)
   return chunk_visibility_at(filters, ent.position)
 end
 
-local function is_hidden_under_fog(ent)
+--- Moving non-player units + ground piles are hidden under charted fog
+--- (observe collect + get_entity #771 share this one rule).
+function observe_common.is_hidden_under_fog(ent)
   local etype = ent.type
   if etype == "item-entity" then
     return true
@@ -369,7 +371,7 @@ function observe_common.collect_entities(filters)
     if ent.valid then
       local vis = observe_common.entity_visibility(ent, filters)
       local visible_ok = vis == "visible"
-        or (vis == "charted" and not is_hidden_under_fog(ent))
+        or (vis == "charted" and not observe_common.is_hidden_under_fog(ent))
       if visible_ok and observe_common.entity_matches(ent, filters, vis) then
         matched[#matched + 1] = ent
       end

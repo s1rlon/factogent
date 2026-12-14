@@ -5196,6 +5196,268 @@ class TestLive(unittest.TestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_get_entity_unified_inspect(self) -> None:
+        """get_entity (#771): 3-tier FoW + assembler runtime + drill mining + module + fog.
+
+        (a) assembler recipe/crafting_speed/inventories/bounding_box;
+        (b) burner drill burner/mining_target/drop_position/fuel;
+        (c) electric drill module_slots + inventories.module;
+        (d) charted fog → static row only; hidden units/piles → "no entity";
+        (e) uncharted → fail-closed "uncharted" even when an entity exists.
+        Read path never spawns (#559/#66 invariant).
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = McpSession()
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            def _get(x: float, y: float, **kw: object) -> dict:
+                args = {"x": x, "y": y, **kw}
+                return session.request(
+                    "tools/call", {"name": "get_entity", "arguments": args}
+                )["result"]
+
+            def _fixture_machine(name: str, x: float, y: float) -> bool:
+                """Console fixture: generate chunks, clear a small pad, create entity."""
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    "s.request_to_generate_chunks({x=%s,y=%s}, 1);"
+                    "s.force_generate_chunk_requests();"
+                    "for _,e in pairs(s.find_entities_filtered{position={x=%s,y=%s},"
+                    "radius=3}) do "
+                    "if e.valid and e.name~='character' and e.type~='tree' "
+                    "and e.type~='resource' then e.destroy() end end;"
+                    "local e=s.create_entity{name='%s',position={x=%s,y=%s},"
+                    "force=f,raise_built=false};"
+                    "rcon.print(e and e.valid and 'ok' or 'fail')"
+                ) % (x, y, x, y, name, x, y)
+                out = _rcon_exec("/silent-command " + lua)
+                return "ok" in out
+
+            # No-spawn invariant (#559/#66): read with no character must not
+            # create one (find-only, same invariant as get_entity_inventory).
+            missing = _get(0, 0)
+            self.assertTrue(missing.get("isError", False), missing)
+            self.assertIn(missing["content"][0]["text"], ("no entity", "uncharted"))
+            self.assertTrue(_agent_unit_still_nil(), "get_entity must not spawn")
+
+            _teleport_agent_to_spawn()
+            time.sleep(0.3)
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(0.3)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not (agent.get("moving") or {}).get("pathing"):
+                    break
+
+            # (a) Assembler with recipe: static layout + live runtime + inventories.
+            asm = None
+            for ax, ay in ((8.5, 8.5), (-8.5, 8.5), (8.5, -8.5), (12.5, 0.5)):
+                if _fixture_machine("assembling-machine-1", ax, ay):
+                    asm = (ax, ay)
+                    break
+            if asm is None:
+                self.skipTest("could not place assembling-machine-1 fixture (terrain)")
+            placed.append(("assembling-machine-1", asm[0], asm[1]))
+            rec = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "for _,e in pairs(s.find_entities_filtered{name='assembling-machine-1',"
+                "position={x=%s,y=%s},radius=1}) do "
+                "if e.set_recipe('iron-gear-wheel') then rcon.print('ok'); break end end"
+                % (asm[0], asm[1])
+            )
+            self.assertIn("ok", rec, rec)
+            res = _get(asm[0], asm[1], name="assembling-machine-1")
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            self.assertEqual(body.get("name"), "assembling-machine-1", body)
+            self.assertIsInstance(body.get("unit_number"), int, body)
+            self.assertEqual(body.get("recipe"), "iron-gear-wheel", body)
+            self.assertGreater(float(body.get("crafting_speed", 0)), 0.0, body)
+            self.assertIn("bounding_box", body, body)
+            inv = body.get("inventories") or {}
+            self.assertIn("input", inv, inv)
+            self.assertIn("output", inv, inv)
+            self.assertNotIn("fuel", inv, inv)
+            self.assertIn("tick", body, body)
+
+            # (b) Burner drill on ore: burner + mining runtime + drop port + fuel.
+            ore = _nearest_placeable_ore()
+            if ore is None:
+                self.skipTest("no placeable ore within 48 tiles (map-dependent)")
+            dx, dy = ore
+            self.assertTrue(
+                _fixture_machine("burner-mining-drill", dx, dy), "drill fixture failed"
+            )
+            placed.append(("burner-mining-drill", dx, dy))
+            self.assertGreater(
+                _fixture_entity_fuel("burner-mining-drill", dx, dy, "coal", 10), 0
+            )
+            session.request(
+                "tools/call", {"name": "move", "arguments": {"x": dx, "y": dy}}
+            )
+            for _ in range(16):
+                time.sleep(0.4)
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            body = None
+            for _ in range(30):
+                res = _get(dx, dy, name="burner-mining-drill")
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                if "mining_target" in body:
+                    break
+                time.sleep(0.5)
+            self.assertIsNotNone(body)
+            self.assertIn("mining_target", body, body)
+            self.assertIsInstance(body["mining_target"].get("name"), str, body)
+            self.assertIn("mining_progress", body, body)
+            self.assertIn("burner", body, body)
+            self.assertEqual(body["burner"].get("currently_burning"), "coal", body)
+            self.assertIn("drop_position", body, body)
+            inv = body.get("inventories") or {}
+            self.assertIn("fuel", inv, inv)
+            self.assertIn("tick", body, body)
+
+            # (c) Module-capable machine: module_slots + inventories.module.
+            em = None
+            for ex, ey in (
+                (dx + 6.5, dy + 0.5),
+                (dx - 6.5, dy + 0.5),
+                (dx + 0.5, dy + 6.5),
+                (dx + 0.5, dy - 6.5),
+            ):
+                if _fixture_machine("electric-mining-drill", ex, ey):
+                    em = (ex, ey)
+                    break
+            if em is None:
+                self.skipTest("could not place electric-mining-drill fixture (terrain)")
+            placed.append(("electric-mining-drill", em[0], em[1]))
+            res = _get(em[0], em[1], name="electric-mining-drill")
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            self.assertEqual(int(body.get("module_slots", 0)), 3, body)
+            inv = body.get("inventories") or {}
+            self.assertIn("module", inv, inv)
+            self.assertEqual(inv["module"].get("items"), [], inv)
+
+            # (d) Charted-but-fogged far chunk: static row only; hidden units/piles.
+            fog_x, fog_y = 2800.5, 2800.5
+            fog_cx, fog_cy = int(fog_x // 32), int(fog_y // 32)
+            self.assertTrue(
+                _fixture_machine("stone-furnace", fog_x, fog_y), "fog fixture failed"
+            )
+            placed.append(("stone-furnace", fog_x, fog_y))
+            mark = _rcon_exec(
+                "/silent-command __factogent-api__ "
+                "storage.agent_explored_chunks=storage.agent_explored_chunks or {};"
+                f"storage.agent_explored_chunks['nauvis:{fog_cx}:{fog_cy}']=true;"
+                "rcon.print('marked')"
+            )
+            self.assertIn("marked", mark, mark)
+            try:
+                res = _get(fog_x, fog_y, name="stone-furnace")
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                self.assertEqual(body.get("visibility"), "charted", body)
+                self.assertNotIn("inventories", body, body)
+                for key in (
+                    "crafting_progress",
+                    "burner",
+                    "mining_target",
+                    "energy",
+                    "status",
+                    "health_ratio",
+                ):
+                    self.assertNotIn(key, body, body)
+                self.assertIn("bounding_box", body, body)
+                self.assertIn("tick", body, body)
+
+                # Moving non-player units + ground piles stay hidden under fog.
+                pile_x, pile_y = fog_x + 2.5, fog_y + 2.5
+                pile = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local e=s.create_entity{name='item-on-ground',"
+                    "position={x=%s,y=%s},"
+                    "stack={name='iron-plate',count=1}};"
+                    "rcon.print(e and e.valid and 'ok' or 'fail')"
+                    % (pile_x, pile_y)
+                )
+                self.assertIn("ok", pile, pile)
+                placed.append(("item-on-ground", pile_x, pile_y))
+                hidden = _get(pile_x, pile_y, name="item-on-ground")
+                self.assertTrue(hidden.get("isError", False), hidden)
+                self.assertEqual(hidden["content"][0]["text"], "no entity", hidden)
+
+                biter_x, biter_y = fog_x - 2.5, fog_y - 2.5
+                biter = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['enemy'];"
+                    "local e=s.create_entity{name='small-biter',"
+                    "position={x=%s,y=%s},force=f};"
+                    "rcon.print(e and e.valid and 'ok' or 'fail')"
+                    % (biter_x, biter_y)
+                )
+                self.assertIn("ok", biter, biter)
+                placed.append(("small-biter", biter_x, biter_y))
+                hidden = _get(biter_x, biter_y, name="small-biter")
+                self.assertTrue(hidden.get("isError", False), hidden)
+                self.assertEqual(hidden["content"][0]["text"], "no entity", hidden)
+            finally:
+                _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['nauvis:{fog_cx}:{fog_cy}']=nil "
+                    "end; rcon.print('cleared')"
+                )
+
+            # (e) Uncharted: fail closed BEFORE the lookup — an entity that
+            # exists in an unexplored chunk still errors "uncharted".
+            un_x, un_y = 2860.5, 2860.5
+            self.assertTrue(
+                _fixture_machine("stone-furnace", un_x, un_y), "uncharted fixture failed"
+            )
+            placed.append(("stone-furnace", un_x, un_y))
+            res = _get(un_x, un_y, name="stone-furnace")
+            self.assertTrue(res.get("isError", False), res)
+            self.assertEqual(res["content"][0]["text"], "uncharted", res)
+
+            print(f"[live] get_entity assembler={asm} drill={ore} module={em} fog ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    if name == "small-biter":
+                        _rcon_exec(
+                            "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                            "for _,e in pairs(s.find_entities_filtered{name='small-biter',"
+                            "position={x=%s,y=%s},radius=16}) do "
+                            "if e.valid then e.destroy() end end; rcon.print('ok')"
+                            % (x, y)
+                        )
+                    else:
+                        _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
     def test_partial_insert_take_rolls_back(self) -> None:
         """Partial capacity insert/take returns cannot insert with no net transfer (#196)."""
         import time

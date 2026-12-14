@@ -1,7 +1,9 @@
 -- Machine inventory insert / take / read for player-force entities.
--- Writes (insert/take): hand-reach on the entity's surface.
--- Read (get): live-visible FoW gate (#559 / #66) — no reach; cross-surface OK.
--- Keys: fuel / input / output only (module inventory is out of scope — #163).
+-- Writes (insert/take): hand-reach on the entity's surface; keys fuel /
+-- input / output only (module WRITES stay #163).
+-- Read (get / read_all): live-visible FoW gate (#559 / #66) — no reach;
+-- cross-surface OK. read_all covers fuel / input / output / module (#771):
+-- module READS via get_module_inventory() so #163 plugs writes in cleanly.
 
 local util = require("util")
 local agent = require("agent")
@@ -9,6 +11,8 @@ local agent = require("agent")
 local entity_inventory = {}
 
 local INV_KEY_ORDER = { "fuel", "input", "output" }
+-- Read-all key order (#771): adds module via get_module_inventory().
+local READ_KEY_ORDER = { "fuel", "input", "output", "module" }
 
 -- defines.inventory numeric constants collide across entity types (chest == fuel == 1;
 -- crafter_input == mining_drill_modules == 2; lab_input is distinct). Gate by type.
@@ -31,6 +35,16 @@ local function resolve_machine_inventory(entity, key)
   if entity.type == "lab" then
     if key == "input" then
       return entity.get_inventory(defines.inventory.lab_input)
+    end
+    if key == "module" then
+      -- Labs are module-capable (#771): same pcall-gated read as below.
+      local ok, inv = pcall(function()
+        return entity.get_module_inventory()
+      end)
+      if ok then
+        return inv
+      end
+      return nil
     end
     return nil
   end
@@ -56,6 +70,19 @@ local function resolve_machine_inventory(entity, key)
     end
     if CHEST_TYPES[entity.type] then
       return entity.get_inventory(defines.inventory.chest)
+    end
+    return nil
+  end
+  if key == "module" then
+    -- Read-only module access (#771): get_module_inventory() returns
+    -- LuaInventory? (nil / engine error on non-module entities) — pcall so
+    -- an unsupported type omits the key instead of failing the whole read.
+    -- Module WRITES stay #163 (insert/take never accept "module").
+    local ok, inv = pcall(function()
+      return entity.get_module_inventory()
+    end)
+    if ok then
+      return inv
     end
     return nil
   end
@@ -425,23 +452,30 @@ function entity_inventory.take(args)
   return util.ok_result(success_payload(ctx.entity, inv_key, item, count, ctx.character))
 end
 
+--- Shared inventory read (#771): every present inventory among
+--- fuel / input / output / module → completeness object
+--- (util.inventory_contents). Empty table when the entity has none
+--- (belts / pipes) — callers omit the key. Module is READ-only here;
+--- insert/take writes stay fuel/input/output (#163 owns module writes).
+function entity_inventory.read_all(entity)
+  local inventories = {}
+  for _, key in ipairs(READ_KEY_ORDER) do
+    local inv = resolve_machine_inventory(entity, key)
+    if inv then
+      inventories[key] = util.inventory_contents(inv)
+    end
+  end
+  return inventories
+end
+
 function entity_inventory.get(args)
   local ctx, rerr = resolve_charted_entity(args)
   if rerr then
     return util.err_result(rerr)
   end
 
-  local inventories = {}
-  local any = false
-  for _, key in ipairs(INV_KEY_ORDER) do
-    local inv = resolve_machine_inventory(ctx.entity, key)
-    if inv then
-      inventories[key] = util.inventory_contents(inv)
-      any = true
-    end
-  end
-
-  if not any then
+  local inventories = entity_inventory.read_all(ctx.entity)
+  if not next(inventories) then
     return util.err_result("no inventory")
   end
 
