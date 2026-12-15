@@ -5193,6 +5193,11 @@ class TestMilestoneQuestDag(unittest.TestCase):
         self.assertIn("belt-mall", ms.MILESTONE_BY_ID)
         self.assertIn("belt-mall", ms.path_to("iron-smelt-line", set()))
         self.assertIn("belt-mall", ms.path_to("copper-smelt-line", set()))
+        for quest in ms.MILESTONES:
+            self.assertTrue(
+                isinstance(quest.hint, str) and quest.hint.strip(),
+                f"{quest.id} missing non-empty hint",
+            )
         # snapshot_request_args covers every DAG item/entity/surface.
         req = ms.snapshot_request_args()
         items = {r.item for m in ms.MILESTONES
@@ -5269,6 +5274,7 @@ class TestMilestoneQuestDag(unittest.TestCase):
             self.assertTrue(body["recommended"])
             for row in body["milestones"]:
                 self.assertEqual(row["status"], "available")
+                self.assertTrue(isinstance(row.get("hint"), str) and row["hint"].strip())
                 self.assertIn("progress", row)
                 self.assertIn("missing", row)
             # The mod remote receives the DAG-derived request, not quest names.

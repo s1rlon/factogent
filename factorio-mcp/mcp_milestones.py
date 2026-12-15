@@ -76,6 +76,7 @@ class Milestone:
     prerequisites: tuple[str, ...]
     skills: tuple[str, ...]
     check: MilestoneCheck
+    hint: str = ""
     optional: bool = False
     surface: str = "nauvis"
 
@@ -128,30 +129,43 @@ MILESTONES: tuple[Milestone, ...] = (
     # --- Tier 0: spawn + bootstrap mining/smelting ---
     Milestone(id="spawn", title="Spawn the agent", tier=0,
         summary="The mod-managed agent character exists (reads never spawn it).",
+        hint="Perform any character action (e.g. move) to spawn the agent character on Nauvis.",
         prerequisites=(), skills=(),
         check=MilestoneCheck(agent_alive=True)),
     Milestone(id="mine-iron", title="Mine iron ore", tier=0,
         summary="Produce 10+ iron ore (mining counts as production).",
+        hint="Locate the nearest iron patch and bootstrap mining with a burner drill (or minimal starter hand-mining to craft one).",
         prerequisites=("spawn",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("iron-ore", total=10),))),
     Milestone(id="mine-copper", title="Mine copper ore", tier=0,
-        summary="Produce 10+ copper ore.", prerequisites=("spawn",), skills=(),
+        summary="Produce 10+ copper ore.",
+        hint="Locate the nearest copper patch and place a burner mining drill (or mine starter ore to bootstrap one).",
+        prerequisites=("spawn",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("copper-ore", total=10),))),
     Milestone(id="mine-coal", title="Mine coal", tier=0,
-        summary="Produce 10+ coal.", prerequisites=("spawn",), skills=(),
+        summary="Produce 10+ coal.",
+        hint="Set up a self-feeding burner drill pair (or drill-to-chest) on coal to supply fuel for smelting and boilers.",
+        prerequisites=("spawn",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("coal", total=10),))),
     Milestone(id="mine-stone", title="Mine stone", tier=0,
-        summary="Produce 10+ stone.", prerequisites=("spawn",), skills=(),
+        summary="Produce 10+ stone.",
+        hint="Place a burner drill outputting into a chest on stone (or mine starter stone) for stone furnaces.",
+        prerequisites=("spawn",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("stone", total=10),))),
     Milestone(id="smelt-iron", title="Smelt iron plates", tier=0,
-        summary="Produce 50+ iron plates.", prerequisites=("mine-iron",),
+        summary="Produce 50+ iron plates.",
+        hint="Direct-insert burner drills into stone furnaces fueled with coal to smelt 50+ iron plates without hand-mining everything.",
+        prerequisites=("mine-iron",),
         skills=(), check=MilestoneCheck(produced_all=(_prod("iron-plate", total=50),))),
     Milestone(id="smelt-copper", title="Smelt copper plates", tier=0,
-        summary="Produce 10+ copper plates.", prerequisites=("mine-copper",),
+        summary="Produce 10+ copper plates.",
+        hint="Direct-insert a burner drill into a coal-fueled stone furnace on copper for starter copper plates.",
+        prerequisites=("mine-copper",),
         skills=(), check=MilestoneCheck(produced_all=(_prod("copper-plate", total=10),))),
     # --- Tier 1: steam power + first science + early automation ---
     Milestone(id="steam-power", title="Steam power island", tier=1,
         summary="Place 1 offshore-pump, 1 boiler, 1 steam-engine, 1 pole.",
+        hint="Connect a coastal offshore-pump via pipe to a coal-fueled boiler directly feeding a steam-engine, with an electric pole covering the engine.",
         prerequisites=("smelt-iron", "smelt-copper", "mine-coal"), skills=(),
         check=MilestoneCheck(placed_all=(
             _placed(("offshore-pump",), 1, "offshore-pump"),
@@ -163,12 +177,14 @@ MILESTONES: tuple[Milestone, ...] = (
         "hand-fed packs never count). Requires a minimal red-pack production "
         "line — an assembler making packs plus labs burning them — not just "
         "packs in hand.",
+        hint="Power a lab and start research; automate iron gears -> automation science packs in assemblers feeding the lab so packs are produced and consumed.",
         prerequisites=("steam-power", "smelt-iron", "smelt-copper"), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("automation-science-pack", total=10),),
             consumed_all=(_prod("automation-science-pack", total=10),))),
     Milestone(id="electric-mining", title="Electric mining", tier=1,
         summary="Place at least 4 electric or big mining drills.",
+        hint="Place 4+ powered electric mining drills on an ore patch outputting onto a shared transport belt toward your smelting area.",
         prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(ELECTRIC_DRILL_NAMES, 4, "electric drills"),))),
@@ -176,6 +192,7 @@ MILESTONES: tuple[Milestone, ...] = (
         summary="Build a box-fed belt island (input chest -> gear assembler + "
         "belt assembler -> output chest) and produce 50+ transport belts "
         "for furnace stacks.",
+        hint="Build a powered 2-assembler island: iron plates in input chest -> gear assembler -> belt assembler -> output chest holding 50+ belts.",
         prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
             placed_all=(
@@ -186,12 +203,14 @@ MILESTONES: tuple[Milestone, ...] = (
             produced_all=(_prod("transport-belt", total=50),))),
     Milestone(id="iron-smelt-line", title="Iron smelting line", tier=1,
         summary="Place 4+ furnaces; produce iron plate 0.5/s or 100 total.",
+        hint="Build a belt-fed furnace column: iron ore + coal belted into 4+ stone/steel furnaces outputting iron plates onto a shared output belt.",
         prerequisites=("electric-mining", "belt-mall"), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
             produced_all=(_prod("iron-plate", 0.5, 100),))),
     Milestone(id="copper-smelt-line", title="Copper smelting line", tier=1,
         summary="Place 4+ furnaces; produce copper plate 0.5/s or 100 total.",
+        hint="Build a belt-fed furnace column: copper ore + coal belted into 4+ stone/steel furnaces outputting copper plates onto a shared output belt.",
         prerequisites=("electric-mining", "belt-mall"), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
@@ -200,6 +219,7 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(id="red-science-scaled", title="Scaled red science", tier=2,
         summary="Place 2+ labs; produce AND consume automation packs 0.25/s "
         "or 100 total (#818: production AND consumption both required).",
+        hint="Belt iron and copper plates into dedicated gear + red-science assemblers feeding a shared belt to 2+ powered labs.",
         prerequisites=("electric-mining", "iron-smelt-line",
                        "copper-smelt-line"), skills=(),
         check=MilestoneCheck(
@@ -208,15 +228,18 @@ MILESTONES: tuple[Milestone, ...] = (
             consumed_all=(_prod("automation-science-pack", 0.25, 100),))),
     Milestone(id="green-circuits", title="Electronic circuits", tier=2,
         summary="Produce electronic circuits 0.5/s or 150 total.",
+        hint="Direct-insert copper-cable assemblers (3:2 ratio) with belted iron plates into electronic-circuit assemblers outputting onto a belt.",
         prerequisites=("iron-smelt-line", "copper-smelt-line"), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("electronic-circuit", 0.5, 150),))),
     Milestone(id="steel-smelting", title="Steel smelting", tier=2,
         summary="Produce at least 20 steel plate.",
+        hint="Feed iron plates (from your iron belt or direct-inserted from iron furnaces) into coal-fueled furnaces smelting steel plate.",
         prerequisites=("iron-smelt-line",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("steel-plate", total=20),))),
     Milestone(id="defense", title="Basic defense", tier=2,
         summary="Place 10+ walls/gates and 4+ turrets.",
+        hint="Place gun/laser turrets with ammo (or power) behind stone walls guarding your mining and smelting perimeters.",
         prerequisites=("red-science-scaled",), skills=(),
         check=MilestoneCheck(placed_all=(
             # 2.1 canonical names (the 1.x "wall" wood variant was removed
@@ -227,6 +250,7 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(id="green-science-scaled", title="Scaled green science", tier=2,
         summary="Produce AND consume logistic packs 0.25/s or 120 total "
         "(#818: production AND consumption both required).",
+        hint="Automate transport-belt and inserter assemblers feeding logistic-science-pack assemblers, belted into your powered lab line.",
         prerequisites=("red-science-scaled", "green-circuits"), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("logistic-science-pack", 0.25, 120),),
@@ -234,20 +258,24 @@ MILESTONES: tuple[Milestone, ...] = (
     # --- Tier 3: mid-game scale-up ---
     Milestone(id="scale-mining", title="Scale mining", tier=3,
         summary="Place at least 10 electric or big mining drills.",
+        hint="Expand powered electric mining drills across iron, copper, and coal patches, all feeding belts to your smelting arrays.",
         prerequisites=("green-science-scaled",), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(ELECTRIC_DRILL_NAMES, 10, "electric drills"),))),
     Milestone(id="scale-iron", title="Scale iron", tier=3,
         summary="Produce iron plate 2.0/s or 800 total.",
+        hint="Scale up your belt-fed iron smelting column (more stone or steel furnaces + sufficient iron ore drills) to sustain 2+ plates/s.",
         prerequisites=("green-science-scaled",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("iron-plate", 2.0, 800),))),
     Milestone(id="scale-copper", title="Scale copper", tier=3,
         summary="Produce copper plate 1.5/s or 600 total.",
+        hint="Scale up your belt-fed copper smelting column to sustain 1.5+ plates/s for circuits and mid-game science.",
         prerequisites=("green-science-scaled",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("copper-plate", 1.5, 600),))),
     Milestone(id="power-expansion", title="Power expansion", tier=3,
         summary="One of: 4 boilers + 8 steam-engines, 20 solar panels, "
         "or 1 nuclear reactor.",
+        hint="Expand power generation (e.g. a coal-belted 4-boiler / 8-steam-engine column, a 20-panel solar field, or nuclear) so the grid stays out of brownout.",
         prerequisites=("green-science-scaled",), skills=(),
         check=MilestoneCheck(placed_any=(
             (_placed(("boiler",), 4, "boilers"),
@@ -256,6 +284,7 @@ MILESTONES: tuple[Milestone, ...] = (
             (_placed(("nuclear-reactor",), 1, "nuclear reactor"),)))),
     Milestone(id="oil-processing", title="Oil processing", tier=3,
         summary="Place 1+ pumpjack, 1+ oil refinery, 2+ chemical plants.",
+        hint="Place a powered pumpjack piped into an oil refinery and 2+ chemical plants (for plastic, sulfur, or sulfuric acid).",
         prerequisites=("green-science-scaled", "steel-smelting"), skills=(),
         check=MilestoneCheck(placed_all=(
             _placed(("pumpjack",), 1, "pumpjack"),
@@ -263,12 +292,14 @@ MILESTONES: tuple[Milestone, ...] = (
             _placed(("chemical-plant",), 2, "chemical plants")))),
     Milestone(id="red-circuits", title="Advanced circuits", tier=3,
         summary="Produce advanced circuits 0.25/s or 100 total.",
+        hint="Automate plastic bars from petroleum + coal, then belt plastic, green circuits, and copper cable into advanced-circuit assemblers.",
         prerequisites=("oil-processing", "scale-copper"), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("advanced-circuit", 0.25, 100),))),
     Milestone(id="blue-science-scaled", title="Scaled blue science", tier=3,
         summary="Produce AND consume chemical packs 0.2/s or 120 total "
         "(#818: production AND consumption both required).",
+        hint="Automate engine units, sulfur, and advanced circuits into chemical-science-pack assemblers belted into your powered lab line.",
         prerequisites=("red-circuits", "power-expansion", "scale-mining",
                        "scale-iron"), skills=(),
         check=MilestoneCheck(
@@ -277,6 +308,7 @@ MILESTONES: tuple[Milestone, ...] = (
     # --- Tier 4: late-Nauvis scale-up ---
     Milestone(id="robotics", title="Robotics", tier=4,
         summary="Place 1+ roboport; produce 10+ construction robots.",
+        hint="Automate flying-robot-frames -> construction robots and place a powered roboport to establish a local construction network.",
         prerequisites=("blue-science-scaled",), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(("roboport",), 1, "roboport"),),
@@ -284,23 +316,28 @@ MILESTONES: tuple[Milestone, ...] = (
         optional=True),
     Milestone(id="scale-iron-2", title="Scale iron II", tier=4,
         summary="Produce iron plate 6.0/s or 4000 total.",
+        hint="Expand iron smelting (steel/electric furnaces and extra mining capacity) to supply late-Nauvis steel, circuits, and rocket parts.",
         prerequisites=("blue-science-scaled",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("iron-plate", 6.0, 4000),))),
     Milestone(id="scale-copper-2", title="Scale copper II", tier=4,
         summary="Produce copper plate 4.0/s or 2500 total.",
+        hint="Expand copper smelting to sustain 4+ plates/s for green/red/blue circuits and low-density structures.",
         prerequisites=("blue-science-scaled",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("copper-plate", 4.0, 2500),))),
     Milestone(id="scale-steel", title="Scale steel", tier=4,
         summary="Produce steel plate 0.5/s or 300 total.",
+        hint="Dedicate a belt-fed steel smelting line (iron plates -> steel furnaces) to sustain 0.5+ steel/s for purple/yellow science and silos.",
         prerequisites=("blue-science-scaled",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("steel-plate", 0.5, 300),))),
     Milestone(id="blue-circuits", title="Processing units", tier=4,
         summary="Produce processing units 0.1/s or 50 total.",
+        hint="Pipe sulfuric acid and belt green + red circuits into assembling-machine-2+ units crafting processing units.",
         prerequisites=("scale-iron-2", "scale-copper-2"), skills=(),
         check=MilestoneCheck(produced_all=(_prod("processing-unit", 0.1, 50),))),
     Milestone(id="purple-science-scaled", title="Scaled purple science", tier=4,
         summary="Produce AND consume production packs 0.2/s or 120 total "
         "(#818: production AND consumption both required).",
+        hint="Automate rails, electric furnaces, and productivity modules into production-science-pack assemblers feeding your lab line.",
         prerequisites=("scale-steel", "scale-iron-2"), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("production-science-pack", 0.2, 120),),
@@ -308,12 +345,14 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(id="yellow-science-scaled", title="Scaled yellow science", tier=4,
         summary="Produce AND consume utility packs 0.2/s or 120 total "
         "(#818: production AND consumption both required).",
+        hint="Automate processing units, flying-robot-frames, and low-density structures into utility-science-pack assemblers feeding your labs.",
         prerequisites=("blue-circuits",), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("utility-science-pack", 0.2, 120),),
             consumed_all=(_prod("utility-science-pack", 0.2, 120),))),
     Milestone(id="rocket-silo", title="Rocket silo", tier=4,
         summary="Place 1+ rocket silo; produce 10+ rocket parts.",
+        hint="Place a powered rocket silo and feed it low-density structures, processing units, and rocket fuel to build rocket parts.",
         prerequisites=("blue-circuits",), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(("rocket-silo",), 1, "rocket-silo"),),
@@ -321,6 +360,7 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(id="space-science", title="Space science", tier=4,
         summary="Produce AND consume space packs 0.1/s or 100 total "
         "(#818: production AND consumption both required).",
+        hint="Build an orbital space platform harvesting/crushing asteroids into space science packs, drop them to Nauvis, and feed your labs.",
         prerequisites=("rocket-silo",), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("space-science-pack", 0.1, 100),),
@@ -328,10 +368,12 @@ MILESTONES: tuple[Milestone, ...] = (
     # --- Tier 5: Space Age parallel inner planets -> victory ---
     Milestone(id="vulcanus-foundry", title="Vulcanus foundry", tier=5,
         summary="Place at least 1 foundry on Vulcanus.",
+        hint="Establish power and lava/calcite supply on Vulcanus and place a powered foundry for molten metal smelting.",
         prerequisites=("space-science",), skills=(), surface="vulcanus",
         check=MilestoneCheck(placed_all=(_placed(("foundry",), 1, "foundry"),))),
     Milestone(id="vulcanus-tungsten", title="Vulcanus tungsten", tier=5,
         summary="Produce 10+ tungsten plate OR 10+ tungsten carbide.",
+        hint="Mine tungsten ore with a big mining drill on Vulcanus and process it with molten iron/carbon into tungsten plate or carbide.",
         prerequisites=("vulcanus-foundry",), skills=(), surface="vulcanus",
         check=MilestoneCheck(produced_any=(
             _prod("tungsten-plate", total=10),
@@ -339,18 +381,21 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(id="metallurgic-science", title="Metallurgic science", tier=5,
         summary="Produce AND consume metallurgic packs 0.1/s or 100 total "
         "(#818: production AND consumption both required).",
+        hint="Automate metallurgic science packs on Vulcanus, ship them to Nauvis, and feed them into your powered labs.",
         prerequisites=("vulcanus-tungsten",), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("metallurgic-science-pack", 0.1, 100),),
             consumed_all=(_prod("metallurgic-science-pack", 0.1, 100),))),
     Milestone(id="fulgora-em-plant", title="Fulgora EM plant", tier=5,
         summary="Place 1+ electromagnetic plant and 1+ recycler on Fulgora.",
+        hint="Set up lightning-collector power and scrap mining on Fulgora, then place a recycler and electromagnetic plant.",
         prerequisites=("space-science",), skills=(), surface="fulgora",
         check=MilestoneCheck(placed_all=(
             _placed(("electromagnetic-plant",), 1, "electromagnetic-plant"),
             _placed(("recycler",), 1, "recycler")))),
     Milestone(id="fulgora-superconductor", title="Fulgora superconductor", tier=5,
         summary="Produce 10+ superconductor OR 10+ supercapacitor.",
+        hint="Recycle scrap for holmium ore on Fulgora, process holmium solution/plates, and craft superconductors or supercapacitors in an EM plant.",
         prerequisites=("fulgora-em-plant",), skills=(), surface="fulgora",
         check=MilestoneCheck(produced_any=(
             _prod("superconductor", total=10),
@@ -358,29 +403,34 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(id="electromagnetic-science", title="Electromagnetic science", tier=5,
         summary="Produce AND consume electromagnetic packs 0.1/s or 100 "
         "total (#818: production AND consumption both required).",
+        hint="Automate electromagnetic science packs on Fulgora, ship them to Nauvis, and feed them into your powered labs.",
         prerequisites=("fulgora-superconductor",), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("electromagnetic-science-pack", 0.1, 100),),
             consumed_all=(_prod("electromagnetic-science-pack", 0.1, 100),))),
     Milestone(id="gleba-biochamber", title="Gleba biochamber", tier=5,
         summary="Place 1+ biochamber and 1+ agricultural tower on Gleba.",
+        hint="Place an agricultural tower on fertile Gleba soil and a nutrient-fed biochamber with spoilage handling.",
         prerequisites=("space-science",), skills=(), surface="gleba",
         check=MilestoneCheck(placed_all=(
             _placed(("biochamber",), 1, "biochamber"),
             _placed(("agricultural-tower",), 1, "agricultural-tower")))),
     Milestone(id="gleba-carbon-fiber", title="Gleba carbon fiber", tier=5,
         summary="Produce at least 10 carbon fiber on Gleba.",
+        hint="Process yumako/jellynut into yumako mash, bioflux, and carbon on Gleba to automate carbon fiber in biochambers.",
         prerequisites=("gleba-biochamber",), skills=(), surface="gleba",
         check=MilestoneCheck(produced_all=(_prod("carbon-fiber", total=10),))),
     Milestone(id="agricultural-science", title="Agricultural science", tier=5,
         summary="Produce AND consume agricultural packs 0.1/s or 100 total "
         "(#818: production AND consumption both required).",
+        hint="Automate pentapod-egg + bioflux agricultural science on Gleba, ship fresh packs to Nauvis, and burn them in labs before spoilage.",
         prerequisites=("gleba-carbon-fiber",), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("agricultural-science-pack", 0.1, 100),),
             consumed_all=(_prod("agricultural-science-pack", 0.1, 100),))),
     Milestone(id="aquilo-cryo-plant", title="Aquilo cryo plant", tier=5,
         summary="Place 1+ cryogenic plant and 10+ heat pipes on Aquilo.",
+        hint="Run heating towers and heat pipes across Aquilo ice platforms to thaw machines, then place a powered cryogenic plant.",
         prerequisites=("metallurgic-science", "electromagnetic-science",
                        "agricultural-science", "purple-science-scaled",
                        "yellow-science-scaled"), skills=(), surface="aquilo",
@@ -389,18 +439,21 @@ MILESTONES: tuple[Milestone, ...] = (
             _placed(("heat-pipe",), 10, "heat pipes")))),
     Milestone(id="aquilo-quantum", title="Aquilo quantum processors", tier=5,
         summary="Produce at least 10 quantum processors on Aquilo.",
+        hint="Combine imported planetary intermediates with Aquilo lithium/fluoroketone in heated cryogenic plants to craft quantum processors.",
         prerequisites=("aquilo-cryo-plant",), skills=(), surface="aquilo",
         check=MilestoneCheck(
             produced_all=(_prod("quantum-processor", total=10),))),
     Milestone(id="cryogenic-science", title="Cryogenic science", tier=5,
         summary="Produce AND consume cryogenic packs 0.1/s or 100 total "
         "(#818: production AND consumption both required).",
+        hint="Automate cryogenic science packs on Aquilo, ship them to Nauvis, and feed them into your powered lab line.",
         prerequisites=("aquilo-quantum",), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("cryogenic-science-pack", 0.1, 100),),
             consumed_all=(_prod("cryogenic-science-pack", 0.1, 100),))),
     Milestone(id="fusion-power", title="Fusion power", tier=5,
         summary="Place 1+ fusion reactor and 1+ fusion generator.",
+        hint="Place a fusion reactor fed with fusion power cells and fluoroketone coolant directly linked to a fusion generator.",
         prerequisites=("cryogenic-science",), skills=(),
         check=MilestoneCheck(placed_all=(
             _placed(("fusion-reactor",), 1, "fusion-reactor"),
@@ -408,6 +461,7 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(id="victory", title="Victory", tier=5,
         summary="Factorio 2.1 Space Age victory (game.finished; never "
         "achievements).",
+        hint="Build a fusion-powered, railgun-armed space platform and pilot it past the Solar System Edge to trigger game victory.",
         prerequisites=("fusion-power",), skills=(),
         check=MilestoneCheck(victory=True)),
 )
@@ -461,12 +515,14 @@ def _topo_order() -> list[str]:
 
 
 def validate_dag() -> None:
-    """Raise ValueError on duplicate ids, dangling/self prerequisites, cycles."""
+    """Raise ValueError on duplicate ids, missing hints, dangling/self prereqs, cycles."""
     seen: set[str] = set()
     for ms in MILESTONES:
         if ms.id in seen:
             raise ValueError(f"duplicate milestone id: {ms.id}")
         seen.add(ms.id)
+        if not ms.hint.strip():
+            raise ValueError(f"{ms.id}: missing hint")
         for prereq in ms.prerequisites:
             if prereq not in MILESTONE_BY_ID:
                 raise ValueError(
