@@ -102,7 +102,7 @@ class TestBuilding(LiveTestCase):
                 time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             # Unknown / numeric directions must fail before placement.
@@ -245,7 +245,7 @@ class TestBuilding(LiveTestCase):
                 time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             both = session.request(

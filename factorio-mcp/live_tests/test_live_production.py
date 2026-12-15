@@ -1339,7 +1339,7 @@ class TestProduction(LiveTestCase):
                 time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             # Ensure fuel + ore in main for insert path (starters may lack coal/ore).
@@ -1908,7 +1908,7 @@ class TestProduction(LiveTestCase):
                 agent = json.loads(
                     state["result"]["content"][0]["text"]
                 ).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             # (a) Assembler with recipe: static layout + live runtime + inventories.
@@ -2130,7 +2130,7 @@ class TestProduction(LiveTestCase):
                 time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             furnace_pos = None
@@ -2281,7 +2281,7 @@ class TestProduction(LiveTestCase):
                 time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             self.assertGreater(_insert_main_items("coal", 5), 0)
@@ -2395,7 +2395,7 @@ class TestProduction(LiveTestCase):
                 time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             # Fixture (#261): unlock automation-science-pack tech (2.1 prereq for
@@ -2951,7 +2951,7 @@ class TestProduction(LiveTestCase):
                 time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             # Test-only give: assembler item (play path crafts after Automation).
