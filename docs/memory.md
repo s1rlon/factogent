@@ -124,6 +124,7 @@ Canonical staging bodies:
 - [`staging-live-test-speedup.md`](staging-live-test-speedup.md) → ingest as `decisions/live-test-speedup.md` (live suite compresses wall time with **real ticks**: `game.speed` boost via `FACTOGENT_LIVE_SPEED` default 8 clamped `[1,20]`, restored to 1.0 in `tearDownClass`+`addClassCleanup`; one shared `McpSession`; `_wait_ticks` on `get_state.tick`; per-test timing report; subsumes #828/#793/#794 reliability fixes; no mod/MCP runtime change; #831).
 - [`staging-split-test-live-modules.md`](staging-split-test-live-modules.md) → ingest as `decisions/split-test-live-modules.md` (10.3k-line live-test monolith split into `live_tests/` domain modules — 7+7+12+10+17 = 53 — pure move, `load_tests` shim with fnmatch double-discovery guard + offline exactly-once test; consultant waived the PR-size gate for the ~10.4k-churn single PR; no pin bump; #832).
 - [`staging-observe-map-tile-counts.md`](staging-observe-map-tile-counts.md) → ingest as `decisions/observe-map-tile-counts-and-tool-grouping.md` (`observe_map` charted-only `tile_counts` top-24 zero-extra-query, scale-grouped spatial read tools in instructions/skills, and `inspect_terrain` deprecation as functional alias; #772).
+- [`staging-milestone-quest-dag.md`](staging-milestone-quest-dag.md) → ingest as `decisions/milestone-quest-dag.md` (square-1 48-quest DAG + composite read-only `get_milestones` over `milestone_snapshot`; #818 produced+consumed AND; #235 hand-craft credit disclosed; #814 skills follow-up; #813).
 
 ### PM detect / backport checklist
 
