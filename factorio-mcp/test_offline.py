@@ -5185,6 +5185,10 @@ class TestMilestoneQuestDag(unittest.TestCase):
             set(ms.unlocks_of("spawn")),
             {"mine-iron", "mine-copper", "mine-coal", "mine-stone"},
         )
+        self.assertEqual(
+            ms.MILESTONE_BY_ID["smelt-iron"].check.produced_all[0].min_total,
+            50,
+        )
         # snapshot_request_args covers every DAG item/entity/surface.
         req = ms.snapshot_request_args()
         items = {r.item for m in ms.MILESTONES
