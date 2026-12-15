@@ -5191,8 +5191,10 @@ class TestMilestoneQuestDag(unittest.TestCase):
         )
         self.assertNotIn("first-assemblers", ms.MILESTONE_BY_ID)
         self.assertIn("belt-mall", ms.MILESTONE_BY_ID)
-        self.assertIn("belt-mall", ms.path_to("iron-smelt-line", set()))
-        self.assertIn("belt-mall", ms.path_to("copper-smelt-line", set()))
+        self.assertIn("circuit-mall", ms.MILESTONE_BY_ID)
+        self.assertIn("belt-mall", ms.path_to("circuit-mall", set()))
+        self.assertIn("circuit-mall", ms.path_to("iron-smelt-line", set()))
+        self.assertIn("circuit-mall", ms.path_to("copper-smelt-line", set()))
         for quest in ms.MILESTONES:
             self.assertTrue(
                 isinstance(quest.hint, str) and quest.hint.strip(),
