@@ -99,7 +99,7 @@ Coordinator-only runbook skills live under `pm/skills/` (wired in root [`../open
 
 | Skill | When to load |
 |---|---|
-| [`start-factorio-session`](skills/start-factorio-session/SKILL.md) | Starting a QA **`milestone-run`** or a **live-observe (join-and-watch)** Factorio session — defines what services to start (Factorio server / LAN Compose, `run-monitor/serve.py`, `FACTOGENT_TRACE_LOG=1` / `FACTOGENT_ANNOUNCE=1`), version-pin checks, and worker dispatch. |
+| [`start-factorio-session`](skills/start-factorio-session/SKILL.md) | Starting a **LAN-host-only** QA **`milestone-run`** (coordinator-led loop dispatching a fresh `qa` worker per milestone until the human's macro target is `done`) or a **live-observe (join-and-watch)** Factorio session — defines services, `run-monitor/serve.py`, `FACTOGENT_TRACE_LOG=1` / `FACTOGENT_ANNOUNCE=1`, version-pin checks, and worker dispatch. |
 
 ### Duplicate / board hygiene Issues
 

@@ -11,9 +11,9 @@ Coordinator-only runbook for bringing up the right services, env flags, and moni
 
 | Session type | Factorio server | World baseline | Human monitor (`run-monitor/`) | MCP env | Who plays |
 |---|---|---|---|---|---|
-| **A. QA `milestone-run`** (local / Cloud) | Local `factorio-api/scripts/start-server.sh` (or in-VM localhost on Cloud) | **Fresh wipe mandatory** (default seed `1111111111`) unless mission explicitly reuses a save | **Start `run-monitor/serve.py`** (`--target <id>` or no flag for full ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | Coordinator-dispatched `qa` worker (Local Grok CLI / OpenCode `qa` / Cloud Grok) |
+| **A. QA `milestone-run`** (**LAN host only — never Cloud**) | LAN host Factorio (`factorio-api/scripts/start-server.sh`) | **Fresh wipe mandatory** at run start (default seed `1111111111`) unless mission explicitly reuses a save; subsequent steps in the same run pass `resume_world: true` | **Start `run-monitor/serve.py`** (`--target <macro_target>` or no flag for full ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | **Coordinator-led loop** dispatching a fresh LAN `qa` worker per milestone (OpenCode `qa` / Local Grok CLI / Local Codex) |
 | **B. Live observe / join-and-watch** | **Dedicated LAN Linux host via Docker Compose only** (`factorio-api/compose/`) — *never* LXC `start-server.sh` | Fresh volume wipe if clean baseline needed; else resume | **Co-located Compose `run-monitor`** (SSH tunnel or `RUN_MONITOR_BIND`; dev-box fallback uses `FACTOGENT_DISABLE_LOCAL_SEED=1`) | **`FACTOGENT_ANNOUNCE=1`** + **`FACTOGENT_TRACE_LOG=1`** | No-LLM demo script, local `qa`, or human-launched `player/` |
-| **C. QA `per-feature`** *(contrast)* | Local `start-server.sh` or in-VM Cloud | Fresh wipe unless mission opts into fixture save (fixture RCON OK) | Optional | `FACTOGENT_TRACE_LOG=1` optional | `qa` worker (mode `per-feature`) |
+| **C. QA `per-feature`** *(contrast)* | Local `start-server.sh` or in-VM Cloud | Fresh wipe unless mission opts into fixture save (fixture RCON OK) | Optional | `FACTOGENT_TRACE_LOG=1` optional | `qa` worker (mode `per-feature`; local or Cloud) |
 
 ## Common preflight (both modes)
 
@@ -25,14 +25,16 @@ Coordinator-only runbook for bringing up the right services, env flags, and moni
 
 ---
 
-## Mode A — QA `milestone-run` (local headless)
+## Mode A — QA `milestone-run` (**LAN host only — never Cloud**)
+
+> **Why LAN-only & coordinator-led:** `milestone-run` requires both the LAN Factorio server and LAN `ai-memory` (`qa` / `session1`) — never run `milestone-run` in Cloud environments (Cloud QA is `per-feature` only). Instead of handing a single QA worker a long macro goal (where it loses context and drops friction), the **coordinator owns the macro target** and dispatches a **fresh QA worker for one next available milestone at a time**, recording progress and looping until the macro target is `done`.
 
 Start every component in this order:
 
-### 1. Confirm target milestone
-Require a concrete `target_milestone` ID from the square-1 quest DAG (`factorio-mcp/mcp_milestones.py`, readable via MCP `get_milestones`) / `docs/milestones.md` (e.g. `red-science-start`, `red-science-scaled`, `green-science-scaled` — never retired `*-automated` ids). If missing or ambiguous, ask the consultant before starting.
+### 1. Confirm macro target milestone
+Require a concrete `macro_target` ID from the human, matching the square-1 quest DAG (`factorio-mcp/mcp_milestones.py`, readable via MCP `get_milestones`) / `docs/milestones.md` (e.g. `red-science-scaled`, `green-science-scaled`, `blue-science-scaled`, `rocket-silo` — never retired `*-automated` ids). If missing or ambiguous, ask the consultant before starting.
 
-### 2. Fresh Factorio world (operator / coordinator owned)
+### 2. Fresh Factorio world (operator / coordinator owned — once at run start)
 Stop any running local Factorio first (`kill -TERM <pid>` — both wipe helpers refuse while RCON answers), then recreate cleanly:
 
 ```bash
@@ -54,8 +56,8 @@ python3 factorio-api/rcon_client.py --ping   # expect pong, exit 0
 Launch in a background terminal/pane so the consultant can watch progress, timings, world state, and live MCP calls in a browser tab (read-only, zero agent visibility, never pollutes `.cache/mcp-events.jsonl`):
 
 ```bash
-# Scoped to the dispatched target milestone (or omit --target for the full ladder)
-python3 run-monitor/serve.py --target <target_milestone>
+# Scoped to the macro target milestone (or omit --target for the full ladder)
+python3 run-monitor/serve.py --target <macro_target>
 ```
 
 Give the consultant the dashboard URL (`http://127.0.0.1:8765`, or `http://<host>:<port>` if `--host` / `--port` was overridden on trusted LAN).
@@ -101,21 +103,31 @@ Dead ends worth recording (each cost real time — don't re-derive):
 - **`opencode service restart` is a last resort**, not a respawn tool — the docs scope it to stuck/unhealthy services, and it disrupts every session the service owns.
 - `opencode mcp` has **no restart subcommand** (`list` / `add` / `auth` / `logout` only), so the experimental API above is the scripted path.
 
-### 5. Dispatch `qa` worker
-Pass explicit mission text:
+### 5. Coordinator-led milestone loop (dispatch fresh `qa` worker per milestone)
+Initialize the run's `milestone-runs/YYYY-MM-DDThhmmZ-<macro_target>.md` recap in `qa` / `session1` ai-memory (recording `started_at`, `macro_target`, `seed`, `git_sha`, and version pins), then repeat until `macro_target` is `status == "done"` (or hard-blocked):
+
+1. **Dispatch a fresh `qa` worker** on the LAN host with explicit step mission text:
 
 ```text
 mode: milestone-run
-target_milestone: <milestone-id>
-fresh_world: true
+macro_target: <macro-milestone-id>
+run_page: milestone-runs/YYYY-MM-DDThhmmZ-<macro-milestone-id>.md
+fresh_world: true   # Step 1 ONLY; Steps 2+ pass `resume_world: true`
+# Instructions: call get_milestones(path_to=<macro_target>) / filter=available,
+# choose ONE next available milestone (prefer recommended on the path), complete it
+# honestly via MCP, file friction Issues + qa/session1 friction/layouts/learnings,
+# verify status=="done" via get_milestones(id=<chosen>), then stop and report back.
 ```
 
-- **Local Grok CLI (primary):** `cd qa`, attach MCP with `FACTOGENT_TRACE_LOG=1` (e.g. `grok mcp add factorio -- env FACTOGENT_TRACE_LOG=1 python3 ../factorio-mcp/server.py`), load `instructions.md`.
-- **OpenCode (`qa`):** root `opencode.jsonc` and `qa/opencode.jsonc` already set `FACTOGENT_ANNOUNCE=1` and `FACTOGENT_TRACE_LOG=1`. Prefer `cd qa` when `qa` / `session1` ai-memory pinning is required.
-- **Cloud Grok:** use `.cursor/environment.json` with **in-VM localhost RCON only** — never tunnel private LAN RCON or LAN ai-memory.
+- **LAN OpenCode (`qa`):** root `opencode.jsonc` and `qa/opencode.jsonc` already set `FACTOGENT_ANNOUNCE=1` and `FACTOGENT_TRACE_LOG=1` and reach LAN `ai-memory` (`qa` / `session1`).
+- **LAN Local Grok CLI:** `cd qa`, attach MCP with `FACTOGENT_TRACE_LOG=1` (e.g. `grok mcp add factorio -- env FACTOGENT_TRACE_LOG=1 python3 ../factorio-mcp/server.py`), load `instructions.md`.
+- **Cloud Grok:** **do not use for `milestone-run`** (Cloud QA is `per-feature` only).
 
-### 6. After `qa` stops
-- Confirm mid-run `player-feedback` Issues and the `milestone-runs/` ai-memory page (or handoff text if memory was unreachable).
+2. **Record the completed step:** when the `qa` worker returns, append its completed milestone row (ID, UTC timestamp, duration, friction Issues, `friction/`/`layouts/`/`learnings/` notes, prior-friction re-check) to the coordinator-owned `milestone-runs/` page in `qa` / `session1`.
+3. **Check macro completion & loop:** if `macro_target` is not yet `status == "done"` and the run is not hard-blocked, dispatch a **fresh `qa` worker** with `resume_world: true` to choose and complete the next available milestone.
+
+### 6. After the macro target completes (or hard-blocks)
+- Finalize the `milestone-runs/` page in `qa` / `session1` (`ended_at`, `wall_time_s`, `outcome: reached | blocked | abandoned`, `target_critic_pass: true|false`, total timings, Issue links) and report the summary to the consultant.
 - Stop `run-monitor/serve.py` when done watching (or leave it running for the next run).
 
 ---

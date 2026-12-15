@@ -76,24 +76,25 @@ In **`milestone-run`** mode, RCON may be used only to **read/probe and verify ga
 
 | Mode | Mission input | Workflow (`instructions.md`) | RCON |
 |---|---|---|---|
-| **`per-feature`** (default) | Name a tool/skill/feature, or empty → pick from Issues labeled **`qa`** | START → PICK SLICE → FIXTURE (optional) → VERIFY + BREAK → FILE FEEDBACK → STOP → HANDOFF | Fixture spawn/give OK |
-| **`milestone-run`** | **Required:** `target_milestone: <id>` (or `TARGET=<id>`) from the square-1 quest DAG (`factorio-mcp/mcp_milestones.py` / `docs/milestones.md`) | START (load prior `friction/`) → PLAY TO TARGET (**must load `critic-check` + `get_milestones(id)` `status == "done"`** before any timing “Reached? yes” / `outcome: reached`; fail closed on unknown id; time gates; re-check friction) → FILE FRICTION MID-RUN (Issue + `friction/` page) → **one** `milestone-runs/` page → STOP → HANDOFF | Verify-only read/probe; **no** world changes |
+| **`per-feature`** (default) | Name a tool/skill/feature, or empty → pick from Issues labeled **`qa`** (local or Cloud) | START → PICK SLICE → FIXTURE (optional) → VERIFY + BREAK → FILE FEEDBACK → STOP → HANDOFF | Fixture spawn/give OK |
+| **`milestone-run`** (**LAN host only — never Cloud**) | **Required:** `macro_target: <id>` (from `factorio-mcp/mcp_milestones.py` / `docs/milestones.md`), plus `fresh_world: true` (Step 1) or `resume_world: true` (Steps 2+) | Coordinator-led loop: each fresh `qa` worker calls `get_milestones`, picks **ONE** next available milestone on the path, completes it honestly, verifies `status == "done"`, logs friction Issues + `qa`/`session1` `friction/`/`layouts/`/`learnings/`, and stops; **coordinator** updates `milestone-runs/` and dispatches the next worker until `macro_target` is `done` | Verify-only read/probe; **no** world changes |
 
-Feedback / friction via skill **`file-player-feedback`** (#184 / #605) — **dedupe first** (list open `player-feedback`), then **comment** still-repro on a match or **create** when novel; prefer allowlisted `python3 …/create_issue.py` (create or `comment --issue <N>`) / repo-pinned `gh`; no OpenCode heredoc/`$(cat)`. When ai-memory is available, also write durable notes under **`friction/`** and re-check them on later runs. Milestone-run recaps live in **ai-memory** (`qa` / `session1`, prefixes `milestone-runs/` and `friction/`), **not** git and **not** Project Library. List: `memory_recent` with `path_prefix: "milestone-runs/"` or `"friction/"`.
+Feedback / friction via skill **`file-player-feedback`** (#184 / #605) — **dedupe first** (list open `player-feedback`), then **comment** still-repro on a match or **create** when novel; prefer allowlisted `python3 …/create_issue.py` (create or `comment --issue <N>`) / repo-pinned `gh`; no OpenCode heredoc/`$(cat)`. On LAN `milestone-run`, also write durable notes under **`friction/`**, **`layouts/`**, and **`learnings/`** in `qa` / `session1` ai-memory, and re-check prior friction on later steps. Milestone-run recaps (`milestone-runs/`) are maintained by the **coordinator** in **ai-memory** (`qa` / `session1`), **not** git and **not** Project Library. List: `memory_recent` with `path_prefix: "milestone-runs/"` or `"friction/"`.
 
-### Start a milestone-run (example)
+### Start a milestone-run (example — LAN host only)
 
 ```text
 mode: milestone-run
-target_milestone: assembling-machine-placed
-# optional: fresh_world: true (default); seed 1111111111
+macro_target: green-science-scaled
+fresh_world: true   # Step 1 only; Steps 2+ pass resume_world: true
+# seed 1111111111
 ```
 
-Coordinator/operator: wipe+recreate Factorio (below), dispatch `qa` with that mission text, ensure the `ai-memory_*` tools (#576 direct registration) reach `qa` / `session1`.
+Coordinator/operator (LAN host only): wipe+recreate Factorio once at run start (below), initialize the `milestone-runs/` page in `qa` / `session1` ai-memory, dispatch a fresh `qa` worker per milestone step, record each completed step, and loop until `macro_target` returns `status == "done"`.
 
-### 1. Local Grok CLI (~80% of QA runtime)
+### 1. Local Grok CLI (~80% of QA runtime — LAN host)
 
-Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds; do not widen the QA shell for `rm` / `start-server`. Recreate uses the fixed default map-gen seed **`1111111111`** (`factorio-api/map-gen-settings.dev.json` + `--map-gen-seed`) so coords stay stable across wipes; scripted live tests are seed-agnostic against this baseline and discover coords on the live world (#767).
+Fresh/known map before Start ([#284](https://github.com/s1rlon/factogent/issues/284)): stop Factorio if running (`kill -TERM`), wipe disposable saves, then start. Wipe stays **operator/coordinator** — QA detects+refuses dirty worlds on Step 1; do not widen the QA shell for `rm` / `start-server`. Recreate uses the fixed default map-gen seed **`1111111111`** (`factorio-api/map-gen-settings.dev.json` + `--map-gen-seed`) so coords stay stable across wipes; scripted live tests are seed-agnostic against this baseline and discover coords on the live world (#767).
 
 ```bash
 # After TERM (or when no Factorio is up):
@@ -107,15 +108,15 @@ cd qa
 # One-time MCP attach (user or project scope). Never paste RCON password into prompts.
 # Optional FACTOGENT_TRACE_LOG=1 appends redacted JSONL tool calls to <repo-root>/.cache/mcp-events.jsonl (#482).
 grok mcp add factorio -- env FACTOGENT_TRACE_LOG=1 python3 ../factorio-mcp/server.py
-# Milestone-run: pass target in the user/mission prompt, e.g. target_milestone: assembling-machine-placed
+# Milestone-run step: pass macro_target + fresh_world/resume_world in the mission prompt
 grok --system-prompt-override "$(cat instructions.md)"
 ```
 
-Allow surface ≤ OpenCode SoT above. Do not enable `shell *`. Milestone-run needs working `ai-memory_*` tools on `qa` / `session1` (pass `workspace`/`project` explicitly — scope-omitted calls silently resolve to the root scope, #576).
+Allow surface ≤ OpenCode SoT above. Do not enable `shell *`. Milestone-run needs working LAN `ai-memory_*` tools on `qa` / `session1` (pass `workspace`/`project` explicitly — scope-omitted calls silently resolve to the root scope, #576).
 
-### 2. OpenCode / Qwen4 (when PM wants a Qwen4 check)
+### 2. OpenCode / Qwen4 (LAN host)
 
-**Preferred (coordinator):** from repo root, launch the registered **`qa`** subagent (`.opencode/agents/qa.md`). Still prefer the child’s working directory under `qa/` for the memory pin.
+**Preferred (coordinator):** from repo root on the LAN host, launch the registered **`qa`** subagent (`.opencode/agents/qa.md`). Still prefer the child’s working directory under `qa/` for the memory pin.
 
 **Secondary (cwd entrypoint):**
 
@@ -148,16 +149,15 @@ python3 ../factorio-api/rcon_client.py '…'         # per-feature fixture / mil
 
 OpenCode `read` needs a **file** path (`qa/instructions.md` works; bare `qa` / `qa/` is denied — allowlist is `qa/*` only). `gh issue list` without **`--repo s1rlon/factogent` and** the right **`--label`** (`qa` queue or `player-feedback` dedupe) is denied. Create/comment: no heredoc / `$(cat)` / `\` continuations under OpenCode. **`permission.rejected: shell` = shape mismatch**, not “gh broken” — see [On permission.rejected](instructions.md#on-permissionrejected-shell-566); retry one allowlisted single (#566).
 
-### 3. Cloud Grok (common PM launch path)
+### 3. Cloud Grok (`per-feature` only — never `milestone-run`)
 
 Env SoT: [`.cursor/environment.json`](../.cursor/environment.json). Ops: [`docs/cursor-cloud.md`](../docs/cursor-cloud.md#qa-cloud).
 
-1. PM boots Cloud / Grok Build on that env.
+1. PM boots Cloud / Grok Build on that env for **`per-feature`** playtests only (**do not** run `milestone-run` in Cloud — `milestone-run` requires the LAN host + LAN `ai-memory`).
 2. Stop any prior in-VM Factorio (`kill -TERM`), then wipe (`reset-qa-world.sh`) **or** start with `FACTOGENT_FRESH_SAVE=1` (both refuse while RCON is live).
 3. Background in-VM Factorio; wait for localhost RCON.
 4. `cd qa`; load `instructions.md`; attach Factorio MCP to **localhost RCON only**. Start probes research / player machines / #338 project starters and fail-closes on dirt.
 5. Ambient Cloud Issues credential OK for create/list/view on `s1rlon/factogent` (env `GH_TOKEN` and/or cursor token; Start = `gh auth status` only, not `gh api user`) — no PR/merge; secrets inject at boot only ([#351](https://github.com/s1rlon/factogent/issues/351)).
-6. **`milestone-run`:** pass `target_milestone` in the mission; ensure the `ai-memory_*` tools (#576) can write `qa` / `session1` `milestone-runs/…` and `friction/…` with explicit `workspace`/`project` args (if memory unreachable, hand off page bodies — do not git-commit the recap; still file GitHub Issues mid-run).
 
 ## Check
 

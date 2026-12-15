@@ -1,5 +1,5 @@
 ---
-description: Coordinator-dispatched Factorio playtest; per-feature verify+break or milestone-run toward a named gate; not completion play
+description: Coordinator-dispatched Factorio playtest; per-feature verify+break (local/Cloud) or single-milestone step in a LAN-host coordinator-led milestone-run; not completion play
 # mode: all — NOT subagent: this file shares the agent ID `qa` with the
 # agents.qa entry in qa/opencode.jsonc (the `cd qa && opencode` entrypoint),
 # and the definitions merge. With mode: subagent here, the merged `qa` did not

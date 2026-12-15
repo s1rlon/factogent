@@ -18,7 +18,7 @@ Every agent session for a named role **must load that role’s contract first** 
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan + skill gate; full-project skills coherence when assigned; GitHub Issues + `Plan signoff` | PR review; merge; implement |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | `implementor` | Code a **SIGNOFF**’d plan; keep PR small; update docs + planned skills with behavior | Write the plan; review own PR; merge |
 | **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | `reviewer` | Pre-merge PR diff + Verdict; play-touching PRs check **Player skills** landed (or N/A / plan follow-up) | Merge; implement fixes in-session |
-| **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Playtest: **`per-feature`** (verify + break; fixture RCON OK) or **`milestone-run`** (mission quotes the current target from `current-target.md` or names `target_milestone` explicitly; RCON verify-only / no world-changing cheat; friction Issues + `qa`/`session1` `friction/` + one `milestone-runs/` page against that gate); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
+| **QA** | [`../qa/instructions.md`](../qa/instructions.md) | `qa` | Playtest: **`per-feature`** (verify + break; fixture RCON OK; local or Cloud) or **`milestone-run`** (**LAN host only — never Cloud**; coordinator-led loop dispatching a fresh QA worker per step to pick and complete **one** next available milestone on the path to `macro_target` via `get_milestones`, verify `status == "done"`, file friction Issues + `qa`/`session1` `friction/`/`layouts/`/`learnings/`, and hand back so coordinator updates the `milestone-runs/` page and loops); allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc) | Completion play; peer of `player`; merge |
 | **Player** | [`../player/instructions.md`](../player/instructions.md) | — (human **primary** harness) | Local completion play via `player/opencode.jsonc` | Delivery-loop role; Cloud play |
 
 Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. PM is not the default stand-in for those roles. **`qa`** is coordinator-dispatched like other subagents; only **`player`** is the human primary play harness.
@@ -90,11 +90,11 @@ Separation for one slice: **planner ≠ implementor ≠ reviewer ≠ auditor**. 
 
 1. [`../qa/instructions.md`](../qa/instructions.md)
 2. Allowlist SoT [`../qa/opencode.jsonc`](../qa/opencode.jsonc); how-to [`../qa/README.md`](../qa/README.md)
-3. Mission mode: open Issues labeled `qa` / named slice (**`per-feature`**), **or** required `target_milestone` / `TARGET` (**`milestone-run`**)
+3. Mission mode: open Issues labeled `qa` / named slice (**`per-feature`**, local or Cloud), **or** coordinator-dispatched step with `macro_target` / `target_milestone` (**`milestone-run`**, **LAN host only — never Cloud**)
 
 **Done when:**
 - **`per-feature`:** slice verified + stressed; findings filed (or clean handoff); stop. Fixture RCON spawn/give allowed for preconditions only.
-- **`milestone-run`:** target **critic-passed** (must **load** SI **`critic-check`** and satisfy its **Pass** predicates; fail closed on unknown id) or hard-blocked; mid-run friction Issues filed; when memory available, new `friction/` notes written and prior `friction/` re-checked (**resolved** / **still-repro** / **not-reached**) on **one** new `milestone-runs/` page; stop. Do **not** write timing “Reached? yes” or `outcome: reached` without that Pass. RCON is **verify-only** (read/probe gaps) — do **not** change world state with RCON.
+- **`milestone-run` (LAN host only):** **one** chosen next available milestone on the path to `macro_target` verified **`status == "done"`** via `critic-check` + `get_milestones(id)` (fail closed on unknown id) or hard-blocked; mid-step friction Issues filed; `friction/`, `layouts/`, and `learnings/` updated in `qa` / `session1`; step summary handed back so the **coordinator** appends to the `milestone-runs/` page and dispatches a fresh QA worker for the next available milestone until `macro_target` is `done`. Do **not** write timing “Reached? yes” or `outcome: reached` without `get_milestones(id)` `status == "done"`. RCON is **verify-only** (read/probe gaps) — do **not** change world state with RCON.
 
 **No merge.** Prefer `cd qa` for memory pin `qa` / `session1`.
 
