@@ -144,7 +144,7 @@ MILESTONES: tuple[Milestone, ...] = (
         check=MilestoneCheck(produced_all=(_prod("copper-ore", total=10),))),
     Milestone(id="mine-coal", title="Mine coal", tier=0,
         summary="Produce 10+ coal.",
-        hint="Set up a self-feeding burner drill pair (or drill-to-chest) on coal to supply fuel for smelting and boilers.",
+        hint="Automate coal gathering early with a self-feeding burner drill pair (or burner drills looping coal) to supply furnaces and boilers.",
         prerequisites=("spawn",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("coal", total=10),))),
     Milestone(id="mine-stone", title="Mine stone", tier=0,
@@ -154,12 +154,12 @@ MILESTONES: tuple[Milestone, ...] = (
         check=MilestoneCheck(produced_all=(_prod("stone", total=10),))),
     Milestone(id="smelt-iron", title="Smelt iron plates", tier=0,
         summary="Produce 50+ iron plates.",
-        hint="Direct-insert burner drills into stone furnaces fueled with coal to smelt 50+ iron plates without hand-mining everything.",
+        hint="Set up 4 burner mining drills direct-inserting into 4 stone furnaces on iron (fueled by your automated coal gathering) so iron plates smelt passively.",
         prerequisites=("mine-iron",),
         skills=(), check=MilestoneCheck(produced_all=(_prod("iron-plate", total=50),))),
     Milestone(id="smelt-copper", title="Smelt copper plates", tier=0,
         summary="Produce 10+ copper plates.",
-        hint="Direct-insert a burner drill into a coal-fueled stone furnace on copper for starter copper plates.",
+        hint="Direct-insert burner drill(s) into coal-fueled stone furnace(s) on copper for starter copper plates.",
         prerequisites=("mine-copper",),
         skills=(), check=MilestoneCheck(produced_all=(_prod("copper-plate", total=10),))),
     # --- Tier 1: steam power + first science + early automation ---
@@ -192,7 +192,7 @@ MILESTONES: tuple[Milestone, ...] = (
         summary="Build a box-fed belt island (input chest -> gear assembler + "
         "belt assembler -> output chest) and produce 50+ transport belts "
         "for furnace stacks.",
-        hint="Build a powered 2-assembler island: iron plates in input chest -> gear assembler -> belt assembler -> output chest holding 50+ belts.",
+        hint="Box-fed 2-assembler island: iron plates in input chest -> gear assembler -> belt assembler -> output chest, making belts passively while you build.",
         prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
             placed_all=(
@@ -201,17 +201,30 @@ MILESTONES: tuple[Milestone, ...] = (
                 _placed(INSERTER_NAMES, 3, "inserters"),
             ),
             produced_all=(_prod("transport-belt", total=50),))),
+    Milestone(id="circuit-mall", title="Circuit mini-mall", tier=1,
+        summary="Build a box-fed circuit island (input chest -> copper-cable "
+        "assembler -> green-circuit assembler -> output chest) and produce "
+        "50+ electronic circuits.",
+        hint="Box-fed 2-assembler island next to your belt mall: copper + iron plates in chest -> copper-cable assembler -> electronic-circuit assembler -> output chest, making circuits passively for drills, inserters, and assemblers.",
+        prerequisites=("belt-mall",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(
+                _placed(ASSEMBLER_NAMES, 4, "assemblers"),
+                _placed(CHEST_NAMES, 4, "chests"),
+                _placed(INSERTER_NAMES, 6, "inserters"),
+            ),
+            produced_all=(_prod("electronic-circuit", total=50),))),
     Milestone(id="iron-smelt-line", title="Iron smelting line", tier=1,
         summary="Place 4+ furnaces; produce iron plate 0.5/s or 100 total.",
         hint="Build a belt-fed furnace column: iron ore + coal belted into 4+ stone/steel furnaces outputting iron plates onto a shared output belt.",
-        prerequisites=("electric-mining", "belt-mall"), skills=(),
+        prerequisites=("electric-mining", "circuit-mall"), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
             produced_all=(_prod("iron-plate", 0.5, 100),))),
     Milestone(id="copper-smelt-line", title="Copper smelting line", tier=1,
         summary="Place 4+ furnaces; produce copper plate 0.5/s or 100 total.",
         hint="Build a belt-fed furnace column: copper ore + coal belted into 4+ stone/steel furnaces outputting copper plates onto a shared output belt.",
-        prerequisites=("electric-mining", "belt-mall"), skills=(),
+        prerequisites=("electric-mining", "circuit-mall"), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
             produced_all=(_prod("copper-plate", 0.5, 100),))),
@@ -219,7 +232,7 @@ MILESTONES: tuple[Milestone, ...] = (
     Milestone(id="red-science-scaled", title="Scaled red science", tier=2,
         summary="Place 2+ labs; produce AND consume automation packs 0.25/s "
         "or 100 total (#818: production AND consumption both required).",
-        hint="Belt iron and copper plates into dedicated gear + red-science assemblers feeding a shared belt to 2+ powered labs.",
+        hint="Start with a box-fed red-science + lab mini-mall running passively, then belt iron and copper plates into dedicated gear + red-science assemblers feeding 2+ powered labs.",
         prerequisites=("electric-mining", "iron-smelt-line",
                        "copper-smelt-line"), skills=(),
         check=MilestoneCheck(
