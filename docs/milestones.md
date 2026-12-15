@@ -55,8 +55,8 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 | `electric-mining` | `red-science-start` | placed ≥4 electric/big mining drills |
 | `belt-mall` | `red-science-start` | placed ≥2 assemblers + ≥2 chests + ≥3 inserters; produced transport-belt ≥50 |
 | `circuit-mall` | `belt-mall` | placed ≥4 assemblers + ≥4 chests + ≥6 inserters; produced electronic-circuit ≥50 |
-| `iron-smelt-line` | `electric-mining`, `circuit-mall` | produced iron-plate ≥0.5/s or ≥100; placed ≥4 furnaces |
-| `copper-smelt-line` | `electric-mining`, `circuit-mall` | produced copper-plate ≥0.5/s or ≥100; placed ≥4 furnaces |
+| `iron-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced iron-plate ≥0.5/s or ≥100; placed ≥4 furnaces |
+| `copper-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced copper-plate ≥0.5/s or ≥100; placed ≥4 furnaces |
 
 ### Tier 2 — scaled science
 
