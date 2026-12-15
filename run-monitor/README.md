@@ -7,7 +7,7 @@ Read-only, zero-dependency local web dashboard for watching Factorio `qa/` `mile
 Start the monitor in a separate terminal alongside your local Factorio + `qa/` or `player/` run:
 
 ```bash
-# Automatic full-ladder mode (zero flags — all 48 milestones, auto-advancing, persistent history)
+# Automatic full-ladder mode (zero flags — all 49 milestones, auto-advancing, persistent history)
 python3 run-monitor/serve.py
 
 # Optional: pin the server ladder up to a specific target milestone
