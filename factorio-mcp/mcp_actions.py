@@ -416,6 +416,7 @@ def _milestone_row(
     """One get_milestones row; progress/missing only on incomplete rows."""
     row: dict[str, Any] = {
         "id": ms.id, "title": ms.title, "summary": ms.summary,
+        "hint": ms.hint,
         "tier": ms.tier, "optional": ms.optional, "status": status,
         "prerequisites": list(ms.prerequisites),
         "unlocks": mcp_milestones.unlocks_of(ms.id),
