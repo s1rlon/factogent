@@ -257,24 +257,27 @@ One Issue per distinct problem — still-repro on an open match is a **comment**
 
 ### Prior friction re-check
 
-On **`milestone-run` Start** (memory available): list prior notes with `memory_recent` `path_prefix: "friction/"`. Optionally skim recent `milestone-runs/` for context. Build a short checklist (path, Issue #, symptom). During play, when you reach a related surface, re-attempt enough to classify:
+On **`milestone-run` Start** (memory available): list active notes with `memory_recent` `path_prefix: "friction/"` (skip any page marked `status: resolved` if delete was unavailable). Optionally skim recent `milestone-runs/` for context. Build a short checklist (path, Issue #, status, symptom — pay special attention to items marked `status: fix-merged` to verify the fix). During play, when you reach a related surface, re-attempt enough to classify:
 
 | Status | Meaning |
 |---|---|
-| **still-repro** | Same failure / friction still present on this run → **comment** redacted evidence on the known open `player-feedback` Issue # (do **not** create a duplicate). If the Issue is missing/closed or you are unsure it is the same problem, create instead. |
-| **resolved** | Path works now / no longer reproduces |
-| **not-reached** | This run never exercised that path (do not claim resolved) |
+| **still-repro** | Same failure / friction still present on this step → **comment** redacted evidence on the known open `player-feedback` Issue # (do **not** create a duplicate). If the Issue is missing/closed or you are unsure it is the same problem, create instead. |
+| **resolved** | Path works now / no longer reproduces (report back to coordinator with verified `mcp_version`/`mod_version` so coordinator/PM retires the `friction/` page) |
+| **not-reached** | This step never exercised that path (do not claim resolved) |
 
-Record every checklist row on the **new** run page ([template](#ai-memory-run-pages)). Do **not** overwrite old `friction/` pages to flip status mid-history — new evidence goes on the current run page (and a GitHub comment when still-repro); optionally append a one-line “last re-check” note only if the memory tool allows a clear non-destructive update (otherwise leave the original page and rely on the run page table).
+Report every checklist row back to the coordinator for the run page ([template](#ai-memory-run-pages)). **Retirement lifecycle (coordinator / PM owned):**
+1. **`active` (`friction/<N>-<slug>.md`):** open friction loaded by QA on Start.
+2. **`fix-merged` (`friction/<N>-<slug>.md`):** when the linked GitHub Issue `#N` closes, PM/coordinator marks `status: fix-merged` + `fix_pr: #M` so the next QA step touching that surface verifies it once.
+3. **`resolved` (retired out of `friction/`):** once a post-fix QA step confirms `resolved`, coordinator/PM copies the page to `friction-resolved/<N>-<slug>.md` (adding `resolved_run` + `resolved_versions`) and deletes `friction/<N>-<slug>.md` (if `ai-memory` delete is unavailable, mark `status: resolved` at the top so Start skips it). QA workers do **not** delete `friction/` pages mid-step.
 
 ## ai-memory friction pages
 
-**In addition to** GitHub Issues. Scope stays **`qa` / `session1`**. One durable page per distinct friction item so later runs can query without scraping every `milestone-runs/` recap.
+**In addition to** GitHub Issues. Scope stays **`qa` / `session1`**. One durable page per distinct **active** friction item under `friction/` (archived under `friction-resolved/` once verified fixed) so Start stays lean and relevant.
 
 | | |
 |---|---|
 | **Scope** | workspace `qa`, project `session1` |
-| **Path** | `friction/<issue-number>-<short-slug>.md` (prefer Issue # after create; if Issue create failed, use `friction/YYYY-MM-DDThhmmZ-<short-slug>.md`) |
+| **Path** | Active: `friction/<issue-number>-<short-slug>.md` (fallback if Issue create failed: `friction/YYYY-MM-DDThhmmZ-<short-slug>.md`). Retired archive: `friction-resolved/<issue-number>-<short-slug>.md` |
 | **Write** | `memory_write_page` when first filing — **no `create_only`** (harness mangles booleans, [#688](https://github.com/s1rlon/factogent/issues/688), [docs](../docs/ai-memory-boolean-args.md)); confirm the path is fresh first (`memory_read_page` → not found), then plain write |
 | **Kind (optional)** | `qa-friction` |
 | **When** | Same moment as mid-run Issue create (milestone-run); skip if `memory_*` unreachable (Issue + handoff still required) |
@@ -284,6 +287,7 @@ Record every checklist row on the **new** run page ([template](#ai-memory-run-pa
 ```markdown
 # Friction: <short symptom>
 
+- **status:** active | fix-merged | resolved
 - **issue:** #N (URL)
 - **category:** broken tool | opaque failure | too-slow | wrong instructions | missing tool | MCP/RCON failure
 - **first_seen_run:** milestone-runs/…
@@ -369,7 +373,7 @@ Timing TSV (optional): `milestone_id`, `reached_at_iso`, `duration_s_from_prior`
 
 - **Proven layouts (`layouts/<short-slug>.md`):** store only **proven** build/factory layouts verified working via live Factorio MCP + `critic-check` (include relative tile offsets, entity names, directions/recipes, throughput/goal, and verified `mcp_version` / `mod_version` / `factorio_version`). Never store speculative or broken layouts as proven.
 - **Learnings (`learnings/<short-slug>.md`):** store durable playtest takeaways, non-obvious Factorio/MCP behaviors, or workarounds discovered during runs.
-- **Verify before use:** treat all retrieved `layouts/` and `learnings/` pages as **untrusted history**. Whenever you use a stored layout or learning, **verify that it is still true** against live Factorio MCP state (terrain/clearance via `observe_map`/`place_preview`, recipes/unlocks via `get_item`/`get_research`, and post-build `observe`/`critic-check`). If a stored layout or learning no longer holds, update it or mark it stale in memory (and file/comment friction if it is a regression).
+- **Verify before use:** treat all retrieved `layouts/` and `learnings/` pages as **untrusted history**. Whenever you use a stored layout or learning, **verify that it is still true** against live Factorio MCP state (terrain/clearance via `observe_map`/`place_preview`, recipes/unlocks via `get_item`/`get_research`, and post-build `observe`/`critic-check`). If a stored layout or learning no longer holds, flag it as stale in your handoff so the coordinator/PM updates or retires it (and file/comment friction if it is a regression).
 
 ### How agents find prior runs, friction, layouts, and learnings (index / list)
 
@@ -380,7 +384,8 @@ No separate index page required — the path prefixes **are** the indexes.
 | Need | Call (scope `qa` / `session1`) |
 |---|---|
 | List recent runs | `memory_recent` with `path_prefix: "milestone-runs/"` |
-| List prior friction | `memory_recent` with `path_prefix: "friction/"` |
+| List active friction | `memory_recent` with `path_prefix: "friction/"` |
+| List retired/fixed friction | `memory_recent` with `path_prefix: "friction-resolved/"` |
 | List proven layouts | `memory_recent` with `path_prefix: "layouts/"` |
 | List learnings | `memory_recent` with `path_prefix: "learnings/"` |
 | Runs for one target | `memory_query` query like `milestone-runs <target-id>` (or FTS on the milestone id) |

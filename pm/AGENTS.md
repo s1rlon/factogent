@@ -75,6 +75,7 @@ Reviewability beats landing speed.
 When memory MCP is reachable (local/PM sessions):
 
 - Own **page inventory**, consolidation prompts (`_prompts/…`), and rules that keep `decisions/` useful without duplicating git docs.
+- **Sweep `qa` / `session1` memory lifecycle:** when a `player-feedback` Issue closes, mark its `friction/<N>-<slug>.md` page `status: fix-merged` (+ `fix_pr`); once a post-fix QA step verifies `resolved`, archive it to `friction-resolved/<N>-<slug>.md` and delete the active `friction/` copy (or mark `status: resolved` if delete is unavailable). Similarly update or retire `layouts/` and `learnings/` pages flagged stale by QA.
 - Run the **detect / backport checklist** in [`docs/memory.md`](../docs/memory.md#pm-detect--backport-checklist): Issues, merged docs, plan/audit notes, and `docs/staging-*.md`.
 - File or patch missing `decisions/` pages from cloud-originated Decision/Why/Consequences blocks.
 - **Never** ask cloud agents to wire or tunnel ai-memory to the LAN — cloud stays git-only ([`../AGENTS.md`](../AGENTS.md)).
