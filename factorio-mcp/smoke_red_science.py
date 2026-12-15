@@ -170,7 +170,9 @@ def smelt_copper(session: Any, patch: Any, *, sleep_fn, want: int = 1) -> list[d
             break
     if item_count(items, CO) < 1 and item_count(items, CP) < want:
         raise RuntimeError("missing items")
-    fuel = burner.pick_fuel(items)
+    # #837: the copper loop burns one fuel per batch — heal from the world
+    # (chop trees) when solid fuel runs out, same as the iron-phase checks.
+    fuel, _chopped = burner.ensure_fuel(session, sleep_fn=sleep_fn, items=items)
     if fuel is None:
         raise RuntimeError("missing items")
     fx, fy = furnace_xy(session, (patch.position.x, patch.position.y), sleep_fn=sleep_fn)
