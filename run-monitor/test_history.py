@@ -87,8 +87,8 @@ def _sample_run(run_id: str, *, max_tick: int = 180, started_epoch: float = 1796
         "last_reach_epoch": started_epoch + 3.0,
         "researched": ["automation"],
         "milestones": {
-            "agent-alive": {
-                "id": "agent-alive",
+            "spawn": {
+                "id": "spawn",
                 "reached_at": "2026-12-11T10:42:03Z",
                 "duration_s": 3.0,
                 "elapsed_s": 3.0,
@@ -117,7 +117,7 @@ class TestRunHistoryStore(unittest.TestCase):
             raw = json.loads(store_path.read_text(encoding="utf-8"))
             self.assertEqual(raw["schema_version"], SCHEMA_VERSION)
             self.assertEqual(raw["active_run"]["run_id"], "2026-12-11T10:42:00Z")
-            self.assertEqual(raw["active_run"]["milestones"]["agent-alive"]["tick"], 180)
+            self.assertEqual(raw["active_run"]["milestones"]["spawn"]["tick"], 180)
 
             reloaded = RunHistoryStore(store_path)
             active = reloaded.get_active()
@@ -125,7 +125,7 @@ class TestRunHistoryStore(unittest.TestCase):
             assert active is not None
             self.assertEqual(active["run_id"], "2026-12-11T10:42:00Z")
             self.assertEqual(active["researched"], ["automation"])
-            self.assertEqual(active["milestones"]["agent-alive"]["game_time_s"], 3.0)
+            self.assertEqual(active["milestones"]["spawn"]["game_time_s"], 3.0)
 
     def test_retention_cap_max_history_runs_newest_first(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -213,24 +213,24 @@ class TestTimingTsv(unittest.TestCase):
         run_record = {
             "run_id": "2026-12-11T10:42:00Z",
             "milestones": {
-                "burner-machines-placed": {
-                    "id": "burner-machines-placed",
+                "mine-copper": {
+                    "id": "mine-copper",
                     "reached_at": "2026-12-11T10:43:00Z",
                     "duration_s": 40.0,
                     "elapsed_s": 60.0,
                     "tick": None,
                     "game_time_s": None,
                 },
-                "agent-alive": {
-                    "id": "agent-alive",
+                "spawn": {
+                    "id": "spawn",
                     "reached_at": "2026-12-11T10:42:03Z",
                     "duration_s": 3.0,
                     "elapsed_s": 3.0,
                     "tick": 180,
                     "game_time_s": 3.0,
                 },
-                "iron-ore-in-hand-or-sight": {
-                    "id": "iron-ore-in-hand-or-sight",
+                "mine-iron": {
+                    "id": "mine-iron",
                     "reached_at": "2026-12-11T10:42:20Z",
                     "duration_s": 17.0,
                     "elapsed_s": 20.0,
@@ -242,11 +242,11 @@ class TestTimingTsv(unittest.TestCase):
         tsv = format_timing_tsv(run_record)
         lines = tsv.split("\n")
         self.assertEqual(lines[0], "milestone_id\treached_at_iso\tduration_s_from_prior\tnote")
-        self.assertEqual(lines[1], "agent-alive\t2026-12-11T10:42:03Z\t3.0\ttick=180 game=3.0s")
+        self.assertEqual(lines[1], "spawn\t2026-12-11T10:42:03Z\t3.0\ttick=180 game=3.0s")
         self.assertEqual(
-            lines[2], "iron-ore-in-hand-or-sight\t2026-12-11T10:42:20Z\t17.0\ttick=1200 game=20.0s"
+            lines[2], "mine-iron\t2026-12-11T10:42:20Z\t17.0\ttick=1200 game=20.0s"
         )
-        self.assertEqual(lines[3], "burner-machines-placed\t2026-12-11T10:43:00Z\t40.0\t")
+        self.assertEqual(lines[3], "mine-copper\t2026-12-11T10:43:00Z\t40.0\t")
 
 
 class TestRunStatePersistenceAndRollover(unittest.TestCase):
@@ -264,7 +264,7 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             self.assertEqual(s2.get_active()["run_id"], "2026-12-11T10:42:00Z")
 
             snap_null_tick = st.update(
-                _poll(tick=None, checks=[{"ok": True, "check": "agent-alive", "detail": {}}]),
+                _poll(tick=None, checks=[{"ok": True, "check": "spawn", "detail": {}}]),
                 _empty_trace(),
                 now=2002.0,
             )
@@ -278,14 +278,14 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store_path = Path(tmp) / "history.json"
 
-            # Session 1 reaches agent-alive, burner-machines-placed, and iron-plates-held.
-            st1 = RunState(target="iron-plates-held", started_at=1000.0, history=RunHistoryStore(store_path))
+            # Session 1 reaches spawn, mine-copper, and mine-coal.
+            st1 = RunState(target="mine-coal", started_at=1000.0, history=RunHistoryStore(store_path))
             st1.update(
                 _poll(
                     tick=180,
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": True, "check": "burner-machines-placed", "detail": {}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": True, "check": "mine-copper", "detail": {}},
                     ],
                 ),
                 _empty_trace(),
@@ -295,9 +295,9 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
                 _poll(
                     tick=900,
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": True, "check": "burner-machines-placed", "detail": {}},
-                        {"ok": True, "check": "iron-plates-held", "detail": {"held": 5}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": True, "check": "mine-copper", "detail": {}},
+                        {"ok": True, "check": "mine-coal", "detail": {"held": 5}},
                     ],
                 ),
                 _empty_trace(),
@@ -306,20 +306,20 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             orig_snap = st1.snapshot(now=1025.0)
             orig_run_id = orig_snap["run_id"]
             orig_ms = {m["id"]: m for m in orig_snap["milestones"]}
-            self.assertEqual(orig_ms["iron-plates-held"]["tick"], 900)
-            self.assertEqual(orig_ms["iron-plates-held"]["game_time_s"], 15.0)
+            self.assertEqual(orig_ms["mine-coal"]["tick"], 900)
+            self.assertEqual(orig_ms["mine-coal"]["game_time_s"], 15.0)
 
-            # Session 2 restarts on the SAME world (tick=1500 >= 900); iron-plates-held was consumed
-            # (currently_ok=False) while burner-machines-placed remains passing.
-            st2 = RunState(target="iron-plates-held", started_at=5000.0, history=RunHistoryStore(store_path))
+            # Session 2 restarts on the SAME world (tick=1500 >= 900); mine-coal was consumed
+            # (currently_ok=False) while mine-copper remains passing.
+            st2 = RunState(target="mine-coal", started_at=5000.0, history=RunHistoryStore(store_path))
             resumed = st2.update(
                 _poll(
                     tick=1500,
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": True, "check": "iron-ore-in-hand-or-sight", "detail": {}},
-                        {"ok": True, "check": "burner-machines-placed", "detail": {}},
-                        {"ok": False, "check": "iron-plates-held", "detail": {"held": 0}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": True, "check": "mine-iron", "detail": {}},
+                        {"ok": True, "check": "mine-copper", "detail": {}},
+                        {"ok": False, "check": "mine-coal", "detail": {"held": 0}},
                     ],
                 ),
                 _empty_trace(),
@@ -329,32 +329,32 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             self.assertEqual(resumed["history_count"], 0)
             ms2 = {m["id"]: m for m in resumed["milestones"]}
             # Prior hit timestamps, ticks, and splits are preserved verbatim.
-            self.assertEqual(ms2["agent-alive"]["reached_at"], orig_ms["agent-alive"]["reached_at"])
-            self.assertEqual(ms2["agent-alive"]["tick"], 180)
-            self.assertTrue(ms2["iron-plates-held"]["reached"])
-            self.assertFalse(ms2["iron-plates-held"]["currently_ok"])
-            self.assertEqual(ms2["iron-plates-held"]["reached_at"], orig_ms["iron-plates-held"]["reached_at"])
-            self.assertEqual(ms2["iron-plates-held"]["tick"], 900)
-            self.assertEqual(ms2["iron-plates-held"]["game_time_s"], 15.0)
-            # Newly reached iron-ore-in-hand-or-sight records current tick and split from last_reach_epoch (1025.0).
-            self.assertEqual(ms2["iron-ore-in-hand-or-sight"]["tick"], 1500)
-            self.assertEqual(ms2["iron-ore-in-hand-or-sight"]["game_time_s"], 25.0)
-            self.assertEqual(ms2["iron-ore-in-hand-or-sight"]["duration_s"], 3985.0)
+            self.assertEqual(ms2["spawn"]["reached_at"], orig_ms["spawn"]["reached_at"])
+            self.assertEqual(ms2["spawn"]["tick"], 180)
+            self.assertTrue(ms2["mine-coal"]["reached"])
+            self.assertFalse(ms2["mine-coal"]["currently_ok"])
+            self.assertEqual(ms2["mine-coal"]["reached_at"], orig_ms["mine-coal"]["reached_at"])
+            self.assertEqual(ms2["mine-coal"]["tick"], 900)
+            self.assertEqual(ms2["mine-coal"]["game_time_s"], 15.0)
+            # Newly reached mine-iron records current tick and split from last_reach_epoch (1025.0).
+            self.assertEqual(ms2["mine-iron"]["tick"], 1500)
+            self.assertEqual(ms2["mine-iron"]["game_time_s"], 25.0)
+            self.assertEqual(ms2["mine-iron"]["duration_s"], 3985.0)
 
     def test_restart_resume_uncapped_over_50_researched_techs_and_narrowed_target(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store_path = Path(tmp) / "history.json"
             techs_60 = [f"tech-{i:02d}" for i in range(60)]
 
-            st1 = RunState(target="iron-plates-held", started_at=1000.0, history=RunHistoryStore(store_path))
+            st1 = RunState(target="mine-coal", started_at=1000.0, history=RunHistoryStore(store_path))
             st1.update(
                 _poll(
                     tick=1000,
                     researched=techs_60,
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": True, "check": "burner-machines-placed", "detail": {}},
-                        {"ok": True, "check": "iron-plates-held", "detail": {}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": True, "check": "mine-copper", "detail": {}},
+                        {"ok": True, "check": "mine-coal", "detail": {}},
                     ],
                 ),
                 _empty_trace(),
@@ -365,15 +365,15 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             self.assertEqual(len(st1.snapshot(now=1010.0)["research"]["researched"]), 50)
             self.assertEqual(len(RunHistoryStore(store_path).get_active()["researched"]), 60)
 
-            # Restart with narrower --target (iron-plates-held absent from self._records) and all 60 techs intact.
-            st2 = RunState(target="burner-machines-placed", started_at=2000.0, history=RunHistoryStore(store_path))
+            # Restart with narrower --target (mine-coal absent from self._records) and all 60 techs intact.
+            st2 = RunState(target="mine-copper", started_at=2000.0, history=RunHistoryStore(store_path))
             snap2 = st2.update(
                 _poll(
                     tick=1200,
                     researched=techs_60,
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": True, "check": "burner-machines-placed", "detail": {}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": True, "check": "mine-copper", "detail": {}},
                     ],
                 ),
                 _empty_trace(),
@@ -381,18 +381,18 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             )
             self.assertEqual(snap2["run_id"], run1_id)
             self.assertEqual(snap2["history_count"], 0)
-            self.assertNotIn("iron-plates-held", [m["id"] for m in snap2["milestones"]])
+            self.assertNotIn("mine-coal", [m["id"] for m in snap2["milestones"]])
 
             # Now restart with tech-55 missing (beyond the 50 snapshot cap!) -> MUST trigger rollover!
             techs_59 = [t for t in techs_60 if t != "tech-55"]
-            st3 = RunState(target="burner-machines-placed", started_at=3000.0, history=RunHistoryStore(store_path))
+            st3 = RunState(target="mine-copper", started_at=3000.0, history=RunHistoryStore(store_path))
             snap3 = st3.update(
                 _poll(
                     tick=1500,
                     researched=techs_59,
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": True, "check": "burner-machines-placed", "detail": {}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": True, "check": "mine-copper", "detail": {}},
                     ],
                 ),
                 _empty_trace(),
@@ -405,24 +405,24 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             # Case A: persisted researched tech missing -> rollover
             store_a = Path(tmp) / "history_a.json"
-            st1 = RunState(target="iron-plates-held", started_at=1000.0, history=RunHistoryStore(store_a))
+            st1 = RunState(target="mine-coal", started_at=1000.0, history=RunHistoryStore(store_a))
             st1.update(
                 _poll(
                     tick=600,
                     researched=["automation"],
-                    checks=[{"ok": True, "check": "agent-alive", "detail": {}}],
+                    checks=[{"ok": True, "check": "spawn", "detail": {}}],
                 ),
                 _empty_trace(),
                 now=1010.0,
             )
             orig_id = st1.snapshot(now=1010.0)["run_id"]
 
-            st2 = RunState(target="iron-plates-held", started_at=2000.0, history=RunHistoryStore(store_a))
+            st2 = RunState(target="mine-coal", started_at=2000.0, history=RunHistoryStore(store_a))
             snap2 = st2.update(
                 _poll(
                     tick=1200,  # >= 600, but "automation" is gone
                     researched=[],
-                    checks=[{"ok": True, "check": "agent-alive", "detail": {}}],
+                    checks=[{"ok": True, "check": "spawn", "detail": {}}],
                 ),
                 _empty_trace(),
                 now=2010.0,
@@ -433,16 +433,16 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             self.assertEqual(archived_a["run_id"], orig_id)
             self.assertEqual(archived_a["ended_at"], archived_a["updated_at"])
 
-            # Case B: zero persisted post-agent-alive milestones still passing + empty research -> rollover
+            # Case B: zero persisted post-spawn milestones still passing + empty research -> rollover
             store_b = Path(tmp) / "history_b.json"
-            stb1 = RunState(target="iron-plates-held", started_at=1000.0, history=RunHistoryStore(store_b))
+            stb1 = RunState(target="mine-coal", started_at=1000.0, history=RunHistoryStore(store_b))
             stb1.update(
                 _poll(
                     tick=600,
                     researched=[],
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": True, "check": "burner-machines-placed", "detail": {}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": True, "check": "mine-copper", "detail": {}},
                     ],
                 ),
                 _empty_trace(),
@@ -450,14 +450,14 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             )
             orig_id_b = stb1.snapshot(now=1010.0)["run_id"]
 
-            stb2 = RunState(target="iron-plates-held", started_at=2000.0, history=RunHistoryStore(store_b))
+            stb2 = RunState(target="mine-coal", started_at=2000.0, history=RunHistoryStore(store_b))
             snap_b2 = stb2.update(
                 _poll(
-                    tick=900,  # >= 600, but burner-machines-placed is False and research is empty
+                    tick=900,  # >= 600, but mine-copper is False and research is empty
                     researched=[],
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": False, "check": "burner-machines-placed", "detail": {}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": False, "check": "mine-copper", "detail": {}},
                     ],
                 ),
                 _empty_trace(),
@@ -466,21 +466,21 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             self.assertNotEqual(snap_b2["run_id"], orig_id_b)
             self.assertEqual(snap_b2["history_count"], 1)
             ms_b2 = {m["id"]: m for m in snap_b2["milestones"]}
-            self.assertFalse(ms_b2["burner-machines-placed"]["reached"])
-            self.assertEqual(ms_b2["agent-alive"]["tick"], 900)
+            self.assertFalse(ms_b2["mine-copper"]["reached"])
+            self.assertEqual(ms_b2["spawn"]["tick"], 900)
 
     def test_live_world_reset_rollover_same_second_collision_and_null_tick_ignored(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store_path = Path(tmp) / "history.json"
-            st = RunState(target="iron-plates-held", started_at=1000.0, history=RunHistoryStore(store_path))
+            st = RunState(target="mine-coal", started_at=1000.0, history=RunHistoryStore(store_path))
 
-            # Poll 1 at tick 600 hits agent-alive + burner-machines-placed
+            # Poll 1 at tick 600 hits spawn + mine-copper
             s1 = st.update(
                 _poll(
                     tick=600,
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": True, "check": "burner-machines-placed", "detail": {}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": True, "check": "mine-copper", "detail": {}},
                     ],
                 ),
                 _empty_trace(),
@@ -493,22 +493,22 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             s_null = st.update(
                 _poll(
                     tick=None,
-                    checks=[{"ok": True, "check": "agent-alive", "detail": {}}],
+                    checks=[{"ok": True, "check": "spawn", "detail": {}}],
                 ),
                 _empty_trace(),
                 now=1000.4,
             )
             self.assertEqual(s_null["run_id"], run1_id)
             self.assertEqual(s_null["history_count"], 0)
-            self.assertTrue({m["id"]: m for m in s_null["milestones"]}["burner-machines-placed"]["reached"])
+            self.assertTrue({m["id"]: m for m in s_null["milestones"]}["mine-copper"]["reached"])
 
             # Live world reset within the EXACT same UTC second (tick 30 < max_tick 600)!
             s2 = st.update(
                 _poll(
                     tick=30,
                     checks=[
-                        {"ok": True, "check": "agent-alive", "detail": {}},
-                        {"ok": False, "check": "burner-machines-placed", "detail": {}},
+                        {"ok": True, "check": "spawn", "detail": {}},
+                        {"ok": False, "check": "mine-copper", "detail": {}},
                     ],
                 ),
                 _empty_trace(),
@@ -518,15 +518,15 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             self.assertEqual(s2["max_tick"], 30)
             self.assertEqual(s2["history_count"], 1)
             ms2 = {m["id"]: m for m in s2["milestones"]}
-            self.assertTrue(ms2["agent-alive"]["reached"])
-            self.assertEqual(ms2["agent-alive"]["tick"], 30)
-            self.assertEqual(ms2["agent-alive"]["game_time_s"], 0.5)
-            self.assertFalse(ms2["burner-machines-placed"]["reached"])
+            self.assertTrue(ms2["spawn"]["reached"])
+            self.assertEqual(ms2["spawn"]["tick"], 30)
+            self.assertEqual(ms2["spawn"]["game_time_s"], 0.5)
+            self.assertFalse(ms2["mine-copper"]["reached"])
 
             hist = st.history_snapshot()
             self.assertEqual(len(hist["runs"]), 1)
             self.assertEqual(hist["runs"][0]["run_id"], run1_id)
-            self.assertIn("burner-machines-placed", hist["runs"][0]["milestones"])
+            self.assertIn("mine-copper", hist["runs"][0]["milestones"])
             self.assertIn("tick=600 game=10.0s", hist["runs"][0]["timing_tsv"])
 
     def test_extract_agent_keeps_up_to_10_crafting_queue_items(self) -> None:
@@ -597,11 +597,11 @@ class TestHistoryHttpAndCli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             secret_store = Path(tmp) / "secret-store-host-dir" / "run-monitor-history.json"
             store = RunHistoryStore(secret_store)
-            state = RunState(target="iron-plates-held", started_at=1000.0, history=store)
+            state = RunState(target="mine-coal", started_at=1000.0, history=store)
             state.update(
                 _poll(
                     tick=180,
-                    checks=[{"ok": True, "check": "agent-alive", "detail": {}}],
+                    checks=[{"ok": True, "check": "spawn", "detail": {}}],
                 ),
                 _empty_trace(),
                 now=1003.0,
@@ -610,7 +610,7 @@ class TestHistoryHttpAndCli(unittest.TestCase):
             state.update(
                 _poll(
                     tick=60,
-                    checks=[{"ok": True, "check": "agent-alive", "detail": {}}],
+                    checks=[{"ok": True, "check": "spawn", "detail": {}}],
                 ),
                 _empty_trace(),
                 now=1010.0,

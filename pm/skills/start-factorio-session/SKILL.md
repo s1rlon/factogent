@@ -30,7 +30,7 @@ Coordinator-only runbook for bringing up the right services, env flags, and moni
 Start every component in this order:
 
 ### 1. Confirm target milestone
-Require a concrete `target_milestone` ID from `goal-stack/milestones.py` / `docs/milestones.md` (e.g. `red-science-automated`, `logistic-science-automated`). If missing or ambiguous, ask the consultant before starting.
+Require a concrete `target_milestone` ID from the square-1 quest DAG (`factorio-mcp/mcp_milestones.py`, readable via MCP `get_milestones`) / `docs/milestones.md` (e.g. `red-science-start`, `red-science-scaled`, `green-science-scaled` — never retired `*-automated` ids). If missing or ambiguous, ask the consultant before starting.
 
 ### 2. Fresh Factorio world (operator / coordinator owned)
 Stop any running local Factorio first (`kill -TERM <pid>` — both wipe helpers refuse while RCON answers), then recreate cleanly:

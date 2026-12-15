@@ -10,13 +10,12 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-for path in (ROOT / "factorio-mcp", ROOT / "critic"):
+for path in (ROOT / "factorio-mcp",):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
 from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
-from predicates import evaluate_milestone  # noqa: E402
 import smoke_burner_plates as burner  # noqa: E402
 import smoke_mine_iron as iron  # noqa: E402
 
@@ -331,9 +330,8 @@ def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, A
         summary["labs"] = item_count(items, LAB)
         if packs < 1:
             return EXIT_NOPACK, {**summary, "status": "no packs"}
-        summary["critic"] = evaluate_milestone(
-            "automation-science-held", inventory=ok_json(session, "get_inventory")
-        ).as_dict()
+        # Pack-held gate is the packs count itself (#814: critic/ predicates
+        # retired; curriculum gate is MCP get_milestones id red-science-start).
         summary["status"] = "ok"
         return EXIT_OK, summary
     except (RuntimeError, json.JSONDecodeError, ValueError, KeyError, TypeError) as exc:

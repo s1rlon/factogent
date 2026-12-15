@@ -1,4 +1,4 @@
-"""Read-only in-process Factorio snapshot collector + critic evaluator."""
+"""Read-only in-process Factorio snapshot collector + milestone DAG evaluator."""
 
 from __future__ import annotations
 
@@ -9,16 +9,14 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-for _sub in ("factorio-mcp", "goal-stack", "critic"):
-    _path = str(ROOT / _sub)
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+_mcp_path = str(ROOT / "factorio-mcp")
+if _mcp_path not in sys.path:
+    sys.path.insert(0, _mcp_path)
 
 import mcp_actions  # noqa: E402
-from api import list_milestones  # noqa: E402
+import mcp_milestones  # noqa: E402
 from mcp_constants import RCON_NOT_CONNECTED  # noqa: E402
-from milestones import MILESTONE_IDS, Milestone  # noqa: E402
-from predicates import evaluate_milestone  # noqa: E402
+from mcp_milestones import MILESTONE_BY_ID, Milestone  # noqa: E402
 
 OBSERVE_RADIUS = 64
 OBSERVE_LIMIT = 100
@@ -32,7 +30,7 @@ _NO_AGENT_ERR = "no agent character"
 
 @dataclass(frozen=True)
 class PollResult:
-    """One read-only RCON + critic poll outcome."""
+    """One read-only RCON + milestone DAG poll outcome."""
 
     connected: bool
     error: str | None = None
@@ -53,11 +51,11 @@ class _PollError(RuntimeError):
 
 
 def validate_target(target: str | None) -> str | None:
-    """Validate optional --target milestone id against goal-stack MILESTONE_IDS."""
+    """Validate optional --target milestone id against the quest DAG."""
     if target is None:
         return None
-    if target not in MILESTONE_IDS:
-        valid = ", ".join(MILESTONE_IDS)
+    if target not in MILESTONE_BY_ID:
+        valid = ", ".join(MILESTONE_BY_ID)
         raise ValueError(f"Unknown milestone target {target!r}. Valid targets: {valid}")
     return target
 
@@ -65,11 +63,10 @@ def validate_target(target: str | None) -> str | None:
 def milestones_for_target(target: str | None = None) -> tuple[Milestone, ...]:
     """Return ordered milestones up to and including target (or all shipped)."""
     validate_target(target)
-    all_milestones = list_milestones()
     if target is None:
-        return all_milestones
+        return mcp_milestones.MILESTONES
     selected: list[Milestone] = []
-    for milestone in all_milestones:
+    for milestone in mcp_milestones.MILESTONES:
         selected.append(milestone)
         if milestone.id == target:
             break
@@ -123,23 +120,32 @@ def _check_ping(result: Any) -> tuple[str | None, str | None]:
 
 
 def evaluate_milestones(
-    snapshots: dict[str, Any],
+    snapshot: dict[str, Any],
     *,
     target: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Evaluate every ordered milestone up to target against live MCP snapshots."""
+    """Evaluate the quest DAG once (#814) and project onto the selected ladder.
+
+    ``snapshot`` is one read-only ``milestone_snapshot`` payload (#813); the
+    whole square-1 DAG is evaluated in-process by
+    ``mcp_milestones.evaluate_snapshot`` — no per-milestone critic predicates.
+    """
+    completed, missing_by_id, progress_by_id = mcp_milestones.evaluate_snapshot(
+        snapshot
+    )
     results: list[dict[str, Any]] = []
     for milestone in milestones_for_target(target):
-        check = evaluate_milestone(
-            milestone.id,
-            state=snapshots.get("state"),
-            inventory=snapshots.get("inventory"),
-            observe=snapshots.get("observe"),
-            observe_counts=snapshots.get("observe_counts"),
-            entity_inventories=snapshots.get("entity_inventories"),
-            research=snapshots.get("research"),
+        ok = milestone.id in completed
+        results.append(
+            {
+                "check": milestone.id,
+                "ok": ok,
+                "detail": {
+                    "missing": missing_by_id.get(milestone.id, []),
+                    "progress": round(progress_by_id.get(milestone.id, 0.0), 3),
+                },
+            }
         )
-        results.append(check.as_dict())
     return results
 
 
@@ -148,11 +154,14 @@ def collect_snapshot(
     target: str | None = None,
     actions: Any = None,
 ) -> PollResult:
-    """Fetch read-only Factorio snapshots in-process via mcp_actions and run critic.
+    """Fetch read-only Factorio snapshots in-process via mcp_actions and evaluate.
 
     Calling mcp_actions directly bypasses server.py's trace hook (so monitor polls
     never pollute .cache/mcp-events.jsonl) and all read tools stay outside
-    ANNOUNCE_TOOLS (no in-game chat spam).
+    ANNOUNCE_TOOLS (no in-game chat spam). Milestone state is one read-only
+    ``milestone_snapshot`` RCON round-trip evaluated against the quest DAG in
+    ``factorio-mcp/mcp_milestones.py`` (#813/#814); the other reads feed the
+    dashboard panels only.
     """
     validate_target(target)
     client = mcp_actions if actions is None else actions
@@ -217,14 +226,14 @@ def collect_snapshot(
             "observe_counts",
         )
 
-        snapshots = {
-            "state": state,
-            "inventory": inventory,
-            "research": research,
-            "observe": observe,
-            "observe_counts": observe_counts,
-        }
-        checks = evaluate_milestones(snapshots, target=target)
+        # One read-only milestone_snapshot round-trip for the whole DAG (#813).
+        milestone_snapshot = _decode_tool_json(
+            client.call_action_tool(
+                "milestone_snapshot", mcp_milestones.snapshot_request_args()
+            ),
+            "milestone_snapshot",
+        )
+        checks = evaluate_milestones(milestone_snapshot, target=target)
         return PollResult(
             connected=True,
             error=None,

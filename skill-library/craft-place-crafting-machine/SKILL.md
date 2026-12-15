@@ -27,7 +27,7 @@ You already need a crafting-machine item or entity on the map (caller chose `nam
 4. **Clear footprint** — compose **`coordinates-and-terrain`**: call **`observe_map`** first to spot open 2D land, water `~~`, obstacles (`TT`/`RR`/`##`), and neighbor footprints (prefer over deprecated `inspect_terrain`); read live **`tile_width`/`tile_height`**; clear that rectangle around the planned **entity center** (not an NW-corner guess). **`observe`** / **`move`** within **build distance ≈10** but **stand outside** the pad. Avoid **living** trees, rocks, water, and existing machines. After **`chop-tree`**, a leftover `*-stump` **`type=corpse`** is **buildable** — it does **not** block **`place`** / **`place_preview`**; do not remine or relocate just to clear a stump.
 5. **`place`** `name=<name>` with **`x,y` = entity-center aim** (assembler-1 is odd 3×3 → prefer `.5`; `place_preview` `valid[]` integers are pre-snap). Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count); trust returned/`observe` **`position`** + `tile_*` for the real snapped center and occupied tiles. Wrong center / need to rearrange → **`mine`** the placed machine (expected pickup — item returns to main; **`pickup-placed-entities`**), then re-`place`; there is no separate deconstruct MCP.
 
-Optional: skill **`critic-check`** for the caller’s held/placed predicates (e.g. `assembling-machine-held` / `assembling-machine-placed` when `name=assembling-machine-1`).
+Optional: skill **`critic-check`** for the caller’s quest gate (e.g. `first-assemblers` when `name=assembling-machine-1`; gate = `get_milestones(id)` → `status == "done"`, #814).
 
 ## Errors
 

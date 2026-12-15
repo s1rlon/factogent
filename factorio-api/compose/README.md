@@ -31,7 +31,7 @@ Image build downloads the **public** headless tarball for `FACTORIO_VERSION` (de
 
 ### Co-located `run-monitor` dashboard (#752)
 
-`docker compose up -d` also starts a read-only `run-monitor` service (`python:3.12-slim`, zero host-OS installs) alongside `factorio`. It mounts the five stdlib-only repo subdirs (`run-monitor/`, `factorio-mcp/`, `factorio-api/`, `goal-stack/`, `critic/`) read-only, connects to `factorio:27015` over the Compose bridge via `FACTOGENT_RCON_PASSWORD_FILE=/factorio/data/rcon.password`, and reads the LAN world's true seed from `FACTOGENT_SEED_FILE=/factorio/run-data/map-seed`.
+`docker compose up -d` also starts a read-only `run-monitor` service (`python:3.12-slim`, zero host-OS installs) alongside `factorio`. It mounts the three stdlib-only repo subdirs (`run-monitor/`, `factorio-mcp/`, `factorio-api/`) read-only, connects to `factorio:27015` over the Compose bridge via `FACTOGENT_RCON_PASSWORD_FILE=/factorio/data/rcon.password`, and reads the LAN world's true seed from `FACTOGENT_SEED_FILE=/factorio/run-data/map-seed`.
 
 - **Default bind (`127.0.0.1:8765`):** safe by default (never publishes on `0.0.0.0`). View from an operator machine via SSH tunnel:
   ```bash

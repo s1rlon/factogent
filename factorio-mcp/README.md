@@ -18,7 +18,6 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `mcp_test_support.py` | Shared offline/live test session helpers (`version_pins` reads mod `info.json` + `SERVER_INFO`) |
 | `smoke_mine_iron.py` | No-LLM mine-iron vertical (#8): MCP stdio smoke |
 | `smoke_burner_plates.py` | No-LLM burner plates vertical (#10): place/fuel/load/take via MCP |
-| `smoke_goal_critic.py` | No-LLM goal-stack + critic (#12/#13): ordered milestone checks over MCP reads |
 | `smoke_red_science.py` | No-LLM red science (#13/#227): 2.1 lab unlock → `automation-science-pack` via MCP |
 | `smoke_lab_research.py` | No-LLM lab research (#252/#261): fixture unlock pack tech → place → power → feed → `set_research` |
 | `smoke_assembler_place.py` | No-LLM assembler craft+place (#290): test-only Automation unlock → craft → place → verify |
@@ -29,7 +28,6 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `test_mcp_trace.py` | Offline unit tests for `FACTOGENT_TRACE_LOG` / `mcp_trace.py` (#482) |
 | `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
 | `test_smoke_burner_plates.py` | Offline sequence tests + live burner plates vertical |
-| `test_smoke_goal_critic.py` | Offline ordered-check tests + live goal/critic smoke |
 | `test_smoke_red_science.py` | Offline sequence/recipe tests + live red-science smoke |
 | `test_smoke_lab_research.py` | Offline sequence tests for lab-research smoke (#252/#261; live = script entrypoint) |
 | `test_smoke_assembler_place.py` | Offline sequence tests for assembler craft+place smoke (#290) |
@@ -230,18 +228,6 @@ FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.TestSmokeBurnerPlatesLive -v
 
 Map-tolerant: exit with a fixed reason when no iron is nearby or place/insert fails — never invent ore or plates. Cloud must not attach Factorio MCP / RCON.
 
-## Goal-stack + critic smoke (#12/#13)
-
-Ordered milestone checks over live MCP snapshots (`goal-stack/` + `critic/`; OpenCode skills, not new MCP tools):
-
-```bash
-python3 factorio-mcp/smoke_goal_critic.py
-python3 -m unittest factorio-mcp.test_smoke_goal_critic -v
-FACTOGENT_LIVE=1 python3 -m unittest factorio-mcp.TestSmokeGoalCriticLive -v
-```
-
-Exit `0` only when `assembling-machine-placed` passes (and prior milestones including held); else clear `milestone failed` / `mcp failed` — never invent plates, packs, research, or assemblers. Prefer after `smoke_assembler_place.py` (crafts two so one remains held) for a live pass through the curriculum end.
-
 ## Red science smoke (#13 / #227)
 
 No-LLM proof of the local phase-0 gate (compose existing MCP tools; OpenCode skills `smelting-and-furnaces` / `make-red-science` are not MCP tools):
@@ -250,7 +236,7 @@ No-LLM proof of the local phase-0 gate (compose existing MCP tools; OpenCode ski
 ensure iron + copper plates (2.1 trigger counts)
   → craft automation-science-pack (plates-only OK when unlocked; engine intermediates)
   → if recipe locked: copper-cable → circuit → gear/belt → craft lab → retry pack
-  → confirm pack + optional critic automation-science-held
+  → confirm pack (milestone gate: MCP `get_milestones` id `red-science-start`, #814)
 ```
 
 ```bash
@@ -284,7 +270,7 @@ python3 -m unittest discover -s factorio-mcp -p 'test_smoke_lab_research.py' -v
 FACTOGENT_LIVE=1 python3 factorio-mcp/smoke_lab_research.py
 ```
 
-Exit `0` only when critic/`get_research` shows `automation` researched.
+Exit `0` only when `get_research` shows `automation` researched.
 
 ## Assembler craft+place smoke (#290)
 
@@ -295,7 +281,7 @@ test-only RCON unlock automation + give plates/gears/circuits
   → get_item assembling-machine-1
   → craft assembling-machine-1 (default count 2 so one stays held after place)
   → move beside (not onto) a clear 3×3 tile → place assembling-machine-1
-  → critic assembling-machine-held + assembling-machine-placed via observe
+  → verify held + placed via observe (milestone gate: MCP `get_milestones`, #814)
 ```
 
 **Bootstrap path (sole documented live path):** test-only tech unlock for `automation` + RCON-give of ingredients — **not** lab compose / pack-give ([#261](https://github.com/s1rlon/factogent/issues/261)). Ingredient give resolves the agent via `remote.call('factogent','get_state')` (not scenario `/silent-command` `storage` — [#310](https://github.com/s1rlon/factogent/issues/310) / [#248](https://github.com/s1rlon/factogent/issues/248)). Place stands **clear of the 3×3 footprint** then places at the offset ([#309](https://github.com/s1rlon/factogent/issues/309)). Skill/play path stays honest `lab-research-automation` + gather. Never `set_recipe`; never free `create_entity` on the assertion path. Disposable world: map-gen seed **`1111111111`** — the single QA baseline (#284/#288/#767).
@@ -306,7 +292,7 @@ python3 -m unittest discover -s factorio-mcp -p 'test_smoke_assembler_place.py' 
 FACTOGENT_LIVE=1 python3 factorio-mcp/smoke_assembler_place.py
 ```
 
-Exit `0` only when critic/observe shows player-force `assembling-machine-1` placed (and held before place).
+Exit `0` only when observe shows player-force `assembling-machine-1` placed (and held before place).
 
 ## Standalone move (#89)
 

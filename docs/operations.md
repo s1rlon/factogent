@@ -72,7 +72,7 @@ For each gate:
 
 | Path | What it is |
 |---|---|
-| **GitHub Actions offline CI** | PR / `main` workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): `unittest discover` for `factorio-mcp` + `world-state` + `goal-stack` + `critic` only; no Factorio, RCON, Compose, or `FACTOGENT_LIVE` |
+| **GitHub Actions offline CI** | PR / `main` workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): `unittest discover` for `factorio-mcp` + `world-state` + `run-monitor` + `factorio-api` only; no Factorio, RCON, Compose, or `FACTOGENT_LIVE` |
 | **Join-and-watch demos** | Dedicated LAN Linux host via **Docker Compose only**; consultant joins; scripted Factorio MCP demos; human watches |
 | **Dev env (LXC/container)** | Agent coding host; `start-server.sh` smoke/RCON only — game port **not** joinable from outside |
 | **Cloud headless e2e** | In-VM Factorio + `FACTOGENT_LIVE=1` unittest smoke ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)); no joinable consultant session; Factorio MCP is not a generic Cloud delivery tool |
@@ -82,7 +82,7 @@ For each gate:
 ### Offline CI vs live
 
 - **Actions = offline only.** Green Offline CI means the stdlib unit suites passed with `FACTOGENT_LIVE` unset — not that mod/RCON/Compose behavior works.
-- **Reviewers / implementors:** treat green Offline CI as the offline `unittest discover` proof for `factorio-mcp` / `world-state` / `goal-stack` / `critic` — do not re-run those suites by hand when the check passed (`review/AGENTS.md`, `implement/AGENTS.md`). CI does not replace a different-agent Verdict or consultant merge.
+- **Reviewers / implementors:** treat green Offline CI as the offline `unittest discover` proof for `factorio-mcp` / `world-state` / `run-monitor` / `factorio-api` — do not re-run those suites by hand when the check passed (`review/AGENTS.md`, `implement/AGENTS.md`). CI does not replace a different-agent Verdict or consultant merge.
 - **Live MCP e2e** stays Cloud/LXC with `FACTOGENT_LIVE=1` ([`cursor-cloud.md`](cursor-cloud.md#live-mcp-tests-e2e)).
 - **Join-and-watch** stays LAN Compose ([Join-and-watch demos](#join-and-watch-demos-capability-gates)).
 - Completion **`player/`** is the top-level **human-launched** play agent — separate from CI and no-LLM demos. **`qa`** is a **coordinator-dispatched per-feature adversarial playtest** worker (separate dir; not full-game e2e) and may use Cloud on `.cursor/environment.json` with in-VM RCON only ([`qa/README.md`](../qa/README.md)).

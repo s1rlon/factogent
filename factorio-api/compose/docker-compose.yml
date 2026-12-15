@@ -45,8 +45,6 @@ services:
       - ../../run-monitor:/app/run-monitor:ro
       - ../../factorio-mcp:/app/factorio-mcp:ro
       - ../../factorio-api:/app/factorio-api:ro
-      - ../../goal-stack:/app/goal-stack:ro
-      - ../../critic:/app/critic:ro
       - factogent-data:/factorio/data:ro
       - ${RUN_DATA_DIR:-./run-data}:/factorio/run-data:ro
       - run-monitor-state:/run-monitor-state
