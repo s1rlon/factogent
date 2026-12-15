@@ -16,7 +16,7 @@ Start with [`AGENTS.md`](AGENTS.md) (rules) and [`docs/overview.md`](docs/overvi
 | [`qa/`](qa/) | Coordinator-dispatched Factorio playtest workspace: `per-feature` verify-and-break (local or Cloud), or LAN-only coordinator-led `milestone-run` (one available milestone per fresh QA dispatch via `get_milestones`). |
 | [`run-monitor/`](run-monitor/) | Human dashboard: world state, timings, and live MCP-call feed for watching a run. |
 | [`world-state/`](world-state/) | Typed models + parsers for MCP read payloads. |
-| [`factorio-mcp/mcp_milestones.py`](factorio-mcp/mcp_milestones.py) | The square-1 quest DAG (49 quests, `spawn`→`victory`) behind SI ("what's next" / "did that work"), verified via the read-only `get_milestones` MCP tool (#813/#814 — the old `goal-stack/` + `critic/` dirs are retired). |
+| [`factorio-mcp/mcp_milestones.py`](factorio-mcp/mcp_milestones.py) | The square-1 quest DAG (48 quests, `spawn`→`victory`) behind SI ("what's next" / "did that work"), verified via the read-only `get_milestones` MCP tool (#813/#814 — the old `goal-stack/` + `critic/` dirs are retired). |
 | [`skill-library/`](skill-library/) | OpenCode how-skills (mechanics only — never goals or strategy). |
 | [`pm/`](pm/) [`plan/`](plan/) [`implement/`](implement/) [`review/`](review/) [`audit/`](audit/) | Role contracts for the agent delivery workflow. |
 | [`scripts/`](scripts/) | Delivery-loop helpers (e.g. the `donotmakemistake` GitHub App token helper). |

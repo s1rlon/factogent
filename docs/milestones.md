@@ -53,8 +53,7 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 | `steam-power` | `smelt-iron`, `smelt-copper`, `mine-coal` | placed offshore-pump + boiler + steam-engine + any electric pole |
 | `red-science-start` | `steam-power`, `smelt-iron`, `smelt-copper` | produced + consumed automation-science-pack ≥10 each (#818) |
 | `electric-mining` | `red-science-start` | placed ≥4 electric/big mining drills |
-| `first-assemblers` | `red-science-start` | placed ≥2 assembling machines |
-| `belt-mall` | `first-assemblers` | placed ≥2 assemblers + ≥2 chests + ≥3 inserters; produced transport-belt ≥50 |
+| `belt-mall` | `red-science-start` | placed ≥2 assemblers + ≥2 chests + ≥3 inserters; produced transport-belt ≥50 |
 | `iron-smelt-line` | `electric-mining`, `belt-mall` | produced iron-plate ≥0.5/s or ≥100; placed ≥4 furnaces |
 | `copper-smelt-line` | `electric-mining`, `belt-mall` | produced copper-plate ≥0.5/s or ≥100; placed ≥4 furnaces |
 
@@ -62,8 +61,8 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 
 | Quest | Prereqs | Checks |
 |---|---|---|
-| `red-science-scaled` | `electric-mining`, `iron-smelt-line`, `copper-smelt-line`, `first-assemblers` | produced + consumed red packs ≥0.25/s + ≥100 each; placed ≥2 labs |
-| `green-circuits` | `iron-smelt-line`, `copper-smelt-line`, `first-assemblers` | produced electronic-circuit ≥0.5/s + ≥150 |
+| `red-science-scaled` | `electric-mining`, `iron-smelt-line`, `copper-smelt-line` | produced + consumed red packs ≥0.25/s + ≥100 each; placed ≥2 labs |
+| `green-circuits` | `iron-smelt-line`, `copper-smelt-line` | produced electronic-circuit ≥0.5/s + ≥150 |
 | `steel-smelting` | `iron-smelt-line` | produced steel-plate ≥20 |
 | `defense` *(opt)* | `red-science-scaled` | placed ≥10 walls/gates + ≥4 turrets |
 | `green-science-scaled` | `red-science-scaled`, `green-circuits` | produced + consumed logistic packs ≥0.25/s + ≥120 each |

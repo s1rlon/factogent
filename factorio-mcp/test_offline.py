@@ -5189,6 +5189,7 @@ class TestMilestoneQuestDag(unittest.TestCase):
             ms.MILESTONE_BY_ID["smelt-iron"].check.produced_all[0].min_total,
             50,
         )
+        self.assertNotIn("first-assemblers", ms.MILESTONE_BY_ID)
         self.assertIn("belt-mall", ms.MILESTONE_BY_ID)
         self.assertIn("belt-mall", ms.path_to("iron-smelt-line", set()))
         self.assertIn("belt-mall", ms.path_to("copper-smelt-line", set()))

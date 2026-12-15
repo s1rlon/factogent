@@ -172,16 +172,11 @@ MILESTONES: tuple[Milestone, ...] = (
         prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(ELECTRIC_DRILL_NAMES, 4, "electric drills"),))),
-    Milestone(id="first-assemblers", title="First assemblers", tier=1,
-        summary="Place at least 2 assembling machines.",
-        prerequisites=("red-science-start",), skills=(),
-        check=MilestoneCheck(
-            placed_all=(_placed(ASSEMBLER_NAMES, 2, "assemblers"),))),
     Milestone(id="belt-mall", title="Belt mini-mall", tier=1,
         summary="Build a box-fed belt island (input chest -> gear assembler + "
         "belt assembler -> output chest) and produce 50+ transport belts "
         "for furnace stacks.",
-        prerequisites=("first-assemblers",), skills=(),
+        prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
             placed_all=(
                 _placed(ASSEMBLER_NAMES, 2, "assemblers"),
@@ -206,15 +201,14 @@ MILESTONES: tuple[Milestone, ...] = (
         summary="Place 2+ labs; produce AND consume automation packs 0.25/s "
         "or 100 total (#818: production AND consumption both required).",
         prerequisites=("electric-mining", "iron-smelt-line",
-                       "copper-smelt-line", "first-assemblers"), skills=(),
+                       "copper-smelt-line"), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(LAB_NAMES, 2, "labs"),),
             produced_all=(_prod("automation-science-pack", 0.25, 100),),
             consumed_all=(_prod("automation-science-pack", 0.25, 100),))),
     Milestone(id="green-circuits", title="Electronic circuits", tier=2,
         summary="Produce electronic circuits 0.5/s or 150 total.",
-        prerequisites=("iron-smelt-line", "copper-smelt-line",
-                       "first-assemblers"), skills=(),
+        prerequisites=("iron-smelt-line", "copper-smelt-line"), skills=(),
         check=MilestoneCheck(
             produced_all=(_prod("electronic-circuit", 0.5, 150),))),
     Milestone(id="steel-smelting", title="Steel smelting", tier=2,

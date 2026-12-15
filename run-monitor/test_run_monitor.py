@@ -258,7 +258,7 @@ class TestCollector(unittest.TestCase):
         self.assertEqual(validate_target("red-science-start"), "red-science-start")
         self.assertEqual(validate_target("robotics"), "robotics")
         self.assertEqual(validate_target("victory"), "victory")
-        self.assertEqual(len(milestones_for_target(None)), 49)
+        self.assertEqual(len(milestones_for_target(None)), 48)
         self.assertEqual(
             [m.id for m in milestones_for_target("mine-iron")],
             ["spawn", "mine-iron"],
