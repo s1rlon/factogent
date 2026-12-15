@@ -112,7 +112,6 @@ class TestSmokeRedScienceOffline(unittest.TestCase):
                 _ok({"ok": True, "recipe": "automation-science-pack", "queued": 1}),
                 _ok(_queue(1)),
                 _ok(after_pack),
-                _ok(after_pack),
             ]
         )
         session = FakeSession(script)
@@ -120,7 +119,6 @@ class TestSmokeRedScienceOffline(unittest.TestCase):
         self.assertEqual(code, smoke.EXIT_OK, summary)
         self.assertGreaterEqual(summary.get("packs", 0), 1)
         self.assertEqual(summary.get("pack_path"), "unlock-lab")
-        self.assertTrue(summary.get("critic", {}).get("ok"))
         crafts = [c[1]["recipe"] for c in session.calls if c[0] == "craft"]
         self.assertEqual(crafts[0], "automation-science-pack")
         self.assertIn("lab", crafts)
@@ -138,7 +136,6 @@ class TestSmokeRedScienceOffline(unittest.TestCase):
                 _ok(plates),
                 _ok({"ok": True, "recipe": "automation-science-pack", "queued": 1}),
                 _ok(_queue(1)),
-                _ok(after_pack),
                 _ok(after_pack),
             ]
         )

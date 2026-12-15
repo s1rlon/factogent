@@ -19,13 +19,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parent.parent
-for path in (ROOT / "factorio-mcp", ROOT / "critic"):
+for path in (ROOT / "factorio-mcp",):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
 from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
-from predicates import evaluate_milestone  # noqa: E402
 
 LAB, PACK, TECH, PACK_TECH = "lab", "automation-science-pack", "automation", "automation-science-pack"
 POLL_S, RESEARCH_POLLS = 0.5, 600
@@ -102,6 +101,27 @@ def place_lab(session: Any, *, sleep_fn: Callable[[float], None]) -> tuple[float
     raise RuntimeError("place refused")
 
 
+def tech_researched(research: Any, name: str) -> bool:
+    """True when ``get_research`` shows ``name`` with ``researched=true``."""
+    if not isinstance(research, dict):
+        return False
+    for row in research.get("technologies") or []:
+        if isinstance(row, dict) and row.get("name") == name and row.get("researched") is True:
+            return True
+    return False
+
+
+def entity_placed(observe: Any, name: str) -> bool:
+    """Player-force non-ghost ``name`` row in an observe payload."""
+    if not isinstance(observe, dict):
+        return False
+    for ent in observe.get("entities") or []:
+        if isinstance(ent, dict) and ent.get("name") == name and not ent.get("ghost"):
+            if ent.get("force") in (None, "", "player"):
+                return True
+    return False
+
+
 def feed_lab(session: Any, lx: float, ly: float, *, count: int, sleep_fn: Callable[[float], None]) -> None:
     tool_call(session, "move", {"x": lx, "y": ly})
     wait_settle(session, sleep_fn=sleep_fn)
@@ -119,12 +139,12 @@ def set_and_wait(session: Any, *, sleep_fn: Callable[[float], None]) -> dict[str
     queued = tool_call(session, "set_research", {"name": TECH})
     if queued.get("isError"):
         done = ok_json(session, "get_research", {"filter": "researched", "name": TECH})
-        if evaluate_milestone("automation-researched", research=done).ok:
+        if tech_researched(done, TECH):
             return done
         raise RuntimeError(tool_text(queued) or "set_research refused")
     for _ in range(RESEARCH_POLLS):
         last = ok_json(session, "get_research", {"filter": ["researched", "current"], "name": TECH})
-        if evaluate_milestone("automation-researched", research=last).ok:
+        if tech_researched(last, TECH):
             return last
         sleep_fn(POLL_S)
     raise RuntimeError("research incomplete")
@@ -158,12 +178,12 @@ def run_vertical(
             summary["fixture"] = "ensured"
         lx, ly = place_lab(session, sleep_fn=sleep_fn)
         summary["lab"] = {"x": lx, "y": ly}
-        placed = evaluate_milestone(
-            "lab-placed",
-            observe=ok_json(session, "observe", {"x": lx, "y": ly, "radius": 8, "name": LAB, "offset": 0, "limit": 10}),
+        lab_ok = entity_placed(
+            ok_json(session, "observe", {"x": lx, "y": ly, "radius": 8, "name": LAB, "offset": 0, "limit": 10}),
+            LAB,
         )
-        summary["lab_placed"] = placed.as_dict()
-        if not placed.ok:
+        summary["lab_placed"] = {"ok": lab_ok, "detail": {"lab": lab_ok}}
+        if not lab_ok:
             return EXIT_PLACE, {**summary, "status": "place refused"}
         if ensure_power is not None:
             ensure_power(session)
@@ -171,9 +191,12 @@ def run_vertical(
         feed_lab(session, lx, ly, count=pack_count, sleep_fn=sleep_fn)
         summary["fed"] = pack_count
         research = set_and_wait(session, sleep_fn=sleep_fn)
-        gate = evaluate_milestone("automation-researched", research=research)
-        summary["automation_researched"] = gate.as_dict()
-        if not gate.ok:
+        researched = tech_researched(research, TECH)
+        summary["automation_researched"] = {
+            "ok": researched,
+            "detail": {"technology": TECH, "researched": researched},
+        }
+        if not researched:
             return EXIT_WAIT, {**summary, "status": "research incomplete"}
         summary["status"] = "ok"
         return EXIT_OK, summary

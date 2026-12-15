@@ -40,13 +40,11 @@ class TestComposeWiring(unittest.TestCase):
         self.assertIn('PYTHONDONTWRITEBYTECODE: "1"', text)
         self.assertNotIn("FACTOGENT_RCON_PASSWORD:", text)
 
-        # Exact five :ro repo mounts + shared :ro stack volumes + state volume.
+        # Exact three :ro repo mounts + shared :ro stack volumes + state volume.
         expected_mounts = (
             "../../run-monitor:/app/run-monitor:ro",
             "../../factorio-mcp:/app/factorio-mcp:ro",
             "../../factorio-api:/app/factorio-api:ro",
-            "../../goal-stack:/app/goal-stack:ro",
-            "../../critic:/app/critic:ro",
             "factogent-data:/factorio/data:ro",
             "${RUN_DATA_DIR:-./run-data}:/factorio/run-data:ro",
             "run-monitor-state:/run-monitor-state",
@@ -54,8 +52,9 @@ class TestComposeWiring(unittest.TestCase):
         for mount in expected_mounts:
             self.assertIn(mount, text, f"missing expected mount: {mount}")
 
-        # Forbidden mounts: never expose cache, secrets, git, or world-state.
-        for forbidden in (".cache", ".secrets", ".git", "world-state"):
+        # Forbidden mounts: never expose cache, secrets, git, world-state, or
+        # retired dirs (#814: goal-stack/ + critic/ are deleted).
+        for forbidden in (".cache", ".secrets", ".git", "world-state", "goal-stack", "critic"):
             self.assertNotIn(
                 forbidden, text, f"forbidden mount/ref present: {forbidden}"
             )

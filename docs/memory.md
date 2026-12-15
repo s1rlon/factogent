@@ -300,3 +300,4 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for player ai-memory OpenCode join (#172/#174): [`staging-player-ai-memory-opencode-join.md`](staging-player-ai-memory-opencode-join.md) → `decisions/player-ai-memory-opencode-join.md`
 - Staging for capability-gated play milestone ladder (#459): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) → `decisions/play-milestone-ladder.md`
 - Staging for red-science smoke fuel self-heal (#837): [`staging-smoke-fuel-self-heal-837.md`](staging-smoke-fuel-self-heal-837.md) → `decisions/smoke-fuel-self-heal.md`
+- Staging for retiring `goal-stack/` + `critic/` onto `get_milestones` + #817 subsumption (#814 / plan PR #816): [`staging-retire-goal-stack-critic.md`](staging-retire-goal-stack-critic.md) → `decisions/retire-goal-stack-critic.md`

@@ -433,7 +433,7 @@ class RunState:
             evaluable_beyond_alive = [
                 mid
                 for mid in persisted_ms
-                if mid != "agent-alive" and mid in self._records
+                if mid != "spawn" and mid in self._records
             ]
             if evaluable_beyond_alive:
                 any_still_ok = any(

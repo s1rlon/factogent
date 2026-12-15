@@ -1393,7 +1393,7 @@
             }
             detailBox.appendChild(signals);
           } else {
-            detailBox.appendChild(makeEl("div", "ms-summary muted", "No critic detail yet."));
+            detailBox.appendChild(makeEl("div", "ms-summary muted", "No milestone detail yet."));
           }
           row.appendChild(detailBox);
         }
@@ -1599,7 +1599,7 @@
             makeEl(
               "div",
               "feed-empty",
-              "MCP trace log not detected (.cache/mcp-events.jsonl). Live RCON & critic state continues polling; enable FACTOGENT_TRACE_LOG=1 (#482) to stream tool calls here."
+              "MCP trace log not detected (.cache/mcp-events.jsonl). Live RCON & milestone state continues polling; enable FACTOGENT_TRACE_LOG=1 (#482) to stream tool calls here."
             )
           );
           return;

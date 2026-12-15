@@ -227,7 +227,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--target",
         default=None,
-        help="Optional target milestone id from goal-stack (default: full ladder).",
+        help="Optional target milestone id from factorio-mcp/mcp_milestones.py (default: full ladder).",
     )
     parser.add_argument(
         "--host",
@@ -259,7 +259,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--interval",
         type=float,
         default=3.0,
-        help="World/critic poll interval in seconds (default: 3.0).",
+        help="World/milestone poll interval in seconds (default: 3.0).",
     )
     parser.add_argument(
         "--stall-seconds",

@@ -51,9 +51,9 @@ The agent’s body is a **mod-owned orphan `character` entity** (`surface.create
 
 **Direction after #11 (Voyager-shaped):**
 
-1. Hierarchical milestones (`goal-stack/` — curriculum through Tier 4 Nauvis exit / `space-science-online`, #12/#13/#252/#290/#459/#461/#462/#464).
+1. Hierarchical milestones — the square-1 quest DAG (48 quests `spawn`→`victory`) owned by `factorio-mcp/mcp_milestones.py`, verified via the read-only `get_milestones` MCP tool (#12/#13/#252/#290/#459/#461/#462/#464/#813/#814).
 2. The player calls Factorio MCP tools and skills, not an in-process `exec` REPL. OpenCode and Codex CLI are supported local MCP clients; the shared skill sources stay under `skill-library/`.
-3. A critic checks live game state (`critic/` — live-MCP predicates through `space-science-online`, #12/#13/#252/#290/#459/#461/#462/#464; never achievements).
+3. Milestone gates check live game state — one read-only `milestone_snapshot` RCON round-trip evaluated by `mcp_milestones.evaluate_snapshot` (no shell predicates, never achievements; #813/#814).
 4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12/#13/#252/#290/#299).
 
 Classical production/tech planners come later, after the bridge and early skills work.
@@ -64,7 +64,7 @@ Classical production/tech planners come later, after the bridge and early skills
 - **Aliens:** automated defenses first (walls, turrets, ammo). Character combat only as fallback.
 - **Mods:** all four official expansion mods enabled (elevated-rails, quality, space-age, recycler).
 - **Win:** Space Age path (platform to Solar System Edge). Early gate: automate red science on Nauvis.
-- **Achievements:** Lua/console (`/c`, `/silent-command`) disables achievements on that save (Factorio logs a warning on first use). Use a disposable dev save (`.cache/saves/agent.zip`; runtime filename only); **`critic/` and win detection must use live game state, never achievements.**
+- **Achievements:** Lua/console (`/c`, `/silent-command`) disables achievements on that save (Factorio logs a warning on first use). Use a disposable dev save (`.cache/saves/agent.zip`; runtime filename only); **Milestone gates and win detection must use live game state, never achievements.**
 
 ## Top-level dirs (tools + player)
 
@@ -73,11 +73,9 @@ Classical production/tech planners come later, after the bridge and early skills
 | `player/` | Top-level human-launched completion agent workspace (exists, v0) |
 | `qa/` | Coordinator-dispatched per-feature adversarial playtest workspace (#185/#216) |
 | `factorio-api/` | RCON + Lua bridge (exists) |
-| `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0) |
+| `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0); owns the square-1 quest DAG (`mcp_milestones.py`) + `get_milestones` tool (#813/#814) |
 | `world-state/` | Typed observation layer over `observe` / `observe_counts` + `collect_observe` (v0, #7 / #100) |
-| `goal-stack/` | Milestones / curriculum through Tier 4 Nauvis exit / `space-science-online` (#12/#13/#252/#290/#459/#461/#462/#464) |
 | `skill-library/` | Reusable skills (OpenCode client skills and Codex-discovered via `.agents/skills` symlink; burner path #10 + red science #13 + lab research #252 + parameterized craft+place crafting-machine #290/#182 + tips→skills inserters/belts #299 + cargo-landing-pad #412/#375 + goal-stack/critic-check #12 + player feedback #184 — not MCP tools) |
-| `critic/` | Success checks from live MCP state through `space-science-online` (#12/#13/#252/#290/#459/#461/#462/#464; never achievements) |
 | `run-monitor/` | Human-only read-only local web dashboard for milestone/player runs (stdlib Python + vanilla HTML/CSS/JS; #483) |
 | `context/` | History clip + summarization (sized for a ~128k window) |
 

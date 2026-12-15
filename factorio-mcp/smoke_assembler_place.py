@@ -18,13 +18,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parent.parent
-for path in (ROOT / "factorio-mcp", ROOT / "critic"):
+for path in (ROOT / "factorio-mcp",):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
 from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
-from predicates import evaluate_milestone  # noqa: E402
 
 ASSEMBLER = "assembling-machine-1"
 POLL_S, CRAFT_POLLS = 0.5, 120
@@ -88,6 +87,24 @@ def main_count(inventory: dict[str, Any], name: str) -> int:
         if isinstance(row, dict) and row.get("name") == name:
             total += int(row.get("count") or 0)
     return total
+
+
+def entity_placed(
+    observe: dict[str, Any],
+    name: str,
+    *,
+    observe_counts: dict[str, Any] | None = None,
+) -> bool:
+    """Player-force non-ghost ``name`` row in observe, or observe_counts.counts[name]."""
+    for ent in observe.get("entities") or []:
+        if isinstance(ent, dict) and ent.get("name") == name and not ent.get("ghost"):
+            if ent.get("force") in (None, "", "player"):
+                return True
+    if isinstance(observe_counts, dict):
+        counts = observe_counts.get("counts") or {}
+        if isinstance(counts, dict) and int(counts.get(name) or 0) >= 1:
+            return True
+    return False
 
 
 def queue_size(queue: dict[str, Any]) -> int:
@@ -160,7 +177,8 @@ def run_vertical(
 
     Live ``ensure_automation`` may RCON-unlock ``automation`` and give ingredients;
     assertion uses MCP craft/place only. Default ``craft_count=2`` leaves one held
-    after place so ordered goal/critic can pass held+placed together.
+    after place so held+placed verify together (curriculum gate: MCP
+    ``get_milestones``, #814 — no shell/predicate verifier).
     """
     summary: dict[str, Any] = {
         "status": "started",
@@ -180,28 +198,31 @@ def run_vertical(
             "matched": item.get("matched"),
         }
         craft_assembler(session, count=craft_count, sleep_fn=sleep_fn)
-        held = evaluate_milestone(
-            "assembling-machine-held",
-            inventory=ok_json(session, "get_inventory"),
-        )
-        summary["assembling_machine_held"] = held.as_dict()
-        if not held.ok:
+        held_count = main_count(ok_json(session, "get_inventory"), ASSEMBLER)
+        summary["assembling_machine_held"] = {
+            "ok": held_count >= 1,
+            "detail": {"held": held_count},
+        }
+        if held_count < 1:
             return EXIT_HELD, {**summary, "status": "assembler not held"}
         ax, ay = place_assembler(session, sleep_fn=sleep_fn)
         summary["assembler"] = {"x": ax, "y": ay}
-        placed = evaluate_milestone(
-            "assembling-machine-placed",
-            observe=ok_json(
+        placed_ok = entity_placed(
+            ok_json(
                 session,
                 "observe",
                 {"x": ax, "y": ay, "radius": 8, "name": ASSEMBLER, "offset": 0, "limit": 10},
             ),
+            ASSEMBLER,
             observe_counts=ok_json(
                 session, "observe_counts", {"x": ax, "y": ay, "radius": 8, "name": ASSEMBLER}
             ),
         )
-        summary["assembling_machine_placed"] = placed.as_dict()
-        if not placed.ok:
+        summary["assembling_machine_placed"] = {
+            "ok": placed_ok,
+            "detail": {"assembling_machine": placed_ok},
+        }
+        if not placed_ok:
             return EXIT_PLACED, {**summary, "status": "assembler not placed"}
         summary["status"] = "ok"
         return EXIT_OK, summary

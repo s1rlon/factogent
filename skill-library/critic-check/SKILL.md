@@ -1,11 +1,11 @@
 ---
 name: critic-check
-description: SI only — verify the active goal-stack milestone with live Factorio MCP reads; never achievements or memory-as-pass (not a how-skill).
+description: SI only — verify the active goal-stack milestone with live Factorio MCP `get_milestones` reads; never achievements or memory-as-pass (not a how-skill).
 ---
 
 # Critic check (SI)
 
-**Not a how-skill.** Companion to **`goal-stack`** for SI verification. Ask **did that work?** Mirrors `critic/` predicates. **Live Factorio MCP predicates only** — never achievements, never memory-as-pass. Call only the MCP tools needed.
+**Not a how-skill.** Companion to **`goal-stack`** for SI verification. Ask **did that work?** One MCP call against the square-1 quest DAG (#813): **`get_milestones`**. **Live Factorio MCP truth only** — never achievements, never memory-as-pass.
 
 ## When
 
@@ -13,41 +13,24 @@ SI (or a how-skill caller) needs a pass/fail on the **active** curriculum milest
 
 ## Workflow
 
-1. Identify the milestone id under test (from SI / `goal-stack`).
-2. Run the matching live reads below — no memory short-circuit. Charted remote **`get_entity_inventory`** is enough to poll machine inventories (including other surfaces when charted); no need to stand next to every machine. For `logistic-science-automated`, also assemble the sampling window: **2 samples ≥60 s apart** (`samples`: each `{t, observe}` at t0 / t0+60, showing the same bound lab-family entity powered) plus **ONE `get_production_stats{name=<target pack>, window="1m"}` read at window end** (top-level `production_stats`).
-3. **Execute the verifier** — build the snapshot JSON from the listed reads and run `python3 critic/verify_milestone.py <id> '<snapshot-json>'` (harness cwd variants `python3 ../critic/verify_milestone.py *` are allowlisted). The verdict is the script's `ok` + `detail`; the table below is the read-list guide only, never the gate. Unknown id → the script fails closed.
+1. Identify the milestone id under test (from SI / `goal-stack`; real square-1 ids like `spawn`, `mine-iron`, `steam-power`, `red-science-start`, `red-science-scaled`, `green-science-scaled` — never retired `*-automated` / held-item ids).
+2. Call **`get_milestones(id="<quest>")`** (or `get_milestones(path_to="<quest>")` for the chain). The gate is the returned row’s **`status == "done"`**. Incomplete rows carry `progress` (0..1) + `missing[]` lines naming the exact unmet checks — act on those, not on impressions.
+3. **Fail closed on unknown id:** the tool returns `isError: "unknown milestone"` — the gate does not pass; do not invent a predicate or fall back to a guess.
+4. Science gates require **#818 produced+consumed** proof (an assembler actually making the pack AND labs burning it — hand-fed packs never count). That is evaluated inside `get_milestones`; no sampling windows, no manual snapshot assembly, no shell verifier.
 
-| Milestone | Reads | Pass |
+| Situation | Reads | Pass |
 |---|---|---|
-| `agent-alive` | `get_state` | agent present |
-| `iron-ore-in-hand-or-sight` | `get_inventory` / `observe` / `observe_counts` | ore held or in sight |
-| `burner-machines-placed` | `observe` / `observe_counts` (+ optional `get_entity_inventory`) | player drill **and** furnace |
-| `iron-plates-held` | `get_inventory` | ≥1 `iron-plate` |
-| `copper-ore-in-hand-or-sight` | `get_inventory` / `observe` / `observe_counts` | copper ore held or in sight |
-| `copper-plates-held` | `get_inventory` | ≥1 `copper-plate` |
-| `automation-science-held` | `get_inventory` | ≥1 `automation-science-pack` |
-| `lab-placed` | `observe` / `observe_counts` | player-force `lab` (not ghost) |
-| `automation-researched` | `get_research` | technology `automation` `researched=true` |
-| `assembling-machine-held` | `get_inventory` | ≥1 `assembling-machine-1` |
-| `assembling-machine-placed` | `observe` / `observe_counts` | player-force `assembling-machine-1` (not ghost) |
-| `steam-power-online` | `observe` / `observe_counts` (+ optional `get_entity_inventory`) | player-force `offshore-pump`, `boiler`, `steam-engine`, electric pole + `status == "working"` or `steam` in `fluidboxes` |
-| `assembler-producing` | `observe` / `observe_counts` (+ `get_entity_inventory`) | player-force assembling machine (`status` not `no_recipe`/`no_power`) + inserter + `status` in `working`/`full_output` or non-empty `output` |
-| `red-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | configured assembling machine + belt + inserter + powered `lab` + live flow (`lab` `working`, `automation-science-pack` in assembler `output`/lab `input`, or `research_progress > 0`) |
-| `logistic-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` / `get_production_stats` + 2-sample ≥60 s `samples` window | configured assembler + belt + inserter + **same** bound lab-family entity (`lab`/`biolab`, position/unit_number joined) powered across a 2-sample ≥60 s window AND target pack present in that lab's `input` inventory AND `get_production_stats{name=pack, window="1m"}` `consumed_per_sec > 0` AND current research requires the target pack (non-empty `science_cost.ingredients` incl. the pack; the pack's own unlock tech does NOT count — it costs red) |
-| `steel-smelting-online` | `observe` / `observe_counts` / `get_entity_inventory` | active `boiler` (not `no_fuel`/`no_fluid`) + inserter + active furnace (not `no_power`/`no_fuel`) + `steel-plate` in furnace `output` |
-| `chemical-science-automated` | `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | `pumpjack` + `oil-refinery` + `chemical-plant` (live `working`/fluidbox) + configured assembler + powered `lab` + `chemical-science-pack` in assembler `output`/lab `input` or blue-pack tech active/researched |
-| `defense-automated` | `observe` / `observe_counts` | player-force `stone-wall`/`gate` + automated turret (`gun-turret` + inserter, powered `laser-turret`, or fueled/working `flamethrower-turret`) |
-| `robotics-online` | `observe` / `observe_counts` / `get_entity_inventory` | powered `roboport` + `construction-robot` in world or machine/chest `output` (not character hand) + configured mall assembler with inserter or logistic chest |
-| `rocket-silo-active` | `observe` / `get_entity_inventory` | powered player-force `rocket-silo` (`status != "no_power"`) with `status == "working"` or rocket-part ingredient (`processing-unit` / `low-density-structure` / `rocket-fuel`) in `input` |
-| `space-science-online` | `get_state` / `observe` / `observe_counts` / `get_entity_inventory` / `get_research` | player-force `space-platform-hub` or `get_state.surface_count >= 2` + `space-science-pack` in `lab` `input` / container `output` or white-science tech active/researched |
+| Any quest id | `get_milestones(id="<quest>")` | row `status == "done"` |
+| Planning to a quest | `get_milestones(path_to="<quest>")` | chain rows all `done` when the target is reached |
+| What’s next | `get_milestones(filter="available")` | `recommended` names the active quest |
 
 ## Errors
 
 | Situation | What to do |
 |---|---|
-| Ghost / enemy-force entity | Fail — does not count |
-| Unknown milestone id | Fail closed — do not invent a predicate |
-| Partial inventory / capped `get_state` snippet | Prefer full `get_inventory` / targeted observe |
+| Unknown milestone id | Fail closed (`isError: "unknown milestone"`) — do not invent a predicate |
+| `status` available/locked with `missing[]` | Not done — address the `missing[]` lines; re-check |
+| MCP read fails / RCON down | Not done — fix connectivity first; never pass on stale memory |
 
 ## Memory
 
@@ -55,4 +38,4 @@ Do **not** use memory as pass. Optional: store a false-positive trap in **`learn
 
 ## Out of scope
 
-How-tutorials. Choosing what’s next (`goal-stack` / SI). Achievements. New MCP tools.
+How-tutorials. Choosing what’s next (`goal-stack` / SI). Achievements. New MCP tools. Shell snapshot verifiers (retired with `critic/` in #814 — `get_milestones` is the only gate).

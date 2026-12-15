@@ -1,116 +1,127 @@
-# Play Milestone Ladder
+# Play Milestone Quest DAG
 
-Capability-gated progression targets for the **AI player** (`player/`), from bootstrap through Nauvis exit to the Space Age victory path (Solar System Edge).
-
-**What this document is:** a stable map of **play capability gates** — what each milestone proves and how live-MCP critics verify it. **Live delivery order, active plans, and issue status stay on GitHub Issues** ([`roadmap.md`](roadmap.md)).
+Capability-gated progression for the **AI player** (`player/`) — the **square-1 quest DAG**: 48 quests from `spawn` to `victory` (Solar System Edge), shipped in [`factorio-mcp/mcp_milestones.py`](../factorio-mcp/mcp_milestones.py) (#813) and verified through the read-only **`get_milestones`** MCP tool. The legacy `goal-stack/` + `critic/` directories (21-milestone ladder + shell predicate verifier) were retired in #814; this document is the stable map. **Live delivery order, active plans, and issue status stay on GitHub Issues** ([`roadmap.md`](roadmap.md)).
 
 ## Design principles
 
-1. **Capability-gated, not item grinding.** After early bootstrap, a milestone should prove a genuinely new agent capability (water/fluid placement, recipe configuration, multi-machine belt/inserter logistics, non-mixing pipe networks, bots/blueprints, interplanetary logistics) rather than "hand-craft 1 more item."
-2. **Anti-hand-craft shift.** Holding `≥1` item in inventory works for bootstrap (`iron-plates-held`, `automation-science-held`), but breaks down afterward — an agent can satisfy static inventory checks by hand-crafting while never automating. Post-assembler milestones verify **running factory structure and flow** (placed machines, recipes, belts/inserters, power/fluid hookups, lab research progress) instead of character inventory counts.
-3. **Live Factorio MCP truth only.** Every critic predicate reads live MCP state (`get_state`, `get_inventory`, `observe`, `observe_counts`, `get_entity_inventory`, `get_research`) — **never** achievements and **never** memory-as-pass ([`architecture.md`](architecture.md#control-style)).
-4. **How-only skills stay separate.** Mechanical tutorials live under [`skill-library/`](../skill-library/README.md) and answer **how** only ([`staging-player-skills-how-only.md`](staging-player-skills-how-only.md), [#451](https://github.com/s1rlon/factogent/issues/451)). Milestone definitions and live predicates live in [`goal-stack/`](../goal-stack/README.md) and [`critic/`](../critic/README.md); goal choice belongs to SI / learning.
-5. **Throughput benchmarks.** Once automated science starts, [`player/instructions.md`](../player/instructions.md) sets an early capacity benchmark of **~0.5–1 science/s** per unlocked pack color, scaling upstream mining, smelting, intermediates, and labs to keep prior colors from falling behind.
+1. **One DAG, one source of truth.** Quest definitions, prerequisite edges, and check predicates live in `factorio-mcp/mcp_milestones.py` (ordered `MILESTONES` tuple + `MILESTONE_BY_ID`). No second curriculum, no per-milestone shell verifier.
+2. **Capability-gated, not item grinding.** Each quest proves a genuine capability (mining → smelting → power → science automation → scaling → interplanetary → victory). Bootstrap quests (`mine-*`, `smelt-*`) use small produced totals; every later quest measures a **running factory** (rates, placed machines, lab consumption), never character inventory counts.
+3. **#818 produced+consumed science rule.** Every science-pack quest requires the pack to be **produced** (an assembler actually making it) *and* **consumed** (labs actually burning it) — `produced_all` + `consumed_all` on the same item. Hand-fed packs, held-only packs, and consumption-only proofs **never pass**. This closes the retired `logistic-science-automated` gate weakness (#818; consultant ruling).
+4. **Live Factorio MCP truth only.** Evaluation runs over one read-only `milestone_snapshot` RCON round-trip (Lua `milestone_snapshot.lua`: per-surface `production` totals/rates, `placed` entity counts, `agent_alive`, `victory`) decoded by `mcp_milestones.evaluate_snapshot` — **never** achievements, **never** memory-as-pass ([`architecture.md`](architecture.md#control-style)).
+5. **How-only skills stay separate.** Mechanical tutorials live under [`skill-library/`](../skill-library/README.md) and answer **how** only. SI skills **`goal-stack`** (what's next) and **`critic-check`** (did that work) route 100% of milestone queries to `get_milestones`; goal choice belongs to SI / learning.
+6. **Throughput benchmarks.** [`player/instructions.md`](../player/instructions.md) sets capacity benchmarks (~0.5–1 science/s early, scaling per color); the DAG's `min_per_sec` values encode the scaled gates.
 
-## Shipped today (`goal-stack` + `critic`)
+## Verification model
 
-Shipped in [`goal-stack/milestones.py`](../goal-stack/milestones.py), [`critic/predicates.py`](../critic/predicates.py), [`critic/automation.py`](../critic/automation.py), [`critic/midgame.py`](../critic/midgame.py), and [`critic/nauvis_exit.py`](../critic/nauvis_exit.py) (#12, #13, #252, #290, #459, #461, #462, #464):
+- **Check kinds** (`MilestoneCheck`): `agent_alive`, `produced_all`/`produced_any` (`RateOrTotal`: `min_per_sec` and/or `min_total`), `consumed_all`/`consumed_any`, `placed_all`/`placed_any` (`PlacedReq`: entity alternatives + `min_count`), `victory`.
+- **Completion is check-only:** prerequisites gate *availability*, not completion — `evaluate_snapshot(snapshot)` returns `(completed, missing_by_id, progress_by_id)` over the whole DAG in one pass.
+- **Progress** is 0..1 per quest (fraction of satisfied checks); incomplete rows carry `missing[]` lines naming the exact unmet checks.
 
-| # | Milestone ID | What it proves |
+## The `get_milestones` MCP tool (#813)
+
+Read-only composite over the DAG — no manual multi-tool snapshot stitching:
+
+| Call | Returns |
+|---|---|
+| `get_milestones(filter="available")` | quest rows + `recommended` (the tool's own next-quest pick); `include_optional=false` for required-only |
+| `get_milestones(id="<quest>")` | that row: `status` (`done`/`available`/`locked`), `progress`, `missing[]`. **Unknown id → `isError: "unknown milestone"`** (fail closed) |
+| `get_milestones(path_to="<quest>")` | ordered prerequisite chain with per-quest status |
+| `filter="done"` / `"locked"` / `"all"` | status slices |
+
+`id` vs `filter` vs `path_to` are mutually exclusive. The gate for any claim (QA timing rows, `outcome: reached`, SI "did that work") is **`status == "done"`** for the quest id — see [`qa/instructions.md`](../qa/instructions.md#critic-gate-required-before-claim) and [`skill-library/critic-check/SKILL.md`](../skill-library/critic-check/SKILL.md).
+
+## The 48-quest DAG
+
+Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 late-Nauvis/space · 5 Space Age planets & endgame. `opt` = optional side quest (excluded with `include_optional=false`). Checks read from the table below are exact (`factorio-mcp/mcp_milestones.py`); `produced`/`consumed` are per-surface production totals/rates, `placed` are player-force entity counts.
+
+### Tier 0 — bootstrap
+
+| Quest | Prereqs | Checks |
 |---|---|---|
-| 1 | `agent-alive` | Orphan character actor present (`get_state`) |
-| 2 | `iron-ore-in-hand-or-sight` | Real iron ore discovered or mined |
-| 3 | `burner-machines-placed` | Player-force `burner-mining-drill` + `stone-furnace` placed |
-| 4 | `iron-plates-held` | First smelted `iron-plate` obtained |
-| 5 | `copper-ore-in-hand-or-sight` | Real copper ore discovered or mined |
-| 6 | `copper-plates-held` | First smelted `copper-plate` obtained |
-| 7 | `automation-science-held` | Factorio 2.1 `electronics` → `lab` craft unlock + `automation-science-pack` |
-| 8 | `lab-placed` | Player-force `lab` placed |
-| 9 | `automation-researched` | First tech (`automation`) completed via `set_research` + lab feed |
-| 10 | `assembling-machine-held` | `assembling-machine-1` crafted after unlock |
-| 11 | `assembling-machine-placed` | Player-force `assembling-machine-1` placed on clear footprint |
-| 12 | `steam-power-online` | Coast pump + boiler + steam engine + pole with live `working` status or `steam` fluidbox (#459) |
-| 13 | `assembler-producing` | Powered, configured assembling machine (`status` not `no_recipe`/`no_power`) + inserter + live output/working status (#459) |
-| 14 | `red-science-automated` | Configured assembling machine + belt + inserter + powered `lab` + live red-science delivery or research progress (#459) |
-| 15 | `logistic-science-automated` | Configured assembler + belt + inserter + **same** bound lab-family entity (`lab`/`biolab`) powered across a 2-sample ≥60 s window + target pack in that lab's `input` inventory + `get_production_stats{name=pack, window="1m"}` `consumed_per_sec > 0` + active tech requiring the pack (#687) — ⚠ known gate weakness: consumption-based, hand-fed packs pass (#818); the square-1 quest DAG must require `produced_total` pack flow for automated-science quests (#813/#814) |
-| 16 | `steel-smelting-online` | Active `boiler` + inserter + active furnace producing `steel-plate` output (#461) |
-| 17 | `chemical-science-automated` | `pumpjack` + `oil-refinery` + `chemical-plant` (live fluid/working) + configured assembler + powered `lab` + blue-science flow/tech (#462) |
-| 18 | `defense-automated` | Walls/gates + automated turret (inserter-fed gun, powered laser, or fueled flamethrower) (#462) |
-| 19 | `robotics-online` | Powered `roboport` + `construction-robot` in world/machine/chest + configured mall assembler with inserter/logistic chest (#462) |
-| 20 | `rocket-silo-active` | Powered `rocket-silo` working or fed rocket-part ingredients (`processing-unit` / `low-density-structure` / `rocket-fuel`) (#464) |
-| 21 | `space-science-online` | Live `space-platform-hub` or `surface_count >= 2` + `space-science-pack` in `lab`/container or white-science tech active/researched (#464) |
+| `spawn` | — | agent_alive |
+| `mine-iron` | `spawn` | produced iron-ore ≥10 |
+| `mine-copper` | `spawn` | produced copper-ore ≥10 |
+| `mine-coal` | `spawn` | produced coal ≥10 |
+| `mine-stone` | `spawn` | produced stone ≥10 |
+| `smelt-iron` | `mine-iron` | produced iron-plate ≥10 |
+| `smelt-copper` | `mine-copper` | produced copper-plate ≥10 |
 
-## Milestone ladder (Tiers 1–5)
+### Tier 1 — first automation
 
-### Tier 1 — Close the bootstrap loop *(shipped in #459)*
-
-| Milestone ID | Target | What it proves | Live-MCP verification signal |
-|---|---|---|---|
-| `steam-power-online` | `offshore-pump` + `boiler` + `steam-engine` + power pole | Coast/water navigation (`inspect_terrain` → `place_preview` → `place`) + fluid & power hookup | Player-force non-ghost pump, boiler, steam engine, and electric pole via `observe` / `observe_counts`, plus live `status == "working"` or `steam` in `fluidboxes` |
-| `assembler-producing` | Powered assembling machine with recipe + inserter | Transition from hand-crafting to machine-configured production (`set_recipe`) | Player-force assembling machine (`status` not `no_recipe`/`no_power`) with active `status` (`working` / `full_output`) or non-empty `output` via `get_entity_inventory` + player-force inserter |
-
-### Tier 2 — Real automation (end of hand-carry) *(shipped in #459 / #461)*
-
-| Milestone ID | Target | What it proves | Live-MCP verification signal |
-|---|---|---|---|
-| `red-science-automated` | Continuous belt/inserter → assembler → `lab` red science (**Phase-0 graduation gate**) | Spatial layout, belt/inserter orientation, power distribution, closed-loop feed without hand-carry | Player-force powered assembler (configured, not `no_recipe`/`no_power`) + belt + inserter + `lab` + live pack/research proof (`lab` `status == "working"`, `automation-science-pack` in assembler `output` / lab `input`, or `research_progress > 0`) |
-| `logistic-science-automated` | Automated green science (`inserter` + `transport-belt` sub-lines → `logistic-science-pack`) | Multi-stage sub-factories and two-pack lab logistics (generalization beyond red science) | Configured assembler + belt (presence-only) + inserter + **same** bound lab-family entity (`lab`/`biolab`, position/unit_number joined) powered across a 2-sample ≥60 s window AND target pack in that lab's `input` inventory AND `get_production_stats{name=pack, window="1m"}` `consumed_per_sec > 0` AND current research requires the pack — verifier `critic/verify_milestone.py` executes the gate (#687; exact recipe assert once #136 exposes `recipe` on `observe`). ⚠ **Gate weakness (#818):** belt is presence-only and the flow check is consumption-based — a lab hand-fed packs passes identically. Any milestone-run claiming this gate before the supply-source hardening should be read with that caveat; the square-1 quest DAG (#813/#814) is the planned replacement and must require `produced_total` pack flow (assembler actually making the pack), not just consumption |
-| `steel-smelting-online` | Auto-fueled boilers + dedicated iron-plate → `steel-plate` furnace chain | Scaling power and smelting without starving earlier production lines | Active player-force `boiler` + inserter + active furnace + `steel-plate` in furnace `output` (`observe` / `get_entity_inventory`) |
-
-### Tier 3 — Mid-game Nauvis (fluids, defense, bots) *(shipped in #462)*
-
-| Milestone ID | Target | What it proves | Dependencies / MCP notes |
-|---|---|---|---|
-| `chemical-science-automated` | `pumpjack` → `oil-refinery` → `chemical-plant` (`plastic-bar`, `sulfur`) + `advanced-circuit` + `engine-unit` → `chemical-science-pack` | Non-mixing fluid pipe topology, long-range scouting (`find_nearest`), multi-ingredient factories | Uses existing `observe` fluidboxes; fluid temperature (#381) and machine status (#136) improve diagnostics |
-| `defense-automated` | Perimeter walls + turrets with automated ammo feed or power coverage | Surviving active biters with automated defenses first ([`architecture.md`](architecture.md#control-style)) | Live combat tuning stays in ([#97](https://github.com/s1rlon/factogent/issues/97)) |
-| `robotics-online` | Powered `roboport` + `construction-robot` (world/machine/chest, not hand) + basic mall | Late-game construction model (bots + blueprints from armor) | Blueprint placement mechanics stay in ([#96](https://github.com/s1rlon/factogent/issues/96)) |
-
-### Tier 4 — Nauvis exit (current phase horizon) *(predicates shipped in #464)*
-
-| Milestone ID | Target | What it proves | Dependencies / MCP notes |
-|---|---|---|---|
-| `rocket-silo-active` | Powered `rocket-silo` fed with `processing-unit`, `low-density-structure`, and `rocket-fuel` | Deep late-Nauvis supply chain integration | Uses existing `place` / `insert` / `observe` / `get_entity_inventory` (see `skill-library/rocket-silo-and-launch`) |
-| `space-science-online` | First rocket launch + working space platform producing `space-science-pack` | Orbital logistics and platform construction | Predicate reads existing live MCP (`get_state.surface_count`, `observe`, `get_entity_inventory`, `get_research`); write MCP verbs for rocket/starter-pack launch, cargo-landing-pad requests, and remote platform build stay future MCP slices |
-
-### Tier 4b — Late-Nauvis science (required before Aquilo)
-
-| Milestone ID | Target | What it proves | Dependencies / MCP notes |
-|---|---|---|---|
-| `production-science-automated` | Automated purple science (`electric-furnace` + `productivity-module` + `rail` → `production-science-pack`) | High-throughput late-Nauvis manufacturing & module/rail sub-lines | Verifiable with existing live MCP (`observe`, `get_entity_inventory`, `get_research`); exact recipe assert once [#505](https://github.com/s1rlon/factogent/issues/505) exposes `recipe` |
-| `utility-science-automated` | Automated yellow science (`processing-unit` + `flying-robot-frame` + `low-density-structure` → `utility-science-pack`) | High-tech Nauvis supply chains needed for logistic network & `planet-discovery-aquilo` | Verifiable with existing live MCP (`observe`, `get_entity_inventory`, `get_research`); exact recipe assert once [#505](https://github.com/s1rlon/factogent/issues/505) exposes `recipe` |
-
-### Tier 5 — Post-Nauvis planets & Space Age endgame (north star)
-
-Each post-Nauvis planet follows a three-gate progression: **Planet Crafter → Planet End Resource → Planet Science Pack** (all gated on multi-surface topology [#193](https://github.com/s1rlon/factogent/issues/193) and interplanetary platform transport MCP; Aquilo also needs tile/ice-platform placement MCP).
-
-| Planet / Stage | 1. Planet Crafter | 2. Planet End Resource | 3. Planet Science Pack / Endgame |
-|---|---|---|---|
-| **5a — Vulcanus** | `vulcanus-foundry-online` (`foundry` + lava `offshore-pump`) | `vulcanus-tungsten-online` (`big-mining-drill` → `tungsten-plate` or `tungsten-carbide`) | `metallurgic-science-automated` (`metallurgic-science-pack`) |
-| **5b — Fulgora** | `fulgora-em-plant-online` (`electromagnetic-plant` + `recycler` + lightning attractor) | `fulgora-superconductor-online` (`superconductor` or `supercapacitor` in machine/chest output; `holmium-plate` diagnostic-only) | `electromagnetic-science-automated` (`electromagnetic-science-pack`) |
-| **5c — Gleba** | `gleba-biochamber-online` (nutrient-fueled `biochamber` + `agricultural-tower`) | `gleba-carbon-fiber-online` (`carbon-fiber` in machine/chest output; `bioflux` diagnostic-only) | `agricultural-science-automated` (`agricultural-science-pack`) |
-| **5d — Aquilo** | `aquilo-cryogenic-plant-online` (thawed `cryogenic-plant` + heat source + `heat-pipe`) | `aquilo-quantum-processor-online` (`quantum-processor` in machine/chest output; `lithium-plate` diagnostic-only — proves 4-planet logistics) | `cryogenic-science-automated` (`cryogenic-science-pack`) |
-| **5e — Endgame** | `fusion-power-online` (`fusion-reactor` + `fusion-generator`) | *(optional post-edge: promethium)* | `victory` (Solar System Edge — live game-state win, never achievements) |
-
-## Delivery slice breakdown
-
-To keep every feature PR small and reviewable (under 2000 lines net, CI-enforced; [`workflow.md`](workflow.md)), extend `goal-stack/` + `critic/` in small slices rather than one megapr. **Live `active-plan` / delivery order stay on GitHub Issues** (e.g. `gh issue list --label active-plan`) — do not hard-code which slice is active here.
-
-| Slice | Milestones | Tracking |
+| Quest | Prereqs | Checks |
 |---|---|---|
-| **Slice 1** | `steam-power-online`, `assembler-producing`, `red-science-automated` | [#459](https://github.com/s1rlon/factogent/issues/459) · [`plans/459-post-assembler-milestones.md`](plans/459-post-assembler-milestones.md) |
-| **Slice 2** | `logistic-science-automated`, `steel-smelting-online` | [#461](https://github.com/s1rlon/factogent/issues/461) · [`plans/461-green-science-and-steel.md`](plans/461-green-science-and-steel.md) |
-| **Slice 3** | `chemical-science-automated`, `defense-automated` (#97), `robotics-online` (#96) | [#462](https://github.com/s1rlon/factogent/issues/462) · [`plans/462-midgame-nauvis-milestones.md`](plans/462-midgame-nauvis-milestones.md) |
-| **Slice 4** | `rocket-silo-active`, `space-science-online` | [#464](https://github.com/s1rlon/factogent/issues/464) · [`plans/464-nauvis-exit-milestones.md`](plans/464-nauvis-exit-milestones.md) |
-| **Slice 4b (Late-Nauvis)** | `production-science-automated`, `utility-science-automated` | [#514](https://github.com/s1rlon/factogent/issues/514) · [`plans/514-production-and-utility-science.md`](plans/514-production-and-utility-science.md) |
-| **Slice 5a (Vulcanus)** | `vulcanus-foundry-online`, `vulcanus-tungsten-online`, `metallurgic-science-automated` | [#509](https://github.com/s1rlon/factogent/issues/509) · [`plans/509-vulcanus-milestones.md`](plans/509-vulcanus-milestones.md) |
-| **Slice 5b (Fulgora)** | `fulgora-em-plant-online`, `fulgora-superconductor-online`, `electromagnetic-science-automated` | [#510](https://github.com/s1rlon/factogent/issues/510) · [`plans/510-fulgora-milestones.md`](plans/510-fulgora-milestones.md) |
-| **Slice 5c (Gleba)** | `gleba-biochamber-online`, `gleba-carbon-fiber-online`, `agricultural-science-automated` | [#511](https://github.com/s1rlon/factogent/issues/511) · [`plans/511-gleba-milestones.md`](plans/511-gleba-milestones.md) |
-| **Slice 5d (Aquilo)** | `aquilo-cryogenic-plant-online`, `aquilo-quantum-processor-online`, `cryogenic-science-automated` | [#512](https://github.com/s1rlon/factogent/issues/512) · [`plans/512-aquilo-milestones.md`](plans/512-aquilo-milestones.md) |
-| **Slice 5e (Endgame)** | `fusion-power-online`, `victory` | [#463](https://github.com/s1rlon/factogent/issues/463) · [`plans/463-space-age-endgame-milestones.md`](plans/463-space-age-endgame-milestones.md) |
+| `steam-power` | `smelt-iron`, `smelt-copper`, `mine-coal` | placed offshore-pump + boiler + steam-engine + any electric pole |
+| `red-science-start` | `steam-power`, `smelt-iron`, `smelt-copper` | produced + consumed automation-science-pack ≥10 each (#818) |
+| `electric-mining` | `red-science-start` | placed ≥4 electric/big mining drills |
+| `iron-smelt-line` | `red-science-start` | produced iron-plate ≥0.5/s + ≥100; placed ≥4 furnaces |
+| `copper-smelt-line` | `red-science-start` | produced copper-plate ≥0.5/s + ≥100; placed ≥4 furnaces |
+| `first-assemblers` | `red-science-start` | placed ≥2 assembling machines |
+
+### Tier 2 — scaled science
+
+| Quest | Prereqs | Checks |
+|---|---|---|
+| `red-science-scaled` | `electric-mining`, `iron-smelt-line`, `copper-smelt-line`, `first-assemblers` | produced + consumed red packs ≥0.25/s + ≥100 each; placed ≥2 labs |
+| `green-circuits` | `iron-smelt-line`, `copper-smelt-line`, `first-assemblers` | produced electronic-circuit ≥0.5/s + ≥150 |
+| `steel-smelting` | `iron-smelt-line` | produced steel-plate ≥20 |
+| `defense` *(opt)* | `red-science-scaled` | placed ≥10 walls/gates + ≥4 turrets |
+| `green-science-scaled` | `red-science-scaled`, `green-circuits` | produced + consumed logistic packs ≥0.25/s + ≥120 each |
+
+### Tier 3 — mid-game
+
+| Quest | Prereqs | Checks |
+|---|---|---|
+| `scale-mining` | `green-science-scaled` | placed ≥10 electric drills |
+| `scale-iron` | `green-science-scaled` | produced iron-plate ≥2.0/s + ≥800 |
+| `scale-copper` | `green-science-scaled` | produced copper-plate ≥1.5/s + ≥600 |
+| `power-expansion` | `green-science-scaled` | placed any of: (≥4 boilers AND ≥8 steam engines) / ≥20 solar panels / ≥1 nuclear reactor |
+| `oil-processing` | `green-science-scaled`, `steel-smelting` | placed pumpjack + oil-refinery + ≥2 chemical plants |
+| `red-circuits` | `oil-processing`, `scale-copper` | produced advanced-circuit ≥0.25/s + ≥100 |
+| `blue-science-scaled` | `red-circuits`, `power-expansion`, `scale-mining`, `scale-iron` | produced + consumed chemical packs ≥0.2/s + ≥120 each |
+
+### Tier 4 — late Nauvis & space science
+
+| Quest | Prereqs | Checks |
+|---|---|---|
+| `robotics` *(opt)* | `blue-science-scaled` | produced ≥10 construction robots; placed roboport |
+| `scale-iron-2` | `blue-science-scaled` | produced iron-plate ≥6.0/s + ≥4000 |
+| `scale-copper-2` | `blue-science-scaled` | produced copper-plate ≥4.0/s + ≥2500 |
+| `scale-steel` | `blue-science-scaled` | produced steel-plate ≥0.5/s + ≥300 |
+| `blue-circuits` | `scale-iron-2`, `scale-copper-2` | produced processing-unit ≥0.1/s + ≥50 |
+| `purple-science-scaled` | `scale-steel`, `scale-iron-2` | produced + consumed production packs ≥0.2/s + ≥120 each |
+| `yellow-science-scaled` | `blue-circuits` | produced + consumed utility packs ≥0.2/s + ≥120 each |
+| `rocket-silo` | `blue-circuits` | produced ≥10 rocket parts; placed rocket silo |
+| `space-science` | `rocket-silo` | produced + consumed space-science packs ≥0.1/s + ≥100 each |
+
+### Tier 5 — Space Age planets & endgame
+
+| Quest | Prereqs | Checks |
+|---|---|---|
+| `vulcanus-foundry` | `space-science` | placed foundry |
+| `vulcanus-tungsten` | `vulcanus-foundry` | produced any of tungsten-plate / tungsten-carbide ≥10 |
+| `metallurgic-science` | `vulcanus-tungsten` | produced + consumed metallurgic packs ≥0.1/s + ≥100 each |
+| `fulgora-em-plant` | `space-science` | placed electromagnetic plant + recycler |
+| `fulgora-superconductor` | `fulgora-em-plant` | produced any of superconductor / supercapacitor ≥10 |
+| `electromagnetic-science` | `fulgora-superconductor` | produced + consumed EM packs ≥0.1/s + ≥100 each |
+| `gleba-biochamber` | `space-science` | placed biochamber + agricultural tower |
+| `gleba-carbon-fiber` | `gleba-biochamber` | produced carbon fiber ≥10 |
+| `agricultural-science` | `gleba-carbon-fiber` | produced + consumed agricultural packs ≥0.1/s + ≥100 each |
+| `aquilo-cryo-plant` | `metallurgic-science`, `electromagnetic-science`, `agricultural-science`, `purple-science-scaled`, `yellow-science-scaled` | placed cryogenic plant + ≥10 heat pipes |
+| `aquilo-quantum` | `aquilo-cryo-plant` | produced quantum processor ≥10 |
+| `cryogenic-science` | `aquilo-quantum` | produced + consumed cryogenic packs ≥0.1/s + ≥100 each |
+| `fusion-power` | `cryogenic-science` | placed fusion reactor + fusion generator |
+| `victory` | `fusion-power` | victory (live game-state win, never achievements) |
+
+## Consumers
+
+- **`get_milestones` MCP tool** — player / QA / SI gate (above).
+- **`run-monitor/`** — one read-only `milestone_snapshot` RCON round-trip per poll, evaluated in-process by `evaluate_snapshot` (#814).
+- **Live tests** — `factorio-mcp/live_tests/test_live_core.py` covers the DAG read-only contract incl. #818.
+- **Skills** — `goal-stack` / `critic-check` (SI, slimmed to `get_milestones` in #814). The per-quest `skills[]` field exists on rows but is empty in this slice; SI composes how-skills from quest semantics.
 
 ## Related docs
 
 - Stable delivery phases: [`roadmap.md`](roadmap.md)
 - Player harness & Space Age north star: [`architecture.md`](architecture.md)
-- Current shipped curriculum & predicates: [`goal-stack/README.md`](../goal-stack/README.md), [`critic/README.md`](../critic/README.md)
-- Durable *why* (staged for PM backport): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md)
+- Durable *why* (staged for PM backport): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md), [`staging-retire-goal-stack-critic.md`](staging-retire-goal-stack-critic.md)
+- Historical ladder slices: `docs/plans/459-*`, `461-*`, `462-*`, `464-*`, `509-*`…`512-*` (retired IDs; kept unedited as history)
