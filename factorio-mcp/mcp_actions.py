@@ -8,7 +8,7 @@ import socket
 from pathlib import Path
 from typing import Any
 
-import milestones
+import mcp_milestones
 
 from mcp_constants import (
     ACTION_TOOLS,
@@ -418,7 +418,7 @@ def _milestone_row(
         "id": ms.id, "title": ms.title, "summary": ms.summary,
         "tier": ms.tier, "optional": ms.optional, "status": status,
         "prerequisites": list(ms.prerequisites),
-        "unlocks": milestones.unlocks_of(ms.id),
+        "unlocks": mcp_milestones.unlocks_of(ms.id),
         "skills": list(ms.skills),
     }
     if include_diag and status != "done":
@@ -461,7 +461,7 @@ def call_milestones_tool(arguments: dict[str, Any]) -> dict[str, Any]:
 
     maybe_announce("get_milestones")
     args_json = json.dumps(
-        milestones.snapshot_request_args(), separators=(",", ":")
+        mcp_milestones.snapshot_request_args(), separators=(",", ":")
     )
     err = validate_args_json(args_json)
     if err:
@@ -478,10 +478,10 @@ def call_milestones_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     # Lua table_to_json encodes empty arrays as {}; normalize surfaces.
     _normalize_empty_list_field(obj, "surfaces")
 
-    completed, missing_by_id, progress_by_id = milestones.evaluate_snapshot(obj)
-    available = milestones.available_milestones(completed)
-    recommended = milestones.recommended_milestone(available, progress_by_id)
-    total = len(milestones.MILESTONES)
+    completed, missing_by_id, progress_by_id = mcp_milestones.evaluate_snapshot(obj)
+    available = mcp_milestones.available_milestones(completed)
+    recommended = mcp_milestones.recommended_milestone(available, progress_by_id)
+    total = len(mcp_milestones.MILESTONES)
     done_count = len(completed)
     summary = {
         "done": done_count,
@@ -497,24 +497,24 @@ def call_milestones_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     }
 
     if mid is not None:
-        ms = milestones.MILESTONE_BY_ID.get(mid)
+        ms = mcp_milestones.MILESTONE_BY_ID.get(mid)
         if ms is None:
             return tool_result("unknown milestone", is_error=True)
-        status = milestones.status_of(mid, completed)
+        status = mcp_milestones.status_of(mid, completed)
         payload["milestones"] = [_milestone_row(
             ms, status, progress_by_id.get(mid, 0.0),
             missing_by_id.get(mid, []), include_diag=status != "done")]
         return tool_result(json.dumps(payload, separators=(",", ":")))
 
     if mpath is not None:
-        if mpath not in milestones.MILESTONE_BY_ID:
+        if mpath not in mcp_milestones.MILESTONE_BY_ID:
             return tool_result("unknown milestone", is_error=True)
-        chain = milestones.path_to(mpath, completed)
+        chain = mcp_milestones.path_to(mpath, completed)
         rows = []
         for qid in chain:
-            status = milestones.status_of(qid, completed)
+            status = mcp_milestones.status_of(qid, completed)
             rows.append(_milestone_row(
-                milestones.MILESTONE_BY_ID[qid], status,
+                mcp_milestones.MILESTONE_BY_ID[qid], status,
                 progress_by_id.get(qid, 0.0), missing_by_id.get(qid, []),
                 include_diag=status != "done"))
         payload["path_to"] = mpath
@@ -525,8 +525,8 @@ def call_milestones_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     # Browse mode (filter defaults to available when unset).
     want = mfilter if mfilter is not None else "available"
     rows = []
-    for ms in milestones.MILESTONES:
-        status = milestones.status_of(ms.id, completed)
+    for ms in mcp_milestones.MILESTONES:
+        status = mcp_milestones.status_of(ms.id, completed)
         if want != "all" and status != want:
             continue
         if not include_optional and ms.optional:

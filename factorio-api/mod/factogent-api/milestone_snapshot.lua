@@ -1,6 +1,6 @@
 -- Read-only milestone snapshot for the Python quest DAG evaluator (#813).
 -- Never spawns the agent character. No quest names hardcoded: the MCP side
--- derives {items, entities, surfaces} from factorio-mcp/milestones.py
+-- derives {items, entities, surfaces} from factorio-mcp/mcp_milestones.py
 -- (snapshot_request_args) so this helper stays in sync with the DAG.
 --
 -- Engine facts reused from production_stats.lua (#717/#721/#722 probes):
@@ -12,6 +12,9 @@
 --   back to plain string flow ids.
 -- - Ghost exclusion (#813 live-verified): ghosts carry name "entity-ghost",
 --   so count_entities_filtered{name=<entity>} never counts ghosts.
+-- - count_entities_filtered RAISES on unknown prototype names; the placed
+--   loop guards with prototypes.entity[...] (base-only saves lack Space Age
+--   prototypes; mirrors aggregate_item's prototypes.item guard).
 -- - game.finished is read under pcall (never achievements).
 
 local util = require("util")
@@ -219,11 +222,20 @@ function milestone_snapshot.get(args)
     if surface then
       local counts = {}
       for _, entity_name in ipairs(entities) do
-        local n = surface.count_entities_filtered({
-          force = force,
-          name = entity_name,
-        })
-        counts[entity_name] = n or 0
+        -- prototypes.entity guard: count_entities_filtered RAISES on unknown
+        -- names, and base-only saves lack Space Age prototypes (big-mining-
+        -- drill, foundry, biolab, ...). Mirror the aggregate_item
+        -- prototypes.item guard so one missing prototype never fails the
+        -- whole snapshot (#813 consultant review).
+        if prototypes.entity[entity_name] then
+          local n = surface.count_entities_filtered({
+            force = force,
+            name = entity_name,
+          })
+          counts[entity_name] = n or 0
+        else
+          counts[entity_name] = 0
+        end
       end
       placed[surface_name] = counts
     end

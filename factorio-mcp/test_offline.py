@@ -4981,10 +4981,10 @@ class TestMilestoneQuestDag(unittest.TestCase):
     """#813: square-1 quest DAG + #818 AND-semantics pinning + tool routing."""
 
     def setUp(self) -> None:
-        load_server()  # puts factorio-mcp on sys.path (mcp_actions, milestones)
-        import milestones
+        load_server()  # puts factorio-mcp on sys.path (mcp_actions, mcp_milestones)
+        import mcp_milestones
 
-        self.ms = milestones
+        self.ms = mcp_milestones
 
     def _snap(self, **overrides):
         snap = {
@@ -5267,7 +5267,7 @@ class TestMilestoneQuestDag(unittest.TestCase):
             self.assertEqual(len(captured), 1)
             fn, args_json = captured[0]
             self.assertEqual(fn, "milestone_snapshot")
-            import milestones as ms_mod
+            import mcp_milestones as ms_mod
 
             self.assertEqual(
                 json.loads(args_json), ms_mod.snapshot_request_args()
@@ -5333,6 +5333,20 @@ class TestMilestoneQuestDag(unittest.TestCase):
         # "entity-ghost" — live-verified in #813).
         self.assertIn('util.resolve_force("player")', lua)
         self.assertIn("count_entities_filtered", lua)
+        # Consultant review #853 (finding 2): the placed loop must guard
+        # unknown prototype names — base-only saves lack Space Age
+        # prototypes and count_entities_filtered RAISES on unknown names,
+        # which would fail the whole snapshot via control.lua's pcall.
+        guard = re.search(
+            r"if prototypes\.entity\[entity_name\] then(.+?)else\s+"
+            r"counts\[entity_name\] = 0\s+end",
+            lua,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(
+            guard, "placed loop needs a prototypes.entity guard + zero fallback"
+        )
+        self.assertIn("count_entities_filtered", guard.group(1))
         # game.finished under pcall (never achievements).
         self.assertIn("pcall", lua)
         self.assertIn("game.finished", lua)
