@@ -101,6 +101,15 @@ ASSEMBLER_NAMES = (
 )
 LAB_NAMES = ("lab", "biolab")
 TURRET_NAMES = ("gun-turret", "laser-turret", "flamethrower-turret")
+CHEST_NAMES = ("wooden-chest", "iron-chest", "steel-chest")
+INSERTER_NAMES = (
+    "burner-inserter",
+    "inserter",
+    "long-handed-inserter",
+    "fast-inserter",
+    "bulk-inserter",
+    "stack-inserter",
+)
 
 
 def _prod(item: str, rate: float = 0.0, total: int = 0) -> RateOrTotal:
@@ -163,23 +172,35 @@ MILESTONES: tuple[Milestone, ...] = (
         prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(ELECTRIC_DRILL_NAMES, 4, "electric drills"),))),
-    Milestone(id="iron-smelt-line", title="Iron smelting line", tier=1,
-        summary="Place 4+ furnaces; produce iron plate 0.5/s or 100 total.",
-        prerequisites=("red-science-start",), skills=(),
-        check=MilestoneCheck(
-            placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
-            produced_all=(_prod("iron-plate", 0.5, 100),))),
-    Milestone(id="copper-smelt-line", title="Copper smelting line", tier=1,
-        summary="Place 4+ furnaces; produce copper plate 0.5/s or 100 total.",
-        prerequisites=("red-science-start",), skills=(),
-        check=MilestoneCheck(
-            placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
-            produced_all=(_prod("copper-plate", 0.5, 100),))),
     Milestone(id="first-assemblers", title="First assemblers", tier=1,
         summary="Place at least 2 assembling machines.",
         prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
             placed_all=(_placed(ASSEMBLER_NAMES, 2, "assemblers"),))),
+    Milestone(id="belt-mall", title="Belt mini-mall", tier=1,
+        summary="Build a box-fed belt island (input chest -> gear assembler + "
+        "belt assembler -> output chest) and produce 50+ transport belts "
+        "for furnace stacks.",
+        prerequisites=("first-assemblers",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(
+                _placed(ASSEMBLER_NAMES, 2, "assemblers"),
+                _placed(CHEST_NAMES, 2, "chests"),
+                _placed(INSERTER_NAMES, 3, "inserters"),
+            ),
+            produced_all=(_prod("transport-belt", total=50),))),
+    Milestone(id="iron-smelt-line", title="Iron smelting line", tier=1,
+        summary="Place 4+ furnaces; produce iron plate 0.5/s or 100 total.",
+        prerequisites=("electric-mining", "belt-mall"), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
+            produced_all=(_prod("iron-plate", 0.5, 100),))),
+    Milestone(id="copper-smelt-line", title="Copper smelting line", tier=1,
+        summary="Place 4+ furnaces; produce copper plate 0.5/s or 100 total.",
+        prerequisites=("electric-mining", "belt-mall"), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
+            produced_all=(_prod("copper-plate", 0.5, 100),))),
     # --- Tier 2: scaled red science + circuits + steel + defense ---
     Milestone(id="red-science-scaled", title="Scaled red science", tier=2,
         summary="Place 2+ labs; produce AND consume automation packs 0.25/s "
