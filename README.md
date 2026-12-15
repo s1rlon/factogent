@@ -13,7 +13,7 @@ Start with [`AGENTS.md`](AGENTS.md) (rules) and [`docs/overview.md`](docs/overvi
 | [`player/`](player/) | Top-level, human-launched completion-play harness (`instructions.md` + OpenCode config). No code. Local private RCON only. |
 | [`factorio-mcp/`](factorio-mcp/) | The MCP server: read (ping/state/observe/observe_map/find_nearest/place_preview/get_item/get_research/get_production_stats…) and write (place/move/mine/craft/insert/take/rotate/flip/set_recipe…) tools over RCON. |
 | [`factorio-api/`](factorio-api/) | The `factogent-api` mod (game-side bridge), minimal RCON client, server scripts, and LAN Docker Compose stack. |
-| [`qa/`](qa/) | Coordinator-dispatched Factorio playtest workspace: `per-feature` verify-and-break, or `milestone-run` honest play toward a named gate. |
+| [`qa/`](qa/) | Coordinator-dispatched Factorio playtest workspace: `per-feature` verify-and-break (local or Cloud), or LAN-only coordinator-led `milestone-run` (one available milestone per fresh QA dispatch via `get_milestones`). |
 | [`run-monitor/`](run-monitor/) | Human dashboard: world state, timings, and live MCP-call feed for watching a run. |
 | [`world-state/`](world-state/) | Typed models + parsers for MCP read payloads. |
 | [`factorio-mcp/mcp_milestones.py`](factorio-mcp/mcp_milestones.py) | The square-1 quest DAG (48 quests, `spawn`→`victory`) behind SI ("what's next" / "did that work"), verified via the read-only `get_milestones` MCP tool (#813/#814 — the old `goal-stack/` + `critic/` dirs are retired). |

@@ -17,3 +17,7 @@
 
 - Handing a single QA worker a distant macro goal (like `rocket-silo`) caused long sessions where the worker got distracted, compacted/lost context, and dropped mid-run friction and feedback.
 - With the square-1 bite-sized quest DAG (`#813`/`#814`) exposed via `get_milestones`, scoping each QA dispatch to **one** available milestone keeps every worker's context fresh, guarantees friction/learnings are captured after every step, and lets the coordinator track overall macro progress cleanly.
+
+## Compatibility with prior decisions
+
+- **`decisions/qa-milestone-run-automation-steering.md` (#690) remains in force:** automation steering, the "**Beat the clock**" wall-time benchmark (now tracked per-milestone and end-to-end on the coordinator-maintained `milestone-runs/` page), and **coordinator budget exhausted** as a valid stop condition are all preserved — not superseded.
