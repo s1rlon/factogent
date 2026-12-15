@@ -125,7 +125,10 @@ class TestSmokeBurnerPlatesOffline(unittest.TestCase):
     def test_sequence_place_fuel_load_take_plates(self) -> None:
         iron_res = {"name": "iron-ore", "position": {"x": 10.0, "y": 2.0}, "amount": 80}
         starters = _main(**{"burner-mining-drill": 1, "stone-furnace": 1, "wood": 2, "iron-ore": 5})
-        after_place = _main(**{"wood": 1, "iron-ore": 5})
+        # #837: check-2 fuel needs FUEL_TARGET(2) in main after the drill
+        # insert, else ensure_fuel heals (chop trees) — scripted here as the
+        # sufficient path; the heal path has its own test below.
+        after_place = _main(**{"wood": 2, "iron-ore": 5})
         session = FakeSession(
             [
                 _pong(),
@@ -210,6 +213,146 @@ class TestSmokeBurnerPlatesOffline(unittest.TestCase):
         code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
         self.assertEqual(code, smoke.EXIT_PLACE_REFUSED)
         self.assertEqual(summary["step"], "drill")
+
+
+def _tree_observe(
+    trees: list[tuple[str, float, float]], x: float = 0.0, y: float = 0.0
+) -> dict[str, Any]:
+    """Observe envelope with ``type=tree`` entity rows (chop-tree skill)."""
+    ents = [
+        {"name": name, "position": {"x": px, "y": py}, "type": "tree"}
+        for name, px, py in trees
+    ]
+    return _ok(
+        {
+            "ok": True,
+            "center": {"x": x, "y": y},
+            "radius": iron.OBSERVE_RADIUS,
+            "matched": len(ents),
+            "offset": 0,
+            "returned": len(ents),
+            "has_more": False,
+            "entities": ents,
+            "resource_matched": 0,
+            "resource_offset": 0,
+            "resource_returned": 0,
+            "resource_has_more": False,
+            "resources": [],
+        }
+    )
+
+
+def _state_agent(
+    x: float, y: float, inventory_rows: list[dict[str, Any]], *, mining: bool = False
+) -> dict[str, Any]:
+    return {
+        "tick": 12,
+        "agent": {
+            "position": {"x": x, "y": y},
+            "mining": mining,
+            "moving": False,
+            "inventory": inventory_rows,
+        },
+    }
+
+
+class TestFuelSelfHealOffline(unittest.TestCase):
+    """#837: the burner smoke sources its own solid fuel (chop trees)."""
+
+    def test_sufficient_fuel_costs_no_chop(self) -> None:
+        starters = _main(**{"burner-mining-drill": 1, "stone-furnace": 1, "wood": 2})
+        session = FakeSession([_ok(starters)])
+        fuel, chopped = smoke.ensure_fuel(session, sleep_fn=lambda _s: None)
+        self.assertEqual((fuel, chopped), ("wood", 0))
+        self.assertEqual([c[0] for c in session.calls], ["get_inventory"])
+
+    def test_missing_fuel_chops_one_tree(self) -> None:
+        starters = _main(**{"burner-mining-drill": 1, "stone-furnace": 1})
+        tree = ("tree-05", 6.0, 4.0)
+        script: list[dict[str, Any]] = [
+            _ok(starters),
+            _ok(_agent(0.0, 0.0)),
+            _tree_observe([tree]),
+            *[_tree_observe([]) for _ in range(len(iron.OBSERVE_CENTERS) - 1)],
+            _ok({"ok": True, "status": "mining"}),
+            _ok(_state_agent(5.0, 3.5, [{"name": "wood", "count": 3}])),
+            _ok(_main(**{"wood": 3})),
+        ]
+        session = FakeSession(script)
+        fuel, chopped = smoke.ensure_fuel(session, sleep_fn=lambda _s: None)
+        self.assertEqual((fuel, chopped), ("wood", 1))
+        mine = next(c[1] for c in session.calls if c[0] == "mine")
+        self.assertEqual(mine["name"], "tree-05")
+        # chop-tree skill: omit duration (the 10s default is the tree-safe
+        # one-call gate); stand clear of the trunk via the move shim.
+        self.assertNotIn("duration", mine)
+        self.assertIn("move", mine)
+        obs = [c[1] for c in session.calls if c[0] == "observe"]
+        self.assertTrue(all(o.get("type") == "tree" for o in obs))
+        self.assertEqual(session.script, [])
+
+    def test_no_tree_keeps_missing_fuel(self) -> None:
+        starters = _main(**{"burner-mining-drill": 1, "stone-furnace": 1})
+        script: list[dict[str, Any]] = [
+            _ok(starters),
+            _ok(_agent(0.0, 0.0)),
+            *[_tree_observe([]) for _ in iron.OBSERVE_CENTERS],
+        ]
+        session = FakeSession(script)
+        fuel, chopped = smoke.ensure_fuel(session, sleep_fn=lambda _s: None)
+        self.assertEqual((fuel, chopped), (None, 0))
+        self.assertFalse(any(c[0] == "mine" for c in session.calls))
+
+    def test_run_vertical_heals_fuel_then_plates(self) -> None:
+        """Full vertical with an empty fuel inventory: check-1 heals by
+        chopping one tree, then the iron phase proceeds unchanged."""
+        iron_res = {"name": "iron-ore", "position": {"x": 10.0, "y": 2.0}, "amount": 80}
+        starters = _main(**{"burner-mining-drill": 1, "stone-furnace": 1})
+        tree = ("tree-05", 6.0, 4.0)
+        script: list[dict[str, Any]] = [
+            _pong(),
+            _ok(starters),
+            _ok(_agent(0.0, 0.0)),
+            _tree_observe([tree]),
+            *[_tree_observe([]) for _ in range(len(iron.OBSERVE_CENTERS) - 1)],
+            _ok({"ok": True, "status": "mining"}),
+            _ok(_state_agent(5.0, 3.5, [{"name": "wood", "count": 3}])),
+            _ok(_main(**{"wood": 3})),
+            _observe(0, 0, [iron_res]),
+            _ok(_agent(0.0, 0.0)),
+            _ok({"ok": True, "status": "mining"}),
+            _ok(_state_agent(9.0, 2.0, [{"name": "iron-ore", "count": 5}])),
+            _ok(_main(**{"wood": 3, "iron-ore": 5})),
+            _ok(_agent(0.0, 0.0)),
+            *_move_pair(8.0, 2.0),
+            _ok({"ok": True, "name": "burner-mining-drill", "position": {"x": 10.0, "y": 2.0}}),
+            _ok({"ok": True, "inventory": "fuel", "item": "wood", "count": 1}),
+            _ok(_entity("burner-mining-drill", 10.0, 2.0, fuel=[{"name": "wood", "count": 1}])),
+            *_move_pair(15.0, 2.0),
+            _ok({"ok": True, "name": "stone-furnace", "position": {"x": 13.0, "y": 2.0}}),
+            _ok(_main(**{"wood": 2, "iron-ore": 5})),
+            *_move_pair(13.0, 2.0),
+            _ok({"ok": True, "inventory": "fuel", "item": "wood", "count": 1}),
+            _ok({"ok": True, "inventory": "input", "item": "iron-ore", "count": 5}),
+            _ok(
+                _entity(
+                    "stone-furnace",
+                    13.0,
+                    2.0,
+                    fuel=[{"name": "wood", "count": 1}],
+                    input_items=[{"name": "iron-ore", "count": 4}],
+                    output=[{"name": "iron-plate", "count": 1}],
+                )
+            ),
+            _ok({"ok": True, "inventory": "output", "item": "iron-plate", "count": 1}),
+            _ok(_main(**{"iron-plate": 1})),
+        ]
+        session = FakeSession(script)
+        code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
+        self.assertEqual(code, smoke.EXIT_OK, summary)
+        self.assertEqual(summary.get("fuel_chopped"), 1)
+        self.assertGreaterEqual(summary.get("plates", 0), 1)
+        self.assertEqual(session.script, [])
 
 
 def _recover_placed(session: Any, summary: dict[str, Any]) -> None:

@@ -19,10 +19,24 @@ from mcp_actions import ping_ok  # noqa: E402
 from mcp_test_support import McpSession  # noqa: E402
 import smoke_mine_iron as iron  # noqa: E402
 
+# world-state lands on sys.path via smoke_mine_iron's import; collect_observe
+# pages the observe envelope in-process (same helper iron.find_resource uses).
+from collect import collect_observe  # noqa: E402
+
 DRILL, FURNACE, IRON, PLATE = "burner-mining-drill", "stone-furnace", "iron-ore", "iron-plate"
-FUEL_PREF = ("coal", "wood")
+WOOD, COAL = "wood", "coal"
+FUEL_PREF = (COAL, WOOD)
 FURNACE_OFFSETS = ((3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0), (4.0, 2.0))
 POLL_S, POLL_MAX, MOVE_MAX, MINE_FALLBACK = 0.5, 90, 40, 12.0
+# #837 fuel self-heal: the smoke sources its own solid fuel from the world
+# (chop trees → wood) instead of leaning on baseline grants (#338 keeps the
+# QA baseline honest). FUEL_TARGET mirrors #792's wood_target=2 — the smoke
+# picks fuel twice from main (drill + furnace). TREE_STAND_CLEAR keeps the
+# character off the trunk collision (≥1 from centre, well inside the ~2.7
+# resource reach) per the chop-tree skill. CHOP_MAX_TREES bounds one heal.
+FUEL_TARGET = 2
+TREE_STAND_CLEAR = 1.5
+CHOP_MAX_TREES = 4
 # Stand-clear offsets (#309/#311 family): a character standing on a place
 # footprint makes MCP `place` return `cannot place: character on footprint`.
 # The drill is 3×3 (half-extent 1.5) and the stone furnace 2×2 (half-extent
@@ -146,6 +160,123 @@ def ensure_ore(session: Any, items: list[dict[str, Any]], drill: tuple[float, fl
     return inventory(session)
 
 
+def find_tree(
+    session: Any, origin: tuple[float, float], *, skip: set
+) -> Any | None:
+    """Nearest living tree to ``origin`` over the spawn observe grid (#837).
+
+    chop-tree skill: ``type=tree`` (there is no entity named ``tree``);
+    ``*-stump`` corpses and already-tried trees are skipped. Returns the
+    observe ``EntityRef`` (live prototype ``name`` + ``position``) or None.
+    """
+
+    def fetch_page(args: dict[str, Any]) -> dict[str, Any]:
+        result = tool_call(session, "observe", dict(args))
+        if result.get("isError"):
+            raise RuntimeError(tool_text(result) or "mcp failed")
+        return json.loads(tool_text(result))
+
+    best, best_d = None, math.inf
+    for cx, cy in iron.OBSERVE_CENTERS:
+        obs = collect_observe(
+            fetch_page,
+            x=cx,
+            y=cy,
+            radius=iron.OBSERVE_RADIUS,
+            type="tree",
+            limit=100,
+        )
+        for ent in obs.entities:
+            name = ent.name or ""
+            if name.endswith("-stump"):
+                continue
+            if (round(ent.position.x, 1), round(ent.position.y, 1)) in skip:
+                continue
+            d = math.hypot(ent.position.x - origin[0], ent.position.y - origin[1])
+            if d < best_d:
+                best, best_d = ent, d
+    return best
+
+
+def _poll_wood(session: Any, before: int, *, sleep_fn) -> bool:
+    """Poll get_state until wood gains or mining/moving settles (#837).
+
+    A depleted tree clears the mine job quietly (#474) — the wood delta in
+    ``get_inventory`` is the success SoT, not ``last_error``.
+    """
+    gained = before
+    for _ in range(POLL_MAX):
+        sleep_fn(POLL_S)
+        agent = ok_json(session, "get_state").get("agent") or {}
+        gained = item_count(agent.get("inventory"), WOOD)
+        if gained > before:
+            return True
+        if not agent.get("mining") and not agent.get("moving"):
+            return gained > before
+    return gained > before
+
+
+def ensure_fuel(
+    session: Any,
+    *,
+    sleep_fn,
+    need: int = FUEL_TARGET,
+    items: list[dict[str, Any]] | None = None,
+) -> tuple[str | None, int]:
+    """#837 fuel self-heal: top up solid fuel from the world (chop trees).
+
+    Same family as #792's baseline self-heal — the smoke sources its own
+    consumable instead of a starter grant — via the chop-tree skill:
+    ``type=tree`` observe, stand clear of the trunk, ``mine`` the live
+    prototype name (no explicit duration; the 10s gate is tree-safe), poll
+    the wood delta. Pass ``items`` when the caller already read the main
+    inventory (fuel-sufficient path costs no extra MCP calls). Returns
+    ``(fuel, chopped)``; ``fuel`` is None only when the world gave no solid
+    fuel, so callers keep their missing-items semantics and exit codes.
+    """
+    if items is None:
+        items = inventory(session)
+    fuel = pick_fuel(items)
+    have = item_count(items, COAL) + item_count(items, WOOD)
+    chopped = 0
+    if fuel is not None and have >= need:
+        return fuel, 0
+    pos = ((ok_json(session, "get_state").get("agent") or {}).get("position") or {})
+    origin = (float(pos.get("x") or 0.0), float(pos.get("y") or 0.0))
+    tried: set[tuple[float, float]] = set()
+    for _ in range(CHOP_MAX_TREES):
+        if fuel is not None and have >= need:
+            break
+        tree = find_tree(session, origin, skip=tried)
+        if tree is None:
+            break
+        tried.add((round(tree.position.x, 1), round(tree.position.y, 1)))
+        before = item_count(items, WOOD)
+        stand = stand_off(
+            (tree.position.x, tree.position.y),
+            (origin[0] - tree.position.x, origin[1] - tree.position.y),
+            TREE_STAND_CLEAR,
+        )
+        mine = tool_call(
+            session,
+            "mine",
+            {
+                "x": tree.position.x,
+                "y": tree.position.y,
+                "name": tree.name,
+                "move": stand,
+            },
+        )
+        if mine.get("isError"):
+            continue
+        _poll_wood(session, before, sleep_fn=sleep_fn)
+        items = inventory(session)
+        fuel = pick_fuel(items)
+        have = item_count(items, COAL) + item_count(items, WOOD)
+        chopped += 1
+    return fuel, chopped
+
+
 def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, Any]]:
     summary: dict[str, Any] = {"status": "started"}
     try:
@@ -154,12 +285,19 @@ def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, A
             return EXIT_MCP_FAILED, {**summary, "status": "mcp failed", "step": "ping"}
 
         items = inventory(session)
-        summary["main_before"] = {k: item_count(items, k) for k in (DRILL, FURNACE, IRON, PLATE, "coal", "wood")}
+        summary["main_before"] = {
+            k: item_count(items, k) for k in (DRILL, FURNACE, IRON, PLATE, COAL, WOOD)
+        }
         if item_count(items, DRILL) < 1 or item_count(items, FURNACE) < 1:
             return EXIT_MISSING_ITEMS, {**summary, "status": "missing items", "step": "starters"}
-        fuel = pick_fuel(items)
+        # #837: self-heal solid fuel from the world (chop trees) before the
+        # iron phase burns it; step/exit semantics are unchanged when the
+        # world gives no fuel.
+        fuel, chopped = ensure_fuel(session, sleep_fn=sleep_fn, items=items)
         if fuel is None:
             return EXIT_MISSING_ITEMS, {**summary, "status": "missing items", "step": "fuel"}
+        if chopped:
+            summary["fuel_chopped"] = chopped
 
         patch = iron.find_iron(session)
         if patch is None:
@@ -222,10 +360,13 @@ def run_vertical(session: Any, *, sleep_fn=time.sleep) -> tuple[int, dict[str, A
         fx, fy = furnace
         summary["furnace"] = {"x": fx, "y": fy}
 
-        items = inventory(session)
-        fuel = pick_fuel(items)
+        # #837: the drill may have burned the topped-up fuel while it mined;
+        # heal again so the furnace insert never blocks on an empty main.
+        fuel, chopped = ensure_fuel(session, sleep_fn=sleep_fn)
         if fuel is None:
             return EXIT_MISSING_ITEMS, {**summary, "status": "missing items", "step": "fuel"}
+        if chopped:
+            summary["fuel_chopped"] = summary.get("fuel_chopped", 0) + chopped
         move_to(session, fx, fy, sleep_fn=sleep_fn)
         try:
             do_insert(session, fx, fy, FURNACE, fuel, "fuel")
