@@ -27,6 +27,7 @@ local ore_patch_details = require("ore_patch_details")
 local place_preview = require("place_preview")
 local item = require("item")
 local production_stats = require("production_stats")
+local milestone_snapshot = require("milestone_snapshot")
 local tick = require("tick")
 
 local function register_interface()
@@ -256,6 +257,15 @@ local function register_interface()
       local ok, result = pcall(production_stats.get, args or {})
       if not ok then
         util.flog("get_production_stats pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    milestone_snapshot = function(args)
+      local ok, result = pcall(milestone_snapshot.get, args or {})
+      if not ok then
+        util.flog("milestone_snapshot pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

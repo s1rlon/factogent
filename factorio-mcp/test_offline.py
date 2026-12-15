@@ -69,6 +69,7 @@ class TestServer(unittest.TestCase):
                     "get_research",
                     "get_item",
                     "get_production_stats",
+                    "get_milestones",
                     "set_research",
                     "set_recipe",
                     "rotate",
@@ -111,6 +112,12 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["get_item"]["annotations"]["readOnlyHint"])
             self.assertTrue(
                 tool_map["get_production_stats"]["annotations"]["readOnlyHint"]
+            )
+            self.assertTrue(
+                tool_map["get_milestones"]["annotations"]["readOnlyHint"]
+            )
+            self.assertTrue(
+                tool_map["get_milestones"]["annotations"]["idempotentHint"]
             )
             inv_schema = tool_map["get_inventory"]["inputSchema"]
             self.assertEqual(inv_schema.get("properties"), {})
@@ -1756,7 +1763,8 @@ class TestServer(unittest.TestCase):
         self.assertIn("get_entity", staging)
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         self.assertIn("get_entity", readme)
-        self.assertIn("Twenty-nine", readme)
+        # Thirty tools since #813 added get_milestones (was Twenty-nine).
+        self.assertIn("Thirty", readme)
         player_md = (ROOT / "player" / "instructions.md").read_text(encoding="utf-8")
         self.assertIn("get_entity", player_md)
         qa_md = (ROOT / "qa" / "instructions.md").read_text(encoding="utf-8")
@@ -4969,6 +4977,401 @@ class TestServer(unittest.TestCase):
             self.assertIn("observe_map", text, rel)
 
 
+class TestMilestoneQuestDag(unittest.TestCase):
+    """#813: square-1 quest DAG + #818 AND-semantics pinning + tool routing."""
+
+    def setUp(self) -> None:
+        load_server()  # puts factorio-mcp on sys.path (mcp_actions, milestones)
+        import milestones
+
+        self.ms = milestones
+
+    def _snap(self, **overrides):
+        snap = {
+            "ok": True,
+            "tick": 42,
+            "agent_alive": True,
+            "surfaces": ["nauvis"],
+            "production": {"nauvis": {}, "all": {}},
+            "placed": {"nauvis": {}},
+            "victory": False,
+        }
+        snap.update(overrides)
+        return snap
+
+    def test_dag_invariants(self) -> None:
+        ms = self.ms
+        ms.validate_dag()  # unique ids, valid prereqs, Kahn acyclic
+        order = ms._topo_order()
+        self.assertEqual(len(order), len(ms.MILESTONES))
+        # #813 complaint fixes: steam-power before red-science-start;
+        # scale-up gates before the scaled science quests.
+        self.assertLess(order.index("steam-power"), order.index("red-science-start"))
+        self.assertIn("steam-power", ms.MILESTONE_BY_ID["red-science-start"].prerequisites)
+        for gate in ("scale-mining", "scale-iron"):
+            self.assertIn(gate, ms.MILESTONE_BY_ID["blue-science-scaled"].prerequisites)
+        for gate in ("scale-steel", "scale-iron-2"):
+            self.assertIn(gate, ms.MILESTONE_BY_ID["purple-science-scaled"].prerequisites)
+        # Parallel branches: four mining quests are spawn-only siblings;
+        # the three inner planets branch under space-science independently.
+        for qid in ("mine-iron", "mine-copper", "mine-coal", "mine-stone"):
+            self.assertEqual(ms.MILESTONE_BY_ID[qid].prerequisites, ("spawn",))
+        for qid in ("vulcanus-foundry", "fulgora-em-plant", "gleba-biochamber"):
+            self.assertEqual(ms.MILESTONE_BY_ID[qid].prerequisites, ("space-science",))
+        # Bite-sized: conjunct groups per quest stay within the plan's shape.
+        for m in ms.MILESTONES:
+            c = m.check
+            groups = sum(bool(g) for g in (
+                c.agent_alive, c.produced_all, c.produced_any, c.consumed_all,
+                c.placed_all, c.placed_any, c.victory))
+            self.assertLessEqual(groups, 3, f"{m.id}: {groups} conjunct groups")
+
+    def test_818_science_produced_and_consumed_pinning(self) -> None:
+        """#818 fold-in pin: consumed-without-produced AND vice versa never
+        complete any science quest; both together do (docs/milestones.md:57).
+        """
+        ms = self.ms
+        packs = (
+            "automation-science-pack", "logistic-science-pack",
+            "chemical-science-pack", "production-science-pack",
+            "utility-science-pack", "space-science-pack",
+            "metallurgic-science-pack", "electromagnetic-science-pack",
+            "agricultural-science-pack", "cryogenic-science-pack",
+        )
+
+        def rows(pt, ct, pp, cp):
+            return {item: {"produced_total": pt, "consumed_total": ct,
+                           "produced_per_sec": pp, "consumed_per_sec": cp}
+                    for item in packs}
+
+        # Exactly the 11 science quests carry the produced+consumed AND.
+        both = {m.id for m in ms.MILESTONES
+                if m.check.produced_all and m.check.consumed_all}
+        self.assertEqual(both, set(ms.SCIENCE_QUEST_IDS))
+        self.assertEqual(len(ms.SCIENCE_QUEST_IDS), 11)
+
+        # Hand-feed fixture (dispatch spec): packs consumed (0.5/s, total
+        # 200) with ZERO production must NOT complete any science quest.
+        hand_fed = self._snap(
+            production={"nauvis": rows(0, 200, 0, 0.5), "all": {}}
+        )
+        completed, missing, _progress = ms.evaluate_snapshot(hand_fed)
+        leaked = ms.SCIENCE_QUEST_IDS & completed
+        self.assertEqual(leaked, frozenset(), f"hand-fed completed {leaked}")
+        # …and the missing[] diagnostics name the produced gap (#818).
+        self.assertTrue(
+            any("produced:automation-science-pack" in line
+                for line in missing["red-science-start"]),
+            missing["red-science-start"],
+        )
+        # Vice versa: produced (0.5/s, total 200) with ZERO consumption must
+        # NOT complete any science quest either.
+        produced_only = self._snap(
+            production={"nauvis": rows(200, 0, 0.5, 0), "all": {}}
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(produced_only)
+        self.assertEqual(ms.SCIENCE_QUEST_IDS & completed, frozenset())
+        # Positive control: produced AND consumed past the threshold does
+        # complete the matching science quest.
+        both_ok = self._snap(
+            production={"nauvis": rows(10, 10, 0, 0), "all": {}})
+        completed, _missing, _progress = ms.evaluate_snapshot(both_ok)
+        self.assertIn("red-science-start", completed)
+        # Rate-path control: 0.25/s produced AND consumed completes scaled
+        # (with the 2-lab placement conjunct satisfied).
+        rate_ok = self._snap(
+            placed={"nauvis": {"lab": 2}},
+            production={"nauvis": rows(0, 0, 0.25, 0.25), "all": {}})
+        completed, _missing, _progress = ms.evaluate_snapshot(rate_ok)
+        self.assertIn("red-science-scaled", completed)
+        # red-science-start summary must state the minimal production-line
+        # requirement explicitly (SIGNOFF must-know #3).
+        summary = ms.MILESTONE_BY_ID["red-science-start"].summary
+        self.assertIn("production line", summary)
+        self.assertIn("#818", summary)
+
+    def test_evaluator_primitives(self) -> None:
+        ms = self.ms
+        # placed_all: fail below threshold; partial progress + missing shape.
+        snap = self._snap(placed={"nauvis": {"stone-furnace": 4}})
+        completed, missing, progress = ms.evaluate_snapshot(snap)
+        # steam-power needs offshore-pump+boiler+steam-engine+pole; the
+        # fixture only has furnaces → NOT completed.
+        self.assertNotIn("steam-power", completed)
+        self.assertTrue(any("placed:boiler 0/1" in m for m in missing["steam-power"]))
+        # placed_any alternatives: solar path completes power-expansion.
+        snap = self._snap(placed={"nauvis": {"solar-panel": 20}})
+        completed, _missing, _progress = ms.evaluate_snapshot(snap)
+        self.assertIn("power-expansion", completed)
+        # rate OR total: rate-only pass with zero total; total-only pass
+        # with zero rate; both fail → not completed (furnace placement
+        # still required — flow alone never completes iron-smelt-line).
+        rate_pass = self._snap(
+            production={"nauvis": {"iron-plate": {
+                "produced_total": 0, "consumed_total": 0,
+                "produced_per_sec": 0.5, "consumed_per_sec": 0}}, "all": {}}
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(rate_pass)
+        self.assertNotIn("iron-smelt-line", completed)
+        total_pass = self._snap(
+            production={"nauvis": {"iron-plate": {
+                "produced_total": 100, "consumed_total": 0,
+                "produced_per_sec": 0, "consumed_per_sec": 0}}, "all": {}}
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(total_pass)
+        self.assertNotIn("iron-smelt-line", completed)  # still needs furnaces
+        # Placed+flow combined: furnaces placed AND iron total 100 → done.
+        combined = self._snap(
+            placed={"nauvis": {"stone-furnace": 4}},
+            production={"nauvis": {"iron-plate": {
+                "produced_total": 100, "consumed_total": 0,
+                "produced_per_sec": 0, "consumed_per_sec": 0}}, "all": {}},
+        )
+        completed, _missing, progress = ms.evaluate_snapshot(combined)
+        self.assertIn("iron-smelt-line", completed)
+        self.assertEqual(progress["iron-smelt-line"], 1.0)
+        # Progress fraction + missing[] shape for a partial quest.
+        partial = self._snap(placed={"nauvis": {"electric-mining-drill": 3}})
+        _completed, missing, progress = ms.evaluate_snapshot(partial)
+        self.assertTrue(
+            any("placed:electric drills 3/4" in m for m in missing["electric-mining"])
+        )
+        self.assertAlmostEqual(progress["electric-mining"], 0.75)
+        # Missing surface (planet not discovered) reads as zero, never raises.
+        _completed, missing, _progress = ms.evaluate_snapshot(
+            self._snap(placed={}, production={})
+        )
+        self.assertTrue(missing["vulcanus-foundry"])
+
+    def test_recommended_sticky_and_graph_helpers(self) -> None:
+        ms = self.ms
+        avail = {"mine-iron", "mine-copper", "mine-coal", "mine-stone"}
+        # Sticky: the partially started quest wins over fresh siblings.
+        progress = {"mine-iron": 0.75, "mine-copper": 0.0, "mine-coal": 0.0,
+                    "mine-stone": 0.0}
+        self.assertEqual(ms.recommended_milestone(avail, progress), "mine-iron")
+        # Tier order beats progress across tiers.
+        progress2 = {"mine-iron": 0.1, "steam-power": 0.9}
+        self.assertEqual(
+            ms.recommended_milestone({"mine-iron", "steam-power"}, progress2),
+            "mine-iron",
+        )
+        # Optional fallback: only optional available → it is recommended.
+        self.assertEqual(
+            ms.recommended_milestone({"defense"}, {"defense": 0.0}), "defense"
+        )
+        self.assertIsNone(ms.recommended_milestone(set(), {}))
+        # available_milestones excludes completed; status_of covers all three.
+        completed = frozenset({"spawn"})
+        self.assertNotIn("spawn", ms.available_milestones(completed))
+        self.assertIn("mine-iron", ms.available_milestones(completed))
+        self.assertEqual(ms.status_of("spawn", completed), "done")
+        self.assertEqual(ms.status_of("mine-iron", completed), "available")
+        self.assertEqual(ms.status_of("steam-power", completed), "locked")
+        # path_to: ordered remaining chain ends at the target; completed
+        # targets → empty; unknown raises KeyError.
+        chain = ms.path_to("blue-science-scaled", completed)
+        self.assertEqual(chain[-1], "blue-science-scaled")
+        self.assertIn("iron-smelt-line", chain)
+        self.assertIn("scale-iron", chain)
+        self.assertNotIn("spawn", chain)
+        self.assertEqual(
+            ms.path_to("spawn", frozenset({"spawn"})), []
+        )
+        with self.assertRaises(KeyError):
+            ms.path_to("no-such-quest", completed)
+        # unlocks_of: forward edges of spawn include the four mining quests.
+        self.assertEqual(
+            set(ms.unlocks_of("spawn")),
+            {"mine-iron", "mine-copper", "mine-coal", "mine-stone"},
+        )
+        # snapshot_request_args covers every DAG item/entity/surface.
+        req = ms.snapshot_request_args()
+        items = {r.item for m in ms.MILESTONES
+                 for r in (*m.check.produced_all, *m.check.produced_any,
+                           *m.check.consumed_all)}
+        entities = {n for m in ms.MILESTONES for r in m.check.placed_all
+                    for n in r.entities}
+        for alt in (m.check.placed_any for m in ms.MILESTONES):
+            for reqs in alt:
+                for r in reqs:
+                    entities.update(r.entities)
+        surfaces = {m.surface for m in ms.MILESTONES}
+        self.assertEqual(set(req["items"]), items)
+        self.assertEqual(set(req["entities"]), entities)
+        self.assertEqual(set(req["surfaces"]), surfaces)
+
+    def test_get_milestones_tool_schema(self) -> None:
+        mod = load_server()
+        tools = {t["name"]: t for t in mod.TOOLS}
+        self.assertIn("get_milestones", tools)
+        schema = tools["get_milestones"]["inputSchema"]
+        self.assertFalse(schema.get("additionalProperties", True))
+        props = schema["properties"]
+        self.assertEqual(
+            set(props), {"id", "filter", "path_to", "include_optional"}
+        )
+        self.assertEqual(props["filter"]["enum"],
+                         ["available", "done", "locked", "all"])
+        self.assertNotIn("required", schema)  # all optional; default browse
+        self.assertTrue(tools["get_milestones"]["annotations"]["readOnlyHint"])
+        self.assertTrue(tools["get_milestones"]["annotations"]["idempotentHint"])
+        # Discoverable in the instructions + tool order SoT.
+        self.assertIn("get_milestones", mod.SERVER_INSTRUCTIONS)
+
+    def test_get_milestones_tool_routing(self) -> None:
+        mod = load_server()
+        import mcp_actions
+
+        snap = {
+            "ok": True,
+            "tick": 99,
+            "agent_alive": True,
+            "surfaces": ["nauvis"],
+            "production": {
+                "nauvis": {
+                    "iron-ore": {
+                        "produced_total": 10, "consumed_total": 0,
+                        "produced_per_sec": 0, "consumed_per_sec": 0,
+                    }
+                },
+                "all": {},
+            },
+            "placed": {"nauvis": {}},
+            "victory": False,
+        }
+        captured: list[tuple[str, str]] = []
+
+        def fake_remote(fn, args_json):
+            captured.append((fn, args_json))
+            return json.dumps(snap, separators=(",", ":"))
+
+        with mock.patch.object(mcp_actions, "remote_call_with_args", fake_remote):
+            # Browse default: available quests; spawn+mine-iron done.
+            res = mod._call_milestones_tool({})
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["tick"], 99)
+            self.assertEqual(body["summary"]["done"], 2)
+            ids = {row["id"] for row in body["milestones"]}
+            self.assertEqual(
+                ids, {"mine-copper", "mine-coal", "mine-stone", "smelt-iron"}
+            )
+            self.assertTrue(body["recommended"])
+            for row in body["milestones"]:
+                self.assertEqual(row["status"], "available")
+                self.assertIn("progress", row)
+                self.assertIn("missing", row)
+            # The mod remote receives the DAG-derived request, not quest names.
+            self.assertEqual(len(captured), 1)
+            fn, args_json = captured[0]
+            self.assertEqual(fn, "milestone_snapshot")
+            import milestones as ms_mod
+
+            self.assertEqual(
+                json.loads(args_json), ms_mod.snapshot_request_args()
+            )
+            # done rows omit progress/missing.
+            res = mod._call_milestones_tool({"filter": "done"})
+            body = json.loads(res["content"][0]["text"])
+            self.assertEqual({r["id"] for r in body["milestones"]},
+                             {"spawn", "mine-iron"})
+            for row in body["milestones"]:
+                self.assertNotIn("progress", row)
+                self.assertNotIn("missing", row)
+            # include_optional=false drops optional side-quests in browse.
+            res = mod._call_milestones_tool(
+                {"filter": "all", "include_optional": False}
+            )
+            body = json.loads(res["content"][0]["text"])
+            self.assertNotIn("defense", {r["id"] for r in body["milestones"]})
+            # id mode: detail row; unknown → isError.
+            res = mod._call_milestones_tool({"id": "steam-power"})
+            body = json.loads(res["content"][0]["text"])
+            row = body["milestones"][0]
+            self.assertEqual(row["id"], "steam-power")
+            self.assertEqual(row["status"], "locked")
+            self.assertIn("progress", row)
+            self.assertIn("missing", row)
+            res = mod._call_milestones_tool({"id": "no-such-quest"})
+            self.assertTrue(res.get("isError", False))
+            self.assertEqual(res["content"][0]["text"], "unknown milestone")
+            # path_to mode: ordered chain ending at the target.
+            res = mod._call_milestones_tool({"path_to": "blue-science-scaled"})
+            body = json.loads(res["content"][0]["text"])
+            self.assertEqual(body["path_to"], "blue-science-scaled")
+            self.assertFalse(body["already_done"])
+            chain_ids = [r["id"] for r in body["milestones"]]
+            self.assertEqual(chain_ids[-1], "blue-science-scaled")
+            self.assertIn("iron-smelt-line", chain_ids)
+            self.assertIn("scale-iron", chain_ids)
+            # Mutual exclusion + bad filter + unknown key.
+            for args, want in (
+                ({"id": "spawn", "filter": "all"}, "bad arguments"),
+                ({"path_to": "spawn", "filter": "all"}, "bad arguments"),
+                ({"filter": "bogus"}, "bad arguments"),
+                ({"bogus": 1}, mod.ERR_ARGS),
+            ):
+                res = mod._call_milestones_tool(args)
+                self.assertTrue(res.get("isError", False), (args, res))
+                self.assertEqual(res["content"][0]["text"], want, args)
+
+    def test_milestone_snapshot_lua_contract(self) -> None:
+        """Static guards: read-only snapshot; no spawn; force player; pcall."""
+        import re
+
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        lua = (mod_dir / "milestone_snapshot.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+
+        # Never spawns: only the storage+find read; no create_entity.
+        self.assertIn("find_agent_character", lua)
+        self.assertNotIn("create_entity", lua)
+        # force player for placed counts (util.resolve_force is the shared
+        # pattern); ghosts excluded by concrete name (ghosts carry name
+        # "entity-ghost" — live-verified in #813).
+        self.assertIn('util.resolve_force("player")', lua)
+        self.assertIn("count_entities_filtered", lua)
+        # game.finished under pcall (never achievements).
+        self.assertIn("pcall", lua)
+        self.assertIn("game.finished", lua)
+        self.assertNotIn("game.achievements", lua)
+        # Flow stats: dot-calls only, input=produced / output=consumed,
+        # per-minute → /60, quality-aware with base-only fallback (the
+        # production_stats.lua #717/#721/#722 pattern).
+        self.assertIn("get_item_production_statistics", lua)
+        self.assertIn("stats.get_flow_count", lua)
+        self.assertIn("stats.get_input_count", lua)
+        self.assertIn("stats.get_output_count", lua)
+        self.assertIsNone(
+            re.search(
+                r"stats:(get_flow_count|get_input_count|get_output_count)",
+                lua,
+            ),
+            "LuaFlowStatistics methods must be dot-called",
+        )
+        self.assertIn('category = "input"', lua)
+        self.assertIn('category = "output"', lua)
+        self.assertIn("/ 60", lua)
+        self.assertIn("input_quality_counts", lua)
+        self.assertIn("output_quality_counts", lua)
+        self.assertIn("defines.flow_precision_index.one_minute", lua)
+        # No hardcoded quest names — the MCP side derives the request.
+        for quest_id in (
+            "red-science-start",
+            "steam-power",
+            "mine-iron",
+            "blue-science-scaled",
+            "red-science-scaled",
+        ):
+            self.assertNotIn(quest_id, lua)
+        # Wrapped in util.ok_result (tick stamp) + registered in control.lua.
+        self.assertIn("util.ok_result", lua)
+        self.assertIn("require(\"milestone_snapshot\")", control_lua)
+        self.assertIn("milestone_snapshot = function", control_lua)
+
+
 class TestLiveSplitDiscovery(unittest.TestCase):
     """#832: the split live suite must discover exactly once.
 
@@ -4979,7 +5382,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 53  # #836/#832 inventory; update with any test add/drop
+    LIVE_TEST_COUNT = 54  # #836/#832 inventory; update with any test add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

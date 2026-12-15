@@ -16,9 +16,11 @@ import unittest
 
 from live_tests.support import (
     LiveTestCase, _DISTINCT_FIXTURE_ITEMS, _agent_unit_still_nil, _clear_character_main,
-    _force_recreate_agent_character, _gun_ammo_counts, _insert_distinct_main_items,
-    _inv_count, _poll, _rcon_main_item_counts, _remove_main_items,
+    _destroy_nearby, _force_recreate_agent_character, _gun_ammo_counts,
+    _insert_distinct_main_items, _insert_main_items, _inv_count, _poll,
+    _rcon_exec, _rcon_main_item_counts, _remove_main_items,
     _restore_baseline_starters, _seed_production_input_count,
+    _set_technologies_researched, _teleport_agent_to_spawn,
 )
 from mcp_test_support import ROOT, version_pins
 
@@ -551,5 +553,264 @@ class TestCore(LiveTestCase):
             call_err({"include_zero": True}, "bad arguments")
 
             print("[live] get_production_stats ok")
+        finally:
+            session.close()
+
+    def test_get_milestones_dag_readonly_and_818(self) -> None:
+        """#813 live gates: read-only DAG, ghost exclusion, victory pcall,
+        #818 hand-feed rejection, never-spawn (plan PR #815 gates a/b/c).
+
+        (a) an ``entity-ghost`` of stone-furnace does NOT increment the
+        placed-furnace count; (b) ``game.finished`` under pcall is false on
+        an active save without raising; (c) gifted packs fed into a lab with
+        zero production/consumption flow do not satisfy red-science-start
+        (#818 produced AND consumed). Fixture cleaned up afterward (#767).
+        """
+        import time
+
+        session = self._shared
+        try:
+            session.initialize()
+
+            def call(name: str, arguments: dict):
+                res = session.request(
+                    "tools/call", {"name": name, "arguments": arguments}
+                )["result"]
+                self.assertFalse(res.get("isError", False), (name, arguments, res))
+                return json.loads(res["content"][0]["text"])
+
+            # Order-independent start (#767): spawn-relative fixtures.
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            state = call("get_state", {})
+            agent = state.get("agent") or {}
+            pos = agent.get("position") or {"x": 0, "y": 0}
+            px, py = float(pos.get("x") or 0), float(pos.get("y") or 0)
+
+            # --- structural: browse default + summary + recommended --------
+            body = call("get_milestones", {})
+            self.assertTrue(body["ok"])
+            self.assertIsInstance(body["tick"], int)
+            summary = body["summary"]
+            self.assertEqual(summary["total"], 48)
+            self.assertEqual(
+                summary["done"] + summary["available"] + summary["locked"],
+                summary["total"],
+            )
+            available_ids = {row["id"] for row in body["milestones"]}
+            self.assertTrue(body["recommended"], body)
+            self.assertIn(body["recommended"], available_ids)
+            for row in body["milestones"]:
+                self.assertEqual(row["status"], "available")
+                self.assertIn("progress", row)
+                self.assertIn("missing", row)
+            all_body = call("get_milestones", {"filter": "all"})
+            all_rows = {row["id"]: row for row in all_body["milestones"]}
+            self.assertEqual(len(all_rows), 48)
+            # Parallel mining branches: present as available-or-done (the
+            # core production-stats test seeds no ore, so available).
+            for qid in ("mine-iron", "mine-copper", "mine-coal", "mine-stone"):
+                self.assertIn(all_rows[qid]["status"], ("available", "done"))
+            # Optional side-quests drop out with include_optional=false.
+            nopt = call("get_milestones", {"filter": "all", "include_optional": False})
+            opt_ids = {row["id"] for row in nopt["milestones"]}
+            self.assertNotIn("defense", opt_ids)
+            self.assertNotIn("robotics", opt_ids)
+            self.assertEqual(len(opt_ids), 46)
+
+            # --- path_to + id modes + error paths --------------------------
+            path = call("get_milestones", {"path_to": "blue-science-scaled"})
+            self.assertEqual(path["path_to"], "blue-science-scaled")
+            self.assertFalse(path["already_done"])
+            chain_ids = [row["id"] for row in path["milestones"]]
+            self.assertEqual(chain_ids[-1], "blue-science-scaled")
+            self.assertIn("iron-smelt-line", chain_ids)
+            self.assertIn("scale-iron", chain_ids)
+
+            det = call("get_milestones", {"id": "steam-power"})
+            row = det["milestones"][0]
+            self.assertEqual(row["id"], "steam-power")
+            self.assertNotEqual(row["status"], "done")
+            self.assertTrue(any("placed:" in m for m in row["missing"]), row)
+
+            for args, want in (
+                ({"id": "no-such-quest"}, "unknown milestone"),
+                ({"id": "spawn", "filter": "all"}, "bad arguments"),
+                ({"path_to": "spawn", "filter": "all"}, "bad arguments"),
+                ({"filter": "bogus"}, "bad arguments"),
+            ):
+                res = session.request(
+                    "tools/call", {"name": "get_milestones", "arguments": args}
+                )["result"]
+                self.assertTrue(res.get("isError", False), (args, res))
+                self.assertEqual(res["content"][0]["text"], want, args)
+
+            # --- (a) ghost exclusion: placed counts ignore entity-ghost ----
+            def _furnace_gap(milestone_row: dict) -> str:
+                for line in milestone_row.get("missing") or []:
+                    if line.startswith("placed:furnaces "):
+                        return line
+                return ""
+
+            before = call("get_milestones", {"id": "iron-smelt-line"})[
+                "milestones"
+            ][0]
+            gap_before = _furnace_gap(before)
+            self.assertTrue(gap_before, before)
+            ghost_pos = None
+            for ox, oy in (
+                (2, 2), (3, 3), (-2, 2), (-3, 3), (2, -3), (-2, -3),
+                (4, 4), (-4, 4), (5, 0), (-5, 0), (0, 5), (0, -5),
+            ):
+                gx, gy = px + ox, py + oy
+                out = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"local e=s and f and s.create_entity{{name='entity-ghost',"
+                    f"inner_name='stone-furnace',force=f,position={{x={gx},y={gy}}}}};"
+                    "rcon.print(e and e.unit_number or 'nil')"
+                )
+                if "nil" not in out:
+                    ghost_pos = (gx, gy)
+                    break
+            if ghost_pos is None:
+                self.skipTest("could not place entity-ghost near spawn (map-tolerant)")
+            try:
+                after = call("get_milestones", {"id": "iron-smelt-line"})[
+                    "milestones"
+                ][0]
+                self.assertEqual(
+                    _furnace_gap(after),
+                    gap_before,
+                    f"ghost leaked into placed count: {gap_before!r} -> "
+                    f"{_furnace_gap(after)!r}",
+                )
+            finally:
+                _destroy_nearby("entity-ghost", ghost_pos[0], ghost_pos[1])
+
+            # --- (b) victory: pcall false on active save, never raises -----
+            vic = call("get_milestones", {"id": "victory"})["milestones"][0]
+            self.assertNotEqual(vic["status"], "done")
+            self.assertTrue(any("victory" in m for m in vic["missing"]), vic)
+
+            # --- (c) #818 hand-feed rejection (fixture cleaned up) ---------
+            _set_technologies_researched(["automation-science-pack"], researched=True)
+            self.assertGreater(_insert_main_items("lab", 1), 0)
+            self.assertGreater(_insert_main_items("automation-science-pack", 10), 0)
+            lab_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0), (-3, 0), (0, -2)):
+                res = session.request(
+                    "tools/call",
+                    {"name": "place", "arguments": {"name": "lab", "x": px + ox, "y": py + oy}},
+                )["result"]
+                if not res.get("isError", False):
+                    obj = json.loads(res["content"][0]["text"])
+                    lab_pos = (obj["position"]["x"], obj["position"]["y"])
+                    break
+            if lab_pos is None:
+                _set_technologies_researched(["automation-science-pack"], researched=False)
+                self.skipTest("could not place lab (map-tolerant)")
+            lx, ly = lab_pos
+            # The lab occupies its own tile — stand on an adjacent one
+            # (insert reaches across the 1-tile gap).
+            moved = False
+            for ox, oy in ((2, 0), (-2, 0), (0, 2), (0, -2), (2, 2),
+                           (-2, -2), (2, -2), (-2, 2), (3, 0), (-3, 0),
+                           (0, 3), (0, -3)):
+                mv = session.request(
+                    "tools/call",
+                    {"name": "move", "arguments": {"x": lx + ox, "y": ly + oy}},
+                )["result"]
+                if not mv.get("isError", False):
+                    moved = True
+                    break
+            if not moved:
+                _destroy_nearby("lab", lx, ly)
+                _set_technologies_researched(
+                    ["automation-science-pack"], researched=False
+                )
+                self.skipTest("could not stand next to lab (map-tolerant)")
+            try:
+                for _ in range(16):
+                    time.sleep(_poll(0.4))
+                    st = json.loads(
+                        session.request(
+                            "tools/call", {"name": "get_state", "arguments": {}}
+                        )["result"]["content"][0]["text"]
+                    )
+                    if not (st.get("agent") or {}).get("moving"):
+                        break
+                feed = session.request(
+                    "tools/call",
+                    {
+                        "name": "insert",
+                        "arguments": {
+                            "x": lx, "y": ly, "name": "lab",
+                            "item": "automation-science-pack",
+                            "inventory": "input", "count": 10,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(feed.get("isError", False), feed)
+                # Gifted packs sit in the lab with zero produced/consumed
+                # flow: red-science-start stays incomplete, both #818 gaps
+                # named (test_get_production_stats seeded produced=5 < 10).
+                rss = call("get_milestones", {"id": "red-science-start"})[
+                    "milestones"
+                ][0]
+                self.assertNotEqual(rss["status"], "done")
+                self.assertTrue(
+                    any("produced:automation-science-pack" in m for m in rss["missing"]),
+                    rss,
+                )
+                self.assertTrue(
+                    any("consumed:automation-science-pack" in m for m in rss["missing"]),
+                    rss,
+                )
+                rss2 = call("get_milestones", {"id": "red-science-scaled"})[
+                    "milestones"
+                ][0]
+                self.assertNotEqual(rss2["status"], "done")
+            finally:
+                _destroy_nearby("lab", lx, ly)
+                _set_technologies_researched(["automation-science-pack"], researched=False)
+
+            # --- never-spawn: reads see the dead world, nothing respawns ---
+            _force_recreate_agent_character()
+            st2 = {}
+            for _ in range(6):
+                time.sleep(_poll(0.25))
+                st2 = json.loads(
+                    session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )["result"]["content"][0]["text"]
+                )
+                if "agent" not in st2:
+                    break
+            self.assertNotIn("agent", st2, "tick must not auto-respawn after destroy")
+            dead = call("get_milestones", {})
+            spawn_rows = [r for r in dead["milestones"] if r["id"] == "spawn"]
+            self.assertTrue(spawn_rows, dead)
+            self.assertEqual(
+                spawn_rows[0]["status"], "available", "spawn quest must be undone"
+            )
+            self.assertTrue(_agent_unit_still_nil())
+            # Read-only proof: a second call after ticks changes nothing.
+            time.sleep(_poll(1.0))
+            call("get_milestones", {})
+            st3 = json.loads(
+                session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]["content"][0]["text"]
+            )
+            self.assertNotIn("agent", st3)
+            self.assertTrue(_agent_unit_still_nil())
+            # Write ensure recreates the body; restore baseline (#791 pairing).
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            _restore_baseline_starters()
+            print("[live] #813 milestones: dag+ghost+victory+818-handfeed+no-spawn ok")
         finally:
             session.close()

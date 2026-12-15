@@ -4,8 +4,8 @@
 Tools: ping, get_state, get_inventory, get_entity, get_entity_inventory,
 observe_counts, observe, observe_map, inspect_terrain, find_nearest,
 find_patches, ore_patch_details, place_preview, place, insert, take, mine,
-craft, get_research, get_item, get_production_stats, set_research,
-set_recipe, rotate, flip, move, get_craft_queue, chat.
+craft, get_research, get_item, get_production_stats, get_milestones,
+set_research, set_recipe, rotate, flip, move, get_craft_queue, chat.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from mcp_actions import (  # noqa: E402
     call_craft_queue_tool,
     call_entity_inventory_tool,
     call_inventory_tool,
+    call_milestones_tool,
     call_tool,
     decode_action_result,
     decode_craft_queue_result,
@@ -90,6 +91,7 @@ _call_action_tool = call_action_tool
 _call_craft_queue_tool = call_craft_queue_tool
 _call_inventory_tool = call_inventory_tool
 _call_entity_inventory_tool = call_entity_inventory_tool
+_call_milestones_tool = call_milestones_tool
 
 
 def _configure_logging() -> None:
@@ -120,6 +122,8 @@ def _dispatch_tool_call(name: Any, arguments: Any) -> dict[str, Any]:
         return call_entity_inventory_tool(arguments)
     if name == "get_craft_queue":
         return call_craft_queue_tool()
+    if name == "get_milestones":
+        return call_milestones_tool(arguments)
     if name == "chat":
         return call_chat_tool(arguments)
     if name in ACTION_TOOLS:

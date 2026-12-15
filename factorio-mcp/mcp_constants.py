@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.84"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.85"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -52,7 +52,7 @@ SERVER_INSTRUCTIONS = (
     "Single entity (get_entity; get_entity_inventory deprecated) -> "
     "Pre-build (place_preview). "
     "Other reads: ping, get_state, get_inventory, get_craft_queue, "
-    "get_research, get_item, get_production_stats. "
+    "get_research, get_item, get_production_stats, get_milestones. "
     "Writes: place, insert, take, mine, pickup_items, craft, set_research, "
     "set_recipe, rotate, flip, move, chat. "
     "Every ok tool reply includes tick (60 ticks = 1s). "
@@ -162,7 +162,10 @@ SERVER_INSTRUCTIONS = (
     "Read live production/consumption throughput (science/sec, item rates + "
     "totals) with get_production_stats (window 5s/1m/10m/1h; surface 'all' "
     "default; name/type/prefix filters; explicit name always returns the "
-    "requested items even at zero flow)."
+    "requested items even at zero flow). "
+    "Track quests with get_milestones (square-1 DAG: sticky recommended + "
+    "available/done/locked + progress/missing; science quests need produced "
+    "AND consumed — #818; hand-crafts share production stats — #235)."
 )
 
 ERR_UNREACHABLE = "rcon unreachable"
@@ -1010,6 +1013,62 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "get_milestones",
+        "description": (
+            "Square-1 milestone quest DAG (#813): bite-sized single-goal "
+            "quests spawn..victory, evaluated read-only against live "
+            "production stats + placed entities (never spawns). Returns "
+            "sticky recommended quest + summary {done, available, locked, "
+            "total}. Browse: filter available/done/locked/all (default "
+            "available); include_optional=false drops side-quests (browse "
+            "only). id=<quest> = one quest detail; path_to=<quest> = "
+            "ordered remaining chain (modes mutually exclusive — bad "
+            "arguments). Incomplete rows carry progress 0.0..1.0 + "
+            "missing[]. Science quests need produced AND consumed flow "
+            "(#818 anti-hand-feed); agent hand-crafts credit the same "
+            "production stats (#235)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": (
+                        "Exact quest id for single-quest detail; mutually "
+                        "exclusive with filter/path_to."
+                    ),
+                },
+                "filter": {
+                    "type": "string",
+                    "enum": ["available", "done", "locked", "all"],
+                    "description": (
+                        "Browse filter (default available when neither id "
+                        "nor path_to is set)."
+                    ),
+                },
+                "path_to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": (
+                        "Quest id to plan: ordered remaining chain "
+                        "(incomplete prerequisites + target); mutually "
+                        "exclusive with id/filter."
+                    ),
+                },
+                "include_optional": {
+                    "type": "boolean",
+                    "description": (
+                        "Include optional side-quests in browse mode "
+                        "(default true)."
+                    ),
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "idempotentHint": True},
     },
     {
         "name": "set_research",

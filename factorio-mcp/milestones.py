@@ -1,0 +1,746 @@
+"""Square-1 milestone quest DAG + declarative snapshot evaluator (#813).
+
+Pure Python (no Factorio / no RCON). ``MILESTONES`` is the signed plan's
+bite-sized single-goal quest table (docs/plans/813-milestone-quest-dag.md,
+plan PR #815 @ ``3c2aa31``); ``evaluate_snapshot`` turns a read-only
+``factogent.milestone_snapshot`` payload into completed ids + ``progress``
+fractions + ``missing[]`` diagnostics; ``recommended_milestone`` keeps a
+partially started quest sticky until it is finished.
+
+#818 fold-in: every automated-science quest requires BOTH ``produced`` AND
+``consumed`` flow — hand-fed / gifted packs cannot complete a science quest
+(offline pinning test covers both directions; live rejection fixture in
+test_live_core.py). #235 collision (disclosed in PR + staging doc): agent
+hand-crafts credit the SAME force production stats the snapshot reads, so
+"produced" includes hand-craft credit; full crafted-not-produced enforcement
+is a consultant ruling at #818 closure. ``skills`` is empty for this slice —
+the player/QA skills switch over in the named #814 follow-up.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+# --------------------------------------------------------------------------
+# Check primitives
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RateOrTotal:
+    """Production/consumption requirement: rate OR lifetime total.
+
+    ``min_per_sec`` uses the 1m window rate (0 = total-only check);
+    ``min_total`` is the lifetime fallback/threshold (0 = rate-only).
+    """
+
+    item: str
+    min_per_sec: float = 0.0
+    min_total: int = 0
+
+
+@dataclass(frozen=True)
+class PlacedReq:
+    """Placed-entity requirement; ``entities`` ORs across tiers.
+
+    ``label`` is the short human name used in ``missing[]`` lines
+    (derived from ``entities`` when empty).
+    """
+
+    entities: tuple[str, ...]
+    min_count: int = 1
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class MilestoneCheck:
+    """One quest's declarative live-check (AND across conjunct groups)."""
+
+    agent_alive: bool = False
+    produced_all: tuple[RateOrTotal, ...] = ()
+    produced_any: tuple[RateOrTotal, ...] = ()
+    consumed_all: tuple[RateOrTotal, ...] = ()
+    placed_all: tuple[PlacedReq, ...] = ()
+    # OR across alternative setups (steam/solar/nuclear power paths).
+    placed_any: tuple[tuple[PlacedReq, ...], ...] = ()
+    victory: bool = False
+
+
+@dataclass(frozen=True)
+class Milestone:
+    id: str
+    title: str
+    summary: str
+    tier: int
+    prerequisites: tuple[str, ...]
+    skills: tuple[str, ...]
+    check: MilestoneCheck
+    optional: bool = False
+    surface: str = "nauvis"
+
+
+# Common entity-tier groups (plan: "Quest DAG" section).
+POLE_NAMES = (
+    "small-electric-pole",
+    "medium-electric-pole",
+    "big-electric-pole",
+    "substation",
+)
+FURNACE_NAMES = (
+    "stone-furnace",
+    "steel-furnace",
+    "electric-furnace",
+    "foundry",
+)
+ELECTRIC_DRILL_NAMES = ("electric-mining-drill", "big-mining-drill")
+ASSEMBLER_NAMES = (
+    "assembling-machine-1",
+    "assembling-machine-2",
+    "assembling-machine-3",
+)
+LAB_NAMES = ("lab", "biolab")
+TURRET_NAMES = ("gun-turret", "laser-turret", "flamethrower-turret")
+
+
+def _prod(item: str, rate: float = 0.0, total: int = 0) -> RateOrTotal:
+    return RateOrTotal(item=item, min_per_sec=rate, min_total=total)
+
+
+def _placed(names: tuple[str, ...], count: int, label: str) -> PlacedReq:
+    return PlacedReq(entities=names, min_count=count, label=label)
+
+
+# --------------------------------------------------------------------------
+# Quest table (signed plan PR #815 @ 3c2aa31; #818 produced+consumed science)
+# --------------------------------------------------------------------------
+
+MILESTONES: tuple[Milestone, ...] = (
+    # --- Tier 0: spawn + bootstrap mining/smelting ---
+    Milestone(id="spawn", title="Spawn the agent", tier=0,
+        summary="The mod-managed agent character exists (reads never spawn it).",
+        prerequisites=(), skills=(),
+        check=MilestoneCheck(agent_alive=True)),
+    Milestone(id="mine-iron", title="Mine iron ore", tier=0,
+        summary="Produce 10+ iron ore (mining counts as production).",
+        prerequisites=("spawn",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("iron-ore", total=10),))),
+    Milestone(id="mine-copper", title="Mine copper ore", tier=0,
+        summary="Produce 10+ copper ore.", prerequisites=("spawn",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("copper-ore", total=10),))),
+    Milestone(id="mine-coal", title="Mine coal", tier=0,
+        summary="Produce 10+ coal.", prerequisites=("spawn",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("coal", total=10),))),
+    Milestone(id="mine-stone", title="Mine stone", tier=0,
+        summary="Produce 10+ stone.", prerequisites=("spawn",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("stone", total=10),))),
+    Milestone(id="smelt-iron", title="Smelt iron plates", tier=0,
+        summary="Produce 10+ iron plates.", prerequisites=("mine-iron",),
+        skills=(), check=MilestoneCheck(produced_all=(_prod("iron-plate", total=10),))),
+    Milestone(id="smelt-copper", title="Smelt copper plates", tier=0,
+        summary="Produce 10+ copper plates.", prerequisites=("mine-copper",),
+        skills=(), check=MilestoneCheck(produced_all=(_prod("copper-plate", total=10),))),
+    # --- Tier 1: steam power + first science + early automation ---
+    Milestone(id="steam-power", title="Steam power island", tier=1,
+        summary="Place 1 offshore-pump, 1 boiler, 1 steam-engine, 1 pole.",
+        prerequisites=("smelt-iron", "smelt-copper", "mine-coal"), skills=(),
+        check=MilestoneCheck(placed_all=(
+            _placed(("offshore-pump",), 1, "offshore-pump"),
+            _placed(("boiler",), 1, "boiler"),
+            _placed(("steam-engine",), 1, "steam-engine"),
+            _placed(POLE_NAMES, 1, "electric poles"))),),
+    Milestone(id="red-science-start", title="First red science", tier=1,
+        summary="Produce AND consume 10 automation science packs (#818: "
+        "hand-fed packs never count). Requires a minimal red-pack production "
+        "line — an assembler making packs plus labs burning them — not just "
+        "packs in hand.",
+        prerequisites=("steam-power", "smelt-iron", "smelt-copper"), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("automation-science-pack", total=10),),
+            consumed_all=(_prod("automation-science-pack", total=10),))),
+    Milestone(id="electric-mining", title="Electric mining", tier=1,
+        summary="Place at least 4 electric or big mining drills.",
+        prerequisites=("red-science-start",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(ELECTRIC_DRILL_NAMES, 4, "electric drills"),))),
+    Milestone(id="iron-smelt-line", title="Iron smelting line", tier=1,
+        summary="Place 4+ furnaces; produce iron plate 0.5/s or 100 total.",
+        prerequisites=("red-science-start",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
+            produced_all=(_prod("iron-plate", 0.5, 100),))),
+    Milestone(id="copper-smelt-line", title="Copper smelting line", tier=1,
+        summary="Place 4+ furnaces; produce copper plate 0.5/s or 100 total.",
+        prerequisites=("red-science-start",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(FURNACE_NAMES, 4, "furnaces"),),
+            produced_all=(_prod("copper-plate", 0.5, 100),))),
+    Milestone(id="first-assemblers", title="First assemblers", tier=1,
+        summary="Place at least 2 assembling machines.",
+        prerequisites=("red-science-start",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(ASSEMBLER_NAMES, 2, "assemblers"),))),
+    # --- Tier 2: scaled red science + circuits + steel + defense ---
+    Milestone(id="red-science-scaled", title="Scaled red science", tier=2,
+        summary="Place 2+ labs; produce AND consume automation packs 0.25/s "
+        "or 100 total (#818: production AND consumption both required).",
+        prerequisites=("electric-mining", "iron-smelt-line",
+                       "copper-smelt-line", "first-assemblers"), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(LAB_NAMES, 2, "labs"),),
+            produced_all=(_prod("automation-science-pack", 0.25, 100),),
+            consumed_all=(_prod("automation-science-pack", 0.25, 100),))),
+    Milestone(id="green-circuits", title="Electronic circuits", tier=2,
+        summary="Produce electronic circuits 0.5/s or 150 total.",
+        prerequisites=("iron-smelt-line", "copper-smelt-line",
+                       "first-assemblers"), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("electronic-circuit", 0.5, 150),))),
+    Milestone(id="steel-smelting", title="Steel smelting", tier=2,
+        summary="Produce at least 20 steel plate.",
+        prerequisites=("iron-smelt-line",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("steel-plate", total=20),))),
+    Milestone(id="defense", title="Basic defense", tier=2,
+        summary="Place 10+ walls/gates and 4+ turrets.",
+        prerequisites=("red-science-scaled",), skills=(),
+        check=MilestoneCheck(placed_all=(
+            # 2.1 canonical names (the 1.x "wall" wood variant was removed
+            # in 2.0; count_entities_filtered rejects unknown names).
+            _placed(("stone-wall", "gate"), 10, "walls/gates"),
+            _placed(TURRET_NAMES, 4, "turrets"))),
+        optional=True),
+    Milestone(id="green-science-scaled", title="Scaled green science", tier=2,
+        summary="Produce AND consume logistic packs 0.25/s or 120 total "
+        "(#818: production AND consumption both required).",
+        prerequisites=("red-science-scaled", "green-circuits"), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("logistic-science-pack", 0.25, 120),),
+            consumed_all=(_prod("logistic-science-pack", 0.25, 120),))),
+    # --- Tier 3: mid-game scale-up ---
+    Milestone(id="scale-mining", title="Scale mining", tier=3,
+        summary="Place at least 10 electric or big mining drills.",
+        prerequisites=("green-science-scaled",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(ELECTRIC_DRILL_NAMES, 10, "electric drills"),))),
+    Milestone(id="scale-iron", title="Scale iron", tier=3,
+        summary="Produce iron plate 2.0/s or 800 total.",
+        prerequisites=("green-science-scaled",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("iron-plate", 2.0, 800),))),
+    Milestone(id="scale-copper", title="Scale copper", tier=3,
+        summary="Produce copper plate 1.5/s or 600 total.",
+        prerequisites=("green-science-scaled",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("copper-plate", 1.5, 600),))),
+    Milestone(id="power-expansion", title="Power expansion", tier=3,
+        summary="One of: 4 boilers + 8 steam-engines, 20 solar panels, "
+        "or 1 nuclear reactor.",
+        prerequisites=("green-science-scaled",), skills=(),
+        check=MilestoneCheck(placed_any=(
+            (_placed(("boiler",), 4, "boilers"),
+             _placed(("steam-engine",), 8, "steam-engines")),
+            (_placed(("solar-panel",), 20, "solar panels"),),
+            (_placed(("nuclear-reactor",), 1, "nuclear reactor"),)))),
+    Milestone(id="oil-processing", title="Oil processing", tier=3,
+        summary="Place 1+ pumpjack, 1+ oil refinery, 2+ chemical plants.",
+        prerequisites=("green-science-scaled", "steel-smelting"), skills=(),
+        check=MilestoneCheck(placed_all=(
+            _placed(("pumpjack",), 1, "pumpjack"),
+            _placed(("oil-refinery",), 1, "oil-refinery"),
+            _placed(("chemical-plant",), 2, "chemical plants")))),
+    Milestone(id="red-circuits", title="Advanced circuits", tier=3,
+        summary="Produce advanced circuits 0.25/s or 100 total.",
+        prerequisites=("oil-processing", "scale-copper"), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("advanced-circuit", 0.25, 100),))),
+    Milestone(id="blue-science-scaled", title="Scaled blue science", tier=3,
+        summary="Produce AND consume chemical packs 0.2/s or 120 total "
+        "(#818: production AND consumption both required).",
+        prerequisites=("red-circuits", "power-expansion", "scale-mining",
+                       "scale-iron"), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("chemical-science-pack", 0.2, 120),),
+            consumed_all=(_prod("chemical-science-pack", 0.2, 120),))),
+    # --- Tier 4: late-Nauvis scale-up ---
+    Milestone(id="robotics", title="Robotics", tier=4,
+        summary="Place 1+ roboport; produce 10+ construction robots.",
+        prerequisites=("blue-science-scaled",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(("roboport",), 1, "roboport"),),
+            produced_all=(_prod("construction-robot", total=10),)),
+        optional=True),
+    Milestone(id="scale-iron-2", title="Scale iron II", tier=4,
+        summary="Produce iron plate 6.0/s or 4000 total.",
+        prerequisites=("blue-science-scaled",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("iron-plate", 6.0, 4000),))),
+    Milestone(id="scale-copper-2", title="Scale copper II", tier=4,
+        summary="Produce copper plate 4.0/s or 2500 total.",
+        prerequisites=("blue-science-scaled",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("copper-plate", 4.0, 2500),))),
+    Milestone(id="scale-steel", title="Scale steel", tier=4,
+        summary="Produce steel plate 0.5/s or 300 total.",
+        prerequisites=("blue-science-scaled",), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("steel-plate", 0.5, 300),))),
+    Milestone(id="blue-circuits", title="Processing units", tier=4,
+        summary="Produce processing units 0.1/s or 50 total.",
+        prerequisites=("scale-iron-2", "scale-copper-2"), skills=(),
+        check=MilestoneCheck(produced_all=(_prod("processing-unit", 0.1, 50),))),
+    Milestone(id="purple-science-scaled", title="Scaled purple science", tier=4,
+        summary="Produce AND consume production packs 0.2/s or 120 total "
+        "(#818: production AND consumption both required).",
+        prerequisites=("scale-steel", "scale-iron-2"), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("production-science-pack", 0.2, 120),),
+            consumed_all=(_prod("production-science-pack", 0.2, 120),))),
+    Milestone(id="yellow-science-scaled", title="Scaled yellow science", tier=4,
+        summary="Produce AND consume utility packs 0.2/s or 120 total "
+        "(#818: production AND consumption both required).",
+        prerequisites=("blue-circuits",), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("utility-science-pack", 0.2, 120),),
+            consumed_all=(_prod("utility-science-pack", 0.2, 120),))),
+    Milestone(id="rocket-silo", title="Rocket silo", tier=4,
+        summary="Place 1+ rocket silo; produce 10+ rocket parts.",
+        prerequisites=("blue-circuits",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(_placed(("rocket-silo",), 1, "rocket-silo"),),
+            produced_all=(_prod("rocket-part", total=10),))),
+    Milestone(id="space-science", title="Space science", tier=4,
+        summary="Produce AND consume space packs 0.1/s or 100 total "
+        "(#818: production AND consumption both required).",
+        prerequisites=("rocket-silo",), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("space-science-pack", 0.1, 100),),
+            consumed_all=(_prod("space-science-pack", 0.1, 100),))),
+    # --- Tier 5: Space Age parallel inner planets -> victory ---
+    Milestone(id="vulcanus-foundry", title="Vulcanus foundry", tier=5,
+        summary="Place at least 1 foundry on Vulcanus.",
+        prerequisites=("space-science",), skills=(), surface="vulcanus",
+        check=MilestoneCheck(placed_all=(_placed(("foundry",), 1, "foundry"),))),
+    Milestone(id="vulcanus-tungsten", title="Vulcanus tungsten", tier=5,
+        summary="Produce 10+ tungsten plate OR 10+ tungsten carbide.",
+        prerequisites=("vulcanus-foundry",), skills=(), surface="vulcanus",
+        check=MilestoneCheck(produced_any=(
+            _prod("tungsten-plate", total=10),
+            _prod("tungsten-carbide", total=10)))),
+    Milestone(id="metallurgic-science", title="Metallurgic science", tier=5,
+        summary="Produce AND consume metallurgic packs 0.1/s or 100 total "
+        "(#818: production AND consumption both required).",
+        prerequisites=("vulcanus-tungsten",), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("metallurgic-science-pack", 0.1, 100),),
+            consumed_all=(_prod("metallurgic-science-pack", 0.1, 100),))),
+    Milestone(id="fulgora-em-plant", title="Fulgora EM plant", tier=5,
+        summary="Place 1+ electromagnetic plant and 1+ recycler on Fulgora.",
+        prerequisites=("space-science",), skills=(), surface="fulgora",
+        check=MilestoneCheck(placed_all=(
+            _placed(("electromagnetic-plant",), 1, "electromagnetic-plant"),
+            _placed(("recycler",), 1, "recycler")))),
+    Milestone(id="fulgora-superconductor", title="Fulgora superconductor", tier=5,
+        summary="Produce 10+ superconductor OR 10+ supercapacitor.",
+        prerequisites=("fulgora-em-plant",), skills=(), surface="fulgora",
+        check=MilestoneCheck(produced_any=(
+            _prod("superconductor", total=10),
+            _prod("supercapacitor", total=10)))),
+    Milestone(id="electromagnetic-science", title="Electromagnetic science", tier=5,
+        summary="Produce AND consume electromagnetic packs 0.1/s or 100 "
+        "total (#818: production AND consumption both required).",
+        prerequisites=("fulgora-superconductor",), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("electromagnetic-science-pack", 0.1, 100),),
+            consumed_all=(_prod("electromagnetic-science-pack", 0.1, 100),))),
+    Milestone(id="gleba-biochamber", title="Gleba biochamber", tier=5,
+        summary="Place 1+ biochamber and 1+ agricultural tower on Gleba.",
+        prerequisites=("space-science",), skills=(), surface="gleba",
+        check=MilestoneCheck(placed_all=(
+            _placed(("biochamber",), 1, "biochamber"),
+            _placed(("agricultural-tower",), 1, "agricultural-tower")))),
+    Milestone(id="gleba-carbon-fiber", title="Gleba carbon fiber", tier=5,
+        summary="Produce at least 10 carbon fiber on Gleba.",
+        prerequisites=("gleba-biochamber",), skills=(), surface="gleba",
+        check=MilestoneCheck(produced_all=(_prod("carbon-fiber", total=10),))),
+    Milestone(id="agricultural-science", title="Agricultural science", tier=5,
+        summary="Produce AND consume agricultural packs 0.1/s or 100 total "
+        "(#818: production AND consumption both required).",
+        prerequisites=("gleba-carbon-fiber",), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("agricultural-science-pack", 0.1, 100),),
+            consumed_all=(_prod("agricultural-science-pack", 0.1, 100),))),
+    Milestone(id="aquilo-cryo-plant", title="Aquilo cryo plant", tier=5,
+        summary="Place 1+ cryogenic plant and 10+ heat pipes on Aquilo.",
+        prerequisites=("metallurgic-science", "electromagnetic-science",
+                       "agricultural-science", "purple-science-scaled",
+                       "yellow-science-scaled"), skills=(), surface="aquilo",
+        check=MilestoneCheck(placed_all=(
+            _placed(("cryogenic-plant",), 1, "cryogenic-plant"),
+            _placed(("heat-pipe",), 10, "heat pipes")))),
+    Milestone(id="aquilo-quantum", title="Aquilo quantum processors", tier=5,
+        summary="Produce at least 10 quantum processors on Aquilo.",
+        prerequisites=("aquilo-cryo-plant",), skills=(), surface="aquilo",
+        check=MilestoneCheck(
+            produced_all=(_prod("quantum-processor", total=10),))),
+    Milestone(id="cryogenic-science", title="Cryogenic science", tier=5,
+        summary="Produce AND consume cryogenic packs 0.1/s or 100 total "
+        "(#818: production AND consumption both required).",
+        prerequisites=("aquilo-quantum",), skills=(),
+        check=MilestoneCheck(
+            produced_all=(_prod("cryogenic-science-pack", 0.1, 100),),
+            consumed_all=(_prod("cryogenic-science-pack", 0.1, 100),))),
+    Milestone(id="fusion-power", title="Fusion power", tier=5,
+        summary="Place 1+ fusion reactor and 1+ fusion generator.",
+        prerequisites=("cryogenic-science",), skills=(),
+        check=MilestoneCheck(placed_all=(
+            _placed(("fusion-reactor",), 1, "fusion-reactor"),
+            _placed(("fusion-generator",), 1, "fusion-generator")))),
+    Milestone(id="victory", title="Victory", tier=5,
+        summary="Factorio 2.1 Space Age victory (game.finished; never "
+        "achievements).",
+        prerequisites=("fusion-power",), skills=(),
+        check=MilestoneCheck(victory=True)),
+)
+
+MILESTONE_BY_ID: dict[str, Milestone] = {ms.id: ms for ms in MILESTONES}
+
+#: The 11 automated-science quests carrying the #818 produced+consumed AND.
+SCIENCE_QUEST_IDS = frozenset(
+    {
+        "red-science-start",
+        "red-science-scaled",
+        "green-science-scaled",
+        "blue-science-scaled",
+        "purple-science-scaled",
+        "yellow-science-scaled",
+        "space-science",
+        "metallurgic-science",
+        "electromagnetic-science",
+        "agricultural-science",
+        "cryogenic-science",
+    }
+)
+
+
+# --------------------------------------------------------------------------
+# Graph helpers (pure)
+# --------------------------------------------------------------------------
+
+
+def _topo_order() -> list[str]:
+    """Kahn topological sort of quest ids (prerequisites first)."""
+    indegree = {ms.id: len(ms.prerequisites) for ms in MILESTONES}
+    children: dict[str, list[str]] = {ms.id: [] for ms in MILESTONES}
+    for ms in MILESTONES:
+        for prereq in ms.prerequisites:
+            children[prereq].append(ms.id)
+    # Deterministic: DAG declaration order within each ready batch.
+    rank = {ms.id: i for i, ms in enumerate(MILESTONES)}
+    ready = sorted((mid for mid, deg in indegree.items() if deg == 0),
+                   key=lambda mid: rank[mid])
+    order: list[str] = []
+    while ready:
+        mid = ready.pop(0)
+        order.append(mid)
+        for child in children[mid]:
+            indegree[child] -= 1
+            if indegree[child] == 0:
+                ready.append(child)
+        ready.sort(key=lambda m: rank[m])
+    return order
+
+
+def validate_dag() -> None:
+    """Raise ValueError on duplicate ids, dangling/self prerequisites, cycles."""
+    seen: set[str] = set()
+    for ms in MILESTONES:
+        if ms.id in seen:
+            raise ValueError(f"duplicate milestone id: {ms.id}")
+        seen.add(ms.id)
+        for prereq in ms.prerequisites:
+            if prereq not in MILESTONE_BY_ID:
+                raise ValueError(
+                    f"{ms.id}: unknown prerequisite {prereq}"
+                )
+            if prereq == ms.id:
+                raise ValueError(f"{ms.id}: self prerequisite")
+    if len(_topo_order()) != len(MILESTONES):
+        raise ValueError("milestone DAG has a cycle")
+
+
+def unlocks_of(milestone_id: str) -> list[str]:
+    """Quest ids that list ``milestone_id`` as a prerequisite (DAG order)."""
+    return [ms.id for ms in MILESTONES if milestone_id in ms.prerequisites]
+
+
+def available_milestones(completed: frozenset[str] | set[str]) -> list[str]:
+    """Quest ids that are neither done nor prerequisite-blocked (DAG order)."""
+    return [
+        ms.id
+        for ms in MILESTONES
+        if ms.id not in completed
+        and all(prereq in completed for prereq in ms.prerequisites)
+    ]
+
+
+def status_of(milestone_id: str, completed: frozenset[str] | set[str]) -> str:
+    """``done`` / ``available`` / ``locked`` for one quest."""
+    if milestone_id in completed:
+        return "done"
+    ms = MILESTONE_BY_ID[milestone_id]
+    if all(prereq in completed for prereq in ms.prerequisites):
+        return "available"
+    return "locked"
+
+
+def path_to(target_id: str, completed: frozenset[str] | set[str]) -> list[str]:
+    """Ordered remaining quest chain to reach ``target_id`` (DAG order).
+
+    Empty when the target is already completed; otherwise every incomplete
+    transitive prerequisite followed by the target itself.
+    """
+    if target_id not in MILESTONE_BY_ID:
+        raise KeyError(target_id)
+    if target_id in completed:
+        return []
+    needed: set[str] = set()
+    stack = [target_id]
+    while stack:
+        current = stack.pop()
+        for prereq in MILESTONE_BY_ID[current].prerequisites:
+            if prereq not in needed:
+                needed.add(prereq)
+                stack.append(prereq)
+    needed.add(target_id)
+    return [mid for mid in _topo_order() if mid in needed and mid not in completed]
+
+
+def recommended_milestone(
+    available: frozenset[str] | set[str],
+    progress_by_id: dict[str, float],
+) -> str | None:
+    """Sticky focus pin: lowest tier, highest partial progress, DAG order.
+
+    Non-optional available quests first; optional only when no non-optional
+    remain. None when nothing is available.
+    """
+    rank = {ms.id: i for i, ms in enumerate(MILESTONES)}
+    pool = [
+        ms
+        for ms in MILESTONES
+        if ms.id in available and not ms.optional
+    ]
+    if not pool:
+        pool = [
+            ms
+            for ms in MILESTONES
+            if ms.id in available and ms.optional
+        ]
+    if not pool:
+        return None
+    pool.sort(
+        key=lambda ms: (ms.tier, -progress_by_id.get(ms.id, 0.0), rank[ms.id])
+    )
+    return pool[0].id
+
+
+# --------------------------------------------------------------------------
+# Snapshot evaluation
+# --------------------------------------------------------------------------
+
+
+def _flow_row(snapshot: dict, surface: str, item: str) -> dict:
+    production = snapshot.get("production")
+    if not isinstance(production, dict):
+        return {}
+    by_surface = production.get(surface)
+    if not isinstance(by_surface, dict):
+        return {}
+    row = by_surface.get(item)
+    return row if isinstance(row, dict) else {}
+
+
+def _flow_ratio(
+    row: dict, req: RateOrTotal, direction: str
+) -> tuple[bool, float, float, int]:
+    """(passed, progress ratio, actual rate, actual total) for one conjunct."""
+    per = float(row.get(f"{direction}_per_sec", 0) or 0)
+    total = int(row.get(f"{direction}_total", 0) or 0)
+    rate_ok = req.min_per_sec > 0 and per >= req.min_per_sec
+    total_ok = req.min_total > 0 and total >= req.min_total
+    if req.min_per_sec <= 0 and req.min_total <= 0:
+        return True, 1.0, per, total  # degenerate: no threshold set
+    ratios: list[float] = []
+    if req.min_per_sec > 0:
+        ratios.append(min(1.0, per / req.min_per_sec))
+    if req.min_total > 0:
+        ratios.append(min(1.0, total / req.min_total))
+    return (rate_ok or total_ok), max(ratios), per, total
+
+
+def _flow_missing(req: RateOrTotal, direction: str, per: float, total: int) -> str:
+    if req.min_per_sec > 0 and req.min_total > 0:
+        return (
+            f"{direction}:{req.item} {per:.2f}/{req.min_per_sec:g} per_sec "
+            f"(total {total}/{req.min_total})"
+        )
+    if req.min_per_sec > 0:
+        return f"{direction}:{req.item} {per:.2f}/{req.min_per_sec:g} per_sec"
+    return f"{direction}:{req.item} total {total}/{req.min_total}"
+
+
+def _placed_label(req: PlacedReq) -> str:
+    return req.label or ("/".join(req.entities) if req.entities else "?")
+
+
+def _placed_ratio(counts: dict, req: PlacedReq) -> tuple[bool, float, int]:
+    count = 0
+    for name in req.entities:
+        value = counts.get(name)
+        if isinstance(value, (int, float)):
+            count += int(value)
+    passed = count >= req.min_count
+    ratio = min(1.0, count / req.min_count) if req.min_count > 0 else 1.0
+    return passed, ratio, count
+
+
+def _evaluate_check(
+    check: MilestoneCheck, snapshot: dict, surface: str
+) -> tuple[bool, list[str], float]:
+    """(passed, missing[] lines, progress 0.0..1.0) for one quest check."""
+    missing: list[str] = []
+    ratios: list[float] = []
+    placed_counts = {}
+    placed = snapshot.get("placed")
+    if isinstance(placed, dict):
+        row = placed.get(surface)
+        if isinstance(row, dict):
+            placed_counts = row
+
+    if check.agent_alive:
+        alive = bool(snapshot.get("agent_alive"))
+        ratios.append(1.0 if alive else 0.0)
+        if not alive:
+            missing.append("agent: no agent character alive")
+    if check.victory:
+        won = bool(snapshot.get("victory"))
+        ratios.append(1.0 if won else 0.0)
+        if not won:
+            missing.append("victory: game not finished")
+
+    for req in check.produced_all:
+        row = _flow_row(snapshot, surface, req.item)
+        passed, ratio, per, total = _flow_ratio(row, req, "produced")
+        ratios.append(ratio)
+        if not passed:
+            missing.append(_flow_missing(req, "produced", per, total))
+    for req in check.consumed_all:
+        row = _flow_row(snapshot, surface, req.item)
+        passed, ratio, per, total = _flow_ratio(row, req, "consumed")
+        ratios.append(ratio)
+        if not passed:
+            missing.append(_flow_missing(req, "consumed", per, total))
+    if check.produced_any:
+        best_ratio = 0.0
+        best_missing: list[str] = []
+        any_passed = False
+        for req in check.produced_any:
+            row = _flow_row(snapshot, surface, req.item)
+            passed, ratio, per, total = _flow_ratio(row, req, "produced")
+            if passed:
+                any_passed = True
+            if ratio > best_ratio:
+                best_ratio = ratio
+                best_missing = [_flow_missing(req, "produced", per, total)]
+            elif ratio == best_ratio:
+                best_missing.append(_flow_missing(req, "produced", per, total))
+        ratios.append(best_ratio)
+        if not any_passed:
+            missing.extend(best_missing)
+    for req in check.placed_all:
+        passed, ratio, count = _placed_ratio(placed_counts, req)
+        ratios.append(ratio)
+        if not passed:
+            missing.append(
+                f"placed:{_placed_label(req)} {count}/{req.min_count}"
+            )
+    if check.placed_any:
+        best_ratio = 0.0
+        best_missing: list[str] = []
+        any_passed = False
+        for alt in check.placed_any:
+            alt_ratios: list[float] = []
+            alt_missing: list[str] = []
+            alt_passed = True
+            for req in alt:
+                passed, ratio, count = _placed_ratio(placed_counts, req)
+                alt_ratios.append(ratio)
+                if not passed:
+                    alt_passed = False
+                    alt_missing.append(
+                        f"placed:{_placed_label(req)} {count}/{req.min_count}"
+                    )
+            alt_ratio = (
+                sum(alt_ratios) / len(alt_ratios) if alt_ratios else 0.0
+            )
+            if alt_passed:
+                any_passed = True
+            if alt_ratio > best_ratio:
+                best_ratio = alt_ratio
+                best_missing = alt_missing
+            elif alt_ratio == best_ratio:
+                best_missing.extend(alt_missing)
+        ratios.append(best_ratio)
+        if not any_passed:
+            missing.extend(best_missing)
+
+    passed = not missing
+    progress = sum(ratios) / len(ratios) if ratios else (1.0 if passed else 0.0)
+    return passed, missing, min(1.0, max(0.0, progress))
+
+
+def evaluate_snapshot(
+    snapshot: dict,
+) -> tuple[frozenset[str], dict[str, list[str]], dict[str, float]]:
+    """Evaluate a milestone_snapshot payload against the quest DAG.
+
+    Returns ``(completed_ids, missing_by_id, progress_by_id)``. Completion
+    is check-only (prerequisites gate availability, not completion).
+    """
+    completed: set[str] = set()
+    missing_by_id: dict[str, list[str]] = {}
+    progress_by_id: dict[str, float] = {}
+    for ms in MILESTONES:
+        passed, missing, progress = _evaluate_check(ms.check, snapshot, ms.surface)
+        if passed:
+            completed.add(ms.id)
+            progress_by_id[ms.id] = 1.0
+            missing_by_id[ms.id] = []
+        else:
+            progress_by_id[ms.id] = progress
+            missing_by_id[ms.id] = missing
+    return frozenset(completed), missing_by_id, progress_by_id
+
+
+def snapshot_request_args() -> dict:
+    """Derive {items, entities, surfaces} for the mod from the DAG.
+
+    The mod never hardcodes quest names — this keeps milestone_snapshot.lua
+    in sync with MILESTONES automatically.
+    """
+    items: set[str] = set()
+    entities: set[str] = set()
+    surfaces: set[str] = set()
+    for ms in MILESTONES:
+        surfaces.add(ms.surface)
+        for req in (
+            *ms.check.produced_all,
+            *ms.check.produced_any,
+            *ms.check.consumed_all,
+        ):
+            items.add(req.item)
+        for req in ms.check.placed_all:
+            entities.update(req.entities)
+        for alt in ms.check.placed_any:
+            for req in alt:
+                entities.update(req.entities)
+    return {
+        "items": sorted(items),
+        "entities": sorted(entities),
+        "surfaces": sorted(surfaces),
+    }

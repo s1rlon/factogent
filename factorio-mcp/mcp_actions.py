@@ -8,6 +8,8 @@ import socket
 from pathlib import Path
 from typing import Any
 
+import milestones
+
 from mcp_constants import (
     ACTION_TOOLS,
     ERR_ACTION,
@@ -49,6 +51,7 @@ __all__ = [
     "call_craft_queue_tool",
     "call_inventory_tool",
     "call_entity_inventory_tool",
+    "call_milestones_tool",
 ]
 
 _INVENTORY_KEYS = ("main", "guns", "ammo", "armor", "trash")
@@ -400,6 +403,140 @@ def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
         return tool_result(map_exception(exc), is_error=True)
     return decode_action_result(out, fn=fn)
+
+
+_MILESTONE_FILTERS = ("available", "done", "locked", "all")
+_MILESTONE_ARG_KEYS = ("id", "filter", "path_to", "include_optional")
+
+
+def _milestone_row(
+    ms: Any, status: str, progress: float, missing: list[str],
+    include_diag: bool,
+) -> dict[str, Any]:
+    """One get_milestones row; progress/missing only on incomplete rows."""
+    row: dict[str, Any] = {
+        "id": ms.id, "title": ms.title, "summary": ms.summary,
+        "tier": ms.tier, "optional": ms.optional, "status": status,
+        "prerequisites": list(ms.prerequisites),
+        "unlocks": milestones.unlocks_of(ms.id),
+        "skills": list(ms.skills),
+    }
+    if include_diag and status != "done":
+        row["progress"] = round(progress, 3)
+        row["missing"] = missing
+    return row
+
+
+def call_milestones_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+    """get_milestones (#813): quest DAG evaluated against a live snapshot.
+
+    Composite tool: derives {items, entities, surfaces} from the DAG, calls
+    the read-only factogent.milestone_snapshot remote, then evaluates purely
+    in Python — the mod never hardcodes quest names.
+    """
+    if not isinstance(arguments, dict):
+        return tool_result(ERR_ARGS, is_error=True)
+    for key in arguments:
+        if key not in _MILESTONE_ARG_KEYS:
+            return tool_result(ERR_ARGS, is_error=True)
+    mid = arguments.get("id")
+    mfilter = arguments.get("filter")
+    mpath = arguments.get("path_to")
+    include_optional = arguments.get("include_optional", True)
+    if mid is not None and (not isinstance(mid, str) or not mid):
+        return tool_result(ERR_ARGS, is_error=True)
+    if mpath is not None and (not isinstance(mpath, str) or not mpath):
+        return tool_result(ERR_ARGS, is_error=True)
+    if mfilter is not None and (
+        not isinstance(mfilter, str) or mfilter not in _MILESTONE_FILTERS
+    ):
+        return tool_result("bad arguments", is_error=True)
+    if not isinstance(include_optional, bool):
+        return tool_result(ERR_ARGS, is_error=True)
+    # Mutual exclusion per the signed plan's contract.
+    if mid is not None and (mfilter is not None or mpath is not None):
+        return tool_result("bad arguments", is_error=True)
+    if mpath is not None and mfilter is not None:
+        return tool_result("bad arguments", is_error=True)
+
+    maybe_announce("get_milestones")
+    args_json = json.dumps(
+        milestones.snapshot_request_args(), separators=(",", ":")
+    )
+    err = validate_args_json(args_json)
+    if err:
+        return tool_result(err, is_error=True)
+    try:
+        out = remote_call_with_args("milestone_snapshot", args_json)
+    except (SystemExit, OSError, socket.timeout, RconError, ConnectionError,
+            TimeoutError) as exc:
+        return tool_result(map_exception(exc), is_error=True)
+    obj, dec_err = _parse_ok_envelope(out, fn="milestone_snapshot")
+    if dec_err is not None:
+        return dec_err
+    assert obj is not None
+    # Lua table_to_json encodes empty arrays as {}; normalize surfaces.
+    _normalize_empty_list_field(obj, "surfaces")
+
+    completed, missing_by_id, progress_by_id = milestones.evaluate_snapshot(obj)
+    available = milestones.available_milestones(completed)
+    recommended = milestones.recommended_milestone(available, progress_by_id)
+    total = len(milestones.MILESTONES)
+    done_count = len(completed)
+    summary = {
+        "done": done_count,
+        "available": len(available),
+        "locked": total - done_count - len(available),
+        "total": total,
+    }
+    payload: dict[str, Any] = {
+        "ok": True,
+        "tick": obj.get("tick"),
+        "recommended": recommended,
+        "summary": summary,
+    }
+
+    if mid is not None:
+        ms = milestones.MILESTONE_BY_ID.get(mid)
+        if ms is None:
+            return tool_result("unknown milestone", is_error=True)
+        status = milestones.status_of(mid, completed)
+        payload["milestones"] = [_milestone_row(
+            ms, status, progress_by_id.get(mid, 0.0),
+            missing_by_id.get(mid, []), include_diag=status != "done")]
+        return tool_result(json.dumps(payload, separators=(",", ":")))
+
+    if mpath is not None:
+        if mpath not in milestones.MILESTONE_BY_ID:
+            return tool_result("unknown milestone", is_error=True)
+        chain = milestones.path_to(mpath, completed)
+        rows = []
+        for qid in chain:
+            status = milestones.status_of(qid, completed)
+            rows.append(_milestone_row(
+                milestones.MILESTONE_BY_ID[qid], status,
+                progress_by_id.get(qid, 0.0), missing_by_id.get(qid, []),
+                include_diag=status != "done"))
+        payload["path_to"] = mpath
+        payload["already_done"] = not chain
+        payload["milestones"] = rows
+        return tool_result(json.dumps(payload, separators=(",", ":")))
+
+    # Browse mode (filter defaults to available when unset).
+    want = mfilter if mfilter is not None else "available"
+    rows = []
+    for ms in milestones.MILESTONES:
+        status = milestones.status_of(ms.id, completed)
+        if want != "all" and status != want:
+            continue
+        if not include_optional and ms.optional:
+            continue
+        rows.append(_milestone_row(
+            ms, status, progress_by_id.get(ms.id, 0.0),
+            missing_by_id.get(ms.id, []),
+            include_diag=status == "available"))
+    payload["milestones"] = rows
+    return tool_result(json.dumps(payload, separators=(",", ":")))
 
 
 def call_chat_tool(arguments: dict[str, Any]) -> dict[str, Any]:
