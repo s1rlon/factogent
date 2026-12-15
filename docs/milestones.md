@@ -123,5 +123,5 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 
 - Stable delivery phases: [`roadmap.md`](roadmap.md)
 - Player harness & Space Age north star: [`architecture.md`](architecture.md)
-- Durable *why* (staged for PM backport): [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md), [`staging-retire-goal-stack-critic.md`](staging-retire-goal-stack-critic.md)
+- Durable *why*: [`staging-retire-goal-stack-critic.md`](staging-retire-goal-stack-critic.md) (**ingested 2026-12-15** as `decisions/retire-goal-stack-critic.md`); [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) (staged for PM backport)
 - Historical ladder slices: `docs/plans/459-*`, `461-*`, `462-*`, `464-*`, `509-*`…`512-*` (retired IDs; kept unedited as history)
