@@ -86,7 +86,7 @@ Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still pas
 
 ## qa (Cloud)
 
-**PM-spawned per-feature adversarial playtest** workspace [`qa/`](../qa/) (#185) — **not** a peer of completion `player/`, **not** full-game e2e. **Launch ownership:** PM spawns this worker (Cloud/Grok is a common path); completion **`player/`** stays a top-level **human-launched** agent. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`qa/README.md`](../qa/README.md).
+**PM-spawned `per-feature` adversarial playtest** workspace [`qa/`](../qa/) (#185) — **not** a peer of completion `player/`, **not** full-game e2e, and **never `milestone-run`** (`milestone-run` is **LAN-host only** because it requires LAN Factorio + LAN `ai-memory` `qa` / `session1`). **Launch ownership:** PM spawns this worker (Cloud/Grok is a common path for `per-feature`); completion **`player/`** stays a top-level **human-launched** agent. Env SoT is **[`.cursor/environment.json`](../.cursor/environment.json)** (already carries Factorio via Dockerfile/`install.sh`; not a future env project). Full recipes: [`qa/README.md`](../qa/README.md).
 
 ```bash
 # Stop prior Factorio if any, then wipe (or FACTOGENT_FRESH_SAVE=1 on start)
