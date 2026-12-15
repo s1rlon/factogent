@@ -1747,7 +1747,7 @@ class TestVision(LiveTestCase):
                 time.sleep(_poll(0.3))
                 state = session.request("tools/call", {"name": "get_state", "arguments": {}})
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             # Catalog footprints: burner drill / stone furnace ≠ assembler-1 (3×3).
@@ -2164,7 +2164,7 @@ class TestVision(LiveTestCase):
                     "tools/call", {"name": "get_state", "arguments": {}}
                 )
                 agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not (agent.get("moving") or {}).get("pathing"):
+                if not agent.get("moving"):
                     break
 
             # Test-only give (play path crafts after Automation): assembler +
