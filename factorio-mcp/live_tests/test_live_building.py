@@ -1724,6 +1724,10 @@ class TestBuilding(LiveTestCase):
             self.assertEqual(names, {"boiler"}, obj_a)
             eps = obj_a.get("endpoints") or []
             self.assertTrue(eps and eps[0].get("fluidbox_index") == 1, obj_a)
+            # PR-body claim: endpoint rows carry the prototype production
+            # type + filter (live probe: boiler water box = input/water).
+            self.assertTrue(eps and eps[0].get("production_type") == "input", obj_a)
+            self.assertTrue(eps and eps[0].get("filter") == "water", obj_a)
             self.assertIsInstance(obj_a.get("unconnected_ports"), list, obj_a)
             self.assertGreaterEqual(len(obj_a.get("unconnected_ports") or []), 1, obj_a)
             # Dry segment → no fluid summary.

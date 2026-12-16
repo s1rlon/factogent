@@ -165,7 +165,19 @@ class TestMcpTrace(unittest.TestCase):
 
     def test_server_handle_request_integration_and_opencode_configs(self) -> None:
         mod = load_server()
-        self.assertFalse(any("trace" in t["name"] for t in mod.TOOLS))
+        # Reserved-name sentinel (#482): "trace" in a tool name is reserved
+        # for the trace_network family — #785 Slice 1 ships ``trace_network``;
+        # #786 belt/underground tracing is planned but NOT yet implemented, so
+        # a new trace-named tool must be added to this set only when it ships
+        # (the guard still catches an unimplemented trace tool leaking in).
+        implemented_trace_tools = {"trace_network"}
+        self.assertFalse(
+            any(
+                "trace" in t["name"]
+                and t["name"] not in implemented_trace_tools
+                for t in mod.TOOLS
+            )
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             trace_file = Path(tmp) / "trace.jsonl"
