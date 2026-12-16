@@ -2361,6 +2361,11 @@ class TestServer(unittest.TestCase):
         self.assertIn("get_fluid_segment_capacity", trace_lua)
         self.assertIn("get_fluid_capacity", trace_lua)
         self.assertIn("fluids_count", trace_lua)
+        # #891 consultant fix round: 2.1 LuaObject methods are self-baked
+        # closures — a colon call shifts the entity into arg 1 and always
+        # fails inside pcall, silently killing the fluid summary. Every
+        # get_fluid* call must be a DOT call (and use the node's own fb_idx).
+        self.assertNotIn(":get_fluid", trace_lua)
         # Payload honesty fields (plan §3).
         for field in (
             "kind",

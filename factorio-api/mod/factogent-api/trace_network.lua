@@ -209,16 +209,20 @@ end
 
 --- Segment fluid summary (plan §2.4): prefer the 2.1 fluid-segment APIs on
 --- the first visible node; fall back to summing per-entity get_fluid /
---- get_fluid_capacity across visible nodes. Returns fluid row or nil.
-local function segment_fluid_summary(first_visible, seed_fb_idx)
+--- get_fluid_capacity across visible nodes. Each call is a DOT call on the
+--- entity with that node's OWN fluidbox index (2.1 LuaObject methods are
+--- self-baked closures; a colon call shifts the entity into arg 1 and fails).
+--- Returns fluid row or nil.
+local function segment_fluid_summary(first_visible)
   if not first_visible then
     return nil
   end
   local seg_fluid
   local seg_cap
   local ok_seg = pcall(function()
-    seg_fluid = first_visible:get_fluid_segment_fluid(seed_fb_idx)
-    seg_cap = first_visible:get_fluid_segment_capacity(seed_fb_idx)
+    seg_fluid = first_visible.ent.get_fluid_segment_fluid(first_visible.fb_idx)
+    seg_cap =
+      first_visible.ent.get_fluid_segment_capacity(first_visible.fb_idx)
   end)
   -- get_fluid_segment_fluid returns a Fluid concept (name/amount/temperature);
   -- dry segments may carry amount 0 — require a positive amount so the
@@ -250,7 +254,7 @@ local function segment_fluid_summary(first_visible, seed_fb_idx)
   local temperature
   for _, node in ipairs(first_visible.nodes or {}) do
     local fluid = pcall_read(function()
-      return node.ent:get_fluid(seed_fb_idx)
+      return node.ent.get_fluid(node.fb_idx)
     end)
     if fluid then
       if name == nil and type(fluid.name) == "string" then
@@ -267,13 +271,13 @@ local function segment_fluid_summary(first_visible, seed_fb_idx)
       end
     end
     local cap = pcall_read(function()
-      return node.ent:get_fluid_capacity(seed_fb_idx)
+      return node.ent.get_fluid_capacity(node.fb_idx)
     end)
     if type(cap) == "number" then
       capacity = capacity + cap
     end
   end
-  if name == nil then
+  if name == nil or not (total > 0) then
     return nil
   end
   local row = { name = name, amount = total }
@@ -424,9 +428,13 @@ function trace_network.run(args)
         end
         if vis == "visible" then
           if not first_visible then
-            first_visible = { ent = ent, nodes = visible_nodes }
+            first_visible = {
+              ent = ent,
+              fb_idx = cur_fb,
+              nodes = visible_nodes,
+            }
           end
-          visible_nodes[#visible_nodes + 1] = { ent = ent }
+          visible_nodes[#visible_nodes + 1] = { ent = ent, fb_idx = cur_fb }
         end
 
         -- Endpoint machines (non-pipe fluidbox entities).
@@ -489,7 +497,7 @@ function trace_network.run(args)
     end
   end
 
-  local fluid = segment_fluid_summary(first_visible, fb_idx)
+  local fluid = segment_fluid_summary(first_visible)
 
   local result = {
     kind = "fluid",

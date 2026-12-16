@@ -1615,6 +1615,9 @@ class TestBuilding(LiveTestCase):
 
         Plan #785 test section: (a) connected boiler—pipe—pipe segment →
         accurate entity_count/pipe_count/endpoints + unconnected ports list;
+        (a2) same segment injected wet via RCON → live fluid summary
+        (#891 fix round: dry-only case let broken segment_fluid_summary
+        pass);
         (b) lonely pipe off the segment → unconnected_ports non-empty,
         endpoints empty; (c) far uncharted seed → fail-closed ``uncharted``
         error before lookup (RCON-placed fixture, vision-test pattern);
@@ -1733,6 +1736,32 @@ class TestBuilding(LiveTestCase):
             # Dry segment → no fluid summary.
             self.assertNotIn("fluid", obj_a, obj_a)
 
+            # (a2) Wet segment (#891 consultant fix round): the dry-only case
+            # (a) let the broken segment_fluid_summary pass live testing —
+            # inject water via RCON into pipe A and require the live fluid
+            # summary. Water stays in the segment, so case (d)'s fluid
+            # omission is then a wet-fog gate, not a dry triviality.
+            injected = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                f"local ents=s.find_entities_filtered{{name='pipe',"
+                f"position={{x={ax},y={ay}}},radius=0.6}};"
+                "local n=0;"
+                "for _,e in pairs(ents) do "
+                "n=e.insert_fluid({name='water',amount=50}) or 0;"
+                "break end;"
+                "rcon.print(tostring(n))"
+            )
+            self.assertGreater(float(injected.strip()), 0, injected)
+            res_a2 = _trace(ax, ay)
+            self.assertFalse(res_a2.get("isError", False), res_a2)
+            obj_a2 = json.loads(res_a2["content"][0]["text"])
+            self.assertTrue(obj_a2.get("ok"), obj_a2)
+            fluid_a2 = obj_a2.get("fluid") or {}
+            self.assertEqual(fluid_a2.get("name"), "water", obj_a2)
+            self.assertGreater(fluid_a2.get("amount", 0), 0, obj_a2)
+            self.assertGreater(fluid_a2.get("capacity", 0), 0, obj_a2)
+
             # (b) Lonely pipe off the segment → open ports, no endpoints.
             lp = _place("pipe", ax + 5.0, ay)
             self.assertTrue(lp, "lonely pipe fixture")
@@ -1770,6 +1799,8 @@ class TestBuilding(LiveTestCase):
 
             # (d) Charted-but-fogged: agent far away (>2 chunks from the pad,
             # outside the orphan 5×5 vision window) → static topology only.
+            # The segment is still WET (case a2 water), so the fluid-omission
+            # assertion below is the wet-fog gate.
             _teleport_agent_near(120.0, 120.0, 12)
             time.sleep(1.5)
             res_d = _trace(ax, ay)
