@@ -144,6 +144,91 @@ local function aggregate_item(stats, item_name, precision_index)
   return row
 end
 
+-- #873 peak_1m latching: quest-agnostic high-water marks over the live 1m
+-- flow rates. storage.milestone_peak_1m[surface][item] = {produced_per_sec,
+-- consumed_per_sec} (plus a summed "all" surface); storage.milestone_watch
+-- remembers the last {items, surfaces} request so tick.lua's 10-second
+-- on_nth_tick(600) sampler keeps latching peaks between get_milestones
+-- calls — a belt that backs up after a peak keeps the latched rate, while
+-- hand-craft trickle or a lifetime total can never reach a scaled threshold.
+-- Monotonic per save (fresh worlds start at 0); storage-only, never spawns
+-- the agent character and never mutates world entities/inventories/research.
+local function latch_peak(surface_key, item_name, produced_per_sec,
+                          consumed_per_sec)
+  local peaks = storage.milestone_peak_1m
+  if peaks == nil then
+    peaks = {}
+    storage.milestone_peak_1m = peaks
+  end
+  local by_item = peaks[surface_key]
+  if by_item == nil then
+    by_item = {}
+    peaks[surface_key] = by_item
+  end
+  local row = by_item[item_name]
+  if row == nil then
+    row = { produced_per_sec = 0, consumed_per_sec = 0 }
+    by_item[item_name] = row
+  end
+  row.produced_per_sec = math.max(row.produced_per_sec, produced_per_sec)
+  row.consumed_per_sec = math.max(row.consumed_per_sec, consumed_per_sec)
+end
+
+-- Sample the live 1m rates into the peak latch (both sampling points:
+-- milestone_snapshot.get and tick.lua's on_nth_tick(600) sampler). Also
+-- maintains storage.milestone_peak_1m["all"] as the running maximum of the
+-- summed per-surface rates (cross-surface science/plate peaks latch too).
+local function update_peaks(force, items, surfaces_arg)
+  local precision_index = defines.flow_precision_index.one_minute
+  local all_produced = {}
+  local all_consumed = {}
+  for _, surface_name in ipairs(surfaces_arg) do
+    local surface = game.surfaces[surface_name]
+    if surface then
+      local stats = force.get_item_production_statistics(surface)
+      if stats then
+        for _, item_name in ipairs(items) do
+          local row = aggregate_item(stats, item_name, precision_index)
+          latch_peak(
+            surface_name, item_name,
+            row.produced_per_sec, row.consumed_per_sec
+          )
+          all_produced[item_name] =
+            (all_produced[item_name] or 0) + row.produced_per_sec
+          all_consumed[item_name] =
+            (all_consumed[item_name] or 0) + row.consumed_per_sec
+        end
+      end
+    end
+  end
+  for _, item_name in ipairs(items) do
+    latch_peak(
+      "all", item_name,
+      all_produced[item_name] or 0, all_consumed[item_name] or 0
+    )
+  end
+end
+
+function milestone_snapshot.sample_peaks()
+  local watch = storage.milestone_watch
+  if watch == nil then
+    return
+  end
+  local items = watch.items
+  local surfaces_arg = watch.surfaces
+  if type(items) ~= "table" or type(surfaces_arg) ~= "table" then
+    return
+  end
+  if #items == 0 or #surfaces_arg == 0 then
+    return
+  end
+  local force, forcerr = util.resolve_force("player")
+  if forcerr then
+    return
+  end
+  update_peaks(force, items, surfaces_arg)
+end
+
 function milestone_snapshot.get(args)
   args = args or {}
   if not reject_unknown(args) then
@@ -213,6 +298,24 @@ function milestone_snapshot.get(args)
     end
   end
   production.all = all_rows
+
+  -- #873 peak latch: record the watched set (tick.lua's 10s sampler keeps
+  -- latching it between calls), latch the live 1m rates, and emit
+  -- peak_produced_per_sec / peak_consumed_per_sec alongside the live rates
+  -- on every production row (per-surface + summed "all").
+  storage.milestone_watch = { items = items, surfaces = surfaces_arg }
+  update_peaks(force, items, surfaces_arg)
+  local peaks = storage.milestone_peak_1m or {}
+  for surface_name, rows in pairs(production) do
+    local surface_peaks = peaks[surface_name]
+    for item_name, row in pairs(rows) do
+      local peak_row = surface_peaks and surface_peaks[item_name]
+      if peak_row then
+        row.peak_produced_per_sec = peak_row.produced_per_sec
+        row.peak_consumed_per_sec = peak_row.consumed_per_sec
+      end
+    end
+  end
 
   -- placed: per requested surface (when it exists), player force, concrete
   -- entity names only — ghosts (name "entity-ghost") are never counted.

@@ -5093,11 +5093,12 @@ class TestMilestoneQuestDag(unittest.TestCase):
             production={"nauvis": rows(10, 10, 0, 0), "all": {}})
         completed, _missing, _progress = ms.evaluate_snapshot(both_ok)
         self.assertIn("red-science-start", completed)
-        # Rate-path control: 0.25/s produced AND consumed completes scaled
-        # (with the 2-lab placement conjunct satisfied).
+        # Rate-path control: 0.4/s produced AND consumed completes scaled
+        # (with the 2-lab placement conjunct satisfied; #873 raised the
+        # red-science-scaled rate leg 0.25 → 0.4, rate-only).
         rate_ok = self._snap(
             placed={"nauvis": {"lab": 2}},
-            production={"nauvis": rows(0, 0, 0.25, 0.25), "all": {}})
+            production={"nauvis": rows(0, 0, 0.4, 0.4), "all": {}})
         completed, _missing, _progress = ms.evaluate_snapshot(rate_ok)
         self.assertIn("red-science-scaled", completed)
         # red-science-start summary must state the minimal production-line
@@ -5105,6 +5106,189 @@ class TestMilestoneQuestDag(unittest.TestCase):
         summary = ms.MILESTONE_BY_ID["red-science-start"].summary
         self.assertIn("production line", summary)
         self.assertIn("#818", summary)
+
+    def test_873_rate_only_and_peak_latching(self) -> None:
+        """#873: rate-only switches + peak_1m latch semantics (plan PR #874).
+
+        Derived from mcp_milestones exports (zero hardcoded counts — #885
+        lesson): every flow requirement is rate-only or total-only (no
+        OR-total fallback); circuit-mall stays total-only; the scaled
+        science quests keep the #818 produced+consumed AND per direction
+        (effective = max(live, peak)); a latched peak passes a backed-up
+        belt; lifetime totals alone never sneak through; the total-only
+        bootstrap quests are unchanged.
+        """
+        ms = self.ms
+
+        def flow_reqs(m):
+            return (
+                *m.check.produced_all,
+                *m.check.produced_any,
+                *m.check.consumed_all,
+            )
+
+        # Contract shape: every flow requirement is rate-only (min_per_sec
+        # > 0, min_total == 0) or total-only — never a mixed OR fallback.
+        rate_only_ids = set()
+        for m in ms.MILESTONES:
+            for req in flow_reqs(m):
+                if req.min_per_sec > 0:
+                    self.assertEqual(
+                        req.min_total, 0, f"{m.id}: OR-total fallback left"
+                    )
+                    rate_only_ids.add(m.id)
+                else:
+                    self.assertGreater(req.min_total, 0, m.id)
+        # Switched quests advertise rate-only in their summary text.
+        for qid in rate_only_ids:
+            self.assertNotIn("total", ms.MILESTONE_BY_ID[qid].summary, qid)
+        # circuit-mall (#875 belt-mall-style bootstrap island) stays
+        # total-only: no rate leg; no rate-only assertion for it.
+        self.assertNotIn("circuit-mall", rate_only_ids)
+        cm = ms.MILESTONE_BY_ID["circuit-mall"].check.produced_all[0]
+        self.assertEqual(cm.min_per_sec, 0.0)
+        self.assertGreater(cm.min_total, 0)
+        # #818 AND legs survive the per-direction max(per, peak): every
+        # scaled-science quest (all but the total-only red-science-start)
+        # keeps produced AND consumed rate legs.
+        for qid in ms.SCIENCE_QUEST_IDS:
+            m = ms.MILESTONE_BY_ID[qid]
+            if qid == "red-science-start":
+                self.assertNotIn(qid, rate_only_ids)
+                continue
+            self.assertIn(qid, rate_only_ids, qid)
+            self.assertTrue(m.check.produced_all and m.check.consumed_all)
+            for req in (*m.check.produced_all, *m.check.consumed_all):
+                self.assertGreater(req.min_per_sec, 0.0, qid)
+
+        # --- behavior: lifetime totals never sneak past a switched quest ---
+        big = {
+            item: {
+                "produced_total": 5000, "consumed_total": 5000,
+                "produced_per_sec": 0, "consumed_per_sec": 0,
+            }
+            for item in (
+                "iron-plate", "copper-plate", "steel-plate",
+                "electronic-circuit", "advanced-circuit",
+                "processing-unit", "automation-science-pack",
+                "logistic-science-pack", "chemical-science-pack",
+                "production-science-pack", "utility-science-pack",
+                "space-science-pack",
+            )
+        }
+        # iron-smelt-line with furnaces placed still fails on the rate leg.
+        totals_only = self._snap(
+            placed={"nauvis": {"stone-furnace": 4}},
+            production={"nauvis": big, "all": {}},
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(totals_only)
+        for qid in ("iron-smelt-line", "scale-iron", "green-circuits",
+                    "steel-smelting", "red-science-scaled",
+                    "green-science-scaled"):
+            self.assertNotIn(qid, completed, f"{qid} completed on totals")
+
+        # --- behavior: a latched peak passes a backed-up (zero live) belt ---
+        latched = self._snap(
+            placed={"nauvis": {"stone-furnace": 4}},
+            production={"nauvis": {"iron-plate": {
+                "produced_total": 10, "consumed_total": 0,
+                "produced_per_sec": 0, "consumed_per_sec": 0,
+                "peak_produced_per_sec": 1.0, "peak_consumed_per_sec": 0,
+            }}, "all": {}},
+        )
+        completed, _missing, progress = ms.evaluate_snapshot(latched)
+        self.assertIn("iron-smelt-line", completed)
+        self.assertEqual(progress["iron-smelt-line"], 1.0)
+
+        # --- behavior: #818 AND per direction with peaks ---
+        def pack_rows(p_peak, c_peak, p_live=0.0, c_live=0.0):
+            row = {
+                "produced_total": 0, "consumed_total": 0,
+                "produced_per_sec": p_live, "consumed_per_sec": c_live,
+                "peak_produced_per_sec": p_peak,
+                "peak_consumed_per_sec": c_peak,
+            }
+            return {"automation-science-pack": dict(row)}
+
+        both_latched = self._snap(
+            placed={"nauvis": {"lab": 2}},
+            production={"nauvis": pack_rows(0.4, 0.4), "all": {}},
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(both_latched)
+        self.assertIn("red-science-scaled", completed)
+        # Produced latched only → consumed leg fails (AND preserved).
+        prod_peak_only = self._snap(
+            placed={"nauvis": {"lab": 2}},
+            production={"nauvis": pack_rows(0.4, 0.0), "all": {}},
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(prod_peak_only)
+        self.assertNotIn("red-science-scaled", completed)
+        # Mixed live+peak per direction also completes (max is per-direction).
+        mixed = self._snap(
+            placed={"nauvis": {"lab": 2}},
+            production={"nauvis": pack_rows(0.0, 0.4, p_live=0.4), "all": {}},
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(mixed)
+        self.assertIn("red-science-scaled", completed)
+
+        # --- missing[] peak suffix is display-only ---
+        gapped = self._snap(
+            placed={"nauvis": {"stone-furnace": 4}},
+            production={"nauvis": {"iron-plate": {
+                "produced_total": 0, "consumed_total": 0,
+                "produced_per_sec": 0.5, "consumed_per_sec": 0,
+                "peak_produced_per_sec": 0.8, "peak_consumed_per_sec": 0,
+            }}, "all": {}},
+        )
+        _completed, missing, _progress = ms.evaluate_snapshot(gapped)
+        lines = [
+            line for line in missing["iron-smelt-line"]
+            if line.startswith("produced:iron-plate")
+        ]
+        self.assertTrue(lines, missing["iron-smelt-line"])
+        self.assertIn("(peak", lines[0])
+        # peak <= live → concise format, no suffix.
+        flat = self._snap(
+            placed={"nauvis": {"stone-furnace": 4}},
+            production={"nauvis": {"iron-plate": {
+                "produced_total": 0, "consumed_total": 0,
+                "produced_per_sec": 0.5, "consumed_per_sec": 0,
+                "peak_produced_per_sec": 0.5, "peak_consumed_per_sec": 0,
+            }}, "all": {}},
+        )
+        _completed, missing, _progress = ms.evaluate_snapshot(flat)
+        lines = [
+            line for line in missing["iron-smelt-line"]
+            if line.startswith("produced:iron-plate")
+        ]
+        self.assertTrue(lines, missing["iron-smelt-line"])
+        self.assertNotIn("(peak", lines[0])
+
+        # --- total-only bootstrap quests unchanged (pass on totals) ---
+        bootstrap = self._snap(
+            placed={"nauvis": {
+                "assembling-machine-1": 2, "iron-chest": 2, "inserter": 3,
+            }},
+            production={"nauvis": {
+                "iron-plate": {
+                    "produced_total": 50, "consumed_total": 0,
+                    "produced_per_sec": 0, "consumed_per_sec": 0,
+                },
+                "transport-belt": {
+                    "produced_total": 50, "consumed_total": 0,
+                    "produced_per_sec": 0, "consumed_per_sec": 0,
+                },
+                "automation-science-pack": {
+                    "produced_total": 10, "consumed_total": 10,
+                    "produced_per_sec": 0, "consumed_per_sec": 0,
+                },
+            }, "all": {}},
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(bootstrap)
+        for qid in ("smelt-iron", "belt-mall", "red-science-start"):
+            self.assertIn(qid, completed, qid)
+        # circuit-mall: island short + zero circuit flow → NOT done.
+        self.assertNotIn("circuit-mall", completed)
 
     def test_evaluator_primitives(self) -> None:
         ms = self.ms
@@ -5119,13 +5303,14 @@ class TestMilestoneQuestDag(unittest.TestCase):
         snap = self._snap(placed={"nauvis": {"solar-panel": 20}})
         completed, _missing, _progress = ms.evaluate_snapshot(snap)
         self.assertIn("power-expansion", completed)
-        # rate OR total: rate-only pass with zero total; total-only pass
-        # with zero rate; both fail → not completed (furnace placement
-        # still required — flow alone never completes iron-smelt-line).
+        # #873 rate-only switches: rate-only pass with zero total (1.0/s
+        # iron-plate — the new iron-smelt-line leg); total-only can NEVER
+        # complete a switched quest. Both still need furnaces placed —
+        # flow alone never completes iron-smelt-line.
         rate_pass = self._snap(
             production={"nauvis": {"iron-plate": {
                 "produced_total": 0, "consumed_total": 0,
-                "produced_per_sec": 0.5, "consumed_per_sec": 0}}, "all": {}}
+                "produced_per_sec": 1.0, "consumed_per_sec": 0}}, "all": {}}
         )
         completed, _missing, _progress = ms.evaluate_snapshot(rate_pass)
         self.assertNotIn("iron-smelt-line", completed)
@@ -5135,13 +5320,13 @@ class TestMilestoneQuestDag(unittest.TestCase):
                 "produced_per_sec": 0, "consumed_per_sec": 0}}, "all": {}}
         )
         completed, _missing, _progress = ms.evaluate_snapshot(total_pass)
-        self.assertNotIn("iron-smelt-line", completed)  # still needs furnaces
-        # Placed+flow combined: furnaces placed AND iron total 100 → done.
+        self.assertNotIn("iron-smelt-line", completed)  # rate-only + no furnaces
+        # Placed+flow combined: furnaces placed AND iron rate 1.0/s → done.
         combined = self._snap(
             placed={"nauvis": {"stone-furnace": 4}},
             production={"nauvis": {"iron-plate": {
                 "produced_total": 100, "consumed_total": 0,
-                "produced_per_sec": 0, "consumed_per_sec": 0}}, "all": {}},
+                "produced_per_sec": 1.0, "consumed_per_sec": 0}}, "all": {}},
         )
         completed, _missing, progress = ms.evaluate_snapshot(combined)
         self.assertIn("iron-smelt-line", completed)
@@ -5403,6 +5588,15 @@ class TestMilestoneQuestDag(unittest.TestCase):
         self.assertIn("input_quality_counts", lua)
         self.assertIn("output_quality_counts", lua)
         self.assertIn("defines.flow_precision_index.one_minute", lua)
+        # #873 peak_1m latching: storage + watch + sampler present in the
+        # snapshot module; tick.lua registers the 10s on_nth_tick(600)
+        # sampler (pcall-guarded, storage-only — never spawns).
+        self.assertIn("milestone_peak_1m", lua)
+        self.assertIn("milestone_watch", lua)
+        self.assertIn("sample_peaks", lua)
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+        self.assertIn("on_nth_tick(600", tick_lua)
+        self.assertIn("milestone_snapshot.sample_peaks", tick_lua)
         # No hardcoded quest names — the MCP side derives the request.
         for quest_id in (
             "red-science-start",
@@ -5410,6 +5604,8 @@ class TestMilestoneQuestDag(unittest.TestCase):
             "mine-iron",
             "blue-science-scaled",
             "red-science-scaled",
+            "iron-smelt-line",
+            "circuit-mall",
         ):
             self.assertNotIn(quest_id, lua)
         # Wrapped in util.ok_result (tick stamp) + registered in control.lua.
@@ -5428,7 +5624,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 55  # #836/#832 inventory + #780; update on add/drop
+    LIVE_TEST_COUNT = 56  # #836/#832 inventory + #780 + #873 peak_1m; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

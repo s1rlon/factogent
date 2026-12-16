@@ -814,3 +814,98 @@ class TestCore(LiveTestCase):
             print("[live] #813 milestones: dag+ghost+victory+818-handfeed+no-spawn ok")
         finally:
             session.close()
+
+    def test_milestone_snapshot_peak_1m_latching(self) -> None:
+        """#873 live gate: peak_1m fields present + monotonic latch.
+
+        ``milestone_snapshot`` emits ``peak_produced_per_sec`` /
+        ``peak_consumed_per_sec`` alongside the live 1m rates (quest-agnostic
+        high-water marks in mod storage, #873 plan). Seeds an iron-plate flow
+        credit (the #235 ``on_flow`` path), latches the peak via the snapshot
+        read, then proves the latch is monotonic while the live 1m window
+        decays — a backed-up belt never un-completes a latched milestone.
+        """
+        import time
+
+        def snapshot_iron_plate() -> dict:
+            lua = (
+                "local raw=remote.call('factogent','milestone_snapshot',"
+                "{items={'iron-plate'},entities={},surfaces={'nauvis'}});"
+                "if type(raw)=='string' then rcon.print(raw) "
+                "else rcon.print(helpers.table_to_json(raw)) end"
+            )
+            return json.loads(_rcon_exec("/silent-command " + lua))
+
+        session = self._shared
+        try:
+            session.initialize()
+            # Fields present on per-surface AND summed "all" rows; peak is
+            # the high-water mark, never below the live rate.
+            snap = snapshot_iron_plate()
+            self.assertTrue(snap.get("ok"), snap)
+            for scope in ("nauvis", "all"):
+                row = (snap.get("production") or {}).get(scope, {}).get(
+                    "iron-plate"
+                )
+                self.assertIsInstance(row, dict, f"missing {scope} row")
+                for key in ("peak_produced_per_sec", "peak_consumed_per_sec"):
+                    self.assertIsInstance(row.get(key), (int, float), row)
+                self.assertGreaterEqual(
+                    row["peak_produced_per_sec"], row["produced_per_sec"]
+                )
+
+            # Seed a flow credit so the live 1m rate is > 0, then latch.
+            _seed_production_input_count("iron-plate", 600)
+            latched = snapshot_iron_plate()
+            row = latched["production"]["nauvis"]["iron-plate"]
+            all_row = latched["production"]["all"]["iron-plate"]
+            self.assertGreater(row["produced_per_sec"], 0, row)
+            self.assertGreater(row["peak_produced_per_sec"], 0, row)
+            self.assertGreater(all_row["peak_produced_per_sec"], 0, all_row)
+
+            # Poll until the 1m window decays below the latched peak (bounded;
+            # at FACTOGENT_LIVE_SPEED=1 the window may not decay in budget —
+            # the monotonic assertions hold either way).
+            after = latched
+            deadline = time.monotonic() + 30.0
+            while time.monotonic() < deadline:
+                time.sleep(_poll(0.5))
+                after = snapshot_iron_plate()
+                if (
+                    after["production"]["nauvis"]["iron-plate"][
+                        "produced_per_sec"
+                    ]
+                    < row["peak_produced_per_sec"]
+                ):
+                    break
+
+            # Monotonic non-decreasing across subsequent calls, and the latch
+            # survives the live drop (per-surface + summed "all").
+            self.assertGreaterEqual(
+                after["production"]["nauvis"]["iron-plate"][
+                    "peak_produced_per_sec"
+                ],
+                row["peak_produced_per_sec"],
+            )
+            self.assertGreaterEqual(
+                after["production"]["all"]["iron-plate"][
+                    "peak_produced_per_sec"
+                ],
+                all_row["peak_produced_per_sec"],
+            )
+            again = snapshot_iron_plate()
+            self.assertGreaterEqual(
+                again["production"]["nauvis"]["iron-plate"][
+                    "peak_produced_per_sec"
+                ],
+                after["production"]["nauvis"]["iron-plate"][
+                    "peak_produced_per_sec"
+                ],
+            )
+            print(
+                "[live] #873 peak_1m: fields+seed+latch-monotonic ok "
+                f"(latched={row['peak_produced_per_sec']:.3f}/s "
+                f"after={after['production']['nauvis']['iron-plate']['peak_produced_per_sec']:.3f}/s)"
+            )
+        finally:
+            session.close()

@@ -5,6 +5,7 @@ local agent = require("agent")
 local move = require("move")
 local mine = require("mine")
 local craft_stats = require("craft_stats")
+local milestone_snapshot = require("milestone_snapshot")
 
 local tick = {}
 
@@ -271,6 +272,18 @@ function tick.register()
           job.position = pos
         end
       end
+    end
+  end)
+
+  -- #873 peak-1m sampler: latch the last watched {items, surfaces} into the
+  -- milestone peak storage every 10s (600 ticks) so a peak reached between
+  -- get_milestones calls survives a belt back-up. No-op while nothing is
+  -- watched; never spawns the agent character (storage-only high-water
+  -- marks; milestone_snapshot.sample_peaks guards every path).
+  script.on_nth_tick(600, function()
+    local ok, err = pcall(milestone_snapshot.sample_peaks)
+    if not ok then
+      util.flog("milestone peak sample error: " .. tostring(err))
     end
   end)
 end
