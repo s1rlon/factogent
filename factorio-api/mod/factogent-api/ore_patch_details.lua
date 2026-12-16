@@ -10,6 +10,7 @@
 local util = require("util")
 local agent = require("agent")
 local find_patches = require("find_patches")
+local prototype_stats = require("prototype_stats")
 
 local ore_patch_details = {}
 
@@ -115,6 +116,19 @@ local function resource_category_of(ent)
   return nil
 end
 
+-- seed.prototype read under a pcall closure (#802 — same #749 pattern:
+-- property access must be wrapped); feeds prototype_stats
+-- .resource_mining_for_entity.
+local function seed_prototype_of(ent)
+  local ok, proto = pcall(function()
+    return ent.prototype
+  end)
+  if ok and proto then
+    return proto
+  end
+  return nil
+end
+
 -- Collect counted tiles' x per y row, sort, and run-length encode
 -- horizontal spans (plan §3): a 1,000-tile patch is ~30 rows instead of
 -- 1,000 {x,y} objects. `counted` is the pop-marked subset of visited keys
@@ -208,7 +222,13 @@ function ore_patch_details.run(args)
   end
 
   local target_name = seed.name
-  local category = resource_category_of(seed)
+  -- Sparse mining metadata (#802): the seed chunk is charted (gate above),
+  -- so prototype reads here are FoW-safe. mining.category reuses the
+  -- existing resource_category payload key; resource_category_of stays the
+  -- fallback when the prototype carries no mining block.
+  local mining =
+    prototype_stats.resource_mining_for_entity(seed_prototype_of(seed))
+  local category = (mining and mining.category) or resource_category_of(seed)
   local fluid = find_patches.is_fluid_resource(target_name)
   local seed_cx, seed_cy = position_chunk_of(seed.position)
 
@@ -219,6 +239,15 @@ function ore_patch_details.run(args)
   }
   if category then
     payload.resource_category = category
+  end
+  if mining then
+    payload.mining_time = mining.mining_time
+    if mining.required_fluid then
+      payload.required_fluid = mining.required_fluid
+      if mining.fluid_amount then
+        payload.fluid_amount = mining.fluid_amount
+      end
+    end
   end
 
   if not fluid then

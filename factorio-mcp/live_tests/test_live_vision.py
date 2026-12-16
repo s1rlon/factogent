@@ -1187,6 +1187,89 @@ class TestVision(LiveTestCase):
                 destroy_tile(fixture["x"], fixture["y"])
             session.close()
 
+    def test_ore_patch_details_mining_metadata(self) -> None:
+        """#802: mining_time (+ required_fluid) on charted patches; fog-safe.
+
+        Discovery-then-assert (#766/#767): find_patches around spawn →
+        smallest interior SOLID-ore patch (crude-oil excluded — fluid spots
+        carry the pumpjack path, not the drill mining_time gate) →
+        ore_patch_details must carry positive mining_time (1.0 for
+        iron-ore/copper-ore/coal/stone) and keep resource_category.
+        Uncharted seed keeps the exact {ok,found,charted,center,tick}
+        envelope — no mining_time leak.
+        """
+        session = self._shared
+        try:
+            session.initialize()
+
+            def call_details(arguments: dict[str, Any]) -> dict[str, Any]:
+                res = session.request(
+                    "tools/call",
+                    {"name": "ore_patch_details", "arguments": arguments},
+                )
+                self.assertFalse(res["result"].get("isError", False), res)
+                return json.loads(res["result"]["content"][0]["text"])
+
+            patches_res = session.request(
+                "tools/call",
+                {
+                    "name": "find_patches",
+                    "arguments": {"x": 0.0, "y": 0.0, "max_radius": 512},
+                },
+            )["result"]
+            self.assertFalse(patches_res.get("isError", False), patches_res)
+            patches = json.loads(patches_res["content"][0]["text"])
+            interior = [
+                c
+                for c in patches.get("clusters", [])
+                if c.get("name") != "crude-oil"
+                and "name" in c
+                and int(c.get("tile_count", 0)) > 0
+                and abs(float(c["bbox"]["left_top"]["x"])) <= 140
+                and abs(float(c["bbox"]["left_top"]["y"])) <= 140
+                and abs(float(c["bbox"]["right_bottom"]["x"])) <= 140
+                and abs(float(c["bbox"]["right_bottom"]["y"])) <= 140
+            ]
+            self.assertGreaterEqual(
+                len(interior), 1, "no interior charted solid patch"
+            )
+            target = sorted(
+                interior,
+                key=lambda c: (int(c["tile_count"]), str(c["name"])),
+            )[0]
+            seed = target["nearest_tile"]
+            detail = call_details(
+                {"x": float(seed["x"]), "y": float(seed["y"])}
+            )
+            self.assertTrue(detail.get("ok"))
+            self.assertTrue(detail.get("found"))
+            self.assertTrue(detail.get("charted"))
+            ore_name = str(detail.get("name"))
+            self.assertEqual(ore_name, str(target["name"]))
+            # (a) mining metadata present + positive; solid Nauvis ores 1.0.
+            mining_time = detail.get("mining_time")
+            self.assertIsInstance(mining_time, (int, float), detail)
+            self.assertGreater(float(mining_time), 0.0, detail)
+            if ore_name in ("iron-ore", "copper-ore", "coal", "stone"):
+                self.assertAlmostEqual(
+                    float(mining_time), 1.0, places=5, msg=detail
+                )
+            # (b) resource_category still present (mining.category reuse).
+            self.assertIn("resource_category", detail)
+            # (c) uncharted seed → exact envelope, no mining_time leak.
+            fog_res = call_details({"x": 50000.0, "y": 50000.0})
+            self.assertTrue(fog_res.get("ok"))
+            self.assertFalse(fog_res.get("found"))
+            self.assertFalse(fog_res.get("charted"))
+            self.assertNotIn("mining_time", fog_res)
+            self.assertEqual(
+                set(fog_res.keys()),
+                {"ok", "found", "charted", "center", "tick"},
+            )
+            print(f"[live] ore_patch_details mining metadata OK ({ore_name})")
+        finally:
+            session.close()
+
     def test_place_preview_charted_only(self) -> None:
         """#369: place_preview charted-only; offshore-pump cardinals; fog single-point.
 

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.94"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.95"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -877,7 +877,12 @@ TOOLS: list[dict[str, Any]] = [
             "mining_drill_radius, resource_categories, belt_speed, belt_items_per_sec, "
             "max_underground_distance, pumping_speed_per_sec, max_energy_usage_w, "
             "max_energy_production_w, module_slots — watts = engine energy/tick * 60, "
-            "belt items/s = belt_speed * 480), optional module {category, effects} on "
+            "belt items/s = belt_speed * 480), optional mining (entity, "
+            "category, mining_time seconds at speed 1, required_fluid / "
+            "fluid_amount when the resource needs mining fluid) on mined "
+            "resource items — drill throughput = machine_stats.mining_speed "
+            "/ mining.mining_time, "
+            "optional module {category, effects} on "
             "type=module rows, optional move_speed for "
             "place_as_tile (walking_speed_modifier) or movement-bonus equipment "
             "(movement_bonus), optional sparse fuel (value_j Joules, value_mj, "
@@ -1492,7 +1497,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Single charted ore patch deep readout: flood-fill the connected "
             "resource patch from (x, y) in one Lua call — exact name/"
-            "resource_category/total_amount/tile_count/min_amount/max_amount/"
+            "resource_category/mining_time (seconds at speed 1; plus "
+            "required_fluid/fluid_amount when the resource needs mining fluid)/"
+            "total_amount/tile_count/min_amount/max_amount/"
             "bbox/centroid/touches_fog/truncated. FoW-honest: the seed must "
             "sit on a charted resource (uncharted seed → found:false "
             "charted:false; charted empty tile → found:false charted:true); "
