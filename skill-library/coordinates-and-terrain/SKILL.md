@@ -44,6 +44,7 @@ Notes:
 5. **`place_preview`** does **not** enforce `build_distance` — green ≠ in range.
 6. Multi-tile machines: `can_reach_entity` uses the entity body; stand beside the footprint edge, not necessarily within N of the center alone. For **`place`**, distance is to the **center aim**.
 7. Do **not** invent armor/research reach bonuses — if live play differs, re-check with **`move`** + retry; these numbers are the unmodded baseline.
+8. **Live effective stats (#805) supersede the table when present.** `get_state.agent.stats` carries the agent's live effective `reach_distance` / `resource_reach_distance` / `running_speed_tiles_per_sec` (plus `mining_speed` / `crafting_speed`) — equipment, path tiles, stickers, and force/character modifiers are already composed in. When `stats` is present, gate place/mine/interact stand-off and walk ETAs on those live numbers instead of the vanilla table values; the table stays the fallback when `stats` is absent (no character yet).
 
 ### Character move speed
 
@@ -54,6 +55,7 @@ Notes:
 | Prototype base | `running_speed` **0.15 tiles/tick** |
 | At 60 UPS | **≈ 9 tiles/s** (0.15 × 60). Engine positions quantize to 1/256 tile → effective straight-line ≈ **0.1484375** tiles/tick (~**8.9** tiles/s) |
 | Rule of thumb | Straight-line seconds ≈ **euclidean_tiles / 9** (path detours + path accept latency extra). Example: ~45 tiles ≈ **~5 s**, not minutes |
+| Live effective speed (#805) | When `get_state.agent.stats` is present, `running_speed_tiles_per_sec` is the **effective** tiles/s (exoskeletons / current tile `walking_speed_modifier` / stickers already composed) — prefer `euclidean_tiles / running_speed_tiles_per_sec` over the ≈9 thumb whenever `stats` is present; the thumb stays the fallback when it is absent |
 | Common mistake | Treating **0.15 as tiles/second** overestimates walk time by **~60×** — that is tiles/**tick**, not tiles/s |
 | Polling | Always **poll `get_state.agent.position` / `moving` / `last_error`** until settled. Do **not** invent long ETAs. Mine `duration` / `duration_ticks` / `remaining_ticks` are **mine gates**, not walk ETA |
 

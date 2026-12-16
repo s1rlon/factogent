@@ -1,9 +1,10 @@
--- Sparse prototype throughput / power / module stats for get_item rows (#728)
--- and resource mining metadata for mined-resource rows / patch readouts
--- (#802). Pure, read-only builders over Factorio 2.1 entity/item prototypes;
--- every LuaObject read is pcall-guarded (userdata __index raises on absent
--- fields). Never spawns the agent character; no world state (prototype data
--- is global, not FoW/charted).
+-- Sparse prototype throughput / power / module stats for get_item rows (#728),
+-- resource mining metadata for mined-resource rows / patch readouts (#802),
+-- and live effective character stats for get_state.agent (#805). Pure,
+-- read-only builders over Factorio 2.1 entity/item prototypes / character +
+-- force objects; every LuaObject read is pcall-guarded (userdata __index
+-- raises on absent fields). Never spawns the agent character; no world state
+-- (prototype data is global, not FoW/charted).
 --
 -- Unit conversions (live-gated with concrete expected values in
 -- factorio-mcp/test_live.py):
@@ -34,6 +35,15 @@ local function positive(value)
     return value
   end
   return nil
+end
+
+-- Modifier reads default to 0 (absent / non-numeric); the numeric guard keeps
+-- the effective-speed arithmetic inside safe bounds (#805).
+local function modifier(value)
+  if type(value) == "number" then
+    return value
+  end
+  return 0
 end
 
 -- Sorted names from a dictionary[string → true] (crafting/resource categories).
@@ -344,6 +354,123 @@ function prototype_stats.resource_mining_for_item(item_name)
     return nil
   end
   return prototype_stats.resource_mining_for_entity(prototypes.entity[ename])
+end
+
+--- Compact live effective character stats for the mod-owned agent character
+--- (#805). nil when the character is absent / invalid or nothing could be
+--- read. Sparse keys: mining_speed, crafting_speed,
+--- running_speed_tiles_per_sec, reach_distance, resource_reach_distance.
+--- Every LuaObject read goes through read() — dot property reads only, never
+--- colon calls (#891 dot-call discipline). Composition: effective =
+--- prototype base * (1 + character_modifier + force_modifier); the force side
+--- is documented in runtime-api.json ("multiplied by 1 + modifier"), the
+--- additive character side is live-gated with known modifiers in
+--- factorio-mcp/live_tests/test_live_core.py (never from memory). Runtime
+--- fields (LuaControl, inherited by LuaEntity) are preferred with prototype
+--- fallbacks; reach_resource_distance is the prototype spelling of
+--- resource_reach_distance (mcp_constants.py:12). running_speed is tiles/tick
+--- -> * TICKS_PER_SECOND (no running_speed_tiles_per_sec in 2.1 prototypes).
+function prototype_stats.character_stats(character, force)
+  if not character then
+    return nil
+  end
+  local valid = read(function()
+    return character.valid
+  end)
+  if not valid then
+    return nil
+  end
+  local stats = {}
+  local emitted = 0
+
+  -- Hand-mining speed: prototype base (vanilla character 0.5) times the
+  -- character + force modifiers. No base fallback — skip when unreadable.
+  local mining_base = positive(read(function()
+    return character.prototype.mining_speed
+  end))
+  if mining_base then
+    local char_mod = modifier(read(function()
+      return character.character_mining_speed_modifier
+    end))
+    local force_mod = modifier(force and read(function()
+      return force.manual_mining_speed_modifier
+    end))
+    local effective = mining_base * (1 + char_mod + force_mod)
+    if effective > 0 then
+      stats.mining_speed = effective
+      emitted = emitted + 1
+    end
+  end
+
+  -- Hand-crafting speed: prototype base when present and positive, else the
+  -- vanilla 1.0 baseline (no LuaEntityPrototype.crafting_speed in 2.1 —
+  -- the read fails and the fallback applies).
+  local craft_base = positive(read(function()
+    return character.prototype.crafting_speed
+  end)) or 1.0
+  do
+    local char_mod = modifier(read(function()
+      return character.character_crafting_speed_modifier
+    end))
+    local force_mod = modifier(force and read(function()
+      return force.manual_crafting_speed_modifier
+    end))
+    local effective = craft_base * (1 + char_mod + force_mod)
+    if effective > 0 then
+      stats.crafting_speed = effective
+      emitted = emitted + 1
+    end
+  end
+
+  -- Running speed: live character value (tiles/tick; engine composes
+  -- exoskeletons, current tile walking_speed_modifier, stickers) preferred,
+  -- prototype running_speed fallback -> * 60 = tiles/sec.
+  local running = positive(read(function()
+    return character.character_running_speed
+  end))
+  if running == nil then
+    running = positive(read(function()
+      return character.prototype.running_speed
+    end))
+  end
+  if running then
+    stats.running_speed_tiles_per_sec = running * TICKS_PER_SECOND
+    emitted = emitted + 1
+  end
+
+  -- Reach distances: live LuaControl values preferred (orphan sentinel watch:
+  -- the live ≈10 / ≈2.7 expectations are the real gate — max-uint / max-double
+  -- sentinels are positive and pass here, so test_live.py pins the values).
+  -- Prototype fallbacks use the reach_resource_distance spelling.
+  local reach = positive(read(function()
+    return character.reach_distance
+  end))
+  if reach == nil then
+    reach = positive(read(function()
+      return character.prototype.reach_distance
+    end))
+  end
+  if reach then
+    stats.reach_distance = reach
+    emitted = emitted + 1
+  end
+  local resource_reach = positive(read(function()
+    return character.resource_reach_distance
+  end))
+  if resource_reach == nil then
+    resource_reach = positive(read(function()
+      return character.prototype.reach_resource_distance
+    end))
+  end
+  if resource_reach then
+    stats.resource_reach_distance = resource_reach
+    emitted = emitted + 1
+  end
+
+  if emitted == 0 then
+    return nil
+  end
+  return stats
 end
 
 return prototype_stats
