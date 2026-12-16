@@ -30,6 +30,7 @@ local item = require("item")
 local production_stats = require("production_stats")
 local milestone_snapshot = require("milestone_snapshot")
 local tick = require("tick")
+local prototype_stats = require("prototype_stats")
 
 local function register_interface()
   remote.add_interface("factogent", {
@@ -93,6 +94,12 @@ local function register_interface()
           }
           if storage.agent_last_error then
             agent_payload.last_error = storage.agent_last_error
+          end
+          -- Live effective character stats (#805): sparse/additive; the
+          -- helper is read-only and never spawns (find-only preserved).
+          local stats = prototype_stats.character_stats(character, force)
+          if stats ~= nil then
+            agent_payload.stats = stats
           end
           payload.agent = agent_payload
         end

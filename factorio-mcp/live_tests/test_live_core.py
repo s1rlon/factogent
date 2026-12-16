@@ -15,7 +15,8 @@ import time
 import unittest
 
 from live_tests.support import (
-    LiveTestCase, _DISTINCT_FIXTURE_ITEMS, _agent_unit_still_nil, _clear_character_main,
+    LiveTestCase, _DISTINCT_FIXTURE_ITEMS, _agent_resolve_prelude,
+    _agent_unit_still_nil, _clear_character_main,
     _clear_near_spawn_pad,
     _destroy_nearby, _force_recreate_agent_character, _gun_ammo_counts,
     _insert_distinct_main_items, _insert_main_items, _inv_count, _poll,
@@ -104,6 +105,168 @@ class TestCore(LiveTestCase):
                 self.assertLessEqual(
                     prev, nxt, "tick went backwards between calls"
                 )
+        finally:
+            session.close()
+
+    def test_get_state_agent_stats(self) -> None:
+        """#805: live effective character stats on get_state.agent.stats.
+
+        Orphan-character reads (unattached LuaEntity): the ≈10 reach /
+        ≈2.7 resource-reach live expectations are the real acceptance gate —
+        a detached character's max-uint / max-double sentinel must not pass
+        as success (pcall + prototype fallback cannot catch a positive
+        sentinel, #805 audit). Stacking probe: known character + force
+        modifiers written on the live entities via RCON must compose
+        additively in the effective values before the formula is documented
+        (#805 plan §1 gate; the force side alone is documented in
+        runtime-api.json — never write stacking semantics from memory).
+        """
+        session = self._shared
+        try:
+            session.initialize()
+
+            # World-ready bootstrap gives the agent; poll for it (fresh world).
+            agent_payload = None
+            for _ in range(20):
+                time.sleep(_poll(0.25))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                self.assertFalse(state.get("isError", False), state)
+                agent_payload = json.loads(state["content"][0]["text"]).get("agent")
+                if agent_payload:
+                    break
+            self.assertIsInstance(
+                agent_payload, dict, "expected get_state.agent after bootstrap"
+            )
+            stats = agent_payload.get("stats")
+            self.assertIsInstance(stats, dict, f"expected agent.stats: {agent_payload}")
+            for field in (
+                "mining_speed",
+                "crafting_speed",
+                "running_speed_tiles_per_sec",
+                "reach_distance",
+                "resource_reach_distance",
+            ):
+                self.assertIn(field, stats, f"agent.stats missing {field}: {stats}")
+
+            # Baseline (zero modifiers): vanilla character mining 0.5 /
+            # crafting 1.0; running > 0 (≈9 tiles/s on grass — the live
+            # character_running_speed must work on an unattached entity);
+            # reach ≈10 / resource-reach ≈2.7 (sentinel gate).
+            self.assertAlmostEqual(stats["mining_speed"], 0.5, places=3)
+            self.assertAlmostEqual(stats["crafting_speed"], 1.0, places=3)
+            running = stats["running_speed_tiles_per_sec"]
+            self.assertGreater(running, 0.0)
+            self.assertLess(running, 100.0, f"implausible running speed: {running}")
+            self.assertAlmostEqual(running, 9.0, delta=2.0, msg=stats)
+            self.assertAlmostEqual(stats["reach_distance"], 10.0, delta=0.5)
+            self.assertAlmostEqual(stats["resource_reach_distance"], 2.7, delta=0.5)
+            print(f"[live] #805 baseline stats: {stats}")
+
+            # Live-field proof: the helper's running_speed_tiles_per_sec is
+            # the raw LuaControl.character_running_speed * 60 (not the
+            # prototype fallback) — read the raw value on the orphan entity.
+            unit = agent_payload.get("unit_number")
+            raw = _rcon_exec(
+                "/silent-command "
+                + _agent_resolve_prelude()
+                + "local target=nil;"
+                "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+                "if e.valid and ((unit and e.unit_number==unit) or (not unit)) then target=e; break end end;"
+                "if not target then rcon.print('no-character') "
+                "else rcon.print(target.character_running_speed) end"
+            )
+            try:
+                raw_speed = float(raw.strip())
+            except (ValueError, AttributeError):
+                self.fail(
+                    "character_running_speed not readable on the orphan "
+                    f"entity (helper would fall back to prototype): {raw!r}"
+                )
+            self.assertAlmostEqual(
+                raw_speed * 60, running, places=6, msg=f"raw={raw!r} stats={stats}"
+            )
+
+            # Stacking probe (#805 plan §1): set known modifiers on the live
+            # entities, compare the effective values, restore. Character-only
+            # and force-only each scale by (1 + 0.5); both together compose
+            # additively (1 + 0.5 + 0.5) — the hypothesis the docs may carry
+            # only after this probe passes.
+            def _set_mods(char_mining, char_craft, force_mining, force_craft):
+                lua = (
+                    _agent_resolve_prelude()
+                    + "if not (surf and force) then rcon.print('no-surface') return end;"
+                    "local target=nil;"
+                    "for _,e in pairs(surf.find_entities_filtered{name='character',force=force}) do "
+                    "if e.valid and ((unit and e.unit_number==unit) or (not unit)) then target=e; break end end;"
+                    "if not target then rcon.print('no-character') return end;"
+                    f"target.character_mining_speed_modifier = {char_mining};"
+                    f"target.character_crafting_speed_modifier = {char_craft};"
+                    f"force.manual_mining_speed_modifier = {force_mining};"
+                    f"force.manual_crafting_speed_modifier = {force_craft};"
+                    "rcon.print('ok')"
+                )
+                out = _rcon_exec(f"/silent-command {lua}")
+                self.assertIn("ok", out, f"modifier set failed: {out!r}")
+
+            def _read_stats():
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                self.assertFalse(state.get("isError", False), state)
+                return json.loads(state["content"][0]["text"]).get("agent", {}).get("stats")
+
+            try:
+                _set_mods(0.5, 0.5, 0.0, 0.0)
+                s = _read_stats()
+                self.assertAlmostEqual(s["mining_speed"], 0.75, places=3)
+                self.assertAlmostEqual(s["crafting_speed"], 1.5, places=3)
+
+                _set_mods(0.0, 0.0, 0.5, 0.5)
+                s = _read_stats()
+                self.assertAlmostEqual(s["mining_speed"], 0.75, places=3)
+                self.assertAlmostEqual(s["crafting_speed"], 1.5, places=3)
+
+                _set_mods(0.5, 0.5, 0.5, 0.5)
+                s = _read_stats()
+                self.assertAlmostEqual(s["mining_speed"], 1.0, places=3)
+                self.assertAlmostEqual(s["crafting_speed"], 2.0, places=3)
+                print("[live] #805 stacking probe: additive (1 + char_mod + force_mod) confirmed")
+            finally:
+                _set_mods(0.0, 0.0, 0.0, 0.0)
+            s = _read_stats()
+            self.assertAlmostEqual(s["mining_speed"], 0.5, places=3)
+            self.assertAlmostEqual(s["crafting_speed"], 1.0, places=3)
+
+            # No-spawn invariant: with the character destroyed, get_state
+            # stays agent-less (hence stats-less) and never spawns; a write
+            # ensure recreates the body (#225 pattern — restore the baseline
+            # starters for downstream tests).
+            _force_recreate_agent_character()
+            for _ in range(6):
+                time.sleep(_poll(0.25))
+                state_miss = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]
+                self.assertFalse(state_miss.get("isError", False), state_miss)
+                self.assertNotIn("agent", json.loads(state_miss["content"][0]["text"]))
+                self.assertTrue(
+                    _agent_unit_still_nil(),
+                    "tick must not auto-respawn after destroy",
+                )
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 1, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            state_after = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )["result"]
+            agent_after = json.loads(state_after["content"][0]["text"]).get("agent")
+            self.assertIsInstance(agent_after, dict, "write ensure must recreate agent")
+            self.assertIsInstance(agent_after.get("stats"), dict)
+            _restore_baseline_starters()
+            print("[live] #805 agent.stats ok (baseline + stacking + no-spawn)")
         finally:
             session.close()
 

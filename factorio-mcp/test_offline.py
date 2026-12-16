@@ -2890,6 +2890,85 @@ class TestServer(unittest.TestCase):
         self.assertIn("mining_time", skill_drill)
         self.assertIn("required_fluid", skill_drill)
 
+    def test_character_stats_lua_contract(self) -> None:
+        """Static guard (#805): prototype_stats.character_stats + get_state.agent.stats.
+
+        Pure read-only builder over the live character + force objects, pcall-
+        guarded dot reads (never colon calls, #891), prototype fallbacks, and
+        additive composition gated live (stacking is a hypothesis, not memory).
+        """
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        ps_lua = (mod_dir / "prototype_stats.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+
+        # Shared domain helper (#805 plan §1).
+        self.assertIn("function prototype_stats.character_stats", ps_lua)
+        # Factorio 2.1 runtime facts (runtime-api.json / prototype-api.json
+        # verified, not memory): LuaControl live fields (LuaEntity inherits
+        # LuaControl) + LuaForce manual modifiers + CharacterPrototype
+        # fallbacks. reach_resource_distance is the prototype spelling of the
+        # runtime resource_reach_distance; no running_speed_tiles_per_sec in
+        # 2.1 prototypes (running_speed * 60).
+        self.assertIn("character_running_speed", ps_lua)
+        self.assertIn("character_mining_speed_modifier", ps_lua)
+        self.assertIn("character_crafting_speed_modifier", ps_lua)
+        self.assertIn("manual_mining_speed_modifier", ps_lua)
+        self.assertIn("manual_crafting_speed_modifier", ps_lua)
+        self.assertIn("reach_resource_distance", ps_lua)
+        self.assertIn("resource_reach_distance", ps_lua)
+        # Additive composition hypothesis (live-gated, never documented from
+        # memory): base * (1 + character_mod + force_mod).
+        self.assertIn("(1 + char_mod + force_mod)", ps_lua)
+        # pcall-guarded reads only — no colon calls on LuaObject (#891).
+        self.assertIn("pcall(fn)", ps_lua)
+        # Unit conversion: running speed tiles/tick -> * 60 tiles/sec.
+        self.assertIn("TICKS_PER_SECOND", ps_lua)
+
+        # control.lua wiring (#805 plan §2): require + attach agent_payload.stats
+        # inside the existing character.valid block (find-only; never spawns).
+        self.assertIn('require("prototype_stats")', control_lua)
+        self.assertIn("prototype_stats.character_stats(character, force)", control_lua)
+        self.assertIn("agent_payload.stats = stats", control_lua)
+
+        # No new MCP tool (explicitly rejected): get_state stays the only
+        # surface; the tool list must not grow a character-stats tool.
+        mod = load_server()
+        tool_names = [t["name"] for t in mod.TOOLS]
+        self.assertNotIn("get_character_stats", tool_names)
+        get_state_tool = next(t for t in mod.TOOLS if t["name"] == "get_state")
+        for field in (
+            "mining_speed",
+            "crafting_speed",
+            "running_speed_tiles_per_sec",
+            "reach_distance",
+            "resource_reach_distance",
+        ):
+            self.assertIn(field, get_state_tool["description"])
+
+        # Docs (plan §3 / scope): get_state.agent.stats fields + units in the
+        # README and docs/factorio-api.md (stacking documented only after the
+        # live probe — the field list must be present either way).
+        readme = (
+            ROOT / "factorio-mcp" / "README.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("running_speed_tiles_per_sec", readme)
+        self.assertIn("resource_reach_distance", readme)
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("running_speed_tiles_per_sec", docs_api)
+        self.assertIn("resource_reach_distance", docs_api)
+
+        # Player skills (plan gate): coordinates-and-terrain ships the update
+        # in the same PR (how-only, surface-agnostic): live stats supersede the
+        # ≈9 / ≈10 / ≈2.7 thumb rules when modifiers / tiles / exos change.
+        skill = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("agent.stats", skill)
+        self.assertIn("running_speed_tiles_per_sec", skill)
+        self.assertIn("resource_reach_distance", skill)
+
     def test_production_stats_lua_contract(self) -> None:
         """Static guard: production_stats.lua dot-calls flow stats; #717."""
         import re
@@ -6088,7 +6167,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 60  # #832..#785 trace + #802 mining; update on add/drop
+    LIVE_TEST_COUNT = 61  # #832..#785 trace + #802 mining + #805 stats; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
