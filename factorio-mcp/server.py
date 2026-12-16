@@ -3,9 +3,10 @@
 
 Tools: ping, get_state, get_inventory, get_entity, get_entity_inventory,
 observe_counts, observe, observe_map, inspect_terrain, find_nearest,
-find_patches, ore_patch_details, place_preview, place, insert, take, mine,
-craft, get_research, get_item, get_production_stats, get_milestones,
-set_research, set_recipe, rotate, flip, move, get_craft_queue, chat.
+find_patches, ore_patch_details, trace_network, place_preview, place,
+insert, take, mine, craft, get_research, get_item, get_production_stats,
+get_milestones, set_research, set_recipe, rotate, flip, move,
+get_craft_queue, chat.
 """
 
 from __future__ import annotations

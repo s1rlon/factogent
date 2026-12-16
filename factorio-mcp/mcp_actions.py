@@ -322,6 +322,9 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     _normalize_empty_list_field(obj, "resources")
     _normalize_empty_list_field(obj, "legend")
     _normalize_empty_list_field(obj, "grid")
+    # trace_network endpoints / unconnected_ports (#785; no-op when absent).
+    _normalize_empty_list_field(obj, "endpoints")
+    _normalize_empty_list_field(obj, "unconnected_ports")
     # get_research / get_item / get_production_stats lists (also no-op when
     # keys absent).
     _normalize_research_lists(obj)

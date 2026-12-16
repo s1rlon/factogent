@@ -18,8 +18,8 @@ import unittest
 from live_tests.support import (
     LiveTestCase, _count_named_nearby, _destroy_nearby, _fixture_belt_line_items,
     _fixture_item_on_ground, _force_recreate_agent_character, _insert_main_items,
-    _nearest_placeable_ore, _poll, _rcon_exec, _rcon_main_item_counts,
-    _teleport_agent_to_spawn,
+    _insert_main_items_batch, _nearest_placeable_ore, _poll, _rcon_exec,
+    _rcon_main_item_counts, _teleport_agent_near, _teleport_agent_to_spawn,
 )
 
 
@@ -1607,4 +1607,184 @@ class TestBuilding(LiveTestCase):
                     _destroy_nearby(name, x, y)
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] pickup teardown warn: {exc}")
+            session.close()
+
+
+    def test_trace_network_fluid_segment(self) -> None:
+        """#785: trace_network — segment counts/endpoints/unconnected ports + FoW gates.
+
+        Plan #785 test section: (a) connected boiler—pipe—pipe segment →
+        accurate entity_count/pipe_count/endpoints + unconnected ports list;
+        (b) lonely pipe off the segment → unconnected_ports non-empty,
+        endpoints empty; (c) far uncharted seed → fail-closed ``uncharted``
+        error before lookup (RCON-placed fixture, vision-test pattern);
+        (d) charted-but-fogged (agent teleported away) → static
+        topology + ``partial_visibility``, no live fluid.
+
+        Fixture geometry (live probe, 2.1.25): ``tank`` is not a fluid entity
+        (fluids_count=0) and the ~2×2 ``storage-tank`` has corner ports — the
+        boiler is the slice-1 endpoint. An east-facing boiler snaps its center
+        to (x.0, y.5); its water-box (fb1) pipe centers sit at
+        center + (-0.5, ±2) (engine ``target_position`` probe), so the pipe
+        chain hangs off the *south* water port; positions chain off each
+        entity's actual snapped position returned by ``place``.
+        """
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        cx, cy = -20.0, 8.0
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            def _move_settle(x: float, y: float) -> None:
+                session.request(
+                    "tools/call", {"name": "move", "arguments": {"x": x, "y": y}}
+                )
+                for _ in range(60):
+                    time.sleep(_poll(0.3))
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = json.loads(state["result"]["content"][0]["text"]).get(
+                        "agent"
+                    ) or {}
+                    if not agent.get("moving"):
+                        break
+
+            def _place(name: str, x: float, y: float, direction: str = "north"):
+                _move_settle(x - 2.0, y)
+                res = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": name,
+                            "x": x,
+                            "y": y,
+                            "direction": direction,
+                        },
+                    },
+                )["result"]
+                if res.get("isError", False):
+                    print(
+                        f"[live] trace place {name}@({x},{y}) error: "
+                        f"{res['content'][0]['text'][:200]}"
+                    )
+                    return None
+                obj = json.loads(res["content"][0]["text"])
+                if not obj.get("ok"):
+                    print(f"[live] trace place {name}@({x},{y}) not ok: {obj}")
+                    return None
+                placed.append(
+                    (name, float(obj["position"]["x"]), float(obj["position"]["y"]))
+                )
+                return obj
+
+            def _trace(x: float, y: float) -> dict:
+                return session.request(
+                    "tools/call",
+                    {"name": "trace_network", "arguments": {"x": x, "y": y}},
+                )["result"]
+
+            # The recreated orphan body only exists after the first WRITE MCP
+            # call (#105/#225: reads never spawn) — move first, then insert.
+            _move_settle(1.0, 0.0)
+            # Teleport beside the pad and let idle chart_vision (30-tick
+            # cadence) mark the 5×5 chunk window.
+            _teleport_agent_near(cx + 1.0, cy, 10)
+            time.sleep(1.5)
+            _insert_main_items_batch([("pipe", 4), ("boiler", 1)])
+
+            # (a) Connected segment: boiler(east) — pipe — pipe (water side).
+            bo = _place("boiler", cx, cy - 1.0, "east")
+            self.assertTrue(bo, "boiler fixture")
+            bx, by = float(bo["position"]["x"]), float(bo["position"]["y"])
+            pa = None
+            for cxx, cyy in [(bx - 0.5, by + 2.0), (bx - 0.5, by - 2.0)]:
+                pa = _place("pipe", cxx, cyy)
+                if pa:
+                    break
+            self.assertTrue(pa, "pipe A fixture (boiler water port)")
+            ax, ay = float(pa["position"]["x"]), float(pa["position"]["y"])
+            pb = _place("pipe", ax + 1.0, ay)
+            self.assertTrue(pb, "pipe B fixture")
+
+            res_a = _trace(ax, ay)
+            self.assertFalse(res_a.get("isError", False), res_a)
+            obj_a = json.loads(res_a["content"][0]["text"])
+            self.assertTrue(obj_a.get("ok"), obj_a)
+            self.assertEqual(obj_a.get("kind"), "fluid", obj_a)
+            self.assertEqual(obj_a.get("entity_count"), 3, obj_a)
+            self.assertEqual(obj_a.get("pipe_count"), 2, obj_a)
+            self.assertFalse(obj_a.get("truncated"), obj_a)
+            self.assertFalse(obj_a.get("touches_fog"), obj_a)
+            self.assertFalse(obj_a.get("partial_visibility"), obj_a)
+            names = {ep.get("name") for ep in obj_a.get("endpoints") or []}
+            self.assertEqual(names, {"boiler"}, obj_a)
+            eps = obj_a.get("endpoints") or []
+            self.assertTrue(eps and eps[0].get("fluidbox_index") == 1, obj_a)
+            self.assertIsInstance(obj_a.get("unconnected_ports"), list, obj_a)
+            self.assertGreaterEqual(len(obj_a.get("unconnected_ports") or []), 1, obj_a)
+            # Dry segment → no fluid summary.
+            self.assertNotIn("fluid", obj_a, obj_a)
+
+            # (b) Lonely pipe off the segment → open ports, no endpoints.
+            lp = _place("pipe", ax + 5.0, ay)
+            self.assertTrue(lp, "lonely pipe fixture")
+            res_b = _trace(float(lp["position"]["x"]), float(lp["position"]["y"]))
+            self.assertFalse(res_b.get("isError", False), res_b)
+            obj_b = json.loads(res_b["content"][0]["text"])
+            self.assertTrue(obj_b.get("ok"), obj_b)
+            self.assertEqual(obj_b.get("entity_count"), 1, obj_b)
+            self.assertEqual(obj_b.get("pipe_count"), 1, obj_b)
+            self.assertEqual(obj_b.get("endpoints"), [], obj_b)
+            self.assertGreaterEqual(
+                len(obj_b.get("unconnected_ports") or []), 1, obj_b
+            )
+
+            # (c) Far uncharted seed → fail closed before entity lookup.
+            far = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "local e=s.create_entity{name='pipe',"
+                "position={x=2800.5,y=3200.5},force=game.forces['player']};"
+                "rcon.print(e and e.valid and 'ok' or 'fail')"
+            )
+            self.assertEqual(far.strip(), "ok", far)
+            try:
+                res_c = _trace(2800.5, 3200.5)
+                self.assertTrue(res_c.get("isError", False), res_c)
+                text_c = res_c["content"][0]["text"]
+                self.assertIn("uncharted", text_c, text_c)
+            finally:
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "for _,e in pairs(s.find_entities_filtered{name='pipe',"
+                    "area={{2800,3200},{2801,3201}}}) do "
+                    "if e.valid then e.destroy() end end; rcon.print('ok')"
+                )
+
+            # (d) Charted-but-fogged: agent far away (>2 chunks from the pad,
+            # outside the orphan 5×5 vision window) → static topology only.
+            _teleport_agent_near(120.0, 120.0, 12)
+            time.sleep(1.5)
+            res_d = _trace(ax, ay)
+            self.assertFalse(res_d.get("isError", False), res_d)
+            obj_d = json.loads(res_d["content"][0]["text"])
+            self.assertTrue(obj_d.get("ok"), obj_d)
+            self.assertEqual(obj_d.get("entity_count"), 3, obj_d)
+            self.assertTrue(obj_d.get("partial_visibility"), obj_d)
+            self.assertFalse(obj_d.get("touches_fog"), obj_d)
+            self.assertNotIn("fluid", obj_d, obj_d)
+            print("[live] trace_network fluid segment ok")
+        finally:
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] trace teleport teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] trace teardown warn: {exc}")
             session.close()
