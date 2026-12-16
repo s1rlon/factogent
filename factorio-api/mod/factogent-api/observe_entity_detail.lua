@@ -188,6 +188,11 @@ local function filter_of(proto_or_list)
   return nil
 end
 
+-- Exported for trace_network (#785) so endpoint rows reuse the same
+-- prototype-read chain as observe fluidboxes (no parallel pcall chain).
+observe_entity_detail.production_type_of = production_type_of
+observe_entity_detail.filter_of = filter_of
+
 --- Optional fallbacks when prototype filter is nil (2.1 entity APIs; legacy fluidbox pcall).
 local function locked_or_set_filter(ent, index)
   local ok_ent, ent_filter = pcall(function()

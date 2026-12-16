@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.93"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.94"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -126,6 +126,14 @@ SERVER_INSTRUCTIONS = (
     "total_amount/tile_count/bbox/centroid/richness + optional row_runs "
     "(include_coords); FoW-honest: uncharted seed → found:false charted:false, "
     "fog-bounded patches report touches_fog. "
+    "Trace a connected fluid/pipe segment in one call with trace_network(x,y) "
+    "(optional name/fluidbox_index/surface) — segment bbox/entity_count/"
+    "pipe_count + non-pipe endpoints (production_type/filter, live fluid on "
+    "visible only) + open unconnected_ports; FoW-honest (uncharted seed → "
+    "error; fogged neighbours → touches_fog; charted-only → static topology"
+    " with partial_visibility, no live fluid); NODE_CAP 500 / PORT_CAP 40 / "
+    "ENDPOINT_CAP 60 → truncated flags. Diagnoses dry boilers, 1-tile-off "
+    "pipe joins, and tank levels without paging observe. "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
     "multi-site scan; engine can_place_entity, explored-only; single-point may include "
     "optional reason when placeable:false; compose observe_map → "
@@ -199,6 +207,7 @@ ACTION_TOOLS = frozenset(
         "find_nearest",
         "find_patches",
         "ore_patch_details",
+        "trace_network",
         "place_preview",
         "get_entity",
         "place",
@@ -1518,6 +1527,69 @@ TOOLS: list[dict[str, Any]] = [
                         "Include row_runs (solid ores) / spots (fluid "
                         "resources) tile coords (default false; capped — "
                         "coords_truncated when exceeded)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "trace_network",
+        "description": (
+            "One-call connected fluid/pipe segment trace from a seed: bounded "
+            "BFS over (entity, fluidbox_index) states (NODE_CAP 500 → "
+            "truncated) returning segment bbox/entity_count/pipe_count, "
+            "non-pipe endpoints[] (unit_number/name/type/position/"
+            "fluidbox_index + production_type/filter; live fluid "
+            "{name,amount,temperature?} on visible nodes only; ENDPOINT_CAP "
+            "60 → endpoints_truncated), open unconnected_ports[] (connection "
+            "without engine target; PORT_CAP 40 → "
+            "unconnected_ports_truncated), and a fluid summary when any node "
+            "is visible (2.1 segment APIs, per-entity sum fallback; omitted "
+            "when dry or all-charted). FoW-honest 3-tier agent.chunk_"
+            "visibility: uncharted seed → error uncharted; fogged nodes → "
+            "touches_fog; charted-only segment → static topology + "
+            "partial_visibility, no live fluid. fluidbox_index selects the "
+            "seed box (boiler water=1 vs steam=2; default 1; multi-box "
+            "machines never cross boxes). Read-only, find-only — never "
+            "spawns. Diagnoses dry boilers, 1-tile-off pipe joins, and tank "
+            "levels without paging observe. Complements observe fluidbox "
+            "rows (per-tile) — belt/underground section tracing is a later "
+            "slice (#786)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {
+                    "type": "number",
+                    "description": (
+                        "Seed x on a charted/visible pipe or fluid-bearing "
+                        "entity."
+                    ),
+                },
+                "y": {
+                    "type": "number",
+                    "description": "Seed y (must pair with x).",
+                },
+                "name": {
+                    "type": "string",
+                    "description": (
+                        "Optional entity prototype name filter when multiple "
+                        "entities are near (x, y)."
+                    ),
+                },
+                "fluidbox_index": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": (
+                        "Seed fluidbox on multi-fluidbox machines (boiler "
+                        "water=1 vs steam=2; default 1)."
                     ),
                 },
                 "surface": {

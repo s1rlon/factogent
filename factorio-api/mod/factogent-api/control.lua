@@ -24,6 +24,7 @@ local inspect_terrain = require("inspect_terrain")
 local find_nearest = require("find_nearest")
 local find_patches = require("find_patches")
 local ore_patch_details = require("ore_patch_details")
+local trace_network = require("trace_network")
 local place_preview = require("place_preview")
 local item = require("item")
 local production_stats = require("production_stats")
@@ -338,6 +339,15 @@ local function register_interface()
       local ok, result = pcall(ore_patch_details.run, args or {})
       if not ok then
         util.flog("ore_patch_details pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    trace_network = function(args)
+      local ok, result = pcall(trace_network.run, args or {})
+      if not ok then
+        util.flog("trace_network pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

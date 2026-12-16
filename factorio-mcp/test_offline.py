@@ -79,6 +79,7 @@ class TestServer(unittest.TestCase):
                     "find_nearest",
                     "find_patches",
                     "ore_patch_details",
+                    "trace_network",
                     "place_preview",
                     "move",
                     "get_craft_queue",
@@ -88,7 +89,8 @@ class TestServer(unittest.TestCase):
             # readOnly: ping/get_state/get_inventory/get_entity/
             # get_entity_inventory/observe_counts/observe/observe_map/
             # inspect_terrain/find_nearest/find_patches/ore_patch_details/
-            # place_preview/get_craft_queue/get_research/get_item; writes NOT.
+            # trace_network/place_preview/get_craft_queue/get_research/
+            # get_item; writes NOT.
             tool_map = {t["name"]: t for t in tools}
             self.assertTrue(tool_map["ping"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_state"]["annotations"]["readOnlyHint"])
@@ -105,6 +107,9 @@ class TestServer(unittest.TestCase):
             )
             self.assertTrue(
                 tool_map["ore_patch_details"]["annotations"]["readOnlyHint"]
+            )
+            self.assertTrue(
+                tool_map["trace_network"]["annotations"]["readOnlyHint"]
             )
             self.assertTrue(tool_map["place_preview"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["get_craft_queue"]["annotations"]["readOnlyHint"])
@@ -2314,6 +2319,124 @@ class TestServer(unittest.TestCase):
         ):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("ore_patch_details", text, rel)
+
+    def test_trace_network_lua_contract(self) -> None:
+        """Static guard: trace_network fluid-segment BFS + 3-tier FoW (#785)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        trace_lua = (mod_dir / "trace_network.lua").read_text(encoding="utf-8")
+        detail_lua = (mod_dir / "observe_entity_detail.lua").read_text(
+            encoding="utf-8"
+        )
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        import mcp_announce
+        import mcp_constants as mod
+
+        self.assertIn("function trace_network.run", trace_lua)
+        # 3-tier #66 gate via agent.chunk_visibility; never raw engine chart
+        # check, never live-visibility peek.
+        self.assertIn("agent.chunk_visibility", trace_lua)
+        self.assertGreaterEqual(trace_lua.count("agent.chunk_visibility"), 3)
+        self.assertNotIn("force.is_chunk_charted", trace_lua)
+        # Cap constants (plan #785 §2).
+        self.assertIn("NODE_CAP = 500", trace_lua)
+        self.assertIn("PORT_CAP = 40", trace_lua)
+        self.assertIn("ENDPOINT_CAP = 60", trace_lua)
+        # Fail-closed error taxonomy (plan §1/§2).
+        self.assertIn('util.err_result("bad arguments")', trace_lua)
+        self.assertIn('util.err_result("uncharted")', trace_lua)
+        self.assertIn('util.err_result("no entity")', trace_lua)
+        self.assertIn('util.err_result("not a network entity")', trace_lua)
+        self.assertIn('util.err_result("invalid fluidbox_index")', trace_lua)
+        # Read-only: never update_connections (#732 corruption guard).
+        self.assertNotIn("update_connections", trace_lua)
+        # LuaObject reads wrapped in pcall closures (#728 convention).
+        self.assertIn("pcall(function()", trace_lua)
+        # State keying: unit_number .. ":" .. fb_idx with position fallback
+        # (plan Risks: multi-fluidbox machines never cross boxes).
+        self.assertIn('unit .. ":" .. fb_idx', trace_lua)
+        # 2.1 fluid APIs: per-box connections, segment summary + sum fallback.
+        self.assertIn("get_fluid_box_pipe_connections", trace_lua)
+        self.assertIn("target_fluidbox_index", trace_lua)
+        self.assertIn("get_fluid_segment_fluid", trace_lua)
+        self.assertIn("get_fluid_segment_capacity", trace_lua)
+        self.assertIn("get_fluid_capacity", trace_lua)
+        self.assertIn("fluids_count", trace_lua)
+        # #891 consultant fix round: 2.1 LuaObject methods are self-baked
+        # closures — a colon call shifts the entity into arg 1 and always
+        # fails inside pcall, silently killing the fluid summary. Every
+        # get_fluid* call must be a DOT call (and use the node's own fb_idx).
+        self.assertNotIn(":get_fluid", trace_lua)
+        # Payload honesty fields (plan §3).
+        for field in (
+            "kind",
+            "entity_count",
+            "pipe_count",
+            "bbox",
+            "endpoints",
+            "unconnected_ports",
+            "endpoints_truncated",
+            "unconnected_ports_truncated",
+            "touches_fog",
+            "partial_visibility",
+            "truncated",
+        ):
+            self.assertIn(field, trace_lua, field)
+        # FIFO BFS queue with head pointer (ore_patch_details review #778
+        # pattern: no LIFO table.remove on the queue).
+        self.assertIn("queue[#queue + 1]", trace_lua)
+        self.assertIn("head = head + 1", trace_lua)
+        self.assertNotIn("table.remove(queue", trace_lua)
+        # Endpoint prototype fields reuse observe_entity_detail exports
+        # (no parallel pcall chain; entity_link_ref precedent #733).
+        self.assertIn("observe_entity_detail.production_type_of", trace_lua)
+        self.assertIn("observe_entity_detail.filter_of", trace_lua)
+        self.assertIn(
+            "observe_entity_detail.production_type_of = production_type_of",
+            detail_lua,
+        )
+        self.assertIn(
+            "observe_entity_detail.filter_of = filter_of", detail_lua
+        )
+        # Wiring: control.lua require + remote registration; MCP registry.
+        self.assertIn('require("trace_network")', control_lua)
+        self.assertIn("trace_network = function", control_lua)
+        self.assertIn("trace_network", mod.ACTION_TOOLS)
+        self.assertIn("trace_network", mod.SERVER_INSTRUCTIONS)
+        self.assertNotIn("trace_network", mcp_announce.ANNOUNCE_TOOLS)
+
+    def test_trace_network_decoder_normalizes_empty_lists(self) -> None:
+        """#785: empty Lua {} endpoints/unconnected_ports decode to []."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "kind": "fluid",
+                "endpoints": {},
+                "unconnected_ports": {},
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["endpoints"], [])
+        self.assertEqual(parsed["unconnected_ports"], [])
+
+    def test_trace_network_docs_synced(self) -> None:
+        """#785: tool docs/instructions/skills/staging synced in-PR."""
+        for rel in (
+            "factorio-mcp/server.py",
+            "factorio-mcp/README.md",
+            "docs/architecture.md",
+            "docs/factorio-api.md",
+            "docs/staging-trace-network.md",
+            "docs/memory.md",
+            "player/instructions.md",
+            "qa/instructions.md",
+            "skill-library/fluid-pipe-networks/SKILL.md",
+            "skill-library/power-poles-and-steam/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("trace_network", text, rel)
 
     def test_place_preview_lua_contract(self) -> None:
         """Static guard: place_preview charted-only single+scan + manual build_check (#369/#468)."""
@@ -5902,7 +6025,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 57  # #836/#832 inventory + #780 + #873 peak_1m + #882 working primitives; update on add/drop
+    LIVE_TEST_COUNT = 58  # #832/#836 + #780 + #873 + #882 + #785 trace; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
