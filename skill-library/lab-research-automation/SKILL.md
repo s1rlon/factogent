@@ -33,6 +33,14 @@ You hold (or can craft) the required pack item(s) and can craft/place a `lab`, a
 2. **Find what unlocks an item / recipe / space location** — **`get_research`** `unlocks=<recipe-or-space-location-name>` (exact match; searches all states when `filter` is omitted). Fuzzy keyword lookup: `search=<fragment>` (case-insensitive substring on tech names, unlocked recipes, space locations).
 3. **Filter to your current science production** — **`get_research`** `available_packs=[...]` keeps only techs whose `science_cost` ingredients are all in the listed packs (pack-cost-free trigger techs pass). Cap big lists with `limit` (omitted + `filter=locked` defaults to 50 rows + `truncated`).
 
+### Reorder / cancel the research queue (#780)
+
+1. **`set_research` `action="prioritize"`** `name=<tech>` — move a tech to the **front** of the research queue (the front entry is the active research). `name` must be available (not researched, prereqs met, no `research_trigger`) — otherwise `already researched` / `cannot queue`.
+2. **`set_research` `action="cancel"`** — omit `name` to cancel the current research (ok no-op when nothing is researching); pass `name` to cancel it when active or remove it from the queue (`not queued` when it was never queued).
+3. **`set_research` `action="clear"`** — empty the whole queue (current research is cancelled too); do **not** pass `name` (rejected with `bad arguments`).
+
+Responses keep today's `name` / `queued` / `current_research` / `research_progress` keys and add `action` / `queue` (ordered queue after the action; `cancelled` only on cancel).
+
 ### Pack/lab MCP sequence
 
 1. **`get_research`** — with `name=<tech>` (and/or `filter=available`) confirm **no** trigger (or you are on the pack path), then read prereqs and `science_cost` pack ids/counts. Never invent pack requirements. Worked example: `name=automation` → ~10× `automation-science-pack` when available.
@@ -56,6 +64,8 @@ Live pack throughput: **`get_production_stats`** (`type="item"`, `window="1m"`) 
 | `no inventory` | Wrong entity or inventory key — labs use `input` only |
 | `cannot research` | Tech unavailable / already researched / research disabled — re-`get_research` (`filter=locked`); if the row has **`research_trigger`**, meet that trigger instead of `set_research`; if prereq is `automation-science-pack`, craft a **`lab` item** first (not RCON-give packs) |
 | `unknown technology` | Wrong tech id — re-`get_research` |
+| `already researched` / `cannot queue` | `prioritize` on a researched / locked / disabled / trigger tech — pick an available non-trigger tech (re-`get_research` `filter=available`) |
+| `not queued` | `cancel name=<tech>` for a tech that is neither current nor queued — check the `queue` field from the last `set_research` / `get_research` |
 | Progress stuck at 0 / unpowered | Lab has no electricity — compose **`power-poles-and-steam`** (or extend poles); `observe` lab `status` when present. Do not set `researched=true` |
 | Wrong / missing pack in `input` | Re-read tech `science_cost`; insert the live pack ids |
 | `set_research` on a trigger tech | Wrong path — re-`get_research`; meet **`research_trigger`** (instant research); do not feed a lab for that tech |
@@ -68,4 +78,4 @@ Optional: note failed power/reach approaches in player ai-memory (`player` / `se
 
 ## Out of scope
 
-Which tech to research next (SI / `goal-stack`). Assembler **`set_recipe`** after place (MCP directly / craft-place skill). Science-pack production how (`science-pack-crafting` / `make-red-science`). Cancel/reorder research queue. Craft+place of crafting machines → **`craft-place-crafting-machine`**.
+Which tech to research next (SI / `goal-stack`). Assembler **`set_recipe`** after place (MCP directly / craft-place skill). Science-pack production how (`science-pack-crafting` / `make-red-science`). Craft+place of crafting machines → **`craft-place-crafting-machine`**.

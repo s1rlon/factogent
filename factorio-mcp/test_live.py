@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Backward-compatible entry point for the live test suite (#832 split).
 
-The 53 live tests now live in ``factorio-mcp/live_tests/test_live_<domain>.py``
+The 55 live tests now live in ``factorio-mcp/live_tests/test_live_<domain>.py``
 (core / movement / vision / building / production) with shared fixtures in
 ``live_tests/support.py``. This shim keeps historical ``test_live.py`` entry
 points working under ``unittest``:

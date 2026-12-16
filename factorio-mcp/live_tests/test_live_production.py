@@ -2600,6 +2600,212 @@ class TestProduction(LiveTestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_set_research_actions_queue_prioritize_cancel_clear(self) -> None:
+        """#780: set_research actions — queue / prioritize / cancel / clear.
+
+        Queue lifecycle on force player (queue state is force-global; no lab
+        needed): queue two available non-trigger techs, prioritize the back
+        one to the front, cancel (current, queued, idempotent, not-queued),
+        clear empties the queue. Response keeps the pre-#780 keys
+        (name/queued/current_research/research_progress) and adds action/queue
+        (true back-compat superset). clear + non-nil name is rejected with
+        bad arguments (binding reject decision, not silent-ignore).
+        """
+
+        def _cancel_research_queue() -> None:
+            lua = (
+                "local f=game.forces['player'];"
+                "if f then f.research_queue={};"
+                " f.cancel_current_research() end;"
+                "rcon.print('ok')"
+            )
+            out = _rcon_exec(f"/silent-command {lua}")
+            assert "ok" in out, f"cancel research failed: {out!r}"
+
+        def _set_research(args: dict) -> tuple[bool, dict | None, str]:
+            """Return (is_error, parsed-ok-payload-or-None, raw text)."""
+            result = session.request(
+                "tools/call",
+                {"name": "set_research", "arguments": args},
+            )["result"]
+            is_err = bool(result.get("isError", False))
+            text = result["content"][0]["text"]
+            if is_err:
+                return True, None, text
+            return False, json.loads(text), text
+
+        session = self._shared
+        try:
+            session.initialize()
+            # Fixture (#261 pattern): unlock automation's 2.1 prereq chain.
+            _set_technologies_researched(["automation-science-pack"],
+                                          researched=True)
+
+            # Pick two available non-trigger techs with no direct prereq
+            # between them (cancel_current_research drops dependents, so the
+            # pair must survive each other's cancellation).
+            avail = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {"filter": "available", "limit": 200},
+                },
+            )["result"]
+            self.assertFalse(avail.get("isError", False), avail)
+            avail_obj = json.loads(avail["content"][0]["text"])
+            rows = avail_obj.get("technologies") or []
+            pair: tuple[str, str] | None = None
+            for row_a in rows:
+                if row_a.get("research_trigger"):
+                    continue
+                for row_b in rows:
+                    if (
+                        row_b["name"] == row_a["name"]
+                        or row_b.get("research_trigger")
+                        or row_a["name"] in (row_b.get("prerequisites") or [])
+                        or row_b["name"] in (row_a.get("prerequisites") or [])
+                    ):
+                        continue
+                    pair = (row_a["name"], row_b["name"])
+                    break
+                if pair:
+                    break
+            if pair is None:
+                self.skipTest(
+                    "no two independent available techs (world state)"
+                )
+            tech_a, tech_b = pair
+
+            # Binding reject decision: clear + non-nil name → bad arguments.
+            is_err, _, text = _set_research({"action": "clear", "name": tech_a})
+            self.assertTrue(is_err)
+            self.assertEqual(text, "bad arguments")
+
+            # Unknown action → bad arguments (mod-side enum guard).
+            is_err, _, text = _set_research({"action": "nope", "name": tech_a})
+            self.assertTrue(is_err)
+            self.assertEqual(text, "bad arguments")
+
+            # queue/prioritize without name → bad arguments.
+            for args in ({"action": "queue"}, {"action": "prioritize"}):
+                is_err, _, text = _set_research(args)
+                self.assertTrue(is_err, args)
+                self.assertEqual(text, "bad arguments")
+
+            # queue (default action): pre-#780 keys intact + action/queue.
+            _cancel_research_queue()
+            is_err, obj, _ = _set_research({"name": tech_a})
+            self.assertFalse(is_err, obj)
+            self.assertEqual(obj.get("action"), "queue")
+            self.assertTrue(obj.get("queued"))
+            self.assertEqual(obj.get("name"), tech_a)
+            self.assertEqual(obj.get("current_research"), tech_a)
+            self.assertEqual(obj.get("queue"), [tech_a])
+            self.assertIn("research_progress", obj)
+
+            is_err, obj, _ = _set_research({"action": "queue", "name": tech_b})
+            self.assertFalse(is_err, obj)
+            self.assertEqual(obj.get("queue"), [tech_a, tech_b])
+
+            # prioritize tech_b → front of the queue; both entries survive.
+            is_err, obj, _ = _set_research(
+                {"action": "prioritize", "name": tech_b}
+            )
+            self.assertFalse(is_err, obj)
+            self.assertEqual(obj.get("action"), "prioritize")
+            self.assertEqual(obj.get("name"), tech_b)
+            self.assertNotIn("queued", obj)  # queued: queue action only
+            self.assertEqual(obj.get("queue"), [tech_b, tech_a])
+            self.assertEqual(obj.get("current_research"), tech_b)
+
+            # cancel (no name): stops current (front); queue advances.
+            is_err, obj, _ = _set_research({"action": "cancel"})
+            self.assertFalse(is_err, obj)
+            self.assertEqual(obj.get("action"), "cancel")
+            self.assertEqual(obj.get("cancelled"), tech_b)
+            self.assertEqual(obj.get("current_research"), tech_a)
+            self.assertEqual(obj.get("queue"), [tech_a])
+
+            # cancel current tech_a by name; queue empties.
+            is_err, obj, _ = _set_research({"action": "cancel", "name": tech_a})
+            self.assertFalse(is_err, obj)
+            self.assertEqual(obj.get("cancelled"), tech_a)
+            self.assertEqual(obj.get("current_research"), None)
+            self.assertEqual(obj.get("queue"), [])
+
+            # Idempotent cancel with nothing researching (not an error).
+            is_err, obj, _ = _set_research({"action": "cancel"})
+            self.assertFalse(is_err, obj)
+            self.assertNotIn("cancelled", obj)
+            self.assertEqual(obj.get("current_research"), None)
+            self.assertEqual(obj.get("queue"), [])
+
+            # cancel a queued (non-current) tech by name; not-queued after.
+            _set_research({"name": tech_a})
+            _set_research({"name": tech_b})
+            is_err, obj, _ = _set_research({"action": "cancel", "name": tech_b})
+            self.assertFalse(is_err, obj)
+            self.assertEqual(obj.get("cancelled"), tech_b)
+            self.assertEqual(obj.get("queue"), [tech_a])
+            self.assertEqual(obj.get("current_research"), tech_a)
+            is_err, _, text = _set_research(
+                {"action": "cancel", "name": tech_b}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(text, "not queued")
+
+            # Prioritize validation: researched / locked / unknown.
+            is_err, _, text = _set_research(
+                {"action": "prioritize", "name": "automation-science-pack"}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(text, "already researched")
+
+            locked = session.request(
+                "tools/call",
+                {
+                    "name": "get_research",
+                    "arguments": {"filter": "locked", "limit": 200},
+                },
+            )["result"]
+            locked_obj = json.loads(locked["content"][0]["text"])
+            locked_rows = [
+                row
+                for row in (locked_obj.get("technologies") or [])
+                if not row.get("research_trigger")
+            ]
+            if locked_rows:
+                is_err, _, text = _set_research(
+                    {"action": "prioritize", "name": locked_rows[0]["name"]}
+                )
+                self.assertTrue(is_err)
+                self.assertEqual(text, "cannot queue")
+
+            is_err, _, text = _set_research(
+                {"action": "prioritize", "name": "not-a-real-technology-xyz"}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(text, "unknown technology")
+
+            # clear empties queue + cancels current research.
+            is_err, obj, _ = _set_research({"action": "clear"})
+            self.assertFalse(is_err, obj)
+            self.assertEqual(obj.get("action"), "clear")
+            self.assertEqual(obj.get("current_research"), None)
+            self.assertEqual(obj.get("queue"), [])
+            print(
+                f"[live] set_research actions a={tech_a} b={tech_b} ok"
+            )
+        finally:
+            try:
+                _cancel_research_queue()
+                _set_technologies_researched(
+                    ["automation-science-pack"], researched=False
+                )
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] research actions teardown warn: {exc}")
+            session.close()
+
     def test_get_research_effects_successors_and_levels(self) -> None:
         """Sparse effects/unlocks + successors + level metadata on
         get_research (#779).
