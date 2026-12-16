@@ -1,7 +1,7 @@
 # Plan: #882 Tighten remaining placement-only milestones & add `nuclear-power`
 
 - **Issue:** #882
-- **Base:** `main` (`2218e15`, `factogent-api` `0.3.85`, `factorio-mcp` `0.3.90`, 49 quests)
+- **Base:** `main` (`c696dd1`, `factogent-api` `0.3.87`, `factorio-mcp` `0.3.92`, 49 quests — after #873 rate-only + `peak_1m` latch landed)
 
 ## Problem
 
@@ -25,6 +25,7 @@ Add three optional request list keys to `ALLOWED_KEYS` (each absent/`nil` -> `{}
    - Guard every fluid name with `if prototypes.fluid[fluid_name] then` so base-only saves lacking Space Age fluids (`molten-iron`, `molten-copper`, `ammonia`, `fusion-plasma`) return zeros without raising.
    - Fluids have no quality: call `stats.get_input_count(fluid_name)` (`produced_total`), `stats.get_output_count(fluid_name)` (`consumed_total`), and `stats.get_flow_count({ category = "input"|"output", name = fluid_name, precision_index = defines.flow_precision_index.one_minute }) / 60`.
    - Emit `fluid_production = { [surface_name] = { [fluid_name] = { produced_total, consumed_total, produced_per_sec, consumed_per_sec } }, all = ... }`.
+   - **No fluid `peak_1m` latching required:** all fluid checks in this slice are total-only bootstrap/working proofs (`total >= 10` or `100`), so `storage.milestone_peak_1m` and `tick.lua`'s 10s sampler (#873) stay item-only and untouched.
 2. **`connected_entities`** -> **`placed_connected`**:
    - For each requested existing surface and each `entity_name` (guarded by `prototypes.entity[entity_name]`): iterate concrete player-force `surface.find_entities_filtered({ force = force, name = entity_name })` and count entities where `ent.is_connected_to_electric_network() == true` (read under `pcall`).
    - Emit `placed_connected = { [surface_name] = { [entity_name] = count } }`.
@@ -41,7 +42,8 @@ Include `fluid_production`, `placed_connected`, and `placed_armed` in `util.ok_r
 
 - **Check primitives:**
   - Extend `PlacedReq` with optional `connected: bool = False` and `armed: bool = False` flags (orthogonal to `#866`'s `belt_fed` and `#870`'s `belt_inserter_fed`), plus helpers `_placed_connected(...)` and `_placed_armed(...)`.
-  - Extend `MilestoneCheck` with `fluid_produced_all: tuple[RateOrTotal, ...] = ()` and `fluid_produced_any: tuple[RateOrTotal, ...] = ()` (reusing `RateOrTotal` + `_flow_ratio` against `snapshot["fluid_production"]` with `fluid_produced:` prefix in `missing[]`).
+  - Extend `MilestoneCheck` with `fluid_produced_all: tuple[RateOrTotal, ...] = ()` and `fluid_produced_any: tuple[RateOrTotal, ...] = ()`.
+  - Reuse `_flow_row(snapshot, surface, name, key="fluid_production")` (or a `_fluid_flow_row` helper) and the post-#873 5-tuple `_flow_ratio(row, req, "produced")` -> `(passed, ratio, per, peak, total)` against `snapshot["fluid_production"]` (`peak` defaults cleanly to `0` when absent on fluid rows), formatting missing lines with `fluid_produced:` prefix via `_flow_missing(req, "fluid_produced", per, peak, total)`.
   - Update `snapshot_request_args()` to emit sorted `fluids`, `connected_entities`, and `armed_turrets` derived from `MILESTONES`.
   - Update `_evaluate_check()` to read `placed_connected`, `placed_armed`, and `fluid_production` cleanly (falling back to empty dicts when absent).
 
@@ -50,7 +52,7 @@ Include `fluid_production`, `placed_connected`, and `placed_armed` in `util.ok_r
   2. `defense` (T2, opt): keep `>= 10` walls/gates; switch turrets to `_placed_armed(TURRET_NAMES, 4, "armed/powered turrets")`.
   3. `power-expansion` (T3): switch `steam-engine` (`8`) and `solar-panel` (`20`) to `_placed_connected(...)` (boilers stay aligned with `#870` belt-fed boilers; nuclear alternative checks `_placed_connected(("steam-turbine",), 1, "wired steam-turbine")` + `nuclear-reactor` >= 1).
   4. `oil-processing` (T3): keep `1+ pumpjack`, `1+ oil-refinery`, `2+ chemical-plant` AND add `fluid_produced_all=(_prod("petroleum-gas", total=100),)`.
-  5. `vulcanus-foundry` (T5, `surface="vulcanus"`): keep `1+ foundry` (connected) AND add `fluid_produced_any=(_prod("molten-iron", total=10), _prod("molten-copper", total=10))`.
+  5. `vulcanus-foundry` (T5, `surface="vulcanus"`): keep `1+ foundry` (`_placed_connected`) AND add `fluid_produced_any=(_prod("molten-iron", total=10), _prod("molten-copper", total=10))`.
   6. `fulgora-em-plant` (T5, `surface="fulgora"`): keep `1+ electromagnetic-plant`, `1+ recycler` AND add `produced_all=(_prod("holmium-ore", total=10),)`.
   7. `gleba-biochamber` (T5, `surface="gleba"`): keep `1+ biochamber`, `1+ agricultural-tower` AND add `produced_all=(_prod("nutrients", total=10),)`.
   8. `aquilo-cryo-plant` (T5, `surface="aquilo"`): keep `1+ cryogenic-plant` (`_placed_connected`) + `10+ heat-pipe` AND add `fluid_produced_all=(_prod("ammonia", total=10),)`.
@@ -67,9 +69,10 @@ Include `fluid_production`, `placed_connected`, and `placed_armed` in `util.ok_r
 
 ### 3. Docs, `run-monitor`, & memory staging
 
-- `docs/milestones.md`: update the 9 tightened rows and add the Tier 4 `nuclear-power` row.
+- `docs/milestones.md`: update the 9 tightened rows and add the Tier 4 `nuclear-power` row (keep the #886 pattern — no hardcoded quest count literals).
 - `docs/factorio-api.md`: document `fluids` / `fluid_production`, `connected_entities` / `placed_connected`, and `armed_turrets` / `placed_armed` on `milestone_snapshot`.
-- `README.md`, `run-monitor/README.md`, `run-monitor/test_run_monitor.py`: update total quest count `49` -> `50`.
+- `README.md` and `run-monitor/README.md`: drop the hardcoded `"49"` quest count (point at `factorio-mcp/mcp_milestones.py`, following the #886 drift-prevention pattern instead of bumping to `50`).
+- `run-monitor/test_run_monitor.py`: derive the expected full-ladder count from `len(mcp_milestones.MILESTONES)` instead of a hardcoded literal (`#885` lesson).
 - `docs/staging-882-working-milestones-and-nuclear.md` + link in `docs/memory.md`.
 
 ### 4. Version bumps
@@ -94,11 +97,12 @@ Include `fluid_production`, `placed_connected`, and `placed_armed` in `util.ok_r
 
 ## Verification plan
 
-1. **Offline tests (`PYTHONPATH=factorio-mcp python3 -m unittest factorio-mcp/test_offline.py` + `run-monitor/test_run_monitor.py`):**
+1. **Offline tests (`PYTHONPATH=factorio-mcp python3 -m unittest factorio-mcp/test_offline.py` + `PYTHONPATH=run-monitor:factorio-mcp python3 -m unittest run-monitor/test_run_monitor.py`):**
    - `snapshot_request_args()` includes `fluids`, `connected_entities`, and `armed_turrets`.
    - Bare `steam-power` (no steam / unwired engine), bare `defense` (empty turrets), bare `oil-processing` (no petroleum-gas), bare `nuclear-power` (no fuel cell or unwired turbine), and bare Tier 5 planet buildings all **fail** with clear `missing[]` lines; working snapshots **pass**.
    - `nuclear-power` is in `MILESTONE_BY_ID`, `optional=True`, tier 4, prereq `blue-science-scaled`, non-empty `hint`.
    - Static Lua checks: `fluids`, `connected_entities`, `armed_turrets` in `ALLOWED_KEYS`; `prototypes.fluid` and `prototypes.entity` guards present; `get_fluid_production_statistics` dot-calls only; `turret_ammo` / `fluidbox` / `is_connected_to_electric_network` under `pcall`.
+   - No new hardcoded quest-count literals anywhere (`#885` lesson).
 2. **Live Factorio 2.1 test (`factorio-mcp/live_tests/test_live_core.py`):**
    - `factogent.milestone_snapshot` with `fluids = ["steam", "petroleum-gas", "molten-iron"]` succeeds on base-only save (missing Space Age `molten-iron` returns 0 without raising).
    - Place a bare `gun-turret` (`placed_armed == 0`), insert `firearm-magazine` into `turret_ammo` (`placed_armed == 1`).
@@ -107,5 +111,10 @@ Include `fluid_production`, `placed_connected`, and `placed_armed` in `util.ok_r
 
 ## Out of scope
 
-- Re-checking drills (`#866`), belt-fed boilers (`#870`), or `peak_1m` rate latching (`#873`) — orthogonal plans that compose cleanly with this slice.
+- Re-checking drills (`#866`), belt-fed boilers (`#870`), or changing item `peak_1m` rate latching (`#873`, already on `main`).
+- Fixing `#885` (`test_get_milestones_dag_readonly_and_818` in `factorio-mcp/live_tests/test_live_core.py` hardcodes `48`/`46` quests — pre-existing red on `main`, tracked in `#885`; implementor adds only the new `#882` live test and does not absorb `#885`).
 - Changing any existing non-optional prerequisite paths (new `nuclear-power` is `optional=True`).
+
+## Player skills
+
+**N/A — no `skill-library/` updates.** This slice changes mod snapshot internals and milestone completion checks only; player-facing how-mechanics (placing steam islands, turrets, oil, nuclear, and Space Age planet buildings) are unchanged.
