@@ -465,6 +465,11 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   if module ~= nil then
     row.module = module
   end
+  -- Sparse resource mining metadata (#802); only mined resource items.
+  local mining = prototype_stats.resource_mining_for_item(iname)
+  if mining ~= nil then
+    row.mining = mining
+  end
   return row
 end
 

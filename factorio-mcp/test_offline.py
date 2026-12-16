@@ -2827,6 +2827,69 @@ class TestServer(unittest.TestCase):
         self.assertIn("machine_stats", skill_science)
         self.assertIn("energy", skill_science)
 
+    def test_resource_mining_lua_contract(self) -> None:
+        """Static guard (#802): resource mining helpers + sparse wiring."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        ps_lua = (mod_dir / "prototype_stats.lua").read_text(encoding="utf-8")
+        item_lua = (mod_dir / "item.lua").read_text(encoding="utf-8")
+        op_lua = (mod_dir / "ore_patch_details.lua").read_text(encoding="utf-8")
+
+        # Shared domain helpers (#802 plan): entity + item-name builders.
+        self.assertIn(
+            "function prototype_stats.resource_mining_for_entity", ps_lua
+        )
+        self.assertIn(
+            "function prototype_stats.resource_mining_for_item", ps_lua
+        )
+        # Factorio 2.1 MineableProperties / resource facts (#802 plan
+        # verification against runtime-api.json).
+        self.assertIn("mineable_properties", ps_lua)
+        self.assertIn("mining_time", ps_lua)
+        self.assertIn("required_fluid", ps_lua)
+        self.assertIn("fluid_amount", ps_lua)
+        self.assertIn("resource_category", ps_lua)
+        # Lazy product-index fallback (item name -> resource entity).
+        self.assertIn("products", ps_lua)
+        # pcall-guarded reads only — no colon calls on LuaObject (#891).
+        self.assertIn("pcall(fn)", ps_lua)
+
+        # item.lua wiring: sparse row.mining.
+        self.assertIn("prototype_stats.resource_mining_for_item", item_lua)
+        self.assertIn("row.mining", item_lua)
+
+        # ore_patch_details.lua wiring: mining_time / required_fluid /
+        # fluid_amount via the shared helper; seed.prototype pcall-wrapped.
+        self.assertIn('require("prototype_stats")', op_lua)
+        self.assertIn("resource_mining_for_entity", op_lua)
+        self.assertIn("payload.mining_time", op_lua)
+        self.assertIn("payload.required_fluid", op_lua)
+        self.assertIn("payload.fluid_amount", op_lua)
+
+        mod = load_server()
+        get_item_tool = next(t for t in mod.TOOLS if t["name"] == "get_item")
+        self.assertIn("mining", get_item_tool["description"])
+        op_tool = next(t for t in mod.TOOLS if t["name"] == "ore_patch_details")
+        self.assertIn("mining_time", op_tool["description"])
+
+        readme = (
+            ROOT / "factorio-mcp" / "README.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("mining_time", readme)
+        self.assertIn("required_fluid", readme)
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("mining_time", docs_api)
+        self.assertIn("required_fluid", docs_api)
+
+        # Player skills (plan gate): setup-mining-drill ships the update in
+        # the same PR (how-only: throughput + required_fluid check).
+        skill_drill = (
+            ROOT / "skill-library" / "setup-mining-drill" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("mining_time", skill_drill)
+        self.assertIn("required_fluid", skill_drill)
+
     def test_production_stats_lua_contract(self) -> None:
         """Static guard: production_stats.lua dot-calls flow stats; #717."""
         import re
@@ -6025,7 +6088,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 58  # #832/#836 + #780 + #873 + #882 + #785 trace; update on add/drop
+    LIVE_TEST_COUNT = 60  # #832..#785 trace + #802 mining; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
@@ -6070,12 +6133,12 @@ class TestLiveSplitDiscovery(unittest.TestCase):
             f"expected core-first plan order, got {first.id()}",
         )
 
-    def test_vision_narrow_pattern_discovers_exactly_twelve(self):
+    def test_vision_narrow_pattern_discovers_exactly_thirteen(self):
         loader = unittest.TestLoader()
         suite = loader.discover(
             str(ROOT / "factorio-mcp"), pattern="test_live_vision.py"
         )
-        self.assertEqual(suite.countTestCases(), 12)
+        self.assertEqual(suite.countTestCases(), 13)
 
 
 if __name__ == "__main__":

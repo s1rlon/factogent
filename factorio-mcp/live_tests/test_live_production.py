@@ -3812,3 +3812,57 @@ class TestProduction(LiveTestCase):
             print("[live] get_item throughput/module stats ok")
         finally:
             session.close()
+
+    def test_get_item_resource_mining_metadata(self) -> None:
+        """#802: sparse mining block on mined resource items — live values.
+
+        Acceptance gates (plan): iron-ore mining_time 1.0 + category
+        basic-solid and no required_fluid; uranium-ore mining_time 2.0 +
+        sulfuric-acid + fluid_amount (the live 2.1 value adjudicates the
+        prototype number — do not write unit claims from memory); iron-plate
+        omits mining entirely (sparse/additive, #885/#886 no-hardcode).
+        """
+        session = self._shared
+        try:
+            session.initialize()
+
+            def row_for(name: str) -> dict:
+                res = session.request(
+                    "tools/call",
+                    {"name": "get_item", "arguments": {"name": name}},
+                )["result"]
+                self.assertFalse(res.get("isError", False), (name, res))
+                rows = json.loads(res["content"][0]["text"]).get("items") or []
+                self.assertEqual(len(rows), 1, name)
+                return rows[0]
+
+            # (a) iron-ore: fast-path same-name resource entity.
+            iron = row_for("iron-ore")
+            mining = iron.get("mining")
+            self.assertIsInstance(mining, dict, iron)
+            self.assertEqual(mining.get("entity"), "iron-ore", mining)
+            self.assertEqual(mining.get("category"), "basic-solid", mining)
+            self.assertEqual(float(mining.get("mining_time")), 1.0, mining)
+            self.assertNotIn("required_fluid", mining, mining)
+
+            # (b) uranium-ore: required_fluid + fluid_amount (live value).
+            uranium = row_for("uranium-ore")
+            umining = uranium.get("mining")
+            self.assertIsInstance(umining, dict, uranium)
+            self.assertEqual(umining.get("entity"), "uranium-ore", umining)
+            self.assertEqual(float(umining.get("mining_time")), 2.0, umining)
+            self.assertEqual(
+                umining.get("required_fluid"), "sulfuric-acid", umining
+            )
+            self.assertIn("fluid_amount", umining, umining)
+            self.assertAlmostEqual(
+                float(umining["fluid_amount"]), 10.0, places=6
+            )
+
+            # (c) non-mined item omits mining (sparse/additive).
+            plate = row_for("iron-plate")
+            self.assertNotIn("mining", plate, plate)
+
+            print("[live] get_item resource mining metadata ok")
+        finally:
+            session.close()

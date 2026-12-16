@@ -1,6 +1,7 @@
--- Sparse prototype throughput / power / module stats for get_item rows (#728).
--- Pure, read-only builders over Factorio 2.1 entity/item prototypes; every
--- LuaObject read is pcall-guarded (userdata __index raises on absent
+-- Sparse prototype throughput / power / module stats for get_item rows (#728)
+-- and resource mining metadata for mined-resource rows / patch readouts
+-- (#802). Pure, read-only builders over Factorio 2.1 entity/item prototypes;
+-- every LuaObject read is pcall-guarded (userdata __index raises on absent
 -- fields). Never spawns the agent character; no world state (prototype data
 -- is global, not FoW/charted).
 --
@@ -218,6 +219,131 @@ function prototype_stats.module_stats(iproto)
     return nil
   end
   return out
+end
+
+--- Sparse resource mining metadata for one entity prototype (#802). nil when
+--- the prototype is not a mineable resource (type ~= "resource", no
+--- mineable_properties, minable == false, or mining_time not positive).
+--- Otherwise {entity, category?, mining_time, required_fluid?, fluid_amount?}
+--- — mining_time is positive seconds at mining_speed = 1; required_fluid /
+--- fluid_amount only when the resource needs mining fluid (fluid_amount
+--- omitted unless required_fluid is set and positive). Every LuaObject
+--- property read goes through read() — property reads only, never colon
+--- calls (#891 dot-call discipline).
+function prototype_stats.resource_mining_for_entity(eproto)
+  if not eproto then
+    return nil
+  end
+  local kind = read(function()
+    return eproto.type
+  end)
+  if kind ~= "resource" then
+    return nil
+  end
+  local mineable = read(function()
+    return eproto.mineable_properties
+  end)
+  if type(mineable) ~= "table" then
+    return nil
+  end
+  if mineable.minable == false then
+    return nil
+  end
+  local mining_time = positive(mineable.mining_time)
+  if mining_time == nil then
+    return nil
+  end
+  local out = {
+    entity = read(function()
+      return eproto.name
+    end),
+    mining_time = mining_time,
+  }
+  local category = read(function()
+    return eproto.resource_category
+  end)
+  if type(category) == "string" and category ~= "" then
+    out.category = category
+  end
+  local required = mineable.required_fluid
+  if type(required) == "string" and required ~= "" then
+    out.required_fluid = required
+    local amount = positive(mineable.fluid_amount)
+    if amount then
+      out.fluid_amount = amount
+    end
+  end
+  return out
+end
+
+-- Lazy item_name -> resource entity name fallback index for
+-- resource_mining_for_item (#802 plan): built once per Lua VM load by
+-- scanning prototypes.entity for resource prototypes whose
+-- mineable_properties.products carry {type = "item", name = …} (the exact
+-- scan item.lua:158 already uses for recipes). Prototypes are immutable
+-- during a running save, so the module-local cache is safe; sorted entity
+-- names keep "first match" deterministic (pairs order is not).
+local resource_product_index = nil
+
+local function build_resource_product_index()
+  local index = {}
+  local names = {}
+  for ename in pairs(prototypes.entity) do
+    names[#names + 1] = ename
+  end
+  table.sort(names)
+  for _, ename in ipairs(names) do
+    local eproto = prototypes.entity[ename]
+    local kind = read(function()
+      return eproto.type
+    end)
+    if kind == "resource" then
+      local mineable = read(function()
+        return eproto.mineable_properties
+      end)
+      if type(mineable) == "table" and type(mineable.products) == "table" then
+        for _, prod in pairs(mineable.products) do
+          if
+            type(prod) == "table"
+            and prod.type == "item"
+            and type(prod.name) == "string"
+            and index[prod.name] == nil
+          then
+            index[prod.name] = ename
+          end
+        end
+      end
+    end
+  end
+  return index
+end
+
+--- Sparse resource mining metadata for an item name (#802). Fast path (O(1)):
+--- same-name resource entity (iron-ore, copper-ore, coal, stone, uranium-ore,
+--- tungsten-ore, calcite, scrap, …). Fallback: cached product index for items
+--- whose resource entity has a different name. nil for non-strings / empty /
+--- non-mined items (iron-plate, stone-furnace, …).
+function prototype_stats.resource_mining_for_item(item_name)
+  if type(item_name) ~= "string" or item_name == "" then
+    return nil
+  end
+  local eproto = prototypes.entity[item_name]
+  if eproto then
+    local kind = read(function()
+      return eproto.type
+    end)
+    if kind == "resource" then
+      return prototype_stats.resource_mining_for_entity(eproto)
+    end
+  end
+  if resource_product_index == nil then
+    resource_product_index = build_resource_product_index()
+  end
+  local ename = resource_product_index[item_name]
+  if ename == nil then
+    return nil
+  end
+  return prototype_stats.resource_mining_for_entity(prototypes.entity[ename])
 end
 
 return prototype_stats
