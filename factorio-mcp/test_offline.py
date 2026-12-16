@@ -5039,6 +5039,7 @@ class TestMilestoneQuestDag(unittest.TestCase):
             c = m.check
             groups = sum(bool(g) for g in (
                 c.agent_alive, c.produced_all, c.produced_any, c.consumed_all,
+                c.fluid_produced_all, c.fluid_produced_any,
                 c.placed_all, c.placed_any, c.victory))
             self.assertLessEqual(groups, 3, f"{m.id}: {groups} conjunct groups")
 
@@ -5290,6 +5291,221 @@ class TestMilestoneQuestDag(unittest.TestCase):
         # circuit-mall: island short + zero circuit flow → NOT done.
         self.assertNotIn("circuit-mall", completed)
 
+    def test_882_working_setup_tightening(self) -> None:
+        """#882: 9 tightened gates need a working setup, not bare placement.
+
+        Bare placement (entities placed, no wired/armed/fluid proof) fails
+        with non-empty missing[]; a working snapshot completes; the
+        nuclear-power leaf carries its metadata; scale-mining stays
+        placement-only (honest boundary, follow-up #889).
+        """
+        ms = self.ms
+
+        def fluid_row(produced_total: int = 0) -> dict:
+            return {
+                "produced_total": produced_total, "consumed_total": 0,
+                "produced_per_sec": 0, "consumed_per_sec": 0,
+            }
+
+        def snap(**overrides) -> dict:
+            base = {
+                "ok": True, "tick": 1, "agent_alive": True,
+                "surfaces": ["nauvis", "vulcanus", "fulgora", "gleba",
+                             "aquilo"],
+                "production": {}, "placed": {},
+                "fluid_production": {}, "placed_connected": {},
+                "placed_armed": {}, "victory": False,
+            }
+            base.update(overrides)
+            return base
+
+        # --- the 9 tightened quests each carry a working-setup conjunct ---
+        tightened = (
+            "steam-power", "defense", "power-expansion", "oil-processing",
+            "vulcanus-foundry", "fulgora-em-plant", "gleba-biochamber",
+            "aquilo-cryo-plant", "fusion-power",
+        )
+        for qid in tightened:
+            c = ms.MILESTONE_BY_ID[qid].check
+            reqs = [*c.placed_all]
+            for alt in c.placed_any:
+                reqs.extend(alt)
+            self.assertTrue(
+                c.fluid_produced_all or c.fluid_produced_any
+                or c.produced_all
+                or any(r.connected or r.armed for r in reqs),
+                f"{qid}: no working-setup conjunct",
+            )
+
+        # --- bare placement fails with named missing[] lines ---
+        bare_steam = snap(
+            placed={"nauvis": {"offshore-pump": 1, "boiler": 1,
+                               "steam-engine": 1, "small-electric-pole": 1}},
+        )
+        completed, missing, _p = ms.evaluate_snapshot(bare_steam)
+        self.assertNotIn("steam-power", completed)
+        self.assertTrue(
+            any("fluid_produced:steam" in line for line in missing["steam-power"]),
+            missing["steam-power"],
+        )
+        self.assertTrue(
+            any("placed:wired steam-engine" in line
+                for line in missing["steam-power"]),
+            missing["steam-power"],
+        )
+        bare_defense = snap(placed={
+            "nauvis": {"stone-wall": 10, "gun-turret": 4},
+        })
+        completed, missing, _p = ms.evaluate_snapshot(bare_defense)
+        self.assertNotIn("defense", completed)
+        self.assertTrue(
+            any("placed:armed/powered turrets" in line
+                for line in missing["defense"]),
+            missing["defense"],
+        )
+        bare_oil = snap(placed={"nauvis": {
+            "pumpjack": 1, "oil-refinery": 1, "chemical-plant": 2,
+        }})
+        completed, missing, _p = ms.evaluate_snapshot(bare_oil)
+        self.assertNotIn("oil-processing", completed)
+        self.assertTrue(
+            any("fluid_produced:petroleum-gas" in line
+                for line in missing["oil-processing"]),
+            missing["oil-processing"],
+        )
+        bare_nuclear = snap(placed={"nauvis": {
+            "nuclear-reactor": 1, "heat-exchanger": 1, "steam-turbine": 1,
+        }})
+        completed, missing, _p = ms.evaluate_snapshot(bare_nuclear)
+        self.assertNotIn("nuclear-power", completed)
+        self.assertTrue(
+            any("produced:uranium-fuel-cell" in line
+                for line in missing["nuclear-power"]),
+            missing["nuclear-power"],
+        )
+        # T5: bare (even wired) foundry without molten output fails.
+        bare_vulcanus = snap(placed_connected={"vulcanus": {"foundry": 1}})
+        completed, missing, _p = ms.evaluate_snapshot(bare_vulcanus)
+        self.assertNotIn("vulcanus-foundry", completed)
+        self.assertTrue(missing["vulcanus-foundry"])
+        # Older mod builds (no new sections at all) read as zero, never raise.
+        legacy = {"ok": True, "tick": 1, "agent_alive": True,
+                  "surfaces": ["nauvis"], "production": {}, "placed": {},
+                  "victory": False}
+        completed, _missing, _p = ms.evaluate_snapshot(legacy)
+        for qid in tightened + ("nuclear-power",):
+            self.assertNotIn(qid, completed, qid)
+
+        # --- working snapshots complete ---
+        steam_ok = snap(
+            placed={"nauvis": {"offshore-pump": 1, "boiler": 1,
+                               "small-electric-pole": 1}},
+            placed_connected={"nauvis": {"steam-engine": 1}},
+            fluid_production={"nauvis": {"steam": fluid_row(10)}, "all": {}},
+        )
+        completed, _missing, _p = ms.evaluate_snapshot(steam_ok)
+        self.assertIn("steam-power", completed)
+        defense_ok = snap(
+            placed={"nauvis": {"stone-wall": 10}},
+            placed_armed={"nauvis": {"gun-turret": 2, "laser-turret": 1,
+                                     "flamethrower-turret": 1}},
+        )
+        completed, _missing, _p = ms.evaluate_snapshot(defense_ok)
+        self.assertIn("defense", completed)
+        # Armed counts OR across turret names (4 = 2+1+1 or any combo).
+        defense_ok2 = snap(
+            placed={"nauvis": {"stone-wall": 10}},
+            placed_armed={"nauvis": {"gun-turret": 4}},
+        )
+        completed, _missing, _p = ms.evaluate_snapshot(defense_ok2)
+        self.assertIn("defense", completed)
+        oil_ok = snap(
+            placed={"nauvis": {"pumpjack": 1, "oil-refinery": 1,
+                               "chemical-plant": 2}},
+            fluid_production={"nauvis": {"petroleum-gas": fluid_row(100)},
+                              "all": {}},
+        )
+        completed, _missing, _p = ms.evaluate_snapshot(oil_ok)
+        self.assertIn("oil-processing", completed)
+        # 99 petroleum gas is NOT enough (total leg is a real threshold).
+        oil_short = snap(
+            placed={"nauvis": {"pumpjack": 1, "oil-refinery": 1,
+                               "chemical-plant": 2}},
+            fluid_production={"nauvis": {"petroleum-gas": fluid_row(99)},
+                              "all": {}},
+        )
+        completed, _missing, _p = ms.evaluate_snapshot(oil_short)
+        self.assertNotIn("oil-processing", completed)
+        # power-expansion leg 1: 4 boilers + 8 wired steam-engines.
+        power_ok = snap(
+            placed={"nauvis": {"boiler": 4}},
+            placed_connected={"nauvis": {"steam-engine": 8}},
+        )
+        completed, _missing, _p = ms.evaluate_snapshot(power_ok)
+        self.assertIn("power-expansion", completed)
+        # nuclear-power: reactor + heat exchanger + wired turbine + fuel
+        # cell produced + steam produced.
+        nuclear_ok = snap(
+            placed={"nauvis": {"nuclear-reactor": 1, "heat-exchanger": 1}},
+            placed_connected={"nauvis": {"steam-turbine": 1}},
+            production={"nauvis": {"uranium-fuel-cell": {
+                "produced_total": 1, "consumed_total": 0,
+                "produced_per_sec": 0, "consumed_per_sec": 0}}, "all": {}},
+            fluid_production={"nauvis": {"steam": fluid_row(100)}, "all": {}},
+        )
+        completed, missing, _p = ms.evaluate_snapshot(nuclear_ok)
+        self.assertIn("nuclear-power", completed, missing.get("nuclear-power"))
+        # vulcanus-foundry: wired foundry + molten-iron OR molten-copper.
+        vulcanus_ok = snap(
+            placed_connected={"vulcanus": {"foundry": 1}},
+            fluid_production={"vulcanus": {"molten-copper": fluid_row(10)},
+                              "all": {}},
+        )
+        completed, missing, _p = ms.evaluate_snapshot(vulcanus_ok)
+        self.assertIn("vulcanus-foundry", completed,
+                      missing.get("vulcanus-foundry"))
+        # aquilo-cryo-plant: wired cryo plant + 10 heat pipes + hot output.
+        aquilo_ok = snap(
+            placed={"aquilo": {"heat-pipe": 10}},
+            placed_connected={"aquilo": {"cryogenic-plant": 1}},
+            fluid_production={"aquilo": {"fluoroketone-hot": fluid_row(10)},
+                              "all": {}},
+        )
+        completed, missing, _p = ms.evaluate_snapshot(aquilo_ok)
+        self.assertIn("aquilo-cryo-plant", completed,
+                      missing.get("aquilo-cryo-plant"))
+        # fusion-power: reactor placed + generator wired + plasma produced.
+        fusion_ok = snap(
+            placed={"nauvis": {"fusion-reactor": 1}},
+            placed_connected={"nauvis": {"fusion-generator": 1}},
+            fluid_production={"nauvis": {"fusion-plasma": fluid_row(10)},
+                              "all": {}},
+        )
+        completed, missing, _p = ms.evaluate_snapshot(fusion_ok)
+        self.assertIn("fusion-power", completed, missing.get("fusion-power"))
+
+        # --- nuclear-power leaf metadata (wiki-verified route in hint) ---
+        nuclear = ms.MILESTONE_BY_ID["nuclear-power"]
+        self.assertEqual(nuclear.tier, 4)
+        self.assertTrue(nuclear.optional)
+        self.assertEqual(nuclear.prerequisites, ("blue-science-scaled",))
+        self.assertTrue(nuclear.hint.strip())
+        hint = nuclear.hint.lower()
+        # Audit blocker: the hint must carry the verified chain — sulfuric
+        # acid fed to the electric drill, centrifuge U-235/U-238, assembled
+        # fuel cells (NOT mined uranium, NOT a uranium-fuel hand-craft).
+        self.assertIn("sulfuric acid", hint)
+        self.assertIn("centrifuge", hint)
+        self.assertIn("uranium fuel cell", hint)
+
+        # --- honest boundary: scale-mining stays placement-only (#889) ---
+        sm = ms.MILESTONE_BY_ID["scale-mining"].check
+        self.assertTrue(sm.placed_all)
+        self.assertFalse(sm.produced_all or sm.produced_any)
+        self.assertFalse(sm.fluid_produced_all or sm.fluid_produced_any)
+        for r in sm.placed_all:
+            self.assertFalse(r.connected or r.armed)
+
     def test_evaluator_primitives(self) -> None:
         ms = self.ms
         # placed_all: fail below threshold; partial progress + missing shape.
@@ -5299,10 +5515,17 @@ class TestMilestoneQuestDag(unittest.TestCase):
         # fixture only has furnaces → NOT completed.
         self.assertNotIn("steam-power", completed)
         self.assertTrue(any("placed:boiler 0/1" in m for m in missing["steam-power"]))
-        # placed_any alternatives: solar path completes power-expansion.
-        snap = self._snap(placed={"nauvis": {"solar-panel": 20}})
+        # placed_any alternatives: the wired-solar path completes
+        # power-expansion (#882: solar panels count via placed_connected).
+        snap = self._snap(
+            placed_connected={"nauvis": {"solar-panel": 20}}
+        )
         completed, _missing, _progress = ms.evaluate_snapshot(snap)
         self.assertIn("power-expansion", completed)
+        # Bare solar placement no longer completes (#882 tightening).
+        snap = self._snap(placed={"nauvis": {"solar-panel": 20}})
+        completed, _missing, _progress = ms.evaluate_snapshot(snap)
+        self.assertNotIn("power-expansion", completed)
         # #873 rate-only switches: rate-only pass with zero total (1.0/s
         # iron-plate — the new iron-smelt-line leg); total-only can NEVER
         # complete a switched quest. Both still need furnaces placed —
@@ -5401,21 +5624,42 @@ class TestMilestoneQuestDag(unittest.TestCase):
                 isinstance(quest.hint, str) and quest.hint.strip(),
                 f"{quest.id} missing non-empty hint",
             )
-        # snapshot_request_args covers every DAG item/entity/surface.
+        # snapshot_request_args covers every DAG item/entity/fluid/surface
+        # (#882: flagged placed reqs route to connected_entities /
+        # armed_turrets; fluid reqs route to fluids — the flag picks the
+        # section, so the mod never sees one name in two lists).
         req = ms.snapshot_request_args()
         items = {r.item for m in ms.MILESTONES
                  for r in (*m.check.produced_all, *m.check.produced_any,
                            *m.check.consumed_all)}
-        entities = {n for m in ms.MILESTONES for r in m.check.placed_all
-                    for n in r.entities}
-        for alt in (m.check.placed_any for m in ms.MILESTONES):
-            for reqs in alt:
-                for r in reqs:
+        fluids = {r.item for m in ms.MILESTONES
+                  for r in (*m.check.fluid_produced_all,
+                            *m.check.fluid_produced_any)}
+        entities: set[str] = set()
+        connected: set[str] = set()
+        armed: set[str] = set()
+        for m in ms.MILESTONES:
+            reqs = [*m.check.placed_all]
+            for alt in m.check.placed_any:
+                reqs.extend(alt)
+            for r in reqs:
+                if r.armed:
+                    armed.update(r.entities)
+                elif r.connected:
+                    connected.update(r.entities)
+                else:
                     entities.update(r.entities)
         surfaces = {m.surface for m in ms.MILESTONES}
         self.assertEqual(set(req["items"]), items)
         self.assertEqual(set(req["entities"]), entities)
+        self.assertEqual(set(req["fluids"]), fluids)
+        self.assertEqual(set(req["connected_entities"]), connected)
+        self.assertEqual(set(req["armed_turrets"]), armed)
         self.assertEqual(set(req["surfaces"]), surfaces)
+        # Every listed name is a sorted unique list (mod normalize mirror).
+        for key in ("items", "entities", "fluids", "connected_entities",
+                    "armed_turrets", "surfaces"):
+            self.assertEqual(req[key], sorted(set(req[key])), key)
 
     def test_get_milestones_tool_schema(self) -> None:
         mod = load_server()
@@ -5597,6 +5841,40 @@ class TestMilestoneQuestDag(unittest.TestCase):
         tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
         self.assertIn("on_nth_tick(600", tick_lua)
         self.assertIn("milestone_snapshot.sample_peaks", tick_lua)
+        # #882 working-setup primitives: new request keys + snapshot
+        # sections, fluid stats via the same dot-call family, prototypes.
+        # fluid guard, connected/armed counters under pcall.
+        for key in ("fluids", "connected_entities", "armed_turrets"):
+            self.assertIn(f"{key} = true", lua, key)
+        for section in ("fluid_production", "placed_connected",
+                        "placed_armed"):
+            self.assertIn(f"{section} = {section}", lua, section)
+        self.assertIn("get_fluid_production_statistics", lua)
+        self.assertIn("prototypes.fluid[fluid_name]", lua)
+        self.assertIn("is_connected_to_electric_network", lua)
+        # Fluid turrets (#882 audit blocker 1): read the REAL 2.1 shape —
+        # get_fluid_contents() (amount map) with get_fluid_count() > 0 as
+        # fallback. The 2.0 LuaEntity.fluidbox / LuaFluidBox was REMOVED:
+        # even a pcall around it would silently report every flamethrower
+        # turret unarmed (defense-gate false-negative), so ban the 2.0 shape
+        # in code (comments explaining the ban are fine — strip them).
+        self.assertIn("get_fluid_contents", lua)
+        self.assertIn("get_fluid_count", lua)
+        code_only = re.sub(r"--.*", "", lua)
+        self.assertNotIn("fluidbox", code_only)
+        self.assertNotIn("LuaFluidBox", code_only)
+        # Fluids have no quality and no peak latch: aggregate_fluid must
+        # not touch quality tables, and update_peaks stays item-only
+        # (comment-stripped: the header comments explain the no-quality rule).
+        fluid_fn = code_only[code_only.index("local function aggregate_fluid"):]
+        fluid_fn = fluid_fn[:fluid_fn.index("local function count_connected")]
+        self.assertNotIn("quality", fluid_fn)
+        self.assertNotIn("peak", fluid_fn)
+        peaks_fn = code_only[code_only.index("local function update_peaks"):]
+        peaks_fn = peaks_fn[
+            :peaks_fn.index("function milestone_snapshot.sample_peaks")
+        ]
+        self.assertNotIn("fluid", peaks_fn)
         # No hardcoded quest names — the MCP side derives the request.
         for quest_id in (
             "red-science-start",
@@ -5624,7 +5902,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 56  # #836/#832 inventory + #780 + #873 peak_1m; update on add/drop
+    LIVE_TEST_COUNT = 57  # #836/#832 inventory + #780 + #873 peak_1m + #882 working primitives; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

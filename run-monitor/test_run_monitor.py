@@ -258,7 +258,12 @@ class TestCollector(unittest.TestCase):
         self.assertEqual(validate_target("red-science-start"), "red-science-start")
         self.assertEqual(validate_target("robotics"), "robotics")
         self.assertEqual(validate_target("victory"), "victory")
-        self.assertEqual(len(milestones_for_target(None)), 49)
+        # Derive the catalog size from the DAG (no hardcoded count — #885).
+        import mcp_milestones
+
+        self.assertEqual(
+            len(milestones_for_target(None)), len(mcp_milestones.MILESTONES)
+        )
         self.assertEqual(
             [m.id for m in milestones_for_target("mine-iron")],
             ["spawn", "mine-iron"],

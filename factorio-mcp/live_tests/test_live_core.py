@@ -16,6 +16,7 @@ import unittest
 
 from live_tests.support import (
     LiveTestCase, _DISTINCT_FIXTURE_ITEMS, _agent_unit_still_nil, _clear_character_main,
+    _clear_near_spawn_pad,
     _destroy_nearby, _force_recreate_agent_character, _gun_ammo_counts,
     _insert_distinct_main_items, _insert_main_items, _inv_count, _poll,
     _rcon_exec, _rcon_main_item_counts, _remove_main_items,
@@ -907,5 +908,201 @@ class TestCore(LiveTestCase):
                 f"(latched={row['peak_produced_per_sec']:.3f}/s "
                 f"after={after['production']['nauvis']['iron-plate']['peak_produced_per_sec']:.3f}/s)"
             )
+        finally:
+            session.close()
+
+    def test_milestone_snapshot_882_working_primitives(self) -> None:
+        """#882 live gate: fluid_production / placed_connected / placed_armed.
+
+        (a) ``fluids={"steam","petroleum-gas","molten-iron"}`` reads cleanly
+        on a base-only save — molten-iron is a Space Age prototype, so the
+        ``prototypes.fluid`` guard must return zero rows instead of raising
+        (base-only ``.cache`` world has no space-age data); (b) a gun-turret
+        flips armed 0 -> 1 when its ``turret_ammo`` inventory takes a
+        firearm-magazine; (c) a flamethrower-turret flips armed 0 -> 1 when
+        its fluidbox holds crude-oil — the real 2.1 ``get_fluid_contents``
+        shape (the removed 2.0 ``fluidbox`` would silently read unarmed, the
+        #882 audit false-negative); (d) a steam-engine flips connected 0 -> 1
+        beside a small-electric-pole (supply area 2.5, engine at distance 2).
+        Fixtures cleaned up afterward (#767).
+        """
+        import time
+
+        def snapshot() -> dict:
+            lua = (
+                "local raw=remote.call('factogent','milestone_snapshot',"
+                "{items={},entities={},"
+                "fluids={'steam','petroleum-gas','molten-iron'},"
+                "connected_entities={'steam-engine'},"
+                "armed_turrets={'gun-turret','flamethrower-turret'},"
+                "surfaces={'nauvis'}});"
+                "if type(raw)=='string' then rcon.print(raw) "
+                "else rcon.print(helpers.table_to_json(raw)) end"
+            )
+            return json.loads(_rcon_exec("/silent-command " + lua))
+
+        session = self._shared
+        try:
+            session.initialize()
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            state = json.loads(
+                session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]["content"][0]["text"]
+            )
+            agent = state.get("agent") or {}
+            pos = agent.get("position") or {"x": 0, "y": 0}
+            px, py = float(pos.get("x") or 0), float(pos.get("y") or 0)
+            _clear_near_spawn_pad(8.0)
+
+            # --- (a) fluid rows present; molten-iron zero via guard -------
+            base = snapshot()
+            self.assertTrue(base.get("ok"), base)
+            for scope in ("nauvis", "all"):
+                rows = (base.get("fluid_production") or {}).get(scope)
+                self.assertIsInstance(rows, dict, scope)
+                for fluid in ("steam", "petroleum-gas", "molten-iron"):
+                    row = rows.get(fluid)
+                    self.assertIsInstance(row, dict, f"{scope}/{fluid}")
+                    self.assertIsInstance(
+                        row.get("produced_total"), (int, float), row
+                    )
+                    self.assertGreaterEqual(row["produced_total"], 0, row)
+                self.assertEqual(
+                    rows["molten-iron"]["produced_total"], 0,
+                    "molten-iron must read zero on a base-only save",
+                )
+            armed0 = (base.get("placed_armed") or {}).get("nauvis") or {}
+            conn0 = (base.get("placed_connected") or {}).get("nauvis") or {}
+
+            # --- (b) gun-turret armed 0 -> 1 with firearm-magazine --------
+            gun_pos = None
+            for ox, oy in ((3, 0), (-3, 0), (0, 3), (0, -3), (3, 3),
+                           (-3, -3), (4, 0), (0, 4), (-4, 0), (0, -4)):
+                out = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"local e=s and f and s.create_entity{{name='gun-turret',"
+                    f"force=f,position={{x={px + ox},y={py + oy}}}}};"
+                    "rcon.print(e and e.unit_number or 'nil')"
+                )
+                if "nil" not in out:
+                    gun_pos = (px + ox, py + oy)
+                    break
+            if gun_pos is None:
+                self.skipTest("could not place gun-turret near spawn (map-tolerant)")
+            try:
+                mid = snapshot()
+                self.assertEqual(
+                    (mid.get("placed_armed") or {}).get("nauvis", {}).get(
+                        "gun-turret", 0),
+                    armed0.get("gun-turret", 0),
+                    "an unloaded gun-turret must not count as armed",
+                )
+                inserted = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    f"local ents=s.find_entities_filtered{{name='gun-turret',"
+                    f"position={{x={gun_pos[0]},y={gun_pos[1]}}},radius=1}};"
+                    "local n=0;"
+                    "for _,e in pairs(ents) do "
+                    "local inv=e.get_inventory(defines.inventory.turret_ammo);"
+                    "if inv then n=inv.insert({name='firearm-magazine',count=10}) end;"
+                    "break end;"
+                    "rcon.print(tostring(n))"
+                )
+                self.assertGreater(int(inserted.strip()), 0, inserted)
+                after = snapshot()
+                self.assertEqual(
+                    (after.get("placed_armed") or {}).get("nauvis", {}).get(
+                        "gun-turret", 0),
+                    armed0.get("gun-turret", 0) + 1,
+                    after,
+                )
+            finally:
+                _destroy_nearby("gun-turret", gun_pos[0], gun_pos[1])
+
+            # --- (c) flamethrower-turret armed 0 -> 1 with fluid ----------
+            flame_pos = None
+            for ox, oy in ((3, 0), (-3, 0), (0, 3), (0, -3), (3, 3),
+                           (-3, -3), (4, 0), (0, 4), (-4, 0), (0, -4)):
+                out = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"local e=s and f and s.create_entity{{name='flamethrower-turret',"
+                    f"force=f,position={{x={px + ox},y={py + oy}}}}};"
+                    "rcon.print(e and e.unit_number or 'nil')"
+                )
+                if "nil" not in out:
+                    flame_pos = (px + ox, py + oy)
+                    break
+            if flame_pos is None:
+                self.skipTest(
+                    "could not place flamethrower-turret near spawn (map-tolerant)"
+                )
+            try:
+                mid = snapshot()
+                self.assertEqual(
+                    (mid.get("placed_armed") or {}).get("nauvis", {}).get(
+                        "flamethrower-turret", 0),
+                    armed0.get("flamethrower-turret", 0),
+                    "an empty flamethrower-turret must not count as armed",
+                )
+                inserted = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    f"local ents=s.find_entities_filtered{{name='flamethrower-turret',"
+                    f"position={{x={flame_pos[0]},y={flame_pos[1]}}},radius=1}};"
+                    "local n=0;"
+                    "for _,e in pairs(ents) do "
+                    "n=e.insert_fluid({name='crude-oil',amount=50}) or 0;"
+                    "break end;"
+                    "rcon.print(tostring(n))"
+                )
+                self.assertGreater(float(inserted.strip()), 0, inserted)
+                after = snapshot()
+                self.assertEqual(
+                    (after.get("placed_armed") or {}).get("nauvis", {}).get(
+                        "flamethrower-turret", 0),
+                    armed0.get("flamethrower-turret", 0) + 1,
+                    after,
+                )
+            finally:
+                _destroy_nearby("flamethrower-turret", flame_pos[0], flame_pos[1])
+
+            # --- (d) steam-engine connected 0 -> 1 beside a pole ----------
+            pair_pos = None
+            for ox, oy in ((4, 0), (-4, 0), (0, 4), (0, -4), (4, 4),
+                           (-4, -4), (5, 0), (0, 5), (-5, 0), (0, -5)):
+                out = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"local p=s.create_entity{{name='small-electric-pole',"
+                    f"force=f,position={{x={px + ox},y={py + oy}}}}};"
+                    "if not (p and p.valid) then rcon.print('no-pole'); return end;"
+                    f"local e=s.create_entity{{name='steam-engine',force=f,"
+                    f"position={{x={px + ox + 2},y={py + oy}}}}};"
+                    "if not (e and e.valid) then p.destroy();"
+                    "rcon.print('no-engine'); return end;"
+                    "rcon.print('ok')"
+                )
+                if out.strip() == "ok":
+                    pair_pos = (px + ox, py + oy)
+                    break
+            if pair_pos is None:
+                self.skipTest(
+                    "could not place pole+steam-engine near spawn (map-tolerant)"
+                )
+            try:
+                after = snapshot()
+                self.assertEqual(
+                    (after.get("placed_connected") or {}).get("nauvis", {}).get(
+                        "steam-engine", 0),
+                    conn0.get("steam-engine", 0) + 1,
+                    after,
+                )
+            finally:
+                _destroy_nearby("steam-engine", pair_pos[0] + 2, pair_pos[1])
+                _destroy_nearby("small-electric-pole", pair_pos[0], pair_pos[1])
+            print("[live] #882 working primitives: fluid-guard + armed gun/flame + connected engine ok")
         finally:
             session.close()
