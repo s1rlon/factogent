@@ -412,11 +412,16 @@ class TestServer(unittest.TestCase):
                 ps_schema["properties"]["include_zero"]["description"],
             )
             set_research_schema = tool_map["set_research"]["inputSchema"]
-            self.assertEqual(set_research_schema["required"], ["name"])
+            # #780: name optional (mod validates per action); action enum.
+            self.assertNotIn("name", set_research_schema.get("required", []))
             self.assertFalse(set_research_schema.get("additionalProperties", True))
             self.assertEqual(
                 set(set_research_schema["properties"].keys()),
-                {"name"},
+                {"name", "action"},
+            )
+            self.assertEqual(
+                set_research_schema["properties"]["action"]["enum"],
+                ["queue", "prioritize", "cancel", "clear"],
             )
             place_dir = tool_map["place"]["inputSchema"]["properties"]["direction"]
             self.assertEqual(place_dir["type"], "string")
@@ -1827,6 +1832,17 @@ class TestServer(unittest.TestCase):
         self.assertIn("max_level", research_lua)
         self.assertIn("4294967295", research_lua)
         self.assertIn("infinite", research_lua)
+        # #780: action family over LuaForce queue APIs (queue default keeps
+        # the pre-#780 path; prioritize/cancel/clear additive).
+        for token in (
+            "prioritize",
+            "cancel_current_research",
+            "research_queue",
+            "already researched",
+            "cannot queue",
+            "not queued",
+        ):
+            self.assertIn(token, research_lua)
         # No cheat unlock writes (allow reads / == comparisons; ban assignment).
         import re
 
@@ -5412,7 +5428,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 54  # #836/#832 inventory; update with any test add/drop
+    LIVE_TEST_COUNT = 55  # #836/#832 inventory + #780; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

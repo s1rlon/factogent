@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.90"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.91"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -1074,21 +1074,41 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "set_research",
         "description": (
-            "Queue a technology on force player via LuaForce.add_research "
-            "(no researched=true cheats). Feed labs with insert inventory=input; "
-            "browse with get_research; poll get_state.forces[] or get_research for "
+            "Queue / manage force player research via LuaForce queue APIs "
+            "(no researched=true cheats). action=queue (default) appends "
+            "name; prioritize moves name to the queue front; cancel stops "
+            "current research (omit name) or removes a queued tech; clear "
+            "empties the queue (name rejected). Response keeps "
+            "name/queued/current_research/research_progress and adds "
+            "action/queue. Feed labs with insert inventory=input; browse "
+            "with get_research; poll get_state.forces[] or get_research for "
             "current_research / research_progress. "
-            "Errors: bad arguments, unknown technology, cannot research."
+            "Errors: bad arguments, unknown technology, cannot research, "
+            "already researched, cannot queue, not queued."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["queue", "prioritize", "cancel", "clear"],
+                    "description": (
+                        "Research action (default queue): queue appends name "
+                        "to the research queue; prioritize moves name to the "
+                        "front; cancel cancels current research (omit name) "
+                        "or removes a queued tech; clear empties the queue "
+                        "(name must be omitted)."
+                    ),
+                },
                 "name": {
                     "type": "string",
-                    "description": "Technology prototype id (e.g. automation).",
+                    "description": (
+                        "Technology prototype id (e.g. automation). Required "
+                        "for queue/prioritize; optional for cancel; rejected "
+                        "for clear."
+                    ),
                 },
             },
-            "required": ["name"],
             "additionalProperties": False,
         },
     },

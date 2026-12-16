@@ -1,4 +1,5 @@
--- Research queue write (add_research) + filtered technology read.
+-- Research queue write (add_research + #780 action family: queue /
+-- prioritize / cancel / clear) + filtered technology read.
 -- No researched=true cheats on the play path. Query planning (path_to
 -- topological DFS + search/unlocks/available_packs predicates) lives in
 -- research_query.lua (#781).
@@ -526,9 +527,96 @@ function research.get(args)
   return util.ok_result(payload)
 end
 
+-- #780: optional action over vanilla LuaForce queue APIs. "queue" keeps the
+-- exact pre-#780 behavior; prioritize/cancel/clear are additive.
+local ACTIONS = {
+  queue = true,
+  prioritize = true,
+  cancel = true,
+  clear = true,
+}
+
+-- Element name from a research_queue entry: a string TechnologyID, or a
+-- LuaTechnology object — queue elements are userdata in 2.1 (even after a
+-- string-array write), so probe .name through pcall.
+local function queue_entry_name(entry)
+  if type(entry) == "string" then
+    return entry
+  end
+  if entry == nil then
+    return nil
+  end
+  local ok, nm = pcall(function()
+    return entry.name
+  end)
+  if ok and type(nm) == "string" then
+    return nm
+  end
+  return nil
+end
+
+-- Ordered queue names (ipairs: research_queue is an array; the first entry
+-- is the currently active tech). Used for set_research responses.
+local function ordered_queue_names(force)
+  local names = {}
+  local q = force.research_queue
+  if q then
+    for i = 1, #q do
+      local name = queue_entry_name(q[i])
+      if name ~= nil and name ~= "" then
+        names[#names + 1] = name
+      end
+    end
+  end
+  return names
+end
+
+-- #780 response builder — exact contract shape
+-- {action, name?, cancelled?, queued?, current_research, research_progress,
+-- queue} read from live state after the write. Superset of the pre-#780
+-- {name, queued, current_research, research_progress} for action "queue".
+local function set_research_payload(force, action, name, cancelled, queued)
+  local payload = {
+    action = action,
+    current_research = force.current_research and force.current_research.name
+      or nil,
+    research_progress = force.research_progress,
+    queue = ordered_queue_names(force),
+  }
+  if name ~= nil then
+    payload.name = name
+  end
+  if cancelled ~= nil then
+    payload.cancelled = cancelled
+  end
+  if queued ~= nil then
+    payload.queued = queued
+  end
+  return payload
+end
+
 function research.set(args)
+  args = args or {}
+
+  -- #780 action validation (before any world read).
+  local action = args.action
+  if action == nil then
+    action = "queue"
+  end
+  if type(action) ~= "string" or not ACTIONS[action] then
+    return util.err_result("bad arguments")
+  end
+
   local name = args.name
-  if type(name) ~= "string" or name == "" then
+  if name ~= nil and (type(name) ~= "string" or name == "") then
+    return util.err_result("bad arguments")
+  end
+  if action == "clear" and name ~= nil then
+    -- Binding contract (#780 audit fix): reject, not silent-ignore —
+    -- a silent ignore would mask caller bugs.
+    return util.err_result("bad arguments")
+  end
+  if (action == "queue" or action == "prioritize") and name == nil then
     return util.err_result("bad arguments")
   end
 
@@ -537,27 +625,113 @@ function research.set(args)
     return util.err_result(ferr)
   end
 
-  local tech = force.technologies[name]
-  if not tech then
-    return util.err_result("unknown technology")
+  if action == "queue" then
+    -- Pre-#780 behavior, unchanged (100% back-compat).
+    local tech = force.technologies[name]
+    if not tech then
+      return util.err_result("unknown technology")
+    end
+    if tech.researched or not force.research_enabled then
+      return util.err_result("cannot research")
+    end
+    local queued = force.add_research(name)
+    if not queued then
+      return util.err_result("cannot research")
+    end
+    util.flog("set_research name=" .. name)
+    return util.ok_result(set_research_payload(force, "queue", name, nil, true))
   end
 
-  if tech.researched or not force.research_enabled then
-    return util.err_result("cannot research")
+  if action == "prioritize" then
+    local tech = force.technologies[name]
+    if not tech then
+      return util.err_result("unknown technology")
+    end
+    if tech.researched then
+      return util.err_result("already researched")
+    end
+    -- Locked / disabled / trigger-only techs cannot be prioritized.
+    if not is_available(tech, force) or research_trigger_row(tech) then
+      return util.err_result("cannot queue")
+    end
+    -- New queue: prioritized tech first, then the remaining entries (name
+    -- dropped from the tail). Engine silently drops prereq-unmet entries
+    -- on write; report the queue accurately afterwards.
+    local new_queue = { name }
+    local q = force.research_queue
+    if q then
+      for i = 1, #q do
+        local ename = queue_entry_name(q[i])
+        if ename ~= nil and ename ~= name then
+          new_queue[#new_queue + 1] = ename
+        end
+      end
+    end
+    if not pcall(function()
+      force.research_queue = new_queue
+    end) then
+      -- Engine rejected the reorder: fall back cleanly to just the
+      -- prioritized tech.
+      pcall(function()
+        force.research_queue = { name }
+      end)
+    end
+    util.flog("set_research prioritize name=" .. name)
+    return util.ok_result(
+      set_research_payload(force, "prioritize", name, nil, nil)
+    )
   end
 
-  local queued = force.add_research(name)
-  if not queued then
-    return util.err_result("cannot research")
+  if action == "cancel" then
+    if name == nil then
+      local current = force.current_research
+      if current == nil then
+        -- Idempotent no-op (not an error): nothing is researching.
+        return util.ok_result(set_research_payload(force, "cancel", nil))
+      end
+      local cancelled = current.name
+      force.cancel_current_research()
+      util.flog("set_research cancel current=" .. tostring(cancelled))
+      return util.ok_result(
+        set_research_payload(force, "cancel", nil, cancelled, nil)
+      )
+    end
+    local tech = force.technologies[name]
+    if not tech then
+      return util.err_result("unknown technology")
+    end
+    local current = force.current_research
+    if current ~= nil and current.name == name then
+      force.cancel_current_research()
+    else
+      local q = force.research_queue
+      local rest = {}
+      local found = false
+      if q then
+        for i = 1, #q do
+          local ename = queue_entry_name(q[i])
+          if ename == name then
+            found = true
+          elseif ename ~= nil then
+            rest[#rest + 1] = ename
+          end
+        end
+      end
+      if not found then
+        return util.err_result("not queued")
+      end
+      force.research_queue = rest
+    end
+    util.flog("set_research cancel name=" .. name)
+    return util.ok_result(
+      set_research_payload(force, "cancel", name, name, nil)
+    )
   end
 
-  util.flog("set_research name=" .. name)
-  return util.ok_result({
-    name = name,
-    queued = true,
-    current_research = force.current_research and force.current_research.name or nil,
-    research_progress = force.research_progress,
-  })
+  -- clear: empty the queue (engine also cancels the current research, 2.1).
+  force.research_queue = {}
+  util.flog("set_research clear")
+  return util.ok_result(set_research_payload(force, "clear", nil))
 end
 
 return research
