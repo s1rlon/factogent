@@ -1,6 +1,6 @@
 # Play Milestone Quest DAG
 
-Capability-gated progression for the **AI player** (`player/`) — the **square-1 quest DAG**: 48 quests from `spawn` to `victory` (Solar System Edge), shipped in [`factorio-mcp/mcp_milestones.py`](../factorio-mcp/mcp_milestones.py) (#813) and verified through the read-only **`get_milestones`** MCP tool. The legacy `goal-stack/` + `critic/` directories (21-milestone ladder + shell predicate verifier) were retired in #814; this document is the stable map. **Live delivery order, active plans, and issue status stay on GitHub Issues** ([`roadmap.md`](roadmap.md)).
+Capability-gated progression for the **AI player** (`player/`) — the **square-1 quest DAG**: quests from `spawn` to `victory` (Solar System Edge), shipped in [`factorio-mcp/mcp_milestones.py`](../factorio-mcp/mcp_milestones.py) (#813) and verified through the read-only **`get_milestones`** MCP tool. The quest count is whatever `mcp_milestones.py` exports — **no hardcoded count in this doc** (#886: counts drift; `mcp_milestones.py` is the SoT). The legacy `goal-stack/` + `critic/` directories (21-milestone ladder + shell predicate verifier) were retired in #814; this document is the stable map. **Live delivery order, active plans, and issue status stay on GitHub Issues** ([`roadmap.md`](roadmap.md)).
 
 ## Design principles
 
@@ -10,10 +10,12 @@ Capability-gated progression for the **AI player** (`player/`) — the **square-
 4. **Live Factorio MCP truth only.** Evaluation runs over one read-only `milestone_snapshot` RCON round-trip (Lua `milestone_snapshot.lua`: per-surface `production` totals/rates, `placed` entity counts, `agent_alive`, `victory`) decoded by `mcp_milestones.evaluate_snapshot` — **never** achievements, **never** memory-as-pass ([`architecture.md`](architecture.md#control-style)).
 5. **How-only skills stay separate.** Mechanical tutorials live under [`skill-library/`](../skill-library/README.md) and answer **how** only. SI skills **`goal-stack`** (what's next) and **`critic-check`** (did that work) route 100% of milestone queries to `get_milestones`; goal choice belongs to SI / learning.
 6. **Throughput benchmarks.** [`player/instructions.md`](../player/instructions.md) sets capacity benchmarks (~0.5–1 science/s early, scaling per color); the DAG's `min_per_sec` values encode the scaled gates.
+7. **Rate-only above hand-craft + 1 factory (#873).** The 21 throughput/scaled-science milestones after Tier 0 are **rate-only** — no `OR total` fallback (`steel-smelting`'s old total-20 became 0.2/s) — with every threshold strictly above what hand-crafting + 1 factory could produce (#235 credits agent hand-crafts to the same force production stats, so the budget accounts for it). Total-only checks survive only on genuine one-off bootstrap/unlock quests (`spawn`, Tier 0 `mine-*`/`smelt-*`, `red-science-start`, `belt-mall`, `circuit-mall` (#875 bootstrap island — total-only by design), `robotics`, `rocket-silo`, and the 4 Space Age planet starter unlocks).
+8. **`peak_1m` rate latching (#873).** `get_milestones` reads the live 1-minute rolling flow window, so a backed-up belt (e.g. research finishing between techs) would drop the rate to `0/s` and un-complete finished milestones. The mod latches quest-agnostic per-`(surface, item)` high-water marks (`storage.milestone_peak_1m`, incl. a summed `"all"`), sampled both on every `milestone_snapshot` read and every 10s (`on_nth_tick(600)` over the last watched `{items, surfaces}`); the evaluator reads `effective = max(live, peak)` **per direction**, so the #818 produced-AND-consumed rule survives. `missing[]` shows a display-only `(peak …/s)` suffix when the latch exceeds the live rate.
 
 ## Verification model
 
-- **Check kinds** (`MilestoneCheck`): `agent_alive`, `produced_all`/`produced_any` (`RateOrTotal`: `min_per_sec` and/or `min_total`), `consumed_all`/`consumed_any`, `placed_all`/`placed_any` (`PlacedReq`: entity alternatives + `min_count`), `victory`.
+- **Check kinds** (`MilestoneCheck`): `agent_alive`, `produced_all`/`produced_any` (`RateOrTotal`: `min_per_sec` and/or `min_total`; rate legs read `max(live 1m rate, latched peak_*_per_sec)` — #873), `consumed_all`/`consumed_any`, `placed_all`/`placed_any` (`PlacedReq`: entity alternatives + `min_count`), `victory`.
 - **Completion is check-only:** prerequisites gate *availability*, not completion — `evaluate_snapshot(snapshot)` returns `(completed, missing_by_id, progress_by_id)` over the whole DAG in one pass.
 - **Progress** is 0..1 per quest (fraction of satisfied checks); incomplete rows carry `missing[]` lines naming the exact unmet checks.
 
@@ -30,9 +32,9 @@ Read-only composite over the DAG — no manual multi-tool snapshot stitching:
 
 `id` vs `filter` vs `path_to` are mutually exclusive. The gate for any claim (QA timing rows, `outcome: reached`, SI "did that work") is **`status == "done"`** for the quest id — see [`qa/instructions.md`](../qa/instructions.md#critic-gate-required-before-claim) and [`skill-library/critic-check/SKILL.md`](../skill-library/critic-check/SKILL.md).
 
-## The 48-quest DAG
+## The quest DAG
 
-Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 late-Nauvis/space · 5 Space Age planets & endgame. `opt` = optional side quest (excluded with `include_optional=false`). Checks read from the table below are exact (`factorio-mcp/mcp_milestones.py`); `produced`/`consumed` are per-surface production totals/rates, `placed` are player-force entity counts.
+Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 late-Nauvis/space · 5 Space Age planets & endgame. `opt` = optional side quest (excluded with `include_optional=false`). Checks read from the table below are exact (`factorio-mcp/mcp_milestones.py` — the SoT for ids, counts, and thresholds); `produced`/`consumed` are per-surface production totals/rates, `placed` are player-force entity counts. Rate-only gates (#873) carry no total fallback; `(peak)` latching keeps them stable across belt back-ups.
 
 ### Tier 0 — bootstrap
 
@@ -55,44 +57,44 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 | `electric-mining` | `red-science-start` | placed ≥4 electric/big mining drills |
 | `belt-mall` | `red-science-start` | placed ≥2 assemblers + ≥2 chests + ≥3 inserters; produced transport-belt ≥50 |
 | `circuit-mall` | `belt-mall` | placed ≥4 assemblers + ≥4 chests + ≥6 inserters; produced electronic-circuit ≥50 |
-| `iron-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced iron-plate ≥0.5/s or ≥100; placed ≥4 furnaces |
-| `copper-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced copper-plate ≥0.5/s or ≥100; placed ≥4 furnaces |
+| `iron-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced iron-plate ≥1.0/s (rate-only); placed ≥4 furnaces |
+| `copper-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced copper-plate ≥1.0/s (rate-only); placed ≥4 furnaces |
 
 ### Tier 2 — scaled science
 
 | Quest | Prereqs | Checks |
 |---|---|---|
-| `red-science-scaled` | `electric-mining`, `iron-smelt-line`, `copper-smelt-line` | produced + consumed red packs ≥0.25/s + ≥100 each; placed ≥2 labs |
-| `green-circuits` | `iron-smelt-line`, `copper-smelt-line` | produced electronic-circuit ≥0.5/s + ≥150 |
-| `steel-smelting` | `iron-smelt-line` | produced steel-plate ≥20 |
+| `red-science-scaled` | `electric-mining`, `iron-smelt-line`, `copper-smelt-line` | produced + consumed red packs ≥0.4/s each (rate-only); placed ≥2 labs |
+| `green-circuits` | `iron-smelt-line`, `copper-smelt-line` | produced electronic-circuit ≥2.0/s (rate-only) |
+| `steel-smelting` | `iron-smelt-line` | produced steel-plate ≥0.2/s (rate-only) |
 | `defense` *(opt)* | `red-science-scaled` | placed ≥10 walls/gates + ≥4 turrets |
-| `green-science-scaled` | `red-science-scaled`, `green-circuits` | produced + consumed logistic packs ≥0.25/s + ≥120 each |
+| `green-science-scaled` | `red-science-scaled`, `green-circuits` | produced + consumed logistic packs ≥0.35/s each (rate-only) |
 
 ### Tier 3 — mid-game
 
 | Quest | Prereqs | Checks |
 |---|---|---|
 | `scale-mining` | `green-science-scaled` | placed ≥10 electric drills |
-| `scale-iron` | `green-science-scaled` | produced iron-plate ≥2.0/s + ≥800 |
-| `scale-copper` | `green-science-scaled` | produced copper-plate ≥1.5/s + ≥600 |
+| `scale-iron` | `green-science-scaled` | produced iron-plate ≥2.5/s (rate-only) |
+| `scale-copper` | `green-science-scaled` | produced copper-plate ≥2.0/s (rate-only) |
 | `power-expansion` | `green-science-scaled` | placed any of: (≥4 boilers AND ≥8 steam engines) / ≥20 solar panels / ≥1 nuclear reactor |
 | `oil-processing` | `green-science-scaled`, `steel-smelting` | placed pumpjack + oil-refinery + ≥2 chemical plants |
-| `red-circuits` | `oil-processing`, `scale-copper` | produced advanced-circuit ≥0.25/s + ≥100 |
-| `blue-science-scaled` | `red-circuits`, `power-expansion`, `scale-mining`, `scale-iron` | produced + consumed chemical packs ≥0.2/s + ≥120 each |
+| `red-circuits` | `oil-processing`, `scale-copper` | produced advanced-circuit ≥0.35/s (rate-only) |
+| `blue-science-scaled` | `red-circuits`, `power-expansion`, `scale-mining`, `scale-iron` | produced + consumed chemical packs ≥0.3/s each (rate-only) |
 
 ### Tier 4 — late Nauvis & space science
 
 | Quest | Prereqs | Checks |
 |---|---|---|
 | `robotics` *(opt)* | `blue-science-scaled` | produced ≥10 construction robots; placed roboport |
-| `scale-iron-2` | `blue-science-scaled` | produced iron-plate ≥6.0/s + ≥4000 |
-| `scale-copper-2` | `blue-science-scaled` | produced copper-plate ≥4.0/s + ≥2500 |
-| `scale-steel` | `blue-science-scaled` | produced steel-plate ≥0.5/s + ≥300 |
-| `blue-circuits` | `scale-iron-2`, `scale-copper-2` | produced processing-unit ≥0.1/s + ≥50 |
-| `purple-science-scaled` | `scale-steel`, `scale-iron-2` | produced + consumed production packs ≥0.2/s + ≥120 each |
-| `yellow-science-scaled` | `blue-circuits` | produced + consumed utility packs ≥0.2/s + ≥120 each |
+| `scale-iron-2` | `blue-science-scaled` | produced iron-plate ≥6.0/s (rate-only) |
+| `scale-copper-2` | `blue-science-scaled` | produced copper-plate ≥4.0/s (rate-only) |
+| `scale-steel` | `blue-science-scaled` | produced steel-plate ≥0.5/s (rate-only) |
+| `blue-circuits` | `scale-iron-2`, `scale-copper-2` | produced processing-unit ≥0.15/s (rate-only) |
+| `purple-science-scaled` | `scale-steel`, `scale-iron-2` | produced + consumed production packs ≥0.3/s each (rate-only) |
+| `yellow-science-scaled` | `blue-circuits` | produced + consumed utility packs ≥0.3/s each (rate-only) |
 | `rocket-silo` | `blue-circuits` | produced ≥10 rocket parts; placed rocket silo |
-| `space-science` | `rocket-silo` | produced + consumed space-science packs ≥0.1/s + ≥100 each |
+| `space-science` | `rocket-silo` | produced + consumed space-science packs ≥0.15/s each (rate-only) |
 
 ### Tier 5 — Space Age planets & endgame
 
@@ -100,16 +102,16 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 |---|---|---|
 | `vulcanus-foundry` | `space-science` | placed foundry |
 | `vulcanus-tungsten` | `vulcanus-foundry` | produced any of tungsten-plate / tungsten-carbide ≥10 |
-| `metallurgic-science` | `vulcanus-tungsten` | produced + consumed metallurgic packs ≥0.1/s + ≥100 each |
+| `metallurgic-science` | `vulcanus-tungsten` | produced + consumed metallurgic packs ≥0.15/s each (rate-only) |
 | `fulgora-em-plant` | `space-science` | placed electromagnetic plant + recycler |
 | `fulgora-superconductor` | `fulgora-em-plant` | produced any of superconductor / supercapacitor ≥10 |
-| `electromagnetic-science` | `fulgora-superconductor` | produced + consumed EM packs ≥0.1/s + ≥100 each |
+| `electromagnetic-science` | `fulgora-superconductor` | produced + consumed EM packs ≥0.15/s each (rate-only) |
 | `gleba-biochamber` | `space-science` | placed biochamber + agricultural tower |
 | `gleba-carbon-fiber` | `gleba-biochamber` | produced carbon fiber ≥10 |
-| `agricultural-science` | `gleba-carbon-fiber` | produced + consumed agricultural packs ≥0.1/s + ≥100 each |
+| `agricultural-science` | `gleba-carbon-fiber` | produced + consumed agricultural packs ≥0.15/s each (rate-only) |
 | `aquilo-cryo-plant` | `metallurgic-science`, `electromagnetic-science`, `agricultural-science`, `purple-science-scaled`, `yellow-science-scaled` | placed cryogenic plant + ≥10 heat pipes |
 | `aquilo-quantum` | `aquilo-cryo-plant` | produced quantum processor ≥10 |
-| `cryogenic-science` | `aquilo-quantum` | produced + consumed cryogenic packs ≥0.1/s + ≥100 each |
+| `cryogenic-science` | `aquilo-quantum` | produced + consumed cryogenic packs ≥0.15/s each (rate-only) |
 | `fusion-power` | `cryogenic-science` | placed fusion reactor + fusion generator |
 | `victory` | `fusion-power` | victory (live game-state win, never achievements) |
 
@@ -117,12 +119,12 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 
 - **`get_milestones` MCP tool** — player / QA / SI gate (above).
 - **`run-monitor/`** — one read-only `milestone_snapshot` RCON round-trip per poll, evaluated in-process by `evaluate_snapshot` (#814).
-- **Live tests** — `factorio-mcp/live_tests/test_live_core.py` covers the DAG read-only contract incl. #818.
+- **Live tests** — `factorio-mcp/live_tests/test_live_core.py` covers the DAG read-only contract incl. #818 and the #873 `peak_1m` latch.
 - **Skills** — `goal-stack` / `critic-check` (SI, slimmed to `get_milestones` in #814). The per-quest `skills[]` field exists on rows but is empty in this slice; SI composes how-skills from quest semantics.
 
 ## Related docs
 
 - Stable delivery phases: [`roadmap.md`](roadmap.md)
 - Player harness & Space Age north star: [`architecture.md`](architecture.md)
-- Durable *why*: [`staging-retire-goal-stack-critic.md`](staging-retire-goal-stack-critic.md) (**ingested 2026-12-15** as `decisions/retire-goal-stack-critic.md`); [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) (staged for PM backport)
+- Durable *why*: [`staging-retire-goal-stack-critic.md`](staging-retire-goal-stack-critic.md) (**ingested 2026-12-15** as `decisions/retire-goal-stack-critic.md`); [`staging-play-milestone-ladder.md`](staging-play-milestone-ladder.md) (staged for PM backport); [`staging-873-rate-only-milestones.md`](staging-873-rate-only-milestones.md) (rate-only + `peak_1m` latch, staged for PM backport)
 - Historical ladder slices: `docs/plans/459-*`, `461-*`, `462-*`, `464-*`, `509-*`…`512-*` (retired IDs; kept unedited as history)

@@ -51,7 +51,7 @@ The agent’s body is a **mod-owned orphan `character` entity** (`surface.create
 
 **Direction after #11 (Voyager-shaped):**
 
-1. Hierarchical milestones — the square-1 quest DAG (48 quests `spawn`→`victory`) owned by `factorio-mcp/mcp_milestones.py`, verified via the read-only `get_milestones` MCP tool (#12/#13/#252/#290/#459/#461/#462/#464/#813/#814).
+1. Hierarchical milestones — the square-1 quest DAG (`spawn`→`victory`; the quest count lives in `factorio-mcp/mcp_milestones.py`, never hardcoded here — #886) owned by `factorio-mcp/mcp_milestones.py`, verified via the read-only `get_milestones` MCP tool (#12/#13/#252/#290/#459/#461/#462/#464/#813/#814/#873).
 2. The player calls Factorio MCP tools and skills, not an in-process `exec` REPL. OpenCode and Codex CLI are supported local MCP clients; the shared skill sources stay under `skill-library/`.
 3. Milestone gates check live game state — one read-only `milestone_snapshot` RCON round-trip evaluated by `mcp_milestones.evaluate_snapshot` (no shell predicates, never achievements; #813/#814).
 4. Procedures that work are kept as skills (`skill-library/`; v0 exposure = **OpenCode client skills** + Python packages — not new MCP tools in #10/#12/#13/#252/#290/#299).

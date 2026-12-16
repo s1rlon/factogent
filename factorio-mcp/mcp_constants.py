@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.91"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.92"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -1029,7 +1029,10 @@ TOOLS: list[dict[str, Any]] = [
             "incomplete rows carry progress 0.0..1.0 + "
             "missing[]. Science quests need produced AND consumed flow "
             "(#818 anti-hand-feed); agent hand-crafts credit the same "
-            "production stats (#235)."
+            "production stats (#235). Throughput/science gates are "
+            "rate-only above hand-craft + 1 factory and read "
+            "max(live 1m rate, latched peak_1m) so a backed-up belt "
+            "never un-completes them (#873)."
         ),
         "inputSchema": {
             "type": "object",
