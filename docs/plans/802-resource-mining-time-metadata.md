@@ -1,9 +1,9 @@
 # Plan: Expose resource `mining_time` and `required_fluid` on `get_item` and `ore_patch_details`
 
 **GitHub issue:** [#802](https://github.com/s1rlon/factogent/issues/802)
-**After merge:** [#797](https://github.com/s1rlon/factogent/pull/797) @ `126f182` on `main` (mod **0.3.80** / MCP **0.3.79**)
+**After merge:** [#883](https://github.com/s1rlon/factogent/pull/883) @ `1409bbb` on `main` (mod **0.3.89** / MCP **0.3.94**)
 
-> **Queue note:** `P3, parallel`. Reuses [`factorio-api/mod/factogent-api/prototype_stats.lua`](../../factorio-api/mod/factogent-api/prototype_stats.lua) (shipped in `#728`). Independent of the `#771`/`#772`/`#780`/`#781`/`#785`/`#786`/`#800` slices.
+> **Queue note:** `P3, parallel`. Reuses [`factorio-api/mod/factogent-api/prototype_stats.lua`](../../factorio-api/mod/factogent-api/prototype_stats.lua) (shipped in `#728`). Independent of the `#771`/`#772`/`#780`/`#781`/`#785`/`#786`/`#800`/`#873`/`#882`/`#891` slices.
 
 ## Goal
 
@@ -69,8 +69,8 @@ In `ore_patch_details.run(args)`, after `seed` is resolved on a charted chunk:
 
 ### 4. Version bumps
 
-- Bump `factorio-api/mod/factogent-api/info.json` patch version sequentially from `main` at implementation time (currently `0.3.80` → `0.3.81`).
-- Bump `factorio-mcp/mcp_constants.py` `SERVER_INFO` patch version sequentially from `main` at implementation time (currently `0.3.79` → `0.3.80`) and note `mining` / `mining_time` in the `get_item` / `ore_patch_details` tool descriptions if concise.
+- Bump `factorio-api/mod/factogent-api/info.json` patch version sequentially from `main` at implementation time (currently `0.3.89` → `0.3.90`).
+- Bump `factorio-mcp/mcp_constants.py` `SERVER_INFO` patch version sequentially from `main` at implementation time (currently `0.3.94` → `0.3.95`) and note `mining` / `mining_time` in the `get_item` / `ore_patch_details` tool descriptions if concise.
 
 ## Scope
 
@@ -80,8 +80,7 @@ In `ore_patch_details.run(args)`, after `seed` is resolved on a charted chunk:
 - `factorio-api/mod/factogent-api/ore_patch_details.lua` — attach `mining_time` (and optional `required_fluid`, `fluid_amount`) via `prototype_stats.resource_mining_for_entity(seed.prototype)`; remove duplicate `resource_category_of` if superseded cleanly.
 - `factorio-api/mod/factogent-api/info.json` — sequential patch bump.
 - `factorio-mcp/mcp_constants.py` — sequential `SERVER_INFO` patch bump + brief doc mention in `get_item` / `ore_patch_details` descriptions.
-- `factorio-mcp/README.md` and `docs/factorio-api.md` — document `get_item` `mining` block (`entity`, `category`, `mining_time`, `required_fluid`, `fluid_amount`, noting `fluid_amount` is per 10 mining operations in Factorio 2.x) and `ore_patch_details` `mining_time` / `required_fluid` / `fluid_amount`.
-- `skill-library/setup-mining-drill/SKILL.md` — how-only, surface-agnostic note: read `get_item` `machine_stats.mining_speed` + `mining.mining_time` (or `ore_patch_details.mining_time`) to compute drill throughput (`mining_speed / mining_time`) and check `required_fluid` before placing drills.
+- `factorio-mcp/README.md` and `docs/factorio-api.md` — document `get_item` `mining` block (`entity`, `category`, `mining_time`, `required_fluid`, `fluid_amount`) and `ore_patch_details` `mining_time` / `required_fluid` / `fluid_amount`; document `fluid_amount` units only after live verification (see Risks).
 - `docs/staging-resource-mining-time.md` + `docs/memory.md` — stage cloud decision/fact for PM backport into `ai-memory`.
 - `factorio-mcp/test_offline.py` — static/contract checks for `prototype_stats.lua` (`resource_mining_for_entity`, `resource_mining_for_item`), `item.lua` (`row.mining`), `ore_patch_details.lua` (`mining_time`, `required_fluid`, `fluid_amount`), and `pcall`-guarded reads.
 - `factorio-mcp/test_live.py` — live Factorio 2.1 verification (see Acceptance).
@@ -90,6 +89,11 @@ In `ore_patch_details.run(args)`, after `seed` is resolved on a charted chunk:
 - Non-resource mineables (trees, rocks, placed entities) — `get_item` `mining` is strictly `type == "resource"` patches.
 - Hand-mining speed (`character.mining_speed`) or drill productivity bonus calculation on the server — the agent already has `get_research` / `machine_stats` and computes effective rate from the raw prototype values.
 - Changing `find_patches` or `observe` payloads (keep those compact; `ore_patch_details` and `get_item` are the deep-read endpoints).
+
+## Player skills
+
+- `skill-library/setup-mining-drill/SKILL.md` — how-only, surface-agnostic update: read `get_item` `machine_stats.mining_speed` + `mining.mining_time` (or `ore_patch_details.mining_time`) to compute drill throughput (`mining_speed / mining_time`) and check `required_fluid` before placing drills. Ships in the **same** implement PR.
+- No other skill hardcodes the old `get_item` / `ore_patch_details` response shape — the new fields are sparse/additive (`setup-mining-drill` and `coordinates-and-terrain` cite additive fields only; nothing breaks).
 
 ## Acceptance & Verification
 
@@ -108,5 +112,5 @@ In `ore_patch_details.run(args)`, after `seed` is resolved on a charted chunk:
 ## Risks & Notes
 
 - **Factorio 2.1 `MineableProperties` field verification:** `mine.lua` already confirms `ent.prototype.mineable_properties` and `.minable` on Factorio 2.1. Confirm `mining_time`, `required_fluid`, `fluid_amount`, and `products` (specifically `prod.type == "item"` and `prod.name`) against the live 2.1 server in `test_live.py` (and `factorio-api/api_docs.py` if cached).
-- **`fluid_amount` semantics:** in Factorio's `MineableProperties`, `fluid_amount` is consumed per **10** mining operations (e.g. `10` sulfuric acid per 10 `uranium-ore` = `1` per ore). Document this explicitly in `docs/factorio-api.md`, `factorio-mcp/README.md`, and `setup-mining-drill/SKILL.md` so agents don't over-estimate acid consumption by 10x.
+- **`fluid_amount` semantics (hypothesis — verify live before documenting):** the official 2.1 docs say only "The required fluid amount if any." Hypothesis: `fluid_amount` is consumed per **10** mining operations (e.g. `10` sulfuric acid per 10 `uranium-ore` = `1` per ore). The live 2.1 gate (Acceptance item 2) must confirm the exact value and unit first; only then document it in `docs/factorio-api.md`, `factorio-mcp/README.md`, and `setup-mining-drill/SKILL.md` so agents don't over-estimate acid consumption by 10x. Never write the per-10 claim into docs from memory (repo rule: never accept API shapes from memory).
 - **Expected diff size:** ~220–360 lines net across mod Lua, docs, skill, and tests (well under the 1,000-line CI gate).
