@@ -24,6 +24,15 @@ peak_*_per_sec)`` — the mod's quest-agnostic ``peak_1m`` high-water latch
 (``milestone_snapshot.lua`` + 10s ``on_nth_tick(600)`` sampler) — so a
 backed-up belt never un-completes a latched milestone. ``circuit-mall``
 (#875) stays total-only (belt-mall-style bootstrap island).
+
+#882 fold-in: 9 of the 11 placement-only milestones now verify a working
+setup (``placed_connected`` / ``placed_armed`` snapshot sections +
+``fluid_produced_all`` / ``fluid_produced_any`` total-only fluid conjuncts),
+and the Tier 4 optional ``nuclear-power`` leaf joins the DAG.
+``scale-mining`` stays placement-only on purpose (follow-up #889); the
+belt-fed drill/boiler halves stay OPEN #866/#870 (no ``belt_fed`` fields
+here). Fluid checks are total-only bootstrap/working proofs — no fluid
+``peak_1m`` latching (the mod's latch stays item-only).
 """
 
 from __future__ import annotations
@@ -57,12 +66,17 @@ class PlacedReq:
     """Placed-entity requirement; ``entities`` ORs across tiers.
 
     ``label`` is the short human name used in ``missing[]`` lines
-    (derived from ``entities`` when empty).
+    (derived from ``entities`` when empty). #882: ``connected`` / ``armed``
+    read the ``placed_connected`` / ``placed_armed`` snapshot sections
+    (wired into an electric network / live-armed turret) instead of the
+    raw ``placed`` counts; at most one flag is set per requirement.
     """
 
     entities: tuple[str, ...]
     min_count: int = 1
     label: str = ""
+    connected: bool = False
+    armed: bool = False
 
 
 @dataclass(frozen=True)
@@ -73,6 +87,10 @@ class MilestoneCheck:
     produced_all: tuple[RateOrTotal, ...] = ()
     produced_any: tuple[RateOrTotal, ...] = ()
     consumed_all: tuple[RateOrTotal, ...] = ()
+    # #882 fluid flow (snapshot ``fluid_production`` section): total-only
+    # bootstrap/working proofs — no peak latch on fluid rows (peak reads 0).
+    fluid_produced_all: tuple[RateOrTotal, ...] = ()
+    fluid_produced_any: tuple[RateOrTotal, ...] = ()
     placed_all: tuple[PlacedReq, ...] = ()
     # OR across alternative setups (steam/solar/nuclear power paths).
     placed_any: tuple[tuple[PlacedReq, ...], ...] = ()
@@ -133,6 +151,22 @@ def _placed(names: tuple[str, ...], count: int, label: str) -> PlacedReq:
     return PlacedReq(entities=names, min_count=count, label=label)
 
 
+def _placed_connected(
+    names: tuple[str, ...], count: int, label: str
+) -> PlacedReq:
+    """#882: count only entities wired into an electric network."""
+    return PlacedReq(
+        entities=names, min_count=count, label=label, connected=True
+    )
+
+
+def _placed_armed(names: tuple[str, ...], count: int, label: str) -> PlacedReq:
+    """#882: count only live/armed turrets (ammo / powered / fluid-loaded)."""
+    return PlacedReq(
+        entities=names, min_count=count, label=label, armed=True
+    )
+
+
 # --------------------------------------------------------------------------
 # Quest table (signed plan PR #815 @ 3c2aa31; #818 produced+consumed science)
 # --------------------------------------------------------------------------
@@ -176,14 +210,17 @@ MILESTONES: tuple[Milestone, ...] = (
         skills=(), check=MilestoneCheck(produced_all=(_prod("copper-plate", total=10),))),
     # --- Tier 1: steam power + first science + early automation ---
     Milestone(id="steam-power", title="Steam power island", tier=1,
-        summary="Place 1 offshore-pump, 1 boiler, 1 steam-engine, 1 pole.",
+        summary="Working steam island: 1 offshore-pump, 1 boiler, 1 wired "
+        "steam-engine, 1 pole, and 10+ steam produced.",
         hint="Connect a coastal offshore-pump via pipe to a coal-fueled boiler directly feeding a steam-engine, with an electric pole covering the engine.",
         prerequisites=("smelt-iron", "smelt-copper", "mine-coal"), skills=(),
         check=MilestoneCheck(placed_all=(
             _placed(("offshore-pump",), 1, "offshore-pump"),
             _placed(("boiler",), 1, "boiler"),
-            _placed(("steam-engine",), 1, "steam-engine"),
-            _placed(POLE_NAMES, 1, "electric poles"))),),
+            _placed_connected(("steam-engine",), 1, "wired steam-engine"),
+            _placed(POLE_NAMES, 1, "electric poles")),
+            fluid_produced_all=(_prod("steam", total=10),)),
+    ),
     Milestone(id="red-science-start", title="First red science", tier=1,
         summary="Produce AND consume 10 automation science packs (#818: "
         "hand-fed packs never count). Requires a minimal red-pack production "
@@ -266,14 +303,14 @@ MILESTONES: tuple[Milestone, ...] = (
         prerequisites=("iron-smelt-line",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("steel-plate", 0.2),))),
     Milestone(id="defense", title="Basic defense", tier=2,
-        summary="Place 10+ walls/gates and 4+ turrets.",
+        summary="Place 10+ walls/gates and 4+ armed or powered turrets.",
         hint="Place gun/laser turrets with ammo (or power) behind stone walls guarding your mining and smelting perimeters.",
         prerequisites=("red-science-scaled",), skills=(),
         check=MilestoneCheck(placed_all=(
             # 2.1 canonical names (the 1.x "wall" wood variant was removed
             # in 2.0; count_entities_filtered rejects unknown names).
             _placed(("stone-wall", "gate"), 10, "walls/gates"),
-            _placed(TURRET_NAMES, 4, "turrets"))),
+            _placed_armed(TURRET_NAMES, 4, "armed/powered turrets"))),
         optional=True),
     Milestone(id="green-science-scaled", title="Scaled green science", tier=2,
         summary="Produce AND consume logistic packs 0.35/s (#818: production "
@@ -301,23 +338,30 @@ MILESTONES: tuple[Milestone, ...] = (
         prerequisites=("green-science-scaled",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("copper-plate", 2.0),))),
     Milestone(id="power-expansion", title="Power expansion", tier=3,
-        summary="One of: 4 boilers + 8 steam-engines, 20 solar panels, "
-        "or 1 nuclear reactor.",
+        summary="One of: 4 boilers + 8 wired steam-engines, 20 wired solar "
+        "panels, or 1 nuclear reactor + 1 wired steam-turbine.",
         hint="Expand power generation (e.g. a coal-belted 4-boiler / 8-steam-engine column, a 20-panel solar field, or nuclear) so the grid stays out of brownout.",
         prerequisites=("green-science-scaled",), skills=(),
         check=MilestoneCheck(placed_any=(
+            # Boilers stay raw placed counts here: belt->inserter boiler
+            # feeding is OPEN #870, not this slice (#882).
             (_placed(("boiler",), 4, "boilers"),
-             _placed(("steam-engine",), 8, "steam-engines")),
-            (_placed(("solar-panel",), 20, "solar panels"),),
-            (_placed(("nuclear-reactor",), 1, "nuclear reactor"),)))),
+             _placed_connected(("steam-engine",), 8, "wired steam-engines")),
+            (_placed_connected(("solar-panel",), 20, "wired solar panels"),),
+            (_placed(("nuclear-reactor",), 1, "nuclear reactor"),
+             _placed_connected(("steam-turbine",), 1,
+                               "wired steam-turbine"))))),
     Milestone(id="oil-processing", title="Oil processing", tier=3,
-        summary="Place 1+ pumpjack, 1+ oil refinery, 2+ chemical plants.",
+        summary="Place 1+ pumpjack, 1+ oil refinery, 2+ chemical plants, and "
+        "refine 100+ petroleum gas.",
         hint="Place a powered pumpjack piped into an oil refinery and 2+ chemical plants (for plastic, sulfur, or sulfuric acid).",
         prerequisites=("green-science-scaled", "steel-smelting"), skills=(),
         check=MilestoneCheck(placed_all=(
             _placed(("pumpjack",), 1, "pumpjack"),
             _placed(("oil-refinery",), 1, "oil-refinery"),
-            _placed(("chemical-plant",), 2, "chemical plants")))),
+            _placed(("chemical-plant",), 2, "chemical plants")),
+            fluid_produced_all=(_prod("petroleum-gas", total=100),)),
+    ),
     Milestone(id="red-circuits", title="Advanced circuits", tier=3,
         summary="Produce advanced circuits 0.35/s (#873: rate-only).",
         hint="Automate plastic bars from petroleum + coal, then belt plastic, green circuits, and copper cable into advanced-circuit assemblers.",
@@ -394,12 +438,37 @@ MILESTONES: tuple[Milestone, ...] = (
         check=MilestoneCheck(
             produced_all=(_prod("space-science-pack", 0.15),),
             consumed_all=(_prod("space-science-pack", 0.15),))),
+    # Optional leaf (#882): lightweight nuclear proof — does NOT absorb the
+    # fuller uranium chain / stricter working-reactor proof of OPEN #857.
+    # QA-loop containment: optional + tier 4, and recommended_milestone()
+    # prefers non-optional quests, so the paused milestone-run loop's
+    # recommendation order is unaffected.
+    Milestone(id="nuclear-power", title="Nuclear power", tier=4,
+        summary="Place 1+ nuclear reactor, 1+ heat exchanger, and 1+ wired "
+        "steam turbine; produce uranium fuel cell and steam.",
+        hint="Mine uranium ore with an electric drill fed sulfuric acid (it cannot be mined by hand or a burner drill), centrifuge the ore into U-235/U-238, assemble uranium fuel cells in an assembler (10 iron plates + 1 U-235 + 19 U-238 -> 10 cells), then fuel a nuclear reactor linked via heat pipes to heat exchangers and wired steam turbines.",
+        prerequisites=("blue-science-scaled",), skills=(),
+        check=MilestoneCheck(
+            placed_all=(
+                _placed(("nuclear-reactor",), 1, "nuclear reactor"),
+                _placed(("heat-exchanger",), 1, "heat exchanger"),
+                _placed_connected(("steam-turbine",), 1,
+                                  "wired steam-turbine")),
+            produced_all=(_prod("uranium-fuel-cell", total=1),),
+            fluid_produced_all=(_prod("steam", total=100),)),
+        optional=True),
     # --- Tier 5: Space Age parallel inner planets -> victory ---
     Milestone(id="vulcanus-foundry", title="Vulcanus foundry", tier=5,
-        summary="Place at least 1 foundry on Vulcanus.",
+        summary="Place 1+ wired foundry on Vulcanus; smelt 10+ molten iron "
+        "or molten copper.",
         hint="Establish power and lava/calcite supply on Vulcanus and place a powered foundry for molten metal smelting.",
         prerequisites=("space-science",), skills=(), surface="vulcanus",
-        check=MilestoneCheck(placed_all=(_placed(("foundry",), 1, "foundry"),))),
+        check=MilestoneCheck(
+            placed_all=(_placed_connected(("foundry",), 1, "wired foundry"),),
+            fluid_produced_any=(
+                _prod("molten-iron", total=10),
+                _prod("molten-copper", total=10))),
+    ),
     Milestone(id="vulcanus-tungsten", title="Vulcanus tungsten", tier=5,
         summary="Produce 10+ tungsten plate OR 10+ tungsten carbide.",
         hint="Mine tungsten ore with a big mining drill on Vulcanus and process it with molten iron/carbon into tungsten plate or carbide.",
@@ -416,12 +485,15 @@ MILESTONES: tuple[Milestone, ...] = (
             produced_all=(_prod("metallurgic-science-pack", 0.15),),
             consumed_all=(_prod("metallurgic-science-pack", 0.15),))),
     Milestone(id="fulgora-em-plant", title="Fulgora EM plant", tier=5,
-        summary="Place 1+ electromagnetic plant and 1+ recycler on Fulgora.",
+        summary="Place 1+ electromagnetic plant and 1+ recycler on Fulgora; "
+        "recycle 10+ holmium ore.",
         hint="Set up lightning-collector power and scrap mining on Fulgora, then place a recycler and electromagnetic plant.",
         prerequisites=("space-science",), skills=(), surface="fulgora",
         check=MilestoneCheck(placed_all=(
             _placed(("electromagnetic-plant",), 1, "electromagnetic-plant"),
-            _placed(("recycler",), 1, "recycler")))),
+            _placed(("recycler",), 1, "recycler")),
+            produced_all=(_prod("holmium-ore", total=10),)),
+    ),
     Milestone(id="fulgora-superconductor", title="Fulgora superconductor", tier=5,
         summary="Produce 10+ superconductor OR 10+ supercapacitor.",
         hint="Recycle scrap for holmium ore on Fulgora, process holmium solution/plates, and craft superconductors or supercapacitors in an EM plant.",
@@ -438,12 +510,15 @@ MILESTONES: tuple[Milestone, ...] = (
             produced_all=(_prod("electromagnetic-science-pack", 0.15),),
             consumed_all=(_prod("electromagnetic-science-pack", 0.15),))),
     Milestone(id="gleba-biochamber", title="Gleba biochamber", tier=5,
-        summary="Place 1+ biochamber and 1+ agricultural tower on Gleba.",
+        summary="Place 1+ biochamber and 1+ agricultural tower on Gleba; "
+        "produce 10+ nutrients.",
         hint="Place an agricultural tower on fertile Gleba soil and a nutrient-fed biochamber with spoilage handling.",
         prerequisites=("space-science",), skills=(), surface="gleba",
         check=MilestoneCheck(placed_all=(
             _placed(("biochamber",), 1, "biochamber"),
-            _placed(("agricultural-tower",), 1, "agricultural-tower")))),
+            _placed(("agricultural-tower",), 1, "agricultural-tower")),
+            produced_all=(_prod("nutrients", total=10),)),
+    ),
     Milestone(id="gleba-carbon-fiber", title="Gleba carbon fiber", tier=5,
         summary="Produce at least 10 carbon fiber on Gleba.",
         hint="Process yumako/jellynut into yumako mash, bioflux, and carbon on Gleba to automate carbon fiber in biochambers.",
@@ -458,14 +533,22 @@ MILESTONES: tuple[Milestone, ...] = (
             produced_all=(_prod("agricultural-science-pack", 0.15),),
             consumed_all=(_prod("agricultural-science-pack", 0.15),))),
     Milestone(id="aquilo-cryo-plant", title="Aquilo cryo plant", tier=5,
-        summary="Place 1+ cryogenic plant and 10+ heat pipes on Aquilo.",
-        hint="Run heating towers and heat pipes across Aquilo ice platforms to thaw machines, then place a powered cryogenic plant.",
+        summary="Place 1+ wired cryogenic plant and 10+ heat pipes on "
+        "Aquilo; produce 10+ fluoroketone-hot.",
+        hint="Run heating towers and heat pipes across Aquilo ice platforms to thaw machines, then run a powered cryogenic plant on the ammonia route: separate ammoniacal solution into ammonia and feed it (plus fluorine, lithium, and solid fuel) into the plant's fluoroketone recipe.",
         prerequisites=("metallurgic-science", "electromagnetic-science",
                        "agricultural-science", "purple-science-scaled",
                        "yellow-science-scaled"), skills=(), surface="aquilo",
         check=MilestoneCheck(placed_all=(
-            _placed(("cryogenic-plant",), 1, "cryogenic-plant"),
-            _placed(("heat-pipe",), 10, "heat pipes")))),
+            _placed_connected(("cryogenic-plant",), 1,
+                              "wired cryogenic-plant"),
+            _placed(("heat-pipe",), 10, "heat pipes")),
+            # Fluoroketone-hot is the cryogenic plant's exclusive recipe
+            # output, so its production proves the cryo plant itself ran;
+            # ammonia is an INPUT (ammoniacal-solution separation would
+            # prove the wrong machine — #882 audit). (#882)
+            fluid_produced_all=(_prod("fluoroketone-hot", total=10),)),
+    ),
     Milestone(id="aquilo-quantum", title="Aquilo quantum processors", tier=5,
         summary="Produce at least 10 quantum processors on Aquilo.",
         hint="Combine imported planetary intermediates with Aquilo lithium/fluoroketone in heated cryogenic plants to craft quantum processors.",
@@ -481,12 +564,16 @@ MILESTONES: tuple[Milestone, ...] = (
             produced_all=(_prod("cryogenic-science-pack", 0.15),),
             consumed_all=(_prod("cryogenic-science-pack", 0.15),))),
     Milestone(id="fusion-power", title="Fusion power", tier=5,
-        summary="Place 1+ fusion reactor and 1+ fusion generator.",
+        summary="Place 1+ fusion reactor and 1+ wired fusion generator; "
+        "produce 10+ fusion plasma.",
         hint="Place a fusion reactor fed with fusion power cells and fluoroketone coolant directly linked to a fusion generator.",
         prerequisites=("cryogenic-science",), skills=(),
         check=MilestoneCheck(placed_all=(
             _placed(("fusion-reactor",), 1, "fusion-reactor"),
-            _placed(("fusion-generator",), 1, "fusion-generator")))),
+            _placed_connected(("fusion-generator",), 1,
+                              "wired fusion-generator")),
+            fluid_produced_all=(_prod("fusion-plasma", total=10),)),
+    ),
     Milestone(id="victory", title="Victory", tier=5,
         summary="Factorio 2.1 Space Age victory (game.finished; never "
         "achievements).",
@@ -655,6 +742,23 @@ def _flow_row(snapshot: dict, surface: str, item: str) -> dict:
     return row if isinstance(row, dict) else {}
 
 
+def _fluid_flow_row(snapshot: dict, surface: str, item: str) -> dict:
+    """#882: one fluid's row from the ``fluid_production`` section.
+
+    Sibling of ``_flow_row`` (which reads ``production`` and has no section
+    param). Fluid rows carry no ``peak_*`` fields — ``_flow_ratio`` reads
+    them as 0, so total-only fluid conjuncts behave like pre-#873 totals.
+    """
+    fluids = snapshot.get("fluid_production")
+    if not isinstance(fluids, dict):
+        return {}
+    by_surface = fluids.get(surface)
+    if not isinstance(by_surface, dict):
+        return {}
+    row = by_surface.get(item)
+    return row if isinstance(row, dict) else {}
+
+
 def _flow_ratio(
     row: dict, req: RateOrTotal, direction: str
 ) -> tuple[bool, float, float, float, int]:
@@ -729,6 +833,27 @@ def _evaluate_check(
         row = placed.get(surface)
         if isinstance(row, dict):
             placed_counts = row
+    # #882: wired / armed sections fall back to empty dicts when absent
+    # (older fixtures + pre-#882 mod builds simply read as zero).
+    connected_counts = {}
+    placed_connected = snapshot.get("placed_connected")
+    if isinstance(placed_connected, dict):
+        row = placed_connected.get(surface)
+        if isinstance(row, dict):
+            connected_counts = row
+    armed_counts = {}
+    placed_armed = snapshot.get("placed_armed")
+    if isinstance(placed_armed, dict):
+        row = placed_armed.get(surface)
+        if isinstance(row, dict):
+            armed_counts = row
+
+    def _counts_for(req: PlacedReq) -> dict:
+        if req.armed:
+            return armed_counts
+        if req.connected:
+            return connected_counts
+        return placed_counts
 
     if check.agent_alive:
         alive = bool(snapshot.get("agent_alive"))
@@ -753,6 +878,39 @@ def _evaluate_check(
         ratios.append(ratio)
         if not passed:
             missing.append(_flow_missing(req, "consumed", per, total, peak))
+    # #882 fluid conjuncts: same 5-tuple ratio path; missing lines carry the
+    # fluid_produced: prefix (arg order req, direction, per, total, peak).
+    for req in check.fluid_produced_all:
+        row = _fluid_flow_row(snapshot, surface, req.item)
+        passed, ratio, per, peak, total = _flow_ratio(row, req, "produced")
+        ratios.append(ratio)
+        if not passed:
+            missing.append(
+                _flow_missing(req, "fluid_produced", per, total, peak)
+            )
+    if check.fluid_produced_any:
+        best_ratio = 0.0
+        best_missing: list[str] = []
+        any_passed = False
+        for req in check.fluid_produced_any:
+            row = _fluid_flow_row(snapshot, surface, req.item)
+            passed, ratio, per, peak, total = _flow_ratio(
+                row, req, "produced"
+            )
+            if passed:
+                any_passed = True
+            if ratio > best_ratio:
+                best_ratio = ratio
+                best_missing = [
+                    _flow_missing(req, "fluid_produced", per, total, peak)
+                ]
+            elif ratio == best_ratio:
+                best_missing.append(
+                    _flow_missing(req, "fluid_produced", per, total, peak)
+                )
+        ratios.append(best_ratio)
+        if not any_passed:
+            missing.extend(best_missing)
     if check.produced_any:
         best_ratio = 0.0
         best_missing: list[str] = []
@@ -777,7 +935,7 @@ def _evaluate_check(
         if not any_passed:
             missing.extend(best_missing)
     for req in check.placed_all:
-        passed, ratio, count = _placed_ratio(placed_counts, req)
+        passed, ratio, count = _placed_ratio(_counts_for(req), req)
         ratios.append(ratio)
         if not passed:
             missing.append(
@@ -792,7 +950,7 @@ def _evaluate_check(
             alt_missing: list[str] = []
             alt_passed = True
             for req in alt:
-                passed, ratio, count = _placed_ratio(placed_counts, req)
+                passed, ratio, count = _placed_ratio(_counts_for(req), req)
                 alt_ratios.append(ratio)
                 if not passed:
                     alt_passed = False
@@ -842,13 +1000,20 @@ def evaluate_snapshot(
 
 
 def snapshot_request_args() -> dict:
-    """Derive {items, entities, surfaces} for the mod from the DAG.
+    """Derive {items, entities, fluids, connected_entities, armed_turrets,
+    surfaces} for the mod from the DAG.
 
     The mod never hardcodes quest names — this keeps milestone_snapshot.lua
-    in sync with MILESTONES automatically.
+    in sync with MILESTONES automatically. #882: ``fluids`` feeds
+    ``fluid_production``; ``connected_entities`` / ``armed_turrets`` feed
+    ``placed_connected`` / ``placed_armed`` (a requirement's flag picks its
+    section, so one entity name never lands in two lists).
     """
     items: set[str] = set()
     entities: set[str] = set()
+    fluids: set[str] = set()
+    connected: set[str] = set()
+    armed: set[str] = set()
     surfaces: set[str] = set()
     for ms in MILESTONES:
         surfaces.add(ms.surface)
@@ -858,13 +1023,26 @@ def snapshot_request_args() -> dict:
             *ms.check.consumed_all,
         ):
             items.add(req.item)
-        for req in ms.check.placed_all:
-            entities.update(req.entities)
+        for req in (
+            *ms.check.fluid_produced_all,
+            *ms.check.fluid_produced_any,
+        ):
+            fluids.add(req.item)
+        placed_reqs = [*ms.check.placed_all]
         for alt in ms.check.placed_any:
-            for req in alt:
+            placed_reqs.extend(alt)
+        for req in placed_reqs:
+            if req.armed:
+                armed.update(req.entities)
+            elif req.connected:
+                connected.update(req.entities)
+            else:
                 entities.update(req.entities)
     return {
         "items": sorted(items),
         "entities": sorted(entities),
+        "fluids": sorted(fluids),
+        "connected_entities": sorted(connected),
+        "armed_turrets": sorted(armed),
         "surfaces": sorted(surfaces),
     }

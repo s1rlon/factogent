@@ -1,7 +1,8 @@
 -- Read-only milestone snapshot for the Python quest DAG evaluator (#813).
 -- Never spawns the agent character. No quest names hardcoded: the MCP side
--- derives {items, entities, surfaces} from factorio-mcp/mcp_milestones.py
--- (snapshot_request_args) so this helper stays in sync with the DAG.
+-- derives {items, entities, fluids, connected_entities, armed_turrets,
+-- surfaces} from factorio-mcp/mcp_milestones.py (snapshot_request_args) so
+-- this helper stays in sync with the DAG.
 --
 -- Engine facts reused from production_stats.lua (#717/#721/#722 probes):
 -- - Dot-calls only on LuaFlowStatistics (colon-calls fail: self not bound).
@@ -16,6 +17,20 @@
 --   loop guards with prototypes.entity[...] (base-only saves lack Space Age
 --   prototypes; mirrors aggregate_item's prototypes.item guard).
 -- - game.finished is read under pcall (never achievements).
+--
+-- #882 working-setup primitives (fluids / connected_entities / armed_turrets):
+-- - Fluid stats: force.get_fluid_production_statistics(surface) -> the same
+--   LuaFlowStatistics dot-call family; fluids have NO quality (plain string
+--   ids). prototypes.fluid[...] guard keeps base-only saves from raising on
+--   Space Age fluids (molten-iron, molten-copper, ammonia, fusion-plasma).
+--   No peak_1m latching: every fluid check in this slice is a total-only
+--   bootstrap/working proof, so storage.milestone_peak_1m stays item-only.
+-- - Fluid turrets (#882 audit blocker 1): Factorio 2.0 REMOVED
+--   LuaEntity.fluidbox / LuaFluidBox — fluidbox[i].amount does NOT exist in
+--   2.1 (LuaFluidBox.html 404s). Read ent.get_fluid_contents() (fluid ->
+--   amount map) under pcall; a pcall around the removed 2.0 shape would
+--   silently report every flamethrower turret unarmed (defense-gate
+--   false-negative), so the live test pins the real 2.1 shape.
 
 local util = require("util")
 local agent = require("agent")
@@ -26,6 +41,9 @@ local ALLOWED_KEYS = {
   items = true,
   entities = true,
   surfaces = true,
+  fluids = true,
+  connected_entities = true,
+  armed_turrets = true,
 }
 
 local function reject_unknown(args)
@@ -144,6 +162,108 @@ local function aggregate_item(stats, item_name, precision_index)
   return row
 end
 
+-- One fluid on one surface: produced/consumed totals + 1m rates (/60).
+-- Fluids have NO quality: plain string flow ids (no quality tables to sum).
+-- Dot-calls only; the prototypes.fluid guard keeps base-only saves from
+-- raising on Space Age fluids (aggregate_item's prototypes.item mirror).
+local function aggregate_fluid(stats, fluid_name, precision_index)
+  local row = {
+    produced_total = 0,
+    consumed_total = 0,
+    produced_per_sec = 0,
+    consumed_per_sec = 0,
+  }
+  if not prototypes.fluid[fluid_name] then
+    return row
+  end
+  row.produced_total = stats.get_input_count(fluid_name) or 0
+  row.consumed_total = stats.get_output_count(fluid_name) or 0
+  local in_rate = stats.get_flow_count({
+    category = "input",
+    name = fluid_name,
+    precision_index = precision_index,
+  }) or 0
+  local out_rate = stats.get_flow_count({
+    category = "output",
+    name = fluid_name,
+    precision_index = precision_index,
+  }) or 0
+  row.produced_per_sec = in_rate / 60
+  row.consumed_per_sec = out_rate / 60
+  return row
+end
+
+-- #882 placed_connected: concrete player-force entities of one name that
+-- are wired into an electric network. is_connected_to_electric_network is
+-- read under pcall (strict userdata: an entity type without an electric
+-- connection raises on the member read).
+local function count_connected(surface, force, entity_name)
+  local n = 0
+  for _, ent in pairs(surface.find_entities_filtered({
+    force = force,
+    name = entity_name,
+  })) do
+    local ok, connected = pcall(function()
+      return ent.is_connected_to_electric_network()
+    end)
+    if ok and connected == true then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+-- #882 placed_armed: live/armed turret counts, all reads under pcall.
+-- Type dispatch on the 2.1 entity types:
+-- - ammo-turret (gun-turret): turret_ammo inventory non-empty.
+-- - electric-turret (laser-turret): connected to an electric network AND
+--   holding buffer energy (a wired-but-unpowered turret is not armed).
+-- - fluid-turret (flamethrower-turret): get_fluid_contents() (fluid ->
+--   amount map) non-empty with any amount > 0; get_fluid_count() > 0 is
+--   the equivalent fallback. NEVER ent.fluidbox[i].amount — the 2.0 shape
+--   was removed in 2.0 and a pcall around it would silently report every
+--   flamethrower turret unarmed (defense-gate false-negative; #882 audit).
+local function turret_is_armed(ent)
+  local ok, armed = pcall(function()
+    if ent.type == "ammo-turret" then
+      local inv = ent.get_inventory(defines.inventory.turret_ammo)
+      return inv ~= nil and not inv.is_empty()
+    elseif ent.type == "electric-turret" then
+      local energy = ent.energy
+      return ent.is_connected_to_electric_network() == true
+        and type(energy) == "number" and energy > 0
+    elseif ent.type == "fluid-turret" then
+      local contents = ent.get_fluid_contents()
+      if type(contents) == "table" then
+        for _, amount in pairs(contents) do
+          if type(amount) == "number" and amount > 0 then
+            return true
+          end
+        end
+        return false
+      end
+      local count = ent.get_fluid_count()
+      return type(count) == "number" and count > 0
+    end
+    return false
+  end)
+  return ok and armed == true
+end
+
+-- #882 placed_armed: count armed entities of one name on one surface.
+local function count_armed(surface, force, entity_name)
+  local n = 0
+  for _, ent in pairs(surface.find_entities_filtered({
+    force = force,
+    name = entity_name,
+  })) do
+    if turret_is_armed(ent) then
+      n = n + 1
+    end
+  end
+  return n
+end
+
 -- #873 peak_1m latching: quest-agnostic high-water marks over the live 1m
 -- flow rates. storage.milestone_peak_1m[surface][item] = {produced_per_sec,
 -- consumed_per_sec} (plus a summed "all" surface); storage.milestone_watch
@@ -237,7 +357,11 @@ function milestone_snapshot.get(args)
   local items = normalize_string_list(args.items)
   local entities = normalize_string_list(args.entities)
   local surfaces_arg = normalize_string_list(args.surfaces)
-  if items == nil or entities == nil or surfaces_arg == nil then
+  local fluids = normalize_string_list(args.fluids)
+  local connected_entities = normalize_string_list(args.connected_entities)
+  local armed_turrets = normalize_string_list(args.armed_turrets)
+  if items == nil or entities == nil or surfaces_arg == nil
+    or fluids == nil or connected_entities == nil or armed_turrets == nil then
     return util.err_result("bad arguments")
   end
 
@@ -299,6 +423,40 @@ function milestone_snapshot.get(args)
   end
   production.all = all_rows
 
+  -- #882 fluid_production: per requested surface (when it exists) + summed
+  -- "all". Fluids have no quality and no peak latch (total-only checks).
+  local fluid_production = {}
+  local all_fluid_rows = {}
+  for _, surface_name in ipairs(surfaces_arg) do
+    local surface = game.surfaces[surface_name]
+    if surface then
+      local stats = force.get_fluid_production_statistics(surface)
+      if stats then
+        local rows = {}
+        for _, fluid_name in ipairs(fluids) do
+          local row = aggregate_fluid(stats, fluid_name, precision_index)
+          rows[fluid_name] = row
+          local acc = all_fluid_rows[fluid_name]
+          if acc == nil then
+            acc = {
+              produced_total = 0,
+              consumed_total = 0,
+              produced_per_sec = 0,
+              consumed_per_sec = 0,
+            }
+            all_fluid_rows[fluid_name] = acc
+          end
+          acc.produced_total = acc.produced_total + row.produced_total
+          acc.consumed_total = acc.consumed_total + row.consumed_total
+          acc.produced_per_sec = acc.produced_per_sec + row.produced_per_sec
+          acc.consumed_per_sec = acc.consumed_per_sec + row.consumed_per_sec
+        end
+        fluid_production[surface_name] = rows
+      end
+    end
+  end
+  fluid_production.all = all_fluid_rows
+
   -- #873 peak latch: record the watched set (tick.lua's 10s sampler keeps
   -- latching it between calls), latch the live 1m rates, and emit
   -- peak_produced_per_sec / peak_consumed_per_sec alongside the live rates
@@ -344,6 +502,35 @@ function milestone_snapshot.get(args)
     end
   end
 
+  -- #882 placed_connected / placed_armed: same per-surface + guard shape
+  -- as placed; the counters themselves read under pcall (see helpers).
+  local placed_connected = {}
+  local placed_armed = {}
+  for _, surface_name in ipairs(surfaces_arg) do
+    local surface = game.surfaces[surface_name]
+    if surface then
+      local connected_counts = {}
+      local armed_counts = {}
+      for _, entity_name in ipairs(connected_entities) do
+        if prototypes.entity[entity_name] then
+          connected_counts[entity_name] =
+            count_connected(surface, force, entity_name)
+        else
+          connected_counts[entity_name] = 0
+        end
+      end
+      for _, entity_name in ipairs(armed_turrets) do
+        if prototypes.entity[entity_name] then
+          armed_counts[entity_name] = count_armed(surface, force, entity_name)
+        else
+          armed_counts[entity_name] = 0
+        end
+      end
+      placed_connected[surface_name] = connected_counts
+      placed_armed[surface_name] = armed_counts
+    end
+  end
+
   -- victory: game.finished under pcall (never achievements).
   local victory = false
   local ok, finished = pcall(function()
@@ -358,6 +545,12 @@ function milestone_snapshot.get(args)
       .. tostring(#items)
       .. " entities="
       .. tostring(#entities)
+      .. " fluids="
+      .. tostring(#fluids)
+      .. " connected="
+      .. tostring(#connected_entities)
+      .. " armed="
+      .. tostring(#armed_turrets)
       .. " surfaces="
       .. tostring(#surface_names)
       .. " agent_alive="
@@ -370,6 +563,9 @@ function milestone_snapshot.get(args)
     surfaces = surface_names,
     production = production,
     placed = placed,
+    fluid_production = fluid_production,
+    placed_connected = placed_connected,
+    placed_armed = placed_armed,
     victory = victory,
   })
 end
