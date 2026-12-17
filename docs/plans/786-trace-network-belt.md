@@ -1,24 +1,24 @@
 # Plan: Extend `trace_network` (Slice 2: belt/underground/splitter section tracing, feeders, consumers, and contents)
 
 **GitHub issue:** [#786](https://github.com/s1rlon/factogent/issues/786)  
-**After merge:** [#768](https://github.com/s1rlon/factogent/pull/768) @ `e97d895` on `main` (mod **0.3.76** / MCP **0.3.75**)
+**After merge:** [#891](https://github.com/s1rlon/factogent/pull/891) @ `30f46f0` on `main` (mod **0.3.91** / MCP **0.3.96**)
 
 (No `**Status:**` line — lifecycle is Issue Status + `parallel` + auditor signoff.)
 
 ## Queue / dependency note
 
-- Labeled **`P2, parallel`** — **depends on [#785](https://github.com/s1rlon/factogent/issues/785) (PR [#787](https://github.com/s1rlon/factogent/pull/787))**, which creates `trace_network.lua` and registers the `trace_network` MCP tool. Slice 2 adds belt-family tracing (as a clean sibling module `trace_network_belt.lua` called from `trace_network.lua` so neither file becomes a megafile).
+- Labeled **`P2, parallel`** — **depends on [#785](https://github.com/s1rlon/factogent/issues/785) (Slice 1; implemented in PR [#891](https://github.com/s1rlon/factogent/pull/891), merged — `trace_network.lua` and the `trace_network` MCP tool are live on `main`)**. Slice 2 adds belt-family tracing (as a clean sibling module `trace_network_belt.lua` called from `trace_network.lua` so neither file becomes a megafile).
 
 ## Goal
 
 Extend **`trace_network(x, y, name?, surface?)`** (default `surface="nauvis"` for Space Age multi-surface support) so targeting any **belt-family entity** (`transport-belt`, `underground-belt`, `splitter`, loaders) walks the full connected belt section upstream and downstream in Lua and returns its `belt_count`, `bbox`, `heads`, `tails`, `splitters`, `undergrounds`, `feeders` (drills/inserters putting items onto the belt), `consumers` (inserters pulling items off), dead-ended `open_ends`, and aggregated live `contents` — all strictly respecting `#66`'s 3-tier `agent.chunk_visibility`. **No implement until auditor `Plan signoff: SIGNOFF` and #785 has landed. Agents do not merge.**
 
-## Today on `main` (`e97d895`)
+## Today on `main` (`30f46f0`)
 
 | Surface | Today |
 |---|---|
 | [`observe_entity_detail.lua`](../../factorio-api/mod/factogent-api/observe_entity_detail.lua) | Exposes per-tile `belt_contents` (lanes + total) and `belt_neighbours` (`inputs` / `outputs`, `#732`) on `"visible"` rows — requires many `observe` calls to trace a multi-tile belt run, spot splitters, or find which inserters/drills feed or consume from the line. |
-| [`trace_network.lua`](../785-trace-network-fluid.md) *(Slice 1, #785)* | Provides shared seed lookup, FoW checks, and fluid-segment dispatch. |
+| [`trace_network.lua`](../785-trace-network-fluid.md) *(Slice 1, #785 — live on `main` via #891)* | Provides shared seed lookup, FoW checks, and fluid-segment dispatch. |
 
 ## Factorio 2.x Lua API verification
 
