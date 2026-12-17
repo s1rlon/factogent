@@ -1,6 +1,8 @@
 -- Connected fluid/pipe segment tracer (#785 Slice 1): one-call bounded BFS
 -- over a fluid segment from a seed entity — endpoints, unconnected ports,
--- live fluid summary, bbox, and caps. Strictly read-only / find-only (never
+-- live fluid summary, bbox, and caps. Belt-family seeds dispatch to the
+-- sibling trace_network_belt.lua (#786 Slice 2) ahead of the fluidbox gate.
+-- Strictly read-only / find-only (never
 -- spawns character; place.lua guard pattern, #732). 3-tier #66 FoW via
 -- agent.chunk_visibility: uncharted seed fails closed; uncharted neighbors
 -- set touches_fog; charted nodes yield static topology only (no live fluid,
@@ -9,6 +11,7 @@
 local util = require("util")
 local agent = require("agent")
 local observe_entity_detail = require("observe_entity_detail")
+local trace_network_belt = require("trace_network_belt")
 
 local trace_network = {}
 
@@ -351,6 +354,14 @@ function trace_network.run(args)
   local seed = find_seed(surface, x, y, name_filter, chart_force, char)
   if not seed then
     return util.err_result("no entity")
+  end
+
+  -- Belt-family seeds dispatch to the sibling belt tracer (#786 Slice 2)
+  -- BEFORE the fluidbox gate — belts have no fluids_count, and the plan
+  -- routes by ent.type ahead of it. kind="belt" is additive; the fluid
+  -- path below is unchanged (Slice-1 consumers stay back-compat).
+  if trace_network_belt.is_belt_family(seed) then
+    return trace_network_belt.trace(seed, surface, chart_force, char, {})
   end
 
   local seed_count = pcall_read(function()

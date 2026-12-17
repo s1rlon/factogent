@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.96"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.97"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -126,14 +126,19 @@ SERVER_INSTRUCTIONS = (
     "total_amount/tile_count/bbox/centroid/richness + optional row_runs "
     "(include_coords); FoW-honest: uncharted seed → found:false charted:false, "
     "fog-bounded patches report touches_fog. "
-    "Trace a connected fluid/pipe segment in one call with trace_network(x,y) "
-    "(optional name/fluidbox_index/surface) — segment bbox/entity_count/"
-    "pipe_count + non-pipe endpoints (production_type/filter, live fluid on "
-    "visible only) + open unconnected_ports; FoW-honest (uncharted seed → "
-    "error; fogged neighbours → touches_fog; charted-only → static topology"
-    " with partial_visibility, no live fluid); NODE_CAP 500 / PORT_CAP 40 / "
-    "ENDPOINT_CAP 60 → truncated flags. Diagnoses dry boilers, 1-tile-off "
-    "pipe joins, and tank levels without paging observe. "
+    "Trace a connected network in one call with trace_network(x,y) "
+    "(optional name/fluidbox_index/surface). Fluid/pipe seeds: segment "
+    "bbox/entity_count/pipe_count + non-pipe endpoints (production_type/"
+    "filter, live fluid on visible only) + open unconnected_ports. "
+    "Belt-family seeds (transport-belt/underground-belt/splitter/loaders, "
+    "#786): kind='belt' section — belt_count/bbox + heads/tails/open_ends "
+    "(dead-ended tails) + splitters/undergrounds + tile-matched "
+    "feeders/consumers + visible-only contents.total. FoW-honest "
+    "(uncharted seed → error; fogged neighbours → touches_fog; charted-only "
+    "→ static topology with partial_visibility, no live fluid/contents); "
+    "NODE_CAP 500 / PORT_CAP 40 / ENDPOINT_CAP 60 → truncated flags. "
+    "Diagnoses dry boilers, 1-tile-off pipe joins, tank levels, dead-ended "
+    "belt runs, and missing feeders/consumers without paging observe. "
     "Show valid placement sites with place_preview (green-box spirit / offshore-pump "
     "multi-site scan; engine can_place_entity, explored-only; single-point may include "
     "optional reason when placeable:false; compose observe_map → "
@@ -1552,26 +1557,36 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "trace_network",
         "description": (
-            "One-call connected fluid/pipe segment trace from a seed: bounded "
+            "One-call connected network trace from a seed, dispatched by "
+            "entity type. kind='fluid' (pipe/fluid-bearing seeds): bounded "
             "BFS over (entity, fluidbox_index) states (NODE_CAP 500 → "
             "truncated) returning segment bbox/entity_count/pipe_count, "
             "non-pipe endpoints[] (unit_number/name/type/position/"
             "fluidbox_index + production_type/filter; live fluid "
             "{name,amount,temperature?} on visible nodes only; ENDPOINT_CAP "
-            "60 → endpoints_truncated), open unconnected_ports[] (connection "
-            "without engine target; PORT_CAP 40 → "
-            "unconnected_ports_truncated), and a fluid summary when any node "
-            "is visible (2.1 segment APIs, per-entity sum fallback; omitted "
-            "when dry or all-charted). FoW-honest 3-tier agent.chunk_"
+            "60 → endpoints_truncated), open unconnected_ports[] "
+            "(connection without engine target; PORT_CAP 40 → "
+            "unconnected_ports_truncated), and a fluid summary when any "
+            "node is visible (2.1 segment APIs, per-entity sum fallback; "
+            "omitted when dry or all-charted). kind='belt' "
+            "(transport-belt/underground-belt/splitter/loader seeds, #786): "
+            "bounded BFS over belt_neighbours + underground_belt_neighbour "
+            "pairs (NODE_CAP 500 → truncated) returning belt_count/bbox + "
+            "heads/tails/open_ends (dead-ended tails; cap 20) + "
+            "splitters/undergrounds (cap 40) + feeders/consumers matched by "
+            "drop/pickup position tile over the bbox+3 area "
+            "(mining-drill/inserter; ENDPOINT_CAP 60 → "
+            "feeders_truncated/consumers_truncated; source/target machine "
+            "refs on visible rows only) + aggregated contents.total from "
+            "visible transport lines. FoW-honest 3-tier agent.chunk_"
             "visibility: uncharted seed → error uncharted; fogged nodes → "
-            "touches_fog; charted-only segment → static topology + "
-            "partial_visibility, no live fluid. fluidbox_index selects the "
-            "seed box (boiler water=1 vs steam=2; default 1; multi-box "
-            "machines never cross boxes). Read-only, find-only — never "
-            "spawns. Diagnoses dry boilers, 1-tile-off pipe joins, and tank "
-            "levels without paging observe. Complements observe fluidbox "
-            "rows (per-tile) — belt/underground section tracing is a later "
-            "slice (#786)."
+            "touches_fog (never traversed); charted-only → static topology "
+            "+ partial_visibility, no live fluid/contents. fluidbox_index "
+            "selects the fluid seed box (boiler water=1 vs steam=2; default "
+            "1; ignored for belt seeds). Read-only, find-only — never "
+            "spawns. Diagnoses dry boilers, 1-tile-off pipe joins, tank "
+            "levels, dead-ended belt runs, and missing feeders/consumers "
+            "without paging observe."
         ),
         "inputSchema": {
             "type": "object",
@@ -1579,8 +1594,8 @@ TOOLS: list[dict[str, Any]] = [
                 "x": {
                     "type": "number",
                     "description": (
-                        "Seed x on a charted/visible pipe or fluid-bearing "
-                        "entity."
+                        "Seed x on a charted/visible pipe, fluid-bearing "
+                        "entity, or belt-family entity."
                     ),
                 },
                 "y": {
@@ -1599,7 +1614,8 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "description": (
                         "Seed fluidbox on multi-fluidbox machines (boiler "
-                        "water=1 vs steam=2; default 1)."
+                        "water=1 vs steam=2; default 1; fluid seeds only — "
+                        "ignored for belt kinds)."
                     ),
                 },
                 "surface": {

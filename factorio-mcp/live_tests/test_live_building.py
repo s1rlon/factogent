@@ -1823,3 +1823,266 @@ class TestBuilding(LiveTestCase):
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] trace teardown warn: {exc}")
             session.close()
+
+    def test_trace_network_belt_section(self) -> None:
+        """#786: trace_network kind="belt" — section topology, feeders /
+        consumers, open_ends, underground bridge, and FoW gates.
+
+        Plan #786 test section: (a) 3-belt chain + splitter + feeder inserter
+        + consumer inserter → exact belt_count, splitters, feeders,
+        consumers, and contents.total (belt wet via the deterministic
+        ``_fixture_belt_line_items`` helper — no inserter-run timing);
+        (b) the dead-ended splitter tail appears in open_ends (no consumer
+        on its tiles); (c) a paired underground bridges the gap in one
+        trace — the far side beyond the underground is reached, which only
+        works via ``underground_belt_neighbour`` (the 2.1 successor to the
+        removed ``neighbours``; a regression to the removed API fails this
+        test, not silently drops the bridge); (d) FoW gating — charted-fogged
+        section → partial_visibility + empty contents.total (wet-fog gate);
+        uncharted continuation belt → touches_fog + not counted.
+        """
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        cx, cy = -20.0, 8.0
+        ux, uy = cx + 8.0, cy - 6.0
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            def _move_settle(x: float, y: float) -> None:
+                session.request(
+                    "tools/call", {"name": "move", "arguments": {"x": x, "y": y}}
+                )
+                for _ in range(60):
+                    time.sleep(_poll(0.3))
+                    state = session.request(
+                        "tools/call", {"name": "get_state", "arguments": {}}
+                    )
+                    agent = json.loads(state["result"]["content"][0]["text"]).get(
+                        "agent"
+                    ) or {}
+                    if not agent.get("moving"):
+                        break
+
+            def _place(name: str, x: float, y: float, direction: str = "east"):
+                _move_settle(x - 2.0, y)
+                res = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {
+                            "name": name,
+                            "x": x,
+                            "y": y,
+                            "direction": direction,
+                        },
+                    },
+                )["result"]
+                if res.get("isError", False):
+                    print(
+                        f"[live] belt-trace place {name}@({x},{y}) error: "
+                        f"{res['content'][0]['text'][:200]}"
+                    )
+                    return None
+                obj = json.loads(res["content"][0]["text"])
+                if not obj.get("ok"):
+                    print(f"[live] belt-trace place {name}@({x},{y}) not ok: {obj}")
+                    return None
+                placed.append(
+                    (name, float(obj["position"]["x"]), float(obj["position"]["y"]))
+                )
+                return obj
+
+            def _trace(x: float, y: float) -> dict:
+                return session.request(
+                    "tools/call",
+                    {"name": "trace_network", "arguments": {"x": x, "y": y}},
+                )["result"]
+
+            # The recreated orphan body only exists after the first WRITE MCP
+            # call (#105/#225: reads never spawn) — move first, then insert.
+            _move_settle(1.0, 0.0)
+            # Teleport beside the pad and let idle chart_vision (30-tick
+            # cadence) mark the 5×5 chunk window.
+            _teleport_agent_near(cx + 1.0, cy, 10)
+            time.sleep(1.5)
+            _insert_main_items_batch(
+                [
+                    ("transport-belt", 6),
+                    ("splitter", 1),
+                    ("inserter", 2),
+                    ("underground-belt", 2),
+                ]
+            )
+
+            # (a) 3-belt east chain + splitter; feeder inserter one tile
+            # north of the middle belt facing south (drop front tile = belt);
+            # consumer inserter one tile south of the last belt facing south
+            # (pickup back tile = belt).
+            b0 = _place("transport-belt", cx, cy)
+            self.assertTrue(b0, "belt b0 fixture")
+            b1 = _place("transport-belt", float(b0["position"]["x"]) + 1.0, cy)
+            self.assertTrue(b1, "belt b1 fixture")
+            b2 = _place(
+                "transport-belt", float(b1["position"]["x"]) + 1.0, cy
+            )
+            self.assertTrue(b2, "belt b2 fixture")
+            sp = _place(
+                "splitter", float(b2["position"]["x"]) + 1.0, cy
+            )
+            self.assertTrue(sp, "splitter fixture")
+            b1x, b1y = float(b1["position"]["x"]), float(b1["position"]["y"])
+            b2x, b2y = float(b2["position"]["x"]), float(b2["position"]["y"])
+            fe = _place("inserter", b1x, b1y - 1.0, "south")
+            self.assertTrue(fe, "feeder inserter fixture")
+            ce = _place("inserter", b2x, b2y + 1.0, "south")
+            self.assertTrue(ce, "consumer inserter fixture")
+
+            # Wet the middle belt deterministically (30 iron-ore on line 1).
+            _fixture_belt_line_items(b1x, b1y, 1, "iron-ore", 30)
+
+            res_a = _trace(b1x, b1y)
+            self.assertFalse(res_a.get("isError", False), res_a)
+            obj_a = json.loads(res_a["content"][0]["text"])
+            self.assertTrue(obj_a.get("ok"), obj_a)
+            self.assertEqual(obj_a.get("kind"), "belt", obj_a)
+            self.assertEqual(obj_a.get("belt_count"), 4, obj_a)
+            self.assertFalse(obj_a.get("truncated"), obj_a)
+            self.assertFalse(obj_a.get("touches_fog"), obj_a)
+            self.assertFalse(obj_a.get("partial_visibility"), obj_a)
+            self.assertIn("bbox", obj_a, obj_a)
+            self.assertEqual(
+                [s.get("name") for s in obj_a.get("splitters") or []],
+                ["splitter"],
+                obj_a,
+            )
+            self.assertEqual(
+                [f.get("via") for f in obj_a.get("feeders") or []],
+                ["inserter"],
+                obj_a,
+            )
+            self.assertEqual(
+                [c.get("via") for c in obj_a.get("consumers") or []],
+                ["inserter"],
+                obj_a,
+            )
+            totals = {
+                t.get("name"): t.get("count")
+                for t in (obj_a.get("contents") or {}).get("total") or []
+            }
+            self.assertEqual(totals.get("iron-ore"), 30, obj_a)
+            # (b) Dead-ended splitter tail (no consumer on its tiles).
+            self.assertEqual(
+                [o.get("name") for o in obj_a.get("open_ends") or []],
+                ["splitter"],
+                obj_a,
+            )
+
+            # (c) Underground bridge: belt_before → ug (auto-pair) → far
+            # belts. Only underground_belt_neighbour crosses the gap.
+            bb = _place("transport-belt", ux - 1.0, uy)
+            self.assertTrue(bb, "belt_before fixture")
+            ug = _place("underground-belt", ux, uy)
+            self.assertTrue(ug, "underground fixture")
+            ug_x, ug_y = float(ug["position"]["x"]), float(ug["position"]["y"])
+            pair_out = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "local out='';"
+                f"for _,e in pairs(s.find_entities_filtered{{name='underground-belt',"
+                f"area={{{{ {ux - 2.0},{uy - 2.0} }},{{ {ux + 12.0},{uy + 2.0} }}}}}}) do "
+                "if e.valid then "
+                "out=out..string.format('%.1f,%.1f;',e.position.x,e.position.y) "
+                "end end;"
+                "rcon.print(out)"
+            )
+            found_pairs = []
+            for chunk in pair_out.strip().strip(";").split(";"):
+                if "," in chunk:
+                    px, py = chunk.split(",")
+                    found_pairs.append((float(px), float(py)))
+            self.assertEqual(
+                len(found_pairs), 2, f"underground auto-pair: {found_pairs}"
+            )
+            pair = next(
+                p
+                for p in found_pairs
+                if abs(p[0] - ug_x) > 0.1 or abs(p[1] - ug_y) > 0.1
+            )
+            pair_x, pair_y = pair
+            ba = _place("transport-belt", pair_x + 1.0, pair_y)
+            self.assertTrue(ba, "belt_after fixture")
+            ba2 = _place("transport-belt", pair_x + 2.0, pair_y)
+            self.assertTrue(ba2, "belt_after2 fixture (far side)")
+            res_c = _trace(float(bb["position"]["x"]), float(bb["position"]["y"]))
+            self.assertFalse(res_c.get("isError", False), res_c)
+            obj_c = json.loads(res_c["content"][0]["text"])
+            self.assertTrue(obj_c.get("ok"), obj_c)
+            self.assertEqual(obj_c.get("belt_count"), 5, obj_c)
+            self.assertEqual(
+                len(obj_c.get("undergrounds") or []), 2, obj_c
+            )
+            tail_xs = {
+                (t.get("position") or {}).get("x") for t in obj_c.get("tails") or []
+            }
+            self.assertIn(float(ba2["position"]["x"]), tail_xs, obj_c)
+
+            # (d1) Charted-but-fogged: agent far away → static topology +
+            # partial_visibility; the WET section's contents are omitted
+            # (wet-fog gate, not a dry triviality).
+            _teleport_agent_near(120.0, 120.0, 12)
+            time.sleep(1.5)
+            res_d = _trace(b1x, b1y)
+            self.assertFalse(res_d.get("isError", False), res_d)
+            obj_d = json.loads(res_d["content"][0]["text"])
+            self.assertTrue(obj_d.get("ok"), obj_d)
+            self.assertEqual(obj_d.get("belt_count"), 4, obj_d)
+            self.assertTrue(obj_d.get("partial_visibility"), obj_d)
+            self.assertFalse(obj_d.get("touches_fog"), obj_d)
+            self.assertEqual(
+                (obj_d.get("contents") or {}).get("total"), [], obj_d
+            )
+
+            # (d2) Uncharted continuation: belt A in an explored chunk, belt
+            # B one tile east in a NEVER-explored chunk (outside the pad
+            # 5×5 window and the far agent's) → touches_fog + B not counted.
+            created = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "local e1=s.create_entity{name='transport-belt',"
+                "position={x=63.5,y=8.5},direction=defines.direction.east,"
+                "force=game.forces['player']};"
+                "local e2=s.create_entity{name='transport-belt',"
+                "position={x=64.5,y=8.5},direction=defines.direction.east,"
+                "force=game.forces['player']};"
+                "rcon.print(e1 and e1.valid and e2 and e2.valid and 'ok' or 'fail')"
+            )
+            self.assertEqual(created.strip(), "ok", created)
+            try:
+                res_e = _trace(63.5, 8.5)
+                self.assertFalse(res_e.get("isError", False), res_e)
+                obj_e = json.loads(res_e["content"][0]["text"])
+                self.assertTrue(obj_e.get("ok"), obj_e)
+                self.assertEqual(obj_e.get("belt_count"), 1, obj_e)
+                self.assertTrue(obj_e.get("touches_fog"), obj_e)
+            finally:
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or "
+                    "game.surfaces[1];"
+                    "for _,e in pairs(s.find_entities_filtered{name='transport-belt',"
+                    "area={{63,7},{66,10}}}) do "
+                    "if e.valid then e.destroy() end end; rcon.print('ok')"
+                )
+            print("[live] trace_network belt section ok")
+        finally:
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] belt-trace teleport teardown warn: {exc}")
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] belt-trace teardown warn: {exc}")
+            session.close()

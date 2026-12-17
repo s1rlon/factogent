@@ -325,6 +325,21 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     # trace_network endpoints / unconnected_ports (#785; no-op when absent).
     _normalize_empty_list_field(obj, "endpoints")
     _normalize_empty_list_field(obj, "unconnected_ports")
+    # trace_network belt-section lists + contents.total (#786; no-op when
+    # absent — fluid payloads carry neither).
+    for _belt_key in (
+        "heads",
+        "tails",
+        "open_ends",
+        "splitters",
+        "undergrounds",
+        "feeders",
+        "consumers",
+    ):
+        _normalize_empty_list_field(obj, _belt_key)
+    _contents = obj.get("contents")
+    if isinstance(_contents, dict):
+        _normalize_empty_list_field(_contents, "total")
     # get_research / get_item / get_production_stats lists (also no-op when
     # keys absent).
     _normalize_research_lists(obj)
