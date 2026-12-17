@@ -1916,10 +1916,15 @@ class TestBuilding(LiveTestCase):
                 ]
             )
 
-            # (a) 3-belt east chain + splitter; feeder inserter one tile
-            # north of the middle belt facing south (drop front tile = belt);
-            # consumer inserter one tile south of the last belt facing south
-            # (pickup back tile = belt).
+            # (a) 3-belt east chain + splitter. Inserter port geometry per
+            # the repo's live-probed convention (docs/staging-732-script-path-links.md,
+            # observed on 2.1.25, asserted by the (c) place-ports test): a
+            # north-facing inserter's pickup_position is the tile it FACES
+            # (north), drop_position the tile BEHIND (south). Feeder inserter
+            # one tile north of the middle belt facing north → drop (behind =
+            # south) lands on the belt, pickup faces empty ground; consumer
+            # inserter one tile south of the last belt facing north → pickup
+            # (faced = north) is the belt, drop (behind = south) empty.
             b0 = _place("transport-belt", cx, cy)
             self.assertTrue(b0, "belt b0 fixture")
             b1 = _place("transport-belt", float(b0["position"]["x"]) + 1.0, cy)
@@ -1934,9 +1939,9 @@ class TestBuilding(LiveTestCase):
             self.assertTrue(sp, "splitter fixture")
             b1x, b1y = float(b1["position"]["x"]), float(b1["position"]["y"])
             b2x, b2y = float(b2["position"]["x"]), float(b2["position"]["y"])
-            fe = _place("inserter", b1x, b1y - 1.0, "south")
+            fe = _place("inserter", b1x, b1y - 1.0, "north")
             self.assertTrue(fe, "feeder inserter fixture")
-            ce = _place("inserter", b2x, b2y + 1.0, "south")
+            ce = _place("inserter", b2x, b2y + 1.0, "north")
             self.assertTrue(ce, "consumer inserter fixture")
 
             # Wet the middle belt deterministically (30 iron-ore on line 1).
@@ -1979,13 +1984,32 @@ class TestBuilding(LiveTestCase):
                 obj_a,
             )
 
-            # (c) Underground bridge: belt_before → ug (auto-pair) → far
-            # belts. Only underground_belt_neighbour crosses the gap.
+            # (c) Underground bridge: belt_before → ug input end → paired
+            # output end → far belts. Only underground_belt_neighbour crosses
+            # the gap. place.lua is a bare create_entity (no pairing logic),
+            # and a script-created underground end defaults to type="input"
+            # (2.1 create_entity underground-belt param), so the paired exit
+            # end is created explicitly via RCON with type="output". Pair
+            # offset ux+3 is within the vanilla basic-tier max_distance (5
+            # tiles); both ends face the travel direction (east). Both ends
+            # go into `placed` for teardown.
             bb = _place("transport-belt", ux - 1.0, uy)
             self.assertTrue(bb, "belt_before fixture")
             ug = _place("underground-belt", ux, uy)
             self.assertTrue(ug, "underground fixture")
             ug_x, ug_y = float(ug["position"]["x"]), float(ug["position"]["y"])
+            out_x = ux + 3.0
+            out_created = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "local e=s.create_entity{name='underground-belt',"
+                f"position={{x={out_x},y={uy}}},"
+                "direction=defines.direction.east,type='output',"
+                "force=game.forces['player']};"
+                "rcon.print(e and e.valid and 'ok' or 'fail')"
+            )
+            self.assertEqual(out_created.strip(), "ok", out_created)
+            placed.append(("underground-belt", out_x, uy))
             pair_out = _rcon_exec(
                 "/silent-command local s=game.surfaces['nauvis'] or "
                 "game.surfaces[1];"
@@ -2003,7 +2027,7 @@ class TestBuilding(LiveTestCase):
                     px, py = chunk.split(",")
                     found_pairs.append((float(px), float(py)))
             self.assertEqual(
-                len(found_pairs), 2, f"underground auto-pair: {found_pairs}"
+                len(found_pairs), 2, f"underground pair ends: {found_pairs}"
             )
             pair = next(
                 p
