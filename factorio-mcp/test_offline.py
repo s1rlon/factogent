@@ -2438,6 +2438,181 @@ class TestServer(unittest.TestCase):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("trace_network", text, rel)
 
+    def test_trace_network_belt_lua_contract(self) -> None:
+        """Static guard: trace_network belt-section BFS + 3-tier FoW (#786)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        belt_lua = (mod_dir / "trace_network_belt.lua").read_text(
+            encoding="utf-8"
+        )
+        trace_lua = (mod_dir / "trace_network.lua").read_text(encoding="utf-8")
+        detail_lua = (mod_dir / "observe_entity_detail.lua").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("function trace_network_belt.trace", belt_lua)
+        self.assertIn("function trace_network_belt.is_belt_family", belt_lua)
+        # Dispatch: belt-family seeds route to the sibling module BEFORE the
+        # fluidbox gate (belts have no fluids_count), and the fluid path +
+        # error taxonomy stay intact (Slice-1 back-compat).
+        self.assertIn('require("trace_network_belt")', trace_lua)
+        self.assertIn("trace_network_belt.is_belt_family(seed)", trace_lua)
+        self.assertIn(
+            "trace_network_belt.trace(seed, surface, chart_force, char, {})",
+            trace_lua,
+        )
+        self.assertLess(
+            trace_lua.index("trace_network_belt.is_belt_family(seed)"),
+            trace_lua.index("return seed.fluids_count"),
+        )
+        self.assertIn('kind = "fluid"', trace_lua)
+        self.assertIn('util.err_result("not a network entity")', trace_lua)
+        # Belt-family type set = TransportBeltConnectablePrototype children
+        # (incl. hidden linked-belt / lane-splitter / loader-1x1).
+        for btype in (
+            "transport-belt",
+            "underground-belt",
+            "splitter",
+            "loader",
+            "loader-1x1",
+            "linked-belt",
+            "lane-splitter",
+        ):
+            self.assertIn(f'["{btype}"] = true', belt_lua, btype)
+        # Cap constants (plan #786 §2 — payload bounds, not world counts).
+        self.assertIn("NODE_CAP = 500", belt_lua)
+        self.assertIn("ENDPOINT_CAP = 60", belt_lua)
+        self.assertIn("ENDS_CAP = 20", belt_lua)
+        self.assertIn("SPLITS_CAP = 40", belt_lua)
+        # 2.1 traversal APIs: belt_neighbours + underground_belt_neighbour
+        # pair (successor to the REMOVED LuaEntity.neighbours — a bare read
+        # raises silently under pcall; the type gate must come first).
+        self.assertIn("ent.belt_neighbours", belt_lua)
+        self.assertIn("ent.underground_belt_neighbour", belt_lua)
+        self.assertNotIn(".neighbours", belt_lua)
+        self.assertNotIn("'neighbours'", belt_lua)
+        self.assertNotIn('"neighbours"', belt_lua)
+        self.assertLess(
+            belt_lua.index('etype == "underground-belt" then'),
+            belt_lua.index("ent.underground_belt_neighbour"),
+        )
+        # 3-tier #66 gate via agent.chunk_visibility; never raw engine chart
+        # check, never live-visibility peek.
+        self.assertIn("agent.chunk_visibility", belt_lua)
+        self.assertNotIn("force.is_chunk_charted", belt_lua)
+        # Read-only / find-only: never update_connections (#732), never
+        # create_entity (no spawns).
+        self.assertNotIn("update_connections", belt_lua)
+        self.assertNotIn("create_entity", belt_lua)
+        # LuaObject reads wrapped in pcall closures + DOT calls only (#891
+        # fix-round lesson: a colon call shifts the entity into arg 1 and
+        # fails silently inside pcall). The pcall_read helper itself is a
+        # pcall wrapper.
+        self.assertIn("local function pcall_read(fn)", belt_lua)
+        self.assertIn("local ok, value = pcall(fn)", belt_lua)
+        self.assertIn("pcall_read(function()", belt_lua)
+        self.assertNotIn(":get_transport_line", belt_lua)
+        self.assertNotIn(":get_contents", belt_lua)
+        self.assertNotIn(":get_max_transport_line_index", belt_lua)
+        # Transport-line contents aggregation reuses the observe export
+        # (entity_link_ref / production_type_of precedent — no parallel
+        # aggregation chain).
+        self.assertIn("observe_entity_detail.contents_to_items", belt_lua)
+        self.assertIn(
+            "function observe_entity_detail.contents_to_items", detail_lua
+        )
+        self.assertIn(
+            "local contents_to_items = observe_entity_detail.contents_to_items",
+            detail_lua,
+        )
+        # Feeder/consumer tile matching: bbox+3 area scan, drop/pickup
+        # positions vs belt_tiles (not lazy drop_target/pickup_target).
+        self.assertIn('type = { "inserter", "mining-drill" }', belt_lua)
+        self.assertIn("find_entities_filtered", belt_lua)
+        self.assertIn("drop_position", belt_lua)
+        self.assertIn("pickup_position", belt_lua)
+        self.assertIn("belt_tiles", belt_lua)
+        self.assertIn("consumed_tiles", belt_lua)
+        # Payload honesty fields (plan §3).
+        for field in (
+            "kind",
+            "belt_count",
+            "bbox",
+            "heads",
+            "tails",
+            "open_ends",
+            "splitters",
+            "undergrounds",
+            "feeders",
+            "consumers",
+            "contents",
+            "total",
+            "touches_fog",
+            "partial_visibility",
+            "truncated",
+            "feeders_truncated",
+            "consumers_truncated",
+        ):
+            self.assertIn(field, belt_lua, field)
+        # FIFO BFS queue with head pointer (ore_patch_details review #778
+        # pattern: no LIFO table.remove on the queue).
+        self.assertIn("queue[#queue + 1]", belt_lua)
+        self.assertIn("head = head + 1", belt_lua)
+        self.assertNotIn("table.remove(queue", belt_lua)
+
+    def test_trace_network_belt_decoder_normalizes_empty_lists(self) -> None:
+        """#786: empty Lua {} belt arrays decode to []; contents.total too."""
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "kind": "belt",
+                "heads": {},
+                "tails": {},
+                "open_ends": {},
+                "splitters": {},
+                "undergrounds": {},
+                "feeders": {},
+                "consumers": {},
+                "contents": {"total": {}},
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        for key in (
+            "heads",
+            "tails",
+            "open_ends",
+            "splitters",
+            "undergrounds",
+            "feeders",
+            "consumers",
+        ):
+            self.assertEqual(parsed[key], [], key)
+        self.assertEqual(parsed["contents"]["total"], [])
+
+    def test_trace_network_belt_docs_synced(self) -> None:
+        """#786: belt-section docs/skills/staging synced in-PR."""
+        for rel in (
+            "factorio-mcp/mcp_constants.py",
+            "factorio-mcp/README.md",
+            "docs/architecture.md",
+            "docs/factorio-api.md",
+            "docs/staging-trace-network-belt.md",
+            "docs/memory.md",
+            "player/instructions.md",
+            "qa/instructions.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("trace_network", text, rel)
+        # Plan Player-skills section: both skills teach the belt-section call.
+        for rel in (
+            "skill-library/belt-lanes-and-splitters/SKILL.md",
+            "skill-library/machine-to-machine-feed/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("trace_network(x, y)", text, rel)
+
     def test_place_preview_lua_contract(self) -> None:
         """Static guard: place_preview charted-only single+scan + manual build_check (#369/#468)."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
@@ -6167,7 +6342,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 61  # #832..#785 trace + #802 mining + #805 stats; update on add/drop
+    LIVE_TEST_COUNT = 62  # #832..#786 trace + #802 mining + #805 stats; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

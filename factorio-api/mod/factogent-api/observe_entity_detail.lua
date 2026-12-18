@@ -329,7 +329,9 @@ local function fluidbox_summary(ent, include_live, ghost)
 end
 
 --- Option A (#583): aggregate ItemWithQualityCount rows by name (no quality).
-local function contents_to_items(contents)
+--- Exported for trace_network_belt contents.total aggregation (#786) so
+--- belt and observe payloads stay in sync (entity_link_ref precedent #733).
+function observe_entity_detail.contents_to_items(contents)
   local by_name = {}
   local order = {}
   if type(contents) ~= "table" then
@@ -354,6 +356,8 @@ local function contents_to_items(contents)
   end
   return items
 end
+
+local contents_to_items = observe_entity_detail.contents_to_items
 
 --- Type-aware side labels: underground vs secondary share numeric indices.
 local function transport_line_side(etype, index)
