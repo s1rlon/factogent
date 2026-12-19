@@ -45,6 +45,7 @@ local ALLOWED_KEYS = {
   connected_entities = true,
   armed_turrets = true,
   belt_fed_entities = true,
+  belt_inserter_fed_entities = true,
 }
 
 local BELT_ENTITY_TYPES = {
@@ -308,6 +309,71 @@ local function count_belt_fed(surface, force, entity_name)
   return n
 end
 
+-- #870 placed_from_belt_inserter: true when at least one concrete
+-- player-force inserter (burner or electric) drops inside ent.bounding_box
+-- and picks up from a concrete player-force belt. Never uses drop_target /
+-- pickup_target (#732: idle entities can leave target refs nil).
+local function is_belt_inserter_fed(surface, force, ent)
+  local ok_bb, bb = pcall(function()
+    return ent.bounding_box
+  end)
+  if not ok_bb or type(bb) ~= "table"
+    or type(bb.left_top) ~= "table"
+    or type(bb.right_bottom) ~= "table" then
+    return false
+  end
+  local lt = bb.left_top
+  local rb = bb.right_bottom
+  local search_area = {
+    { lt.x - 3.5, lt.y - 3.5 },
+    { rb.x + 3.5, rb.y + 3.5 },
+  }
+  local inserters = surface.find_entities_filtered({
+    force = force,
+    area = search_area,
+    type = "inserter",
+  })
+  for _, ins in pairs(inserters) do
+    local ok_dp, dp = pcall(function()
+      return ins.drop_position
+    end)
+    local ok_pp, pp = pcall(function()
+      return ins.pickup_position
+    end)
+    if ok_dp and dp ~= nil
+      and type(dp.x) == "number" and type(dp.y) == "number"
+      and ok_pp and pp ~= nil
+      and type(pp.x) == "number" and type(pp.y) == "number" then
+      local drops_in = dp.x >= lt.x and dp.x <= rb.x
+        and dp.y >= lt.y and dp.y <= rb.y
+      if drops_in then
+        local belts = surface.count_entities_filtered({
+          force = force,
+          position = pp,
+          type = BELT_ENTITY_TYPES,
+        })
+        if (belts or 0) > 0 then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+local function count_belt_inserter_fed(surface, force, entity_name)
+  local n = 0
+  for _, ent in pairs(surface.find_entities_filtered({
+    force = force,
+    name = entity_name,
+  })) do
+    if is_belt_inserter_fed(surface, force, ent) then
+      n = n + 1
+    end
+  end
+  return n
+end
+
 -- #873 peak_1m latching: quest-agnostic high-water marks over the live 1m
 -- flow rates. storage.milestone_peak_1m[surface][item] = {produced_per_sec,
 -- consumed_per_sec} (plus a summed "all" surface); storage.milestone_watch
@@ -405,9 +471,11 @@ function milestone_snapshot.get(args)
   local connected_entities = normalize_string_list(args.connected_entities)
   local armed_turrets = normalize_string_list(args.armed_turrets)
   local belt_fed_entities = normalize_string_list(args.belt_fed_entities)
+  local belt_inserter_fed_entities =
+    normalize_string_list(args.belt_inserter_fed_entities)
   if items == nil or entities == nil or surfaces_arg == nil
     or fluids == nil or connected_entities == nil or armed_turrets == nil
-    or belt_fed_entities == nil then
+    or belt_fed_entities == nil or belt_inserter_fed_entities == nil then
     return util.err_result("bad arguments")
   end
 
@@ -553,12 +621,14 @@ function milestone_snapshot.get(args)
   local placed_connected = {}
   local placed_armed = {}
   local placed_to_belt = {}
+  local placed_from_belt_inserter = {}
   for _, surface_name in ipairs(surfaces_arg) do
     local surface = game.surfaces[surface_name]
     if surface then
       local connected_counts = {}
       local armed_counts = {}
       local belt_counts = {}
+      local belt_ins_counts = {}
       for _, entity_name in ipairs(connected_entities) do
         if prototypes.entity[entity_name] then
           connected_counts[entity_name] =
@@ -582,9 +652,18 @@ function milestone_snapshot.get(args)
           belt_counts[entity_name] = 0
         end
       end
+      for _, entity_name in ipairs(belt_inserter_fed_entities) do
+        if prototypes.entity[entity_name] then
+          belt_ins_counts[entity_name] =
+            count_belt_inserter_fed(surface, force, entity_name)
+        else
+          belt_ins_counts[entity_name] = 0
+        end
+      end
       placed_connected[surface_name] = connected_counts
       placed_armed[surface_name] = armed_counts
       placed_to_belt[surface_name] = belt_counts
+      placed_from_belt_inserter[surface_name] = belt_ins_counts
     end
   end
 
@@ -610,6 +689,8 @@ function milestone_snapshot.get(args)
       .. tostring(#armed_turrets)
       .. " belt_fed="
       .. tostring(#belt_fed_entities)
+      .. " belt_ins_fed="
+      .. tostring(#belt_inserter_fed_entities)
       .. " surfaces="
       .. tostring(#surface_names)
       .. " agent_alive="
@@ -626,6 +707,7 @@ function milestone_snapshot.get(args)
     placed_connected = placed_connected,
     placed_armed = placed_armed,
     placed_to_belt = placed_to_belt,
+    placed_from_belt_inserter = placed_from_belt_inserter,
     victory = victory,
   })
 end

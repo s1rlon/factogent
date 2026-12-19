@@ -78,7 +78,7 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 | `scale-mining` | `green-science-scaled` | placed ≥10 **powered** electric/big mining drills dropping onto a belt (#866) |
 | `scale-iron` | `green-science-scaled` | produced iron-plate ≥2.5/s (rate-only) |
 | `scale-copper` | `green-science-scaled` | produced copper-plate ≥2.0/s (rate-only) |
-| `power-expansion` | `green-science-scaled` | placed any of: (≥4 boilers AND ≥8 **wired** steam engines) / ≥20 **wired** solar panels / ≥1 nuclear reactor + ≥1 **wired** steam turbine |
+| `power-expansion` | `green-science-scaled` | placed any of: (≥4 **belt-fed** boilers AND ≥8 **wired** steam engines) / ≥20 **wired** solar panels / ≥1 nuclear reactor + ≥1 **wired** steam turbine (#870) |
 | `oil-processing` | `green-science-scaled`, `steel-smelting` | placed pumpjack + oil-refinery + ≥2 chemical plants; refined petroleum-gas ≥100 |
 | `red-circuits` | `oil-processing`, `scale-copper` | produced advanced-circuit ≥0.35/s (rate-only) |
 | `blue-science-scaled` | `red-circuits`, `power-expansion`, `scale-mining`, `scale-iron` | produced + consumed chemical packs ≥0.3/s each (rate-only) |
