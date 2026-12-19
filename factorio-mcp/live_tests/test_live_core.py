@@ -1269,3 +1269,113 @@ class TestCore(LiveTestCase):
             print("[live] #882 working primitives: fluid-guard + armed gun/flame + connected engine ok")
         finally:
             session.close()
+
+    def test_870_milestone_snapshot_belt_inserter_fed_boilers(self) -> None:
+        """#870 live probe: bare boiler=0, +inserter=0, +belt at pickup=+1."""
+        def snapshot() -> dict:
+            lua = (
+                "local raw=remote.call('factogent','milestone_snapshot',{"
+                "items={},entities={},fluids={},connected_entities={},"
+                "armed_turrets={},"
+                "belt_inserter_fed_entities={'boiler'},"
+                "surfaces={'nauvis'}});"
+                "if type(raw)=='string' then rcon.print(raw) "
+                "else rcon.print(helpers.table_to_json(raw)) end"
+            )
+            return json.loads(_rcon_exec("/silent-command " + lua))
+
+        session = self._shared
+        try:
+            session.initialize()
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            state = json.loads(
+                session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]["content"][0]["text"]
+            )
+            pos = (state.get("agent") or {}).get("position") or {"x": 0, "y": 0}
+            px, py = float(pos.get("x") or 0), float(pos.get("y") or 0)
+            _clear_near_spawn_pad(8.0)
+
+            base = snapshot()
+            self.assertTrue(base.get("ok"), base)
+            base_n = (base.get("placed_from_belt_inserter") or {}).get(
+                "nauvis", {}
+            ).get("boiler", 0)
+
+            boiler_pos = None
+            for ox, oy in ((4.5, 0.0), (-4.5, 0.0), (0.5, 4.0), (0.5, -4.0)):
+                tx, ty = px + ox, py + oy
+                out = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"local b=s.create_entity{{name='boiler',force=f,"
+                    f"position={{x={tx},y={ty}}},direction=defines.direction.north}};"
+                    "rcon.print(b and b.valid and 'ok' or 'fail')"
+                )
+                if out.strip() == "ok":
+                    boiler_pos = (tx, ty)
+                    break
+            if boiler_pos is None:
+                self.skipTest("could not place test boiler near spawn")
+
+            ins_pos = (boiler_pos[0], boiler_pos[1] + 1.5)
+            belt_pos = (boiler_pos[0], boiler_pos[1] + 2.5)
+            try:
+                # 1. Bare boiler -> 0.
+                s1 = snapshot()
+                self.assertEqual(
+                    (s1.get("placed_from_belt_inserter") or {}).get(
+                        "nauvis", {}
+                    ).get("boiler", 0),
+                    base_n,
+                    "bare boiler must not count",
+                )
+                # 2. Burner inserter dropping north into boiler, no belt -> 0.
+                out = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"local i=s.create_entity{{name='burner-inserter',force=f,"
+                    f"position={{x={ins_pos[0]},y={ins_pos[1]}}},"
+                    "direction=defines.direction.south};"
+                    "if i and i.valid then "
+                    "local pp=i.pickup_position;"
+                    "rcon.print(string.format('ok %.2f %.2f',pp.x,pp.y)) "
+                    "else rcon.print('fail') end"
+                )
+                parts = out.strip().split()
+                if len(parts) == 3 and parts[0] == "ok":
+                    belt_pos = (float(parts[1]), float(parts[2]))
+                else:
+                    self.skipTest("could not place burner-inserter beside boiler")
+                s2 = snapshot()
+                self.assertEqual(
+                    (s2.get("placed_from_belt_inserter") or {}).get(
+                        "nauvis", {}
+                    ).get("boiler", 0),
+                    base_n,
+                    "boiler + inserter without belt must not count",
+                )
+                # 3. Place transport-belt at inserter pickup_position -> +1.
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"s.create_entity{{name='transport-belt',force=f,"
+                    f"position={{x={belt_pos[0]},y={belt_pos[1]}}}}}"
+                )
+                s3 = snapshot()
+                self.assertEqual(
+                    (s3.get("placed_from_belt_inserter") or {}).get(
+                        "nauvis", {}
+                    ).get("boiler", 0),
+                    base_n + 1,
+                    s3,
+                )
+            finally:
+                _destroy_nearby("transport-belt", belt_pos[0], belt_pos[1])
+                _destroy_nearby("burner-inserter", ins_pos[0], ins_pos[1])
+                _destroy_nearby("boiler", boiler_pos[0], boiler_pos[1])
+            print("[live] #870 placed_from_belt_inserter: bare=0, +ins=0, +belt=+1 ok")
+        finally:
+            session.close()
