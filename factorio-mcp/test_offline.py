@@ -5994,13 +5994,44 @@ class TestMilestoneQuestDag(unittest.TestCase):
         completed, _missing, progress = ms.evaluate_snapshot(combined)
         self.assertIn("iron-smelt-line", completed)
         self.assertEqual(progress["iron-smelt-line"], 1.0)
-        # Progress fraction + missing[] shape for a partial quest.
-        partial = self._snap(placed={"nauvis": {"electric-mining-drill": 3}})
+        # Progress fraction + missing[] shape for a partial quest (#866).
+        bare = self._snap(
+            placed={"nauvis": {"electric-mining-drill": 4}},
+            placed_to_belt={"nauvis": {"electric-mining-drill": 0}},
+        )
+        completed, missing, progress = ms.evaluate_snapshot(bare)
+        self.assertNotIn("electric-mining", completed)
+        self.assertEqual(progress["electric-mining"], 0.0)
+        self.assertTrue(
+            any(
+                "placed_to_belt:powered electric drills dropping onto a belt 0/4"
+                in m
+                for m in missing["electric-mining"]
+            )
+        )
+        partial = self._snap(
+            placed_to_belt={"nauvis": {"electric-mining-drill": 3}}
+        )
         _completed, missing, progress = ms.evaluate_snapshot(partial)
         self.assertTrue(
-            any("placed:electric drills 3/4" in m for m in missing["electric-mining"])
+            any(
+                "placed_to_belt:powered electric drills dropping onto a belt 3/4"
+                in m
+                for m in missing["electric-mining"]
+            )
         )
         self.assertAlmostEqual(progress["electric-mining"], 0.75)
+        belt_done = self._snap(
+            placed_to_belt={"nauvis": {"electric-mining-drill": 4}}
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(belt_done)
+        self.assertIn("electric-mining", completed)
+        self.assertNotIn("scale-mining", completed)
+        scale_done = self._snap(
+            placed_to_belt={"nauvis": {"electric-mining-drill": 10}}
+        )
+        completed, _missing, _progress = ms.evaluate_snapshot(scale_done)
+        self.assertIn("scale-mining", completed)
         # Missing surface (planet not discovered) reads as zero, never raises.
         _completed, missing, _progress = ms.evaluate_snapshot(
             self._snap(placed={}, production={})
@@ -6065,9 +6096,8 @@ class TestMilestoneQuestDag(unittest.TestCase):
                 f"{quest.id} missing non-empty hint",
             )
         # snapshot_request_args covers every DAG item/entity/fluid/surface
-        # (#882: flagged placed reqs route to connected_entities /
-        # armed_turrets; fluid reqs route to fluids — the flag picks the
-        # section, so the mod never sees one name in two lists).
+        # (#882/#866: flagged placed reqs route to belt_fed_entities /
+        # connected_entities / armed_turrets; fluid reqs route to fluids).
         req = ms.snapshot_request_args()
         items = {r.item for m in ms.MILESTONES
                  for r in (*m.check.produced_all, *m.check.produced_any,
@@ -6078,12 +6108,15 @@ class TestMilestoneQuestDag(unittest.TestCase):
         entities: set[str] = set()
         connected: set[str] = set()
         armed: set[str] = set()
+        belt_fed: set[str] = set()
         for m in ms.MILESTONES:
             reqs = [*m.check.placed_all]
             for alt in m.check.placed_any:
                 reqs.extend(alt)
             for r in reqs:
-                if r.armed:
+                if r.belt_fed:
+                    belt_fed.update(r.entities)
+                elif r.armed:
                     armed.update(r.entities)
                 elif r.connected:
                     connected.update(r.entities)
@@ -6095,10 +6128,15 @@ class TestMilestoneQuestDag(unittest.TestCase):
         self.assertEqual(set(req["fluids"]), fluids)
         self.assertEqual(set(req["connected_entities"]), connected)
         self.assertEqual(set(req["armed_turrets"]), armed)
+        self.assertEqual(set(req["belt_fed_entities"]), belt_fed)
+        self.assertEqual(
+            req["belt_fed_entities"],
+            ["big-mining-drill", "electric-mining-drill"],
+        )
         self.assertEqual(set(req["surfaces"]), surfaces)
         # Every listed name is a sorted unique list (mod normalize mirror).
         for key in ("items", "entities", "fluids", "connected_entities",
-                    "armed_turrets", "surfaces"):
+                    "armed_turrets", "belt_fed_entities", "surfaces"):
             self.assertEqual(req[key], sorted(set(req[key])), key)
 
     def test_get_milestones_tool_schema(self) -> None:
@@ -6284,14 +6322,23 @@ class TestMilestoneQuestDag(unittest.TestCase):
         # #882 working-setup primitives: new request keys + snapshot
         # sections, fluid stats via the same dot-call family, prototypes.
         # fluid guard, connected/armed counters under pcall.
-        for key in ("fluids", "connected_entities", "armed_turrets"):
+        for key in ("fluids", "connected_entities", "armed_turrets",
+                    "belt_fed_entities"):
             self.assertIn(f"{key} = true", lua, key)
         for section in ("fluid_production", "placed_connected",
-                        "placed_armed"):
+                        "placed_armed", "placed_to_belt"):
             self.assertIn(f"{section} = {section}", lua, section)
         self.assertIn("get_fluid_production_statistics", lua)
         self.assertIn("prototypes.fluid[fluid_name]", lua)
         self.assertIn("is_connected_to_electric_network", lua)
+        self.assertIn("ent.energy", lua)
+        self.assertIn("ent.drop_position", lua)
+        # #866: never use drop_target (idle drills leave it nil, #732).
+        code_only = "\n".join(
+            line for line in lua.splitlines()
+            if not line.lstrip().startswith("--")
+        )
+        self.assertNotIn("drop_target", code_only)
         # Fluid turrets (#882 audit blocker 1): read the REAL 2.1 shape —
         # get_fluid_contents() (amount map) with get_fluid_count() > 0 as
         # fallback. The 2.0 LuaEntity.fluidbox / LuaFluidBox was REMOVED:
@@ -6342,7 +6389,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 62  # #832..#786 trace + #802 mining + #805 stats; update on add/drop
+    LIVE_TEST_COUNT = 63  # #832..#786 trace + #802 mining + #805 stats; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

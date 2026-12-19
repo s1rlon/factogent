@@ -55,7 +55,7 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 |---|---|---|
 | `steam-power` | `smelt-iron`, `smelt-copper`, `mine-coal` | placed offshore-pump + boiler + any electric pole; **wired** steam-engine; produced steam ≥10 |
 | `red-science-start` | `steam-power`, `smelt-iron`, `smelt-copper` | produced + consumed automation-science-pack ≥10 each (#818) |
-| `electric-mining` | `red-science-start` | placed ≥4 electric/big mining drills |
+| `electric-mining` | `red-science-start` | placed ≥4 **powered** electric/big mining drills dropping onto a belt (#866) |
 | `belt-mall` | `red-science-start` | placed ≥2 assemblers + ≥2 chests + ≥3 inserters; produced transport-belt ≥50 |
 | `circuit-mall` | `belt-mall` | placed ≥4 assemblers + ≥4 chests + ≥6 inserters; produced electronic-circuit ≥50 |
 | `iron-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced iron-plate ≥1.0/s (rate-only); placed ≥4 furnaces |
@@ -75,7 +75,7 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 
 | Quest | Prereqs | Checks |
 |---|---|---|
-| `scale-mining` | `green-science-scaled` | placed ≥10 electric drills |
+| `scale-mining` | `green-science-scaled` | placed ≥10 **powered** electric/big mining drills dropping onto a belt (#866) |
 | `scale-iron` | `green-science-scaled` | produced iron-plate ≥2.5/s (rate-only) |
 | `scale-copper` | `green-science-scaled` | produced copper-plate ≥2.0/s (rate-only) |
 | `power-expansion` | `green-science-scaled` | placed any of: (≥4 boilers AND ≥8 **wired** steam engines) / ≥20 **wired** solar panels / ≥1 nuclear reactor + ≥1 **wired** steam turbine |

@@ -311,3 +311,4 @@ Optional: `memory_query(..., answer=true)` synthesizes a cited answer when an LL
 - Staging for retiring `goal-stack/` + `critic/` onto `get_milestones` + #817 subsumption (#814 / plan PR #816): [`staging-retire-goal-stack-critic.md`](staging-retire-goal-stack-critic.md) → **ingested 2026-12-15** as `decisions/retire-goal-stack-critic.md`
 - Staging for coordinator-led LAN-only QA `milestone-run` workflow: [`staging-coordinator-led-milestone-run.md`](staging-coordinator-led-milestone-run.md) → **ingested 2026-12-15** as `decisions/coordinator-led-milestone-run.md`
 - Staging for QA `ai-memory` friction & stale-page retirement lifecycle: [`staging-qa-memory-friction-lifecycle.md`](staging-qa-memory-friction-lifecycle.md) → `decisions/qa-memory-friction-lifecycle.md`
+- Staging for powered belt-fed mining drills (#866): [`staging-866-belt-fed-drills.md`](staging-866-belt-fed-drills.md) → `decisions/milestone-belt-fed-drills.md`
