@@ -5876,12 +5876,37 @@ class TestMilestoneQuestDag(unittest.TestCase):
         )
         completed, _missing, _p = ms.evaluate_snapshot(oil_short)
         self.assertNotIn("oil-processing", completed)
-        # power-expansion leg 1: 4 boilers + 8 wired steam-engines.
-        power_ok = snap(
+        # power-expansion leg 1 (#870): 4 bare boilers fail; 4 belt-fed
+        # boilers + 8 wired steam-engines pass.
+        power_bare = snap(
             placed={"nauvis": {"boiler": 4}},
+            placed_from_belt_inserter={"nauvis": {"boiler": 0}},
+            placed_connected={"nauvis": {"steam-engine": 8}},
+        )
+        completed, missing, _p = ms.evaluate_snapshot(power_bare)
+        self.assertNotIn("power-expansion", completed)
+        self.assertTrue(
+            any(
+                "placed_from_belt_inserter:belt-fed boilers 0/4" in m
+                for m in missing["power-expansion"]
+            ),
+            missing["power-expansion"],
+        )
+        power_ok = snap(
+            placed_from_belt_inserter={"nauvis": {"boiler": 4}},
             placed_connected={"nauvis": {"steam-engine": 8}},
         )
         completed, _missing, _p = ms.evaluate_snapshot(power_ok)
+        self.assertIn("power-expansion", completed)
+        # Solar & nuclear alternatives still pass independently.
+        solar_ok = snap(placed_connected={"nauvis": {"solar-panel": 20}})
+        completed, _missing, _p = ms.evaluate_snapshot(solar_ok)
+        self.assertIn("power-expansion", completed)
+        nuc_alt_ok = snap(
+            placed={"nauvis": {"nuclear-reactor": 1}},
+            placed_connected={"nauvis": {"steam-turbine": 1}},
+        )
+        completed, _missing, _p = ms.evaluate_snapshot(nuc_alt_ok)
         self.assertIn("power-expansion", completed)
         # nuclear-power: reactor + heat exchanger + wired turbine + fuel
         # cell produced + steam produced.
@@ -6109,6 +6134,7 @@ class TestMilestoneQuestDag(unittest.TestCase):
         connected: set[str] = set()
         armed: set[str] = set()
         belt_fed: set[str] = set()
+        belt_ins_fed: set[str] = set()
         for m in ms.MILESTONES:
             reqs = [*m.check.placed_all]
             for alt in m.check.placed_any:
@@ -6116,6 +6142,8 @@ class TestMilestoneQuestDag(unittest.TestCase):
             for r in reqs:
                 if r.belt_fed:
                     belt_fed.update(r.entities)
+                elif r.belt_inserter_fed:
+                    belt_ins_fed.update(r.entities)
                 elif r.armed:
                     armed.update(r.entities)
                 elif r.connected:
@@ -6133,10 +6161,13 @@ class TestMilestoneQuestDag(unittest.TestCase):
             req["belt_fed_entities"],
             ["big-mining-drill", "electric-mining-drill"],
         )
+        self.assertEqual(set(req["belt_inserter_fed_entities"]), belt_ins_fed)
+        self.assertEqual(req["belt_inserter_fed_entities"], ["boiler"])
         self.assertEqual(set(req["surfaces"]), surfaces)
         # Every listed name is a sorted unique list (mod normalize mirror).
         for key in ("items", "entities", "fluids", "connected_entities",
-                    "armed_turrets", "belt_fed_entities", "surfaces"):
+                    "armed_turrets", "belt_fed_entities",
+                    "belt_inserter_fed_entities", "surfaces"):
             self.assertEqual(req[key], sorted(set(req[key])), key)
 
     def test_get_milestones_tool_schema(self) -> None:
@@ -6323,22 +6354,27 @@ class TestMilestoneQuestDag(unittest.TestCase):
         # sections, fluid stats via the same dot-call family, prototypes.
         # fluid guard, connected/armed counters under pcall.
         for key in ("fluids", "connected_entities", "armed_turrets",
-                    "belt_fed_entities"):
+                    "belt_fed_entities", "belt_inserter_fed_entities"):
             self.assertIn(f"{key} = true", lua, key)
         for section in ("fluid_production", "placed_connected",
-                        "placed_armed", "placed_to_belt"):
+                        "placed_armed", "placed_to_belt",
+                        "placed_from_belt_inserter"):
             self.assertIn(f"{section} = {section}", lua, section)
         self.assertIn("get_fluid_production_statistics", lua)
         self.assertIn("prototypes.fluid[fluid_name]", lua)
         self.assertIn("is_connected_to_electric_network", lua)
         self.assertIn("ent.energy", lua)
         self.assertIn("ent.drop_position", lua)
-        # #866: never use drop_target (idle drills leave it nil, #732).
+        self.assertIn("ent.bounding_box", lua)
+        self.assertIn("ins.drop_position", lua)
+        self.assertIn("ins.pickup_position", lua)
+        # #866/#870: never use drop_target / pickup_target (#732 idle nil trap).
         code_only = "\n".join(
             line for line in lua.splitlines()
             if not line.lstrip().startswith("--")
         )
         self.assertNotIn("drop_target", code_only)
+        self.assertNotIn("pickup_target", code_only)
         # Fluid turrets (#882 audit blocker 1): read the REAL 2.1 shape —
         # get_fluid_contents() (amount map) with get_fluid_count() > 0 as
         # fallback. The 2.0 LuaEntity.fluidbox / LuaFluidBox was REMOVED:
@@ -6389,7 +6425,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 63  # #832..#786 trace + #802 mining + #805 stats; update on add/drop
+    LIVE_TEST_COUNT = 64  # #832..#786 + #802/#805/#866/#870; update on add/drop
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
