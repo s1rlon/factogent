@@ -77,6 +77,7 @@ class PlacedReq:
     label: str = ""
     connected: bool = False
     armed: bool = False
+    belt_fed: bool = False
 
 
 @dataclass(frozen=True)
@@ -167,6 +168,15 @@ def _placed_armed(names: tuple[str, ...], count: int, label: str) -> PlacedReq:
     )
 
 
+def _placed_to_belt(
+    names: tuple[str, ...], count: int, label: str
+) -> PlacedReq:
+    """#866: count only powered entities whose drop_position is on a belt."""
+    return PlacedReq(
+        entities=names, min_count=count, label=label, belt_fed=True
+    )
+
+
 # --------------------------------------------------------------------------
 # Quest table (signed plan PR #815 @ 3c2aa31; #818 produced+consumed science)
 # --------------------------------------------------------------------------
@@ -232,11 +242,18 @@ MILESTONES: tuple[Milestone, ...] = (
             produced_all=(_prod("automation-science-pack", total=10),),
             consumed_all=(_prod("automation-science-pack", total=10),))),
     Milestone(id="electric-mining", title="Electric mining", tier=1,
-        summary="Place at least 4 electric or big mining drills.",
+        summary="Place at least 4 powered electric or big mining drills "
+        "dropping onto a belt.",
         hint="Place 4+ powered electric mining drills on an ore patch outputting onto a shared transport belt toward your smelting area.",
         prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
-            placed_all=(_placed(ELECTRIC_DRILL_NAMES, 4, "electric drills"),))),
+            placed_all=(
+                _placed_to_belt(
+                    ELECTRIC_DRILL_NAMES,
+                    4,
+                    "powered electric drills dropping onto a belt",
+                ),
+            ))),
     Milestone(id="belt-mall", title="Belt mini-mall", tier=1,
         summary="Build a box-fed belt island (input chest -> gear assembler + "
         "belt assembler -> output chest) and produce 50+ transport belts "
@@ -322,11 +339,18 @@ MILESTONES: tuple[Milestone, ...] = (
             consumed_all=(_prod("logistic-science-pack", 0.35),))),
     # --- Tier 3: mid-game scale-up ---
     Milestone(id="scale-mining", title="Scale mining", tier=3,
-        summary="Place at least 10 electric or big mining drills.",
+        summary="Place at least 10 powered electric or big mining drills "
+        "dropping onto a belt.",
         hint="Expand powered electric mining drills across iron, copper, and coal patches, all feeding belts to your smelting arrays.",
         prerequisites=("green-science-scaled",), skills=(),
         check=MilestoneCheck(
-            placed_all=(_placed(ELECTRIC_DRILL_NAMES, 10, "electric drills"),))),
+            placed_all=(
+                _placed_to_belt(
+                    ELECTRIC_DRILL_NAMES,
+                    10,
+                    "powered electric drills dropping onto a belt",
+                ),
+            ))),
     Milestone(id="scale-iron", title="Scale iron", tier=3,
         summary="Produce iron plate 2.5/s (#873: rate-only).",
         hint="Scale up your belt-fed iron smelting column (more stone or steel furnaces + sufficient iron ore drills) to sustain 2.5+ plates/s.",
@@ -847,13 +871,24 @@ def _evaluate_check(
         row = placed_armed.get(surface)
         if isinstance(row, dict):
             armed_counts = row
+    belt_fed_counts = {}
+    placed_to_belt = snapshot.get("placed_to_belt")
+    if isinstance(placed_to_belt, dict):
+        row = placed_to_belt.get(surface)
+        if isinstance(row, dict):
+            belt_fed_counts = row
 
     def _counts_for(req: PlacedReq) -> dict:
+        if req.belt_fed:
+            return belt_fed_counts
         if req.armed:
             return armed_counts
         if req.connected:
             return connected_counts
         return placed_counts
+
+    def _placed_prefix(req: PlacedReq) -> str:
+        return "placed_to_belt" if req.belt_fed else "placed"
 
     if check.agent_alive:
         alive = bool(snapshot.get("agent_alive"))
@@ -938,8 +973,9 @@ def _evaluate_check(
         passed, ratio, count = _placed_ratio(_counts_for(req), req)
         ratios.append(ratio)
         if not passed:
+            prefix = _placed_prefix(req)
             missing.append(
-                f"placed:{_placed_label(req)} {count}/{req.min_count}"
+                f"{prefix}:{_placed_label(req)} {count}/{req.min_count}"
             )
     if check.placed_any:
         best_ratio = 0.0
@@ -954,8 +990,10 @@ def _evaluate_check(
                 alt_ratios.append(ratio)
                 if not passed:
                     alt_passed = False
+                    prefix = _placed_prefix(req)
                     alt_missing.append(
-                        f"placed:{_placed_label(req)} {count}/{req.min_count}"
+                        f"{prefix}:{_placed_label(req)} "
+                        f"{count}/{req.min_count}"
                     )
             alt_ratio = (
                 sum(alt_ratios) / len(alt_ratios) if alt_ratios else 0.0
@@ -1014,6 +1052,7 @@ def snapshot_request_args() -> dict:
     fluids: set[str] = set()
     connected: set[str] = set()
     armed: set[str] = set()
+    belt_fed: set[str] = set()
     surfaces: set[str] = set()
     for ms in MILESTONES:
         surfaces.add(ms.surface)
@@ -1032,7 +1071,9 @@ def snapshot_request_args() -> dict:
         for alt in ms.check.placed_any:
             placed_reqs.extend(alt)
         for req in placed_reqs:
-            if req.armed:
+            if req.belt_fed:
+                belt_fed.update(req.entities)
+            elif req.armed:
                 armed.update(req.entities)
             elif req.connected:
                 connected.update(req.entities)
@@ -1044,5 +1085,6 @@ def snapshot_request_args() -> dict:
         "fluids": sorted(fluids),
         "connected_entities": sorted(connected),
         "armed_turrets": sorted(armed),
+        "belt_fed_entities": sorted(belt_fed),
         "surfaces": sorted(surfaces),
     }
