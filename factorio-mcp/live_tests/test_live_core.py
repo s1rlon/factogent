@@ -1269,3 +1269,118 @@ class TestCore(LiveTestCase):
             print("[live] #882 working primitives: fluid-guard + armed gun/flame + connected engine ok")
         finally:
             session.close()
+
+    def test_866_milestone_snapshot_belt_fed_drills(self) -> None:
+        """#866 live probe: bare drill=0, belt+dead pole=0, belt+live power=1."""
+        def snapshot() -> dict:
+            lua = (
+                "local raw=remote.call('factogent','milestone_snapshot',{"
+                "items={},entities={},fluids={},connected_entities={},"
+                "armed_turrets={},"
+                "belt_fed_entities={'electric-mining-drill','big-mining-drill'},"
+                "surfaces={'nauvis'}});"
+                "if type(raw)=='string' then rcon.print(raw) "
+                "else rcon.print(helpers.table_to_json(raw)) end"
+            )
+            return json.loads(_rcon_exec("/silent-command " + lua))
+
+        session = self._shared
+        try:
+            session.initialize()
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            state = json.loads(
+                session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]["content"][0]["text"]
+            )
+            pos = (state.get("agent") or {}).get("position") or {"x": 0, "y": 0}
+            px, py = float(pos.get("x") or 0), float(pos.get("y") or 0)
+            _clear_near_spawn_pad(8.0)
+
+            base = snapshot()
+            self.assertTrue(base.get("ok"), base)
+            belt0 = (base.get("placed_to_belt") or {}).get("nauvis") or {}
+            self.assertEqual(
+                belt0.get("big-mining-drill", 0), 0,
+                "big-mining-drill must read 0 via prototypes.entity guard",
+            )
+            base_n = belt0.get("electric-mining-drill", 0)
+
+            # Seed an iron-ore tile + place bare electric-mining-drill.
+            drill_pos = None
+            drop_pos = None
+            for ox, oy in ((4.5, 0.5), (-4.5, 0.5), (0.5, 4.5), (0.5, -4.5)):
+                tx, ty = px + ox, py + oy
+                out = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"s.create_entity{{name='iron-ore',amount=1000,"
+                    f"position={{x={tx},y={ty}}}}};"
+                    f"local d=s.create_entity{{name='electric-mining-drill',"
+                    f"force=f,position={{x={tx},y={ty}}}}};"
+                    "if d and d.valid then "
+                    "local dp=d.drop_position;"
+                    "rcon.print(string.format('ok %.2f %.2f',dp.x,dp.y)) "
+                    "else rcon.print('fail') end"
+                )
+                parts = out.strip().split()
+                if len(parts) == 3 and parts[0] == "ok":
+                    drill_pos = (tx, ty)
+                    drop_pos = (float(parts[1]), float(parts[2]))
+                    break
+            if drill_pos is None or drop_pos is None:
+                self.skipTest("could not place test drill near spawn")
+
+            pole_pos = (drill_pos[0] + 2.5, drill_pos[1])
+            eei_pos = (drill_pos[0] + 4.5, drill_pos[1])
+            try:
+                # 1. Bare drill -> 0.
+                s1 = snapshot()
+                self.assertEqual(
+                    (s1.get("placed_to_belt") or {}).get("nauvis", {}).get(
+                        "electric-mining-drill", 0),
+                    base_n,
+                    "bare drill must not count",
+                )
+                # 2. Belt at drop_position + disconnected pole -> still 0.
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"s.create_entity{{name='transport-belt',force=f,"
+                    f"position={{x={drop_pos[0]},y={drop_pos[1]}}}}};"
+                    f"s.create_entity{{name='small-electric-pole',force=f,"
+                    f"position={{x={pole_pos[0]},y={pole_pos[1]}}}}}"
+                )
+                time.sleep(_poll(0.3))
+                s2 = snapshot()
+                self.assertEqual(
+                    (s2.get("placed_to_belt") or {}).get("nauvis", {}).get(
+                        "electric-mining-drill", 0),
+                    base_n,
+                    "drill with belt + dead pole must not count",
+                )
+                # 3. Power the pole with electric-energy-interface -> +1.
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"s.create_entity{{name='electric-energy-interface',force=f,"
+                    f"position={{x={eei_pos[0]},y={eei_pos[1]}}}}}"
+                )
+                time.sleep(_poll(0.5))
+                s3 = snapshot()
+                self.assertEqual(
+                    (s3.get("placed_to_belt") or {}).get("nauvis", {}).get(
+                        "electric-mining-drill", 0),
+                    base_n + 1,
+                    s3,
+                )
+            finally:
+                _destroy_nearby("electric-energy-interface", eei_pos[0], eei_pos[1])
+                _destroy_nearby("small-electric-pole", pole_pos[0], pole_pos[1])
+                _destroy_nearby("transport-belt", drop_pos[0], drop_pos[1])
+                _destroy_nearby("electric-mining-drill", drill_pos[0], drill_pos[1])
+                _destroy_nearby("iron-ore", drill_pos[0], drill_pos[1])
+            print("[live] #866 placed_to_belt: bare=0, dead-pole=0, live-powered+belt=+1 ok")
+        finally:
+            session.close()

@@ -44,6 +44,13 @@ local ALLOWED_KEYS = {
   fluids = true,
   connected_entities = true,
   armed_turrets = true,
+  belt_fed_entities = true,
+}
+
+local BELT_ENTITY_TYPES = {
+  "transport-belt",
+  "underground-belt",
+  "splitter",
 }
 
 local function reject_unknown(args)
@@ -264,6 +271,43 @@ local function count_armed(surface, force, entity_name)
   return n
 end
 
+-- #866 placed_to_belt: count powered player-force entities (e.g. electric /
+-- big mining drills) whose drop_position lands on a concrete player-force
+-- belt. Never uses drop_target (#732: idle drills can leave it nil).
+local function count_belt_fed(surface, force, entity_name)
+  local n = 0
+  for _, ent in pairs(surface.find_entities_filtered({
+    force = force,
+    name = entity_name,
+  })) do
+    local ok_conn, connected = pcall(function()
+      return ent.is_connected_to_electric_network()
+    end)
+    local ok_en, energy = pcall(function()
+      return ent.energy
+    end)
+    local powered = ok_conn and connected == true
+      and ok_en and type(energy) == "number" and energy > 0
+    if powered then
+      local ok_dp, dp = pcall(function()
+        return ent.drop_position
+      end)
+      if ok_dp and dp ~= nil
+        and type(dp.x) == "number" and type(dp.y) == "number" then
+        local belts = surface.count_entities_filtered({
+          force = force,
+          position = dp,
+          type = BELT_ENTITY_TYPES,
+        })
+        if (belts or 0) > 0 then
+          n = n + 1
+        end
+      end
+    end
+  end
+  return n
+end
+
 -- #873 peak_1m latching: quest-agnostic high-water marks over the live 1m
 -- flow rates. storage.milestone_peak_1m[surface][item] = {produced_per_sec,
 -- consumed_per_sec} (plus a summed "all" surface); storage.milestone_watch
@@ -360,8 +404,10 @@ function milestone_snapshot.get(args)
   local fluids = normalize_string_list(args.fluids)
   local connected_entities = normalize_string_list(args.connected_entities)
   local armed_turrets = normalize_string_list(args.armed_turrets)
+  local belt_fed_entities = normalize_string_list(args.belt_fed_entities)
   if items == nil or entities == nil or surfaces_arg == nil
-    or fluids == nil or connected_entities == nil or armed_turrets == nil then
+    or fluids == nil or connected_entities == nil or armed_turrets == nil
+    or belt_fed_entities == nil then
     return util.err_result("bad arguments")
   end
 
@@ -506,11 +552,13 @@ function milestone_snapshot.get(args)
   -- as placed; the counters themselves read under pcall (see helpers).
   local placed_connected = {}
   local placed_armed = {}
+  local placed_to_belt = {}
   for _, surface_name in ipairs(surfaces_arg) do
     local surface = game.surfaces[surface_name]
     if surface then
       local connected_counts = {}
       local armed_counts = {}
+      local belt_counts = {}
       for _, entity_name in ipairs(connected_entities) do
         if prototypes.entity[entity_name] then
           connected_counts[entity_name] =
@@ -526,8 +574,17 @@ function milestone_snapshot.get(args)
           armed_counts[entity_name] = 0
         end
       end
+      for _, entity_name in ipairs(belt_fed_entities) do
+        if prototypes.entity[entity_name] then
+          belt_counts[entity_name] =
+            count_belt_fed(surface, force, entity_name)
+        else
+          belt_counts[entity_name] = 0
+        end
+      end
       placed_connected[surface_name] = connected_counts
       placed_armed[surface_name] = armed_counts
+      placed_to_belt[surface_name] = belt_counts
     end
   end
 
@@ -551,6 +608,8 @@ function milestone_snapshot.get(args)
       .. tostring(#connected_entities)
       .. " armed="
       .. tostring(#armed_turrets)
+      .. " belt_fed="
+      .. tostring(#belt_fed_entities)
       .. " surfaces="
       .. tostring(#surface_names)
       .. " agent_alive="
@@ -566,6 +625,7 @@ function milestone_snapshot.get(args)
     fluid_production = fluid_production,
     placed_connected = placed_connected,
     placed_armed = placed_armed,
+    placed_to_belt = placed_to_belt,
     victory = victory,
   })
 end
