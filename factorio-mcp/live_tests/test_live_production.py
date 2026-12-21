@@ -3464,7 +3464,11 @@ class TestProduction(LiveTestCase):
                 "tools/call",
                 {
                     "name": "get_item",
-                    "arguments": {"filter": "placeable", "prefix": "stone-", "limit": 20},
+                    "arguments": {
+                        "filter": "placeable",
+                        "query": "stone-",
+                        "limit": 20,
+                    },
                 },
             )["result"]
             self.assertFalse(placeable_list.get("isError", False), placeable_list)
@@ -3479,7 +3483,10 @@ class TestProduction(LiveTestCase):
                 "tools/call",
                 {
                     "name": "get_item",
-                    "arguments": {"filter": "hand-craftable", "prefix": "iron-gear"},
+                    "arguments": {
+                        "filter": "hand-craftable",
+                        "query": "iron-gear",
+                    },
                 },
             )["result"]
             self.assertFalse(hand.get("isError", False), hand)
@@ -3697,6 +3704,121 @@ class TestProduction(LiveTestCase):
             self.assertEqual(bad_fuel_filter["content"][0]["text"], "bad arguments")
 
             print("[live] get_item catalog ok")
+        finally:
+            session.close()
+
+    def test_get_item_search_filter_rework(self) -> None:
+        """#731 live gates: query substring, AND filter, mineable/module, batch
+        name + missing, entity_type/group/ingredient, compact vs detail=true,
+        prefix removal.
+        """
+        session = self._shared
+
+        def call(arguments):
+            return session.request(
+                "tools/call", {"name": "get_item", "arguments": arguments}
+            )["result"]
+
+        def call_ok(arguments):
+            res = call(arguments)
+            self.assertFalse(res.get("isError", False), res)
+            return json.loads(res["content"][0]["text"])
+
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            # query: case-insensitive plain substring; compact rows default.
+            drill = call_ok({"query": "drill"})
+            self.assertFalse(drill["detail"])
+            drill_names = {row["name"] for row in drill["items"]}
+            self.assertIn("burner-mining-drill", drill_names)
+            self.assertIn("electric-mining-drill", drill_names)
+            for row in drill["items"]:
+                self.assertNotIn("orientation", row)
+                self.assertNotIn("recipes", row)
+                self.assertIn("recipe_count", row)
+            upper = call_ok({"query": "DRILL"})
+            self.assertEqual(
+                {row["name"] for row in upper["items"]}, drill_names
+            )
+
+            # AND filter: unlocked AND placeable only (no locked placeables,
+            # no non-placeable unlocked intermediates).
+            both = call_ok({"filter": ["unlocked", "placeable"]})
+            self.assertGreaterEqual(len(both["items"]), 1, both)
+            for row in both["items"]:
+                self.assertTrue(row.get("unlocked"), row)
+                self.assertIsNotNone(row.get("place_result"), row)
+
+            # mineable + module tokens.
+            mineable = call_ok({"filter": "mineable"})
+            mine_names = {row["name"] for row in mineable["items"]}
+            for ore in (
+                "iron-ore",
+                "copper-ore",
+                "coal",
+                "stone",
+                "uranium-ore",
+            ):
+                self.assertIn(ore, mine_names)
+            module = call_ok({"filter": "module"})
+            self.assertGreaterEqual(len(module["items"]), 1, module)
+            for row in module["items"]:
+                self.assertEqual(row.get("type"), "module", row)
+
+            # Batch name: requested order + missing; full rows by default.
+            batch = call_ok(
+                {"name": ["iron-ore", "stone-furnace", "nonexistent-xyz"]}
+            )
+            self.assertTrue(batch["detail"])
+            self.assertEqual(batch["missing"], ["nonexistent-xyz"])
+            self.assertEqual(
+                [row["name"] for row in batch["items"]],
+                ["iron-ore", "stone-furnace"],
+            )
+            for row in batch["items"]:
+                self.assertIn("recipes", row)
+            # Single-string unknown keeps the old error contract.
+            unknown = call({"name": "nonexistent-xyz"})
+            self.assertTrue(unknown.get("isError", False), unknown)
+            self.assertEqual(unknown["content"][0]["text"], "unknown item")
+
+            # entity_type / group / ingredient selectors (AND with filter).
+            drills = call_ok({"entity_type": "mining-drill"})
+            self.assertIn(
+                "burner-mining-drill", {r["name"] for r in drills["items"]}
+            )
+            for row in drills["items"]:
+                self.assertEqual(
+                    row.get("place_result_type"), "mining-drill", row
+                )
+            logistics = call_ok({"group": "logistics", "filter": "unlocked"})
+            self.assertGreaterEqual(len(logistics["items"]), 1, logistics)
+            for row in logistics["items"]:
+                self.assertEqual(row.get("group"), "logistics", row)
+                self.assertTrue(row.get("unlocked"), row)
+            gears = call_ok({"ingredient": "iron-plate", "filter": "unlocked"})
+            self.assertIn(
+                "iron-gear-wheel", {r["name"] for r in gears["items"]}
+            )
+            for row in gears["items"]:
+                self.assertTrue(row.get("unlocked"), row)
+
+            # detail=true browse returns full rows (recipes + boxes).
+            full = call_ok({"query": "stone-furnace", "detail": True})
+            self.assertTrue(full["detail"])
+            full_row = full["items"][0]
+            self.assertIn("recipes", full_row)
+            self.assertIn("collision_box", full_row)
+            self.assertNotIn("missing", full)
+
+            # prefix is gone (consultant decision on #731).
+            bad = call({"prefix": "iron"})
+            self.assertTrue(bad.get("isError", False), bad)
+            self.assertEqual(bad["content"][0]["text"], "bad arguments")
+
+            print("[live] get_item search/filter rework ok")
         finally:
             session.close()
 

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.99"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.100"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -94,14 +94,18 @@ SERVER_INSTRUCTIONS = (
     "available_packs filter the list); "
     "queue "
     "with set_research; poll get_state.forces[] or get_research for progress. "
-    "Browse items with get_item (filters unlocked/locked/placeable/hand-craftable/fuel, "
-    "prefix, or exact name); each row has unlock_path + craft recipes (incl. energy = "
-    "craft seconds at speed 1) + place_cost; "
+    "Browse items with get_item (case-insensitive substring query, AND filters "
+    "unlocked/locked/placeable/hand-craftable/fuel/mineable/module, "
+    "entity_type, "
+    "group, ingredient, or batch exact name); exact name returns full rows "
+    "(detail=true default), browse returns compact rows with recipe_count "
+    "(detail=true for full recipes/boxes); "
     "fuels may include sparse fuel (value_j / value_mj / categories / burnt_result); "
     "machine placeables may include sparse machine_stats (crafting_speed, mining_speed, "
     "belt_items_per_sec, max_energy_usage_w / max_energy_production_w, module_slots, ...) "
     "and type=module rows sparse module {category, effects}; "
-    "placeables may include collision_box/selection_box plus orientation "
+    "full detail=true rows may include collision_box/selection_box plus "
+    "orientation "
     "(fluid_ports_by_direction, inserter pickup/drop, belt items_move, electric_pole "
     "supply_area_distance/maximum_wire_distance) so clearance, place.direction, and pole "
     "spacing can be chosen before stamp; tile/equipment items may include sparse "
@@ -246,6 +250,8 @@ _ITEM_FILTER_ENUM = (
     "placeable",
     "hand-craftable",
     "fuel",
+    "mineable",
+    "module",
 )
 
 _ENTITY_INV_WRITE_BASE: dict[str, Any] = {
@@ -868,47 +874,79 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_item",
         "description": (
-            "Browse item prototypes with unlock path + craft/build cost. "
-            "Exact name returns one row (unknown item if missing). List mode "
-            "requires filter, type, and/or prefix (no full-catalog dump); page with "
-            "offset/limit (default 50, max 100). Filters: unlocked, locked, "
-            "placeable, hand-craftable, fuel (OR); type filters LuaItemPrototype.type "
-            "(string or short array, OR within key). Rows include type (item "
-            "prototype type), recipes (cap 8; each with energy = craft seconds at "
-            "speed 1), "
-            "place_result/place_result_type/place_cost, tile_width/tile_height when placeable, "
+            "Browse item prototypes with unlock path + craft/build cost "
+            "(#731). "
+            "Requires at least one selector: name, query, filter, type, "
+            "entity_type, group, or ingredient (no full-catalog dump). "
+            "query: case-insensitive plain substring of the item name. "
+            "filter: AND (intersection) across tokens unlocked, locked, "
+            "placeable, hand-craftable, fuel, mineable (resource prototypes), "
+            "module; type filters LuaItemPrototype.type (string or short "
+            "array, OR within key, AND across keys); entity_type matches "
+            "place_result.type (e.g. mining-drill, assembling-machine, "
+            "furnace, transport-belt); group matches the item group name "
+            "(logistics, production, intermediate-products, combat, space); "
+            "ingredient is a reverse recipe lookup (items whose producing "
+            "recipes consume that item/fluid ingredient). name: exact id — "
+            "string or short array (max 10, unique); batch rows come in "
+            "requested order with missing [...] for names that matched "
+            "nothing (unknown item only when ALL names are missing; single "
+            "string miss = unknown item). detail: exact-name lookups return "
+            "full rows by default; browse returns compact rows (name/type/"
+            "group/stack_size, unlock flags, place_result + type, "
+            "tile_width/tile_height, "
+            "recipe_count, sparse fuel (value_j / value_mj), machine_stats "
+            "(crafting_speed, mining_speed, belt_items_per_sec, module_slots, "
+            "…), module, mining — no recipes/boxes/orientation/place_cost); "
+            "pass detail=true for full rows: recipes (cap 8; each with "
+            "energy = craft seconds at speed 1 + unlock_path), place_cost, "
             "optional collision_box/selection_box (left_top/right_bottom), "
-            "optional orientation (fluid_ports_by_direction, inserter pickup/drop, "
-            "belt items_move=place_direction, electric_pole supply_area_distance/"
-            "supply_area_span/maximum_wire_distance), optional machine_stats on "
-            "machine placeables (crafting_speed, crafting_categories, mining_speed, "
-            "mining_drill_radius, resource_categories, belt_speed, belt_items_per_sec, "
-            "max_underground_distance, pumping_speed_per_sec, max_energy_usage_w, "
-            "max_energy_production_w, module_slots — watts = engine energy/tick * 60, "
-            "belt items/s = belt_speed * 480), optional mining (entity, "
-            "category, mining_time seconds at speed 1, required_fluid / "
-            "fluid_amount when the resource needs mining fluid) on mined "
-            "resource items — drill throughput = machine_stats.mining_speed "
-            "/ mining.mining_time, "
-            "optional module {category, effects} on "
-            "type=module rows, optional move_speed for "
-            "place_as_tile (walking_speed_modifier) or movement-bonus equipment "
-            "(movement_bonus), optional sparse fuel (value_j Joules, value_mj, "
-            "categories, burnt_result) when fuel_value > 0, unlock_path. "
-            "Compose get_research for tech prereqs; not live craftable counts."
+            "optional orientation (fluid_ports_by_direction, inserter "
+            "pickup/drop, belt items_move=place_direction, electric_pole "
+            "supply_area_distance/supply_area_span/maximum_wire_distance), "
+            "optional move_speed (walking_speed_modifier for place_as_tile / "
+            "movement_bonus for movement-bonus equipment), optional sparse "
+            "fuel (value_j Joules, value_mj, categories, burnt_result) when "
+            "fuel_value > 0. Page browse with offset/limit (default 50, "
+            "max 100), sorted by name. Compose get_research for tech "
+            "prereqs; not live craftable counts."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "name": {
+                    "description": (
+                        "Exact item prototype id — single string, or a short "
+                        "array (max 10, unique) for batch lookup; batch rows "
+                        "stay in requested order and missing [...] lists the "
+                        "names that matched nothing."
+                    ),
+                    "oneOf": [
+                        {"type": "string", "minLength": 1},
+                        {
+                            "type": "array",
+                            "items": {"type": "string", "minLength": 1},
+                            "minItems": 1,
+                            "maxItems": 10,
+                            "uniqueItems": True,
+                        },
+                    ],
+                },
+                "query": {
                     "type": "string",
-                    "description": "Exact item prototype id (single-item mode).",
+                    "minLength": 1,
+                    "description": (
+                        "Case-insensitive plain substring of the item name "
+                        "(e.g. 'drill' finds burner-mining-drill and "
+                        "electric-mining-drill)."
+                    ),
                 },
                 "filter": {
                     "description": (
-                        "Item filter: unlocked, locked, placeable, "
-                        "hand-craftable, or fuel (string or short array; OR "
-                        "within filter)."
+                        "Item filter — AND (intersection) across tokens: "
+                        "unlocked, locked, placeable, hand-craftable, fuel, "
+                        "mineable (raw resource prototypes), module (string "
+                        "or short array)."
                     ),
                     "oneOf": [
                         {
@@ -922,7 +960,7 @@ TOOLS: list[dict[str, Any]] = [
                                 "enum": list(_ITEM_FILTER_ENUM),
                             },
                             "minItems": 1,
-                            "maxItems": 5,
+                            "maxItems": 7,
                             "uniqueItems": True,
                         },
                     ],
@@ -935,10 +973,40 @@ TOOLS: list[dict[str, Any]] = [
                         "array, OR within key)."
                     ),
                 },
-                "prefix": {
+                "entity_type": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": (
+                        "place_result.type filter (e.g. 'mining-drill', "
+                        "'assembling-machine', 'furnace', 'transport-belt'; "
+                        "string or short array, OR within key). Items without "
+                        "a place_result never match."
+                    ),
+                },
+                "group": {
+                    **_STRING_OR_STRING_ARRAY,
+                    "description": (
+                        "Item group name filter (e.g. 'logistics', "
+                        "'production', 'intermediate-products', 'combat'; "
+                        "string or short array, OR within key)."
+                    ),
+                },
+                "ingredient": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Item name must start with this (case-sensitive).",
+                    "description": (
+                        "Reverse recipe lookup: items with at least one "
+                        "producing recipe whose ingredients contain this "
+                        "name (item or fluid ingredient)."
+                    ),
+                },
+                "detail": {
+                    "type": "boolean",
+                    "description": (
+                        "Full rows vs compact browse rows. Default true with "
+                        "name (exact lookup), false in browse mode; "
+                        "detail=true in browse returns recipes/boxes/"
+                        "orientation/place_cost."
+                    ),
                 },
                 "offset": {
                     "type": "integer",
