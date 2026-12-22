@@ -172,16 +172,17 @@ def mine_cycle(session: Session, *, sleep_fn=time.sleep) -> dict[str, Any]:
     if mine.get("isError"):
         return {"ok": False, "status": "mine_refused", "reason": tool_text(mine), "ore": ore_name, "tick": tick}
 
+    after = before
     for _ in range(MINE_POLL_MAX):
         sleep_fn(POLL_INTERVAL_S)
         final = _get_state(session)
         tick = final.get("tick", tick)
         agent = final.get("agent") or {}
-        if mine_smoke.held_count(session, ore_name) > before:
+        after = mine_smoke.held_count(session, ore_name)
+        if after > before:
             break
         if agent and not agent.get("mining") and not agent.get("moving"):
             break
-    after = mine_smoke.held_count(session, ore_name)
     gained = after > before
     return {
         "ok": gained,

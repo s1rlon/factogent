@@ -110,7 +110,6 @@ class TestDemoJoinWatchOffline(unittest.TestCase):
         script.append(_ok_json({"ok": True, "status": "moving"}))
         script.append(_ok_json(_agent(10.0, 2.0)))
         script.append(_inv_ok(1))
-        script.append(_inv_ok(1))
         session = FakeSession(script)
         with mock.patch.object(demo.time, "sleep", return_value=None):
             code, summary = demo.run_loop(session, loops=1, sleep_fn=lambda _s: None)

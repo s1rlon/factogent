@@ -31,12 +31,13 @@
    `isinstance(..., list)`-parse-of-`get_state.agent.inventory` silent-0 trap
    is gone. `skill-library/` N/A (grep-verified: zero field refs across the
    33-skill set; skills already direct held-item reads to `get_inventory`).
-4. **Pins:** mod `0.3.94 → 0.3.95`, MCP `0.3.99 → 0.3.100` — sequential from
-   `main` at implement time (shared sites only, no literals). #900
-   (`get_item` rework, same five files) was unmerged at implement time; if it
-   merges first, its bumps `0.3.95/0.3.100` are the new baseline and this
-   slice re-sequences from there (plan queue note: whichever merges second
-   rebases).
+4. **Pins:** mod `0.3.95 → 0.3.96`, MCP `0.3.100 → 0.3.101` — re-sequenced
+   after #900 (`get_item` rework, same shared files) merged first at
+   `a190dfc` shipping `0.3.95`/`0.3.100` (tag `factogent-api-v0.3.95`):
+   this slice's original `0.3.94 → 0.3.95` / `0.3.99 → 0.3.100` bump
+   collapsed to a no-op in the 3-way merge, so review round 1 (2026-12-22)
+   rebased onto that tip and re-sequenced from there. Shared sites only,
+   no literals.
 
 ## Why
 
