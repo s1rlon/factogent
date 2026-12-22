@@ -1,10 +1,11 @@
 -- Sparse prototype throughput / power / module stats for get_item rows (#728),
--- resource mining metadata for mined-resource rows / patch readouts (#802),
--- and live effective character stats for get_state.agent (#805). Pure,
--- read-only builders over Factorio 2.1 entity/item prototypes / character +
--- force objects; every LuaObject read is pcall-guarded (userdata __index
--- raises on absent fields). Never spawns the agent character; no world state
--- (prototype data is global, not FoW/charted).
+-- resource mining metadata for mined-resource rows / patch readouts (#802)
+-- and fluid rows (#807), and live effective character stats for
+-- get_state.agent (#805). Pure, read-only builders over Factorio 2.1
+-- entity/item prototypes / character + force objects; every LuaObject read
+-- is pcall-guarded (userdata __index raises on absent fields). Never spawns
+-- the agent character; no world state (prototype data is global, not
+-- FoW/charted).
 --
 -- Unit conversions (live-gated with concrete expected values in
 -- factorio-mcp/test_live.py):
@@ -286,13 +287,14 @@ function prototype_stats.resource_mining_for_entity(eproto)
   return out
 end
 
--- Lazy item_name -> resource entity name fallback index for
--- resource_mining_for_item (#802 plan): built once per Lua VM load by
--- scanning prototypes.entity for resource prototypes whose
--- mineable_properties.products carry {type = "item", name = …} (the exact
--- scan item.lua:158 already uses for recipes). Prototypes are immutable
--- during a running save, so the module-local cache is safe; sorted entity
--- names keep "first match" deterministic (pairs order is not).
+-- Lazy item/fluid name -> resource entity name fallback index for
+-- resource_mining_for_item / resource_mining_for_fluid (#802 plan, #807
+-- extension): built once per Lua VM load by scanning prototypes.entity for
+-- resource prototypes whose mineable_properties.products carry
+-- {type = "item" or "fluid", name = …} (the same product scan item.lua
+-- uses for recipes). Prototypes are immutable during a running save, so
+-- the module-local cache is safe; sorted entity names keep "first match"
+-- deterministic (pairs order is not).
 local resource_product_index = nil
 
 local function build_resource_product_index()
@@ -315,7 +317,7 @@ local function build_resource_product_index()
         for _, prod in pairs(mineable.products) do
           if
             type(prod) == "table"
-            and prod.type == "item"
+            and (prod.type == "item" or prod.type == "fluid")
             and type(prod.name) == "string"
             and index[prod.name] == nil
           then
@@ -354,6 +356,15 @@ function prototype_stats.resource_mining_for_item(item_name)
     return nil
   end
   return prototype_stats.resource_mining_for_entity(prototypes.entity[ename])
+end
+
+--- Sparse resource mining metadata for a fluid name (#807). Same name-based
+--- lookup as resource_mining_for_item: O(1) fast path when a same-name
+--- resource entity exists (crude-oil), else the cached product index for
+--- fluids whose resource entity has a different name. nil for non-mined
+--- fluids (petroleum-gas, steam, …).
+function prototype_stats.resource_mining_for_fluid(fluid_name)
+  return prototype_stats.resource_mining_for_item(fluid_name)
 end
 
 --- Compact live effective character stats for the mod-owned agent character

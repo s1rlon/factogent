@@ -1,7 +1,9 @@
 -- Read-only item browser: unlock path + craft/build cost (#258); search &
 -- filtering rework (#731): case-insensitive plain-substring `query`, AND
 -- `filter` (+ mineable/module), batch `name`, entity_type/group/ingredient
--- selectors, compact browse rows vs full exact-lookup rows.
+-- selectors, compact browse rows vs full exact-lookup rows. Fluid support
+-- (#807): prototypes.fluid rows index alongside items (dual product index,
+-- `filter`/`type` "fluid", ingredient reverse lookup both directions).
 -- Never spawns the agent character. Filter booleans use the full producing-recipe
 -- set; the per-item recipes[] array is a payload cap only (#264).
 
@@ -20,6 +22,7 @@ local FILTER_NAMES = {
   fuel = true,
   mineable = true,
   module = true,
+  fluid = true,
 }
 
 local RECIPES_CAP = 8
@@ -193,24 +196,35 @@ local function named_amounts(entries)
   return out
 end
 
-local function recipe_produces_item(proto, item_name)
+-- #807: dual-namespace product match — kind is "item" or "fluid".
+local function recipe_produces(proto, kind, name)
   if not proto.products then
     return false
   end
   for _, prod in pairs(proto.products) do
-    if prod.type == "item" and prod.name == item_name then
+    if prod.type == kind and prod.name == name then
       return true
     end
   end
   return false
 end
 
+-- #807: dual-namespace producing-recipe index — item and fluid product
+-- names live in separate tables so the namespaces can never collide even
+-- if a mod defines both.
 local function build_product_index()
-  local index = {}
+  local item_index = {}
+  local fluid_index = {}
   for rname, proto in pairs(prototypes.recipe) do
     if proto and proto.products then
       for _, prod in pairs(proto.products) do
-        if prod.type == "item" and type(prod.name) == "string" then
+        local index = nil
+        if prod.type == "item" then
+          index = item_index
+        elseif prod.type == "fluid" then
+          index = fluid_index
+        end
+        if index and type(prod.name) == "string" then
           local list = index[prod.name]
           if not list then
             list = {}
@@ -221,7 +235,7 @@ local function build_product_index()
       end
     end
   end
-  return index
+  return item_index, fluid_index
 end
 
 local function build_unlock_index()
@@ -356,12 +370,13 @@ local function is_mineable(iname)
   return eproto ~= nil and eproto.type == "resource"
 end
 
--- #731: Factorio 2.x LuaItemPrototype.group is userdata and the __index
--- raises for absent fields instead of returning nil — read under pcall
--- (#721 pattern; attribute reads only, no colon calls).
-local function item_group_name(iproto)
+-- #731/#807: Factorio 2.x LuaObject .group is a LuaItemGroup userdata (on
+-- LuaPrototypeBase — items AND fluids) and the __index raises for absent
+-- fields instead of returning nil — read under pcall (#721 pattern;
+-- attribute reads only, no colon calls).
+local function prototype_group_name(proto)
   local ok, gname = pcall(function()
-    local group = iproto.group
+    local group = proto.group
     if not group then
       return nil
     end
@@ -373,9 +388,11 @@ local function item_group_name(iproto)
   return nil
 end
 
--- #731: reverse recipe lookup — items produced by at least one recipe whose
--- ingredients contain the target name (item AND fluid ingredient entries
--- both carry .name; IngredientPrototype union per official 2.1 docs).
+-- #731/#807: reverse recipe lookup — items AND fluids produced by at least
+-- one recipe whose ingredients contain the target name (item AND fluid
+-- ingredient entries both carry .name; IngredientPrototype union per
+-- official 2.1 docs). Fluid products join the match set (#807) so
+-- ingredient="crude-oil" returns petroleum-gas / light-oil / heavy-oil.
 local function build_ingredient_index(target)
   local matched = {}
   for _, proto in pairs(prototypes.recipe) do
@@ -389,7 +406,10 @@ local function build_ingredient_index(target)
       end
       if has_target and proto.products then
         for _, prod in pairs(proto.products) do
-          if prod.type == "item" and type(prod.name) == "string" then
+          if
+            (prod.type == "item" or prod.type == "fluid")
+            and type(prod.name) == "string"
+          then
             matched[prod.name] = true
           end
         end
@@ -400,7 +420,9 @@ local function build_ingredient_index(target)
 end
 
 -- #731: filter array is AND (intersection) across all requested tokens.
-local function matches_filters(iname, iproto, row, filters)
+-- #807: module + fluid checks read row.type (fluid rows carry the literal
+-- "fluid"; their prototype .type is never read here).
+local function matches_filters(iname, row, filters)
   if filters == nil then
     return true
   end
@@ -422,7 +444,10 @@ local function matches_filters(iname, iproto, row, filters)
   if filters.mineable and not is_mineable(iname) then
     return false
   end
-  if filters.module and iproto.type ~= "module" then
+  if filters.module and row.type ~= "module" then
+    return false
+  end
+  if filters.fluid and row.type ~= "fluid" then
     return false
   end
   return true
@@ -490,7 +515,7 @@ local function build_item_row(
   for i = 1, #recipe_names do
     local rname = recipe_names[i]
     local proto = prototypes.recipe[rname]
-    if proto and recipe_produces_item(proto, iname) then
+    if proto and recipe_produces(proto, "item", iname) then
       producing[#producing + 1] = rname
     end
   end
@@ -553,7 +578,7 @@ local function build_item_row(
     row.recipes = recipe_payload_rows(producing, iname, force, unlock_index)
   end
   -- Item group (#731; both row shapes — additive, omitted when absent).
-  local group_name = item_group_name(iproto)
+  local group_name = prototype_group_name(iproto)
   if group_name ~= nil then
     row.group = group_name
   end
@@ -597,6 +622,94 @@ local function build_item_row(
   end
   -- Sparse resource mining metadata (#802); only mined resource items.
   local mining = prototype_stats.resource_mining_for_item(iname)
+  if mining ~= nil then
+    row.mining = mining
+  end
+  return row
+end
+
+-- #807: pcall-guarded numeric read for fluid prototypes (Factorio 2.1
+-- LuaObject __index raises for absent fields; #721/#891 dot-call discipline
+-- — attribute reads only, never colon calls).
+local function fluid_number(fproto, field)
+  local ok, value = pcall(function()
+    return fproto[field]
+  end)
+  if ok and type(value) == "number" then
+    return value
+  end
+  return nil
+end
+
+-- #807: fluid row builder — sparse additive fields; never stack_size /
+-- place_result / tile_width / collision_box / orientation / machine_stats /
+-- module. hand_craftable is always false (fluids are never hand-crafted).
+local function build_fluid_row(
+  fname,
+  fproto,
+  force,
+  fluid_products,
+  unlock_index,
+  compact
+)
+  local recipe_names = fluid_products[fname] or {}
+  -- Defensive: only keep recipes that still produce this fluid.
+  local producing = {}
+  for i = 1, #recipe_names do
+    local rname = recipe_names[i]
+    local proto = prototypes.recipe[rname]
+    if proto and recipe_produces(proto, "fluid", fname) then
+      producing[#producing + 1] = rname
+    end
+  end
+
+  -- nil char_cats => is_hand_craftable_recipe never fires; hand_craftable
+  -- stays false for fluid rows (#807).
+  local flags = item_flags(producing, force, nil)
+
+  local row = {
+    name = fname,
+    type = "fluid",
+    unlocked = flags.unlocked,
+    locked = flags.locked,
+    hand_craftable = false,
+  }
+  if compact then
+    -- #807 compact browse row: recipe_count only, no recipes[].
+    row.recipe_count = #producing
+  else
+    row.recipes = recipe_payload_rows(producing, fname, force, unlock_index)
+  end
+  -- Fluid group (LuaItemGroup via LuaPrototypeBase; omitted when absent).
+  local group_name = prototype_group_name(fproto)
+  if group_name ~= nil then
+    row.group = group_name
+  end
+  -- Temperatures (°C). default_temperature is mandatory on real fluid
+  -- prototypes (guard anyway); max_temperature defaults to it engine-side
+  -- — omit when equal (no extra information).
+  local default_temp = fluid_number(fproto, "default_temperature")
+  if default_temp ~= nil then
+    row.default_temperature = default_temp
+  end
+  local max_temp = fluid_number(fproto, "max_temperature")
+  if max_temp ~= nil and (default_temp == nil or max_temp ~= default_temp) then
+    row.max_temperature = max_temp
+  end
+  -- Fuel energy (#670 shape, fluid variant): Joules -> value_j + value_mj.
+  -- Sparse — vanilla fluids carry no fuel_value > 0, so this is omitted in
+  -- practice (#807).
+  local fuel_value = fluid_number(fproto, "fuel_value")
+  if fuel_value ~= nil and fuel_value > 0 then
+    row.fuel = {
+      value_j = fuel_value,
+      value_mj = fuel_value / 1000000,
+    }
+  end
+  -- Sparse resource mining metadata (#802 helper; #807 indexes fluid
+  -- products too): crude-oil -> {category "basic-fluid", mining_time 1.0};
+  -- nil for non-mined fluids.
+  local mining = prototype_stats.resource_mining_for_fluid(fname)
   if mining ~= nil then
     row.mining = mining
   end
@@ -717,7 +830,7 @@ function item.get(args)
   local char_proto = prototypes.entity["character"]
   local char_cats = char_proto and char_proto.crafting_categories or nil
 
-  local product_index = build_product_index()
+  local product_index, fluid_product_index = build_product_index()
   local unlock_index = build_unlock_index()
   local ingredient_set = nil
   if ingredient ~= nil then
@@ -739,7 +852,31 @@ function item.get(args)
       return false
     end
     if group_set ~= nil then
-      local gname = item_group_name(iproto)
+      local gname = prototype_group_name(iproto)
+      if gname == nil or not group_set[gname] then
+        return false
+      end
+    end
+    return true
+  end
+
+  -- #807: fluid counterpart of cheap_passes (row type is the literal
+  -- "fluid"; same query / type / ingredient / group selectors).
+  local function fluid_cheap_passes(fname, fproto)
+    if
+      query_lower ~= nil
+      and string.find(string.lower(fname), query_lower, 1, true) == nil
+    then
+      return false
+    end
+    if type_set ~= nil and not type_set["fluid"] then
+      return false
+    end
+    if ingredient_set ~= nil and not ingredient_set[fname] then
+      return false
+    end
+    if group_set ~= nil then
+      local gname = prototype_group_name(fproto)
       if gname == nil or not group_set[gname] then
         return false
       end
@@ -748,7 +885,7 @@ function item.get(args)
   end
 
   -- Row-dependent selectors (entity_type via place_result_type; AND filters).
-  local function row_passes(iname, iproto, row)
+  local function row_passes(iname, row)
     if
       entity_type_set ~= nil
       and (
@@ -758,17 +895,22 @@ function item.get(args)
     then
       return false
     end
-    return matches_filters(iname, iproto, row, filters)
+    return matches_filters(iname, row, filters)
   end
 
   if name_list then
     local items = {}
     local missing = {}
     for _, iname in ipairs(name_list) do
+      -- #807: item namespace first, fluid fallback; unknown in both.
       local iproto = prototypes.item[iname]
+      local fproto = nil
       if not iproto then
+        fproto = prototypes.fluid[iname]
+      end
+      if not iproto and not fproto then
         missing[#missing + 1] = iname
-      elseif cheap_passes(iname, iproto) then
+      elseif iproto and cheap_passes(iname, iproto) then
         local row = build_item_row(
           iname,
           iproto,
@@ -778,7 +920,19 @@ function item.get(args)
           char_cats,
           not detail
         )
-        if row_passes(iname, iproto, row) then
+        if row_passes(iname, row) then
+          items[#items + 1] = row
+        end
+      elseif fproto and fluid_cheap_passes(iname, fproto) then
+        local row = build_fluid_row(
+          iname,
+          fproto,
+          force,
+          fluid_product_index,
+          unlock_index,
+          not detail
+        )
+        if row_passes(iname, row) then
           items[#items + 1] = row
         end
       end
@@ -817,24 +971,64 @@ function item.get(args)
   end
 
   local matched_rows = {}
-  for iname, iproto in pairs(prototypes.item) do
-    if type(iname) == "string" and iproto and cheap_passes(iname, iproto) then
-      local row = build_item_row(
-        iname,
-        iproto,
-        force,
-        product_index,
-        unlock_index,
-        char_cats,
-        not detail
-      )
-      if row_passes(iname, iproto, row) then
-        matched_rows[#matched_rows + 1] = row
+  -- #807: filter="fluid" selects fluid rows only — skip the item loop
+  -- (type={"fluid"} is already cheap-rejected per item row).
+  local skip_items = filters ~= nil and filters.fluid == true
+  if not skip_items then
+    for iname, iproto in pairs(prototypes.item) do
+      if type(iname) == "string" and iproto and cheap_passes(iname, iproto) then
+        local row = build_item_row(
+          iname,
+          iproto,
+          force,
+          product_index,
+          unlock_index,
+          char_cats,
+          not detail
+        )
+        if row_passes(iname, row) then
+          matched_rows[#matched_rows + 1] = row
+        end
+      end
+    end
+  end
+  -- #807: fluid rows join the browse — skipped when a filter can never
+  -- match a fluid row (placeable / hand-craftable / module) or when an
+  -- entity_type selector is set (fluid rows have no place_result_type).
+  local fluid_excluded =
+    filters ~= nil
+    and (filters.placeable or filters["hand-craftable"] or filters.module)
+  if not fluid_excluded and entity_type_set == nil then
+    for fname, fproto in pairs(prototypes.fluid) do
+      if
+        type(fname) == "string" and fproto and fluid_cheap_passes(fname, fproto)
+      then
+        local row = build_fluid_row(
+          fname,
+          fproto,
+          force,
+          fluid_product_index,
+          unlock_index,
+          not detail
+        )
+        if row_passes(fname, row) then
+          matched_rows[#matched_rows + 1] = row
+        end
       end
     end
   end
   table.sort(matched_rows, function(a, b)
-    return a.name < b.name
+    if a.name ~= b.name then
+      return a.name < b.name
+    end
+    -- #807: deterministic tie-break if an item and fluid ever share a
+    -- name — item before fluid.
+    local a_fluid = a.type == "fluid"
+    local b_fluid = b.type == "fluid"
+    if a_fluid ~= b_fluid then
+      return not a_fluid
+    end
+    return false
   end)
 
   local page, matched, returned, has_more, next_offset = page_rows(matched_rows, offset, limit)

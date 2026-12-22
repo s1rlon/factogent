@@ -25,7 +25,7 @@ You already need oil extraction, refining, or solid-fuel from oil fractions (cal
 
 ## Workflow
 
-1. **Unlock check** — **`get_research`** / **`get_item`** for the chosen `entity` and `recipe`. Oil gathering / processing techs gate pumpjacks, refineries, and chem plants. Before **`place`**, read **`get_item` → `orientation.fluid_ports_by_direction[place.direction]`** (and relative `orientation.fluidboxes` when useful) so fluid faces match the planned pipe graph — compose **`fluid-pipe-networks`** for the pipes themselves. Never invent unlocks, footprints, port offsets, or fluid products.
+1. **Unlock check** — **`get_research`** / **`get_item`** for the chosen `entity` and `recipe`. Oil gathering / processing techs gate pumpjacks, refineries, and chem plants. Fluids are catalog-visible too (#807): **`get_item(name="petroleum-gas")`** / **`get_item(query="oil")`** / **`get_item(filter="fluid")`** return `type='fluid'` rows + producing recipes (`basic-oil-processing`, `advanced-oil-processing`) with `ingredients`/`products`/`energy`/`unlock_path`; `crude-oil` rows carry `mining` metadata. Before **`place`**, read **`get_item` → `orientation.fluid_ports_by_direction[place.direction]`** (and relative `orientation.fluidboxes` when useful) so fluid faces match the planned pipe graph — compose **`fluid-pipe-networks`** for the pipes themselves. Never invent unlocks, footprints, port offsets, or fluid products.
 2. **`get_inventory`** — ensure the `entity` item (and pipes / poles as needed). Craft/gather first; never invent.
 3. **Pumpjack (extraction)** — when `entity=pumpjack`:
    - Find a **`crude-oil`** (or chosen `resource_name`) patch with **`observe`** / **`find_nearest`**; page observe until `has_more` / `resource_has_more` are false.

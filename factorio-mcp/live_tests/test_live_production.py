@@ -3827,6 +3827,116 @@ class TestProduction(LiveTestCase):
         finally:
             session.close()
 
+    def test_get_item_fluid_catalog(self) -> None:
+        """#807 live gates: fluid rows in get_item (plan acceptance).
+
+        petroleum-gas / sulfuric-acid / crude-oil exact lookups, query="oil"
+        mixed item+fluid, filter="fluid" only-fluid rows, ingredient reverse
+        lookup through a fluid, batch name + missing decode. Vanilla fluids
+        carry no fuel_value > 0 — the sparse fuel block is deliberately NOT
+        asserted here (#806 lesson: never assert what live data cannot show).
+        """
+        session = self._shared
+
+        def call(arguments):
+            return session.request(
+                "tools/call", {"name": "get_item", "arguments": arguments}
+            )["result"]
+
+        def call_ok(arguments):
+            res = call(arguments)
+            self.assertFalse(res.get("isError", False), res)
+            return json.loads(res["content"][0]["text"])
+
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            # petroleum-gas: fluid row + producing refinery recipes.
+            pgas = call_ok({"name": "petroleum-gas"})
+            self.assertTrue(pgas["detail"])
+            pgas_row = pgas["items"][0]
+            self.assertEqual(pgas_row["name"], "petroleum-gas")
+            self.assertEqual(pgas_row["type"], "fluid")
+            self.assertFalse(pgas_row["hand_craftable"])
+            self.assertIsInstance(
+                pgas_row.get("default_temperature"), (int, float)
+            )
+            pgas_recipes = {
+                rec["name"] for rec in pgas_row.get("recipes", [])
+            }
+            self.assertIn("basic-oil-processing", pgas_recipes)
+            self.assertIn("advanced-oil-processing", pgas_recipes)
+            for rec in pgas_row.get("recipes", []):
+                self.assertIn("energy", rec)
+                self.assertIsInstance(rec.get("ingredients"), list)
+                self.assertIsInstance(rec.get("products"), list)
+                self.assertIsInstance(rec.get("unlock_path"), list)
+
+            # sulfuric-acid: fluid row + its own-name recipe.
+            acid = call_ok({"name": "sulfuric-acid"})
+            acid_row = acid["items"][0]
+            self.assertEqual(acid_row["type"], "fluid")
+            self.assertIn(
+                "sulfuric-acid",
+                {rec["name"] for rec in acid_row.get("recipes", [])},
+            )
+
+            # crude-oil: fluid row; no recipe gate (pumpjack fluid), but the
+            # #802 mining metadata is unconditional (#807): basic-fluid / 1.0.
+            crude = call_ok({"name": "crude-oil"})
+            crude_row = crude["items"][0]
+            self.assertEqual(crude_row["type"], "fluid")
+            mining = crude_row.get("mining")
+            self.assertIsInstance(mining, dict)
+            self.assertEqual(mining.get("category"), "basic-fluid")
+            self.assertEqual(mining.get("mining_time"), 1.0)
+
+            # query="oil": mixed item + fluid rows in one browse.
+            oilq = call_ok({"query": "oil", "limit": 100})
+            oil_names = {row["name"] for row in oilq["items"]}
+            self.assertIn("oil-refinery", oil_names)
+            for fluid_name in ("crude-oil", "heavy-oil", "light-oil"):
+                self.assertIn(fluid_name, oil_names)
+            oil_types = {row["type"] for row in oilq["items"]}
+            self.assertIn("fluid", oil_types)
+
+            # filter="fluid": only fluid rows; known fluids present.
+            fluids = call_ok({"filter": "fluid", "limit": 100})
+            self.assertGreaterEqual(len(fluids["items"]), 1, fluids)
+            for row in fluids["items"]:
+                self.assertEqual(row.get("type"), "fluid", row)
+            fluid_names = {row["name"] for row in fluids["items"]}
+            for expected in (
+                "water",
+                "steam",
+                "crude-oil",
+                "petroleum-gas",
+                "sulfuric-acid",
+                "lubricant",
+            ):
+                self.assertIn(expected, fluid_names)
+
+            # ingredient reverse lookup through a fluid ingredient.
+            via_pgas = call_ok({"ingredient": "petroleum-gas"})
+            via_names = {row["name"] for row in via_pgas["items"]}
+            self.assertIn("plastic-bar", via_names)
+            self.assertIn("sulfur", via_names)
+
+            # Batch name decode: fluid row + missing[] for the unknown.
+            batch = call_ok(
+                {"name": ["petroleum-gas", "nonexistent-fluid-xyz"]}
+            )
+            self.assertEqual(batch["missing"], ["nonexistent-fluid-xyz"])
+            self.assertEqual(
+                [row["name"] for row in batch["items"]], ["petroleum-gas"]
+            )
+            self.assertEqual(batch["items"][0]["type"], "fluid")
+
+            print("[live] get_item fluid catalog ok")
+        finally:
+            session.close()
+
     def test_get_item_throughput_module_stats(self) -> None:
         """#728: recipes[].energy + machine_stats / module — exact live units.
 
