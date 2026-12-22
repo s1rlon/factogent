@@ -393,8 +393,11 @@ end
 -- ingredient entries both carry .name; IngredientPrototype union per
 -- official 2.1 docs). Fluid products join the match set (#807) so
 -- ingredient="crude-oil" returns petroleum-gas / light-oil / heavy-oil.
+-- Dual match sets (#807 review nit-1) mirror build_product_index — item
+-- and fluid product namespaces never conflate on a shared name.
 local function build_ingredient_index(target)
-  local matched = {}
+  local item_matched = {}
+  local fluid_matched = {}
   for _, proto in pairs(prototypes.recipe) do
     if proto and proto.ingredients then
       local has_target = false
@@ -406,17 +409,18 @@ local function build_ingredient_index(target)
       end
       if has_target and proto.products then
         for _, prod in pairs(proto.products) do
-          if
-            (prod.type == "item" or prod.type == "fluid")
-            and type(prod.name) == "string"
-          then
-            matched[prod.name] = true
+          if type(prod.name) == "string" then
+            if prod.type == "item" then
+              item_matched[prod.name] = true
+            elseif prod.type == "fluid" then
+              fluid_matched[prod.name] = true
+            end
           end
         end
       end
     end
   end
-  return matched
+  return item_matched, fluid_matched
 end
 
 -- #731: filter array is AND (intersection) across all requested tokens.
@@ -833,8 +837,9 @@ function item.get(args)
   local product_index, fluid_product_index = build_product_index()
   local unlock_index = build_unlock_index()
   local ingredient_set = nil
+  local fluid_ingredient_set = nil
   if ingredient ~= nil then
-    ingredient_set = build_ingredient_index(ingredient)
+    ingredient_set, fluid_ingredient_set = build_ingredient_index(ingredient)
   end
 
   -- Row-independent selectors (cheap — run before building any row).
@@ -872,7 +877,7 @@ function item.get(args)
     if type_set ~= nil and not type_set["fluid"] then
       return false
     end
-    if ingredient_set ~= nil and not ingredient_set[fname] then
+    if fluid_ingredient_set ~= nil and not fluid_ingredient_set[fname] then
       return false
     end
     if group_set ~= nil then

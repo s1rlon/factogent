@@ -2952,6 +2952,10 @@ class TestServer(unittest.TestCase):
         self.assertIn("proto.group", item_lua)
         # ingredient reverse recipe-lookup index.
         self.assertIn("function build_ingredient_index", item_lua)
+        # #807 review nit-1: dual item/fluid ingredient match sets.
+        self.assertIn("fluid_ingredient_set", item_lua)
+        self.assertIn("item_matched", item_lua)
+        self.assertIn("fluid_matched", item_lua)
         # #807: fluid support — dual product index, fluid row builder,
         # pcall-guarded fluid prototype reads, filter/type integration.
         self.assertIn("fluid = true", item_lua)
