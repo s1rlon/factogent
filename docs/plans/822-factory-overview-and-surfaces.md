@@ -1,7 +1,7 @@
 # Plan: Add `get_factory_overview` (whole-surface zone clustering, recipes, problems) and `get_state.surfaces`
 
 **GitHub issue:** [#822](https://github.com/s1rlon/factogent/issues/822)
-**After merge:** [#900](https://github.com/s1rlon/factogent/pull/900) @ `a190dfc` on `main` (mod **0.3.95** / MCP **0.3.100**)
+**After merge:** [#811](https://github.com/s1rlon/factogent/pull/811) @ `cac3890` on `main` (mod **0.3.96** / MCP **0.3.101**)
 
 > **Queue note:** `P2, parallel`. Self-contained new read-only mod module (`factory_overview.lua`) + small `get_state.surfaces` addition in `control.lua`. Pairs with [#823](https://github.com/s1rlon/factogent/issues/823) (`map_tag` — independent, can land in either order).
 
@@ -112,5 +112,5 @@ Strictly read-only, never spawns the character, strictly `force = "player"` non-
 ## Risks & Notes
 
 - **Reuse existing helpers:** recipes via `entity_runtime.recipe_name(ent)` (pcall-guarded `get_recipe()`); the `defines.entity_status` reverse map lives in `observe_common.lua` (`observe_common.STATUS_NAMES` / `observe_common.status_name(ent)`), already used by `observe` / `get_entity` — reuse both so status strings match.
-- **Sequencing (#900/#901):** #900 is merged (`a190dfc`). #901 (open, revision round — rebase + pins re-sequenced to 0.3.96/0.3.101) edits the same `get_state` function (1-line) and shares all eight site files with this plan (`control.lua`, `info.json`, `mcp_constants.py`, `test_offline.py`, `README.md`, `docs/factorio-api.md`, `docs/memory.md`, `player/instructions.md`); that overlap is handled in its PR. This plan carries no stale-shape assumption (`surfaces` is a top-level additive field, orthogonal to the `agent` payload and #894's `agent.stats`; never touches `agent.inventory`). Implement after #901 merges **or rebase from main at implement time** — the sequential-pin rule covers pins. Awareness only (not a gate): open audit #839 (P-low) may move the tool-registration site out of `mcp_constants.py`.
+- **Sequencing (#900/#901/#902):** #900 (`a190dfc`) and #901 (`a057054` — `get_state` now carries `agent.inventory_slot_summary`) are merged, as are the plan docs for #731/#807/#810 (#808/#809/#811 → tip `cac3890`). #902 (#807 `get_item` fluid support) is approved + unmerged (head `a261664`) and shares `info.json`, `mcp_constants.py`, `README.md`, `docs/factorio-api.md`, `test_offline.py` with this plan's implement site (it re-sequences pins to 0.3.97/0.3.102). This plan carries no stale-shape assumption (`surfaces` is a top-level additive field, orthogonal to the `agent` payload; never touches `agent.inventory` — still true after #901). **Implement by rebasing from the then-current main tip at implement time and re-sequencing pins from there** (same pattern as #900→#901 and #901→#810) — the sequential-pin rule covers pins. Awareness only (not a gate): open audit #839 (P-low) may move the tool-registration site out of `mcp_constants.py`.
 - **Expected diff size:** ~380–580 lines net — well under the 2,000-churn CI gate.
