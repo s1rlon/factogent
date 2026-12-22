@@ -78,6 +78,7 @@ class TestServer(unittest.TestCase):
                     "inspect_terrain",
                     "find_nearest",
                     "find_patches",
+                    "get_factory_overview",
                     "ore_patch_details",
                     "trace_network",
                     "place_preview",
@@ -88,7 +89,8 @@ class TestServer(unittest.TestCase):
             )
             # readOnly: ping/get_state/get_inventory/get_entity/
             # get_entity_inventory/observe_counts/observe/observe_map/
-            # inspect_terrain/find_nearest/find_patches/ore_patch_details/
+            # inspect_terrain/find_nearest/find_patches/
+            # get_factory_overview/ore_patch_details/
             # trace_network/place_preview/get_craft_queue/get_research/
             # get_item; writes NOT.
             tool_map = {t["name"]: t for t in tools}
@@ -104,6 +106,14 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["find_nearest"]["annotations"]["readOnlyHint"])
             self.assertTrue(
                 tool_map["find_patches"]["annotations"]["readOnlyHint"]
+            )
+            self.assertTrue(
+                tool_map["get_factory_overview"]["annotations"]["readOnlyHint"]
+            )
+            self.assertTrue(
+                tool_map["get_factory_overview"]["annotations"][
+                    "idempotentHint"
+                ]
             )
             self.assertTrue(
                 tool_map["ore_patch_details"]["annotations"]["readOnlyHint"]
@@ -2185,6 +2195,120 @@ class TestServer(unittest.TestCase):
         ):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("find_patches", text, rel)
+
+    def test_factory_overview_lua_contract(self) -> None:
+        """Static guard: get_factory_overview whole-surface zones (#822)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        overview_lua = (mod_dir / "factory_overview.lua").read_text(
+            encoding="utf-8"
+        )
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        import mcp_announce
+        import mcp_constants as mod
+
+        self.assertIn("function factory_overview.run", overview_lua)
+        # Self-knowledge scan: strictly force="player" non-ghost, engine-side
+        # limit on BOTH find_entities_filtered shapes (type list / name).
+        self.assertIn('force = "player"', overview_lua)
+        self.assertIn("limit = ENTITY_SCAN_CAP", overview_lua)
+        self.assertIn("ENTITY_SCAN_CAP = 5000", overview_lua)
+        self.assertIn("ZONES_CAP = 40", overview_lua)
+        self.assertIn("TOTALS_CAP = 24", overview_lua)
+        self.assertIn("CLUSTER_RADIUS_DEFAULT = 28", overview_lua)
+        self.assertIn("CLUSTER_RADIUS_MIN = 8", overview_lua)
+        self.assertIn("CLUSTER_RADIUS_MAX = 128", overview_lua)
+        # Truncation flags observable in the payload.
+        self.assertIn("truncated", overview_lua)
+        self.assertIn("zones_truncated", overview_lua)
+        self.assertIn("totals_truncated", overview_lua)
+        self.assertIn("zone_count", overview_lua)
+        self.assertIn("entity_count", overview_lua)
+        # Agent chart-tag pin excluded from zone + top-level tags.
+        self.assertIn("storage.agent_chart_tag_number", overview_lua)
+        self.assertIn("find_chart_tags", overview_lua)
+        # LuaCustomChartTag.icon is a SignalID table (official 2.1.28
+        # runtime-api.json read_type: SignalID) or nil — never a number;
+        # guard the fixed shape against regressions (#904 review).
+        self.assertIn('type(icon) == "table"', overview_lua)
+        self.assertNotIn('type(icon) == "number"', overview_lua)
+        # Read-only / never spawns / no terrain-resource reads (self-knowledge
+        # rationale: player-built entities only → no per-chunk FoW gating).
+        self.assertNotIn("create_entity", overview_lua)
+        self.assertNotIn("update_connections", overview_lua)
+        self.assertNotIn("find_tiles_filtered", overview_lua)
+        self.assertNotIn('require("agent")', overview_lua)
+        self.assertIn('util.err_result("bad arguments")', overview_lua)
+        # Shared helpers, no forks: recipes via entity_runtime.recipe_name,
+        # statuses via observe_common.status_name (STATUS_NAMES reverse map).
+        self.assertIn("entity_runtime.recipe_name", overview_lua)
+        self.assertIn("observe_common.status_name", overview_lua)
+        self.assertNotIn("recipe_of", overview_lua)
+        # Canonical 2.1 functional types cluster; linear connectors must not
+        # (a power-pole line / main bus must never merge the whole surface).
+        for canonical in (
+            "assembling-machine",
+            "furnace",
+            "mining-drill",
+            "space-platform-hub",
+            "logistic-container",
+            "train-stop",
+        ):
+            self.assertIn(f'"{canonical}"', overview_lua)
+        for connector in ("transport-belt", "electric-pole", "straight-rail"):
+            self.assertNotIn(f'"{connector}"', overview_lua)
+        # All 12 cited defines.entity_status problem names.
+        for status in (
+            "no_power",
+            "low_power",
+            "no_fuel",
+            "no_ingredients",
+            "full_output",
+            "no_recipe",
+            "no_minable_resources",
+            "fluid_ingredient_shortage",
+            "item_ingredient_shortage",
+            "disabled_by_control_behavior",
+            "frozen",
+            "not_plugged_in_electric_network",
+        ):
+            self.assertIn(status, overview_lua)
+        # control.lua wiring: remote + get_state.surfaces additive array.
+        self.assertIn('require("factory_overview")', control_lua)
+        self.assertIn("get_factory_overview = function", control_lua)
+        self.assertIn(
+            'count_entities_filtered({ force = "player" })', control_lua
+        )
+        self.assertIn("surface_count = #surfaces", control_lua)
+        self.assertIn("surfaces = surfaces", control_lua)
+        # MCP registration per the plan (mcp_constants.py site).
+        self.assertIn("get_factory_overview", mod.ACTION_TOOLS)
+        self.assertIn("get_factory_overview", mod.SERVER_INSTRUCTIONS)
+        self.assertNotIn("get_factory_overview", mcp_announce.ANNOUNCE_TOOLS)
+
+    def test_factory_overview_decoder_normalizes_empty_lists(self) -> None:
+        """#822: empty Lua {} zones/tags decode to [] (empty-base zones: [])."""
+        mod = load_server()
+        raw = json.dumps({"ok": True, "zones": {}, "tags": {}})
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["zones"], [])
+        self.assertEqual(parsed["tags"], [])
+
+    def test_factory_overview_docs_synced(self) -> None:
+        """#822: tool docs/instructions/skills/staging synced in-PR."""
+        for rel in (
+            "factorio-mcp/server.py",
+            "factorio-mcp/README.md",
+            "docs/architecture.md",
+            "docs/factorio-api.md",
+            "docs/staging-factory-overview.md",
+            "docs/memory.md",
+            "player/instructions.md",
+            "skill-library/coordinates-and-terrain/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("get_factory_overview", text, rel)
 
     def test_ore_patch_details_lua_contract(self) -> None:
         """Static guard: ore_patch_details charted single-patch flood-fill (#737)."""
@@ -6610,7 +6734,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 66  # update on add/drop (#731, #807)
+    LIVE_TEST_COUNT = 67  # update on add/drop (#731, #807, #822)
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
@@ -6655,12 +6779,12 @@ class TestLiveSplitDiscovery(unittest.TestCase):
             f"expected core-first plan order, got {first.id()}",
         )
 
-    def test_vision_narrow_pattern_discovers_exactly_thirteen(self):
+    def test_vision_narrow_pattern_discovers_exactly_fourteen(self):
         loader = unittest.TestLoader()
         suite = loader.discover(
             str(ROOT / "factorio-mcp"), pattern="test_live_vision.py"
         )
-        self.assertEqual(suite.countTestCases(), 13)
+        self.assertEqual(suite.countTestCases(), 14)
 
 
 if __name__ == "__main__":

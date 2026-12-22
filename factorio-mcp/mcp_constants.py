@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.102"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.103"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -42,7 +42,8 @@ SERVER_INSTRUCTIONS = (
     "Factorio tools over local RCON on the visible mod-managed agent "
     "character. "
     "Spatial read tools by scale: "
-    "Macro (find_patches, find_nearest, ore_patch_details) -> "
+    "Macro (find_patches, find_nearest, ore_patch_details, "
+    "get_factory_overview) -> "
     "Local 2D (observe_map: default local 2D layout + terrain + tile_counts + "
     "ore + obstacles + footprints + orientations + drill drop markers; call "
     "before building/routing/laying out belts, pipes, drills, or checking "
@@ -129,6 +130,13 @@ SERVER_INSTRUCTIONS = (
     "charted-only per-chunk gate, nearest-first capped scan) — compare patch "
     "size/richness/distance/bearing or locate shores/factory zones; "
     "find_nearest stays the single-hit tool. "
+    "Whole-surface functional view: get_factory_overview clusters "
+    "force-player buildings into zones (bbox/center/machines + sparse "
+    "recipes/problems/nearby chart tags; recipe/entity/status filters; "
+    "cluster_radius 8-128; never spawns) — self-knowledge scan with no "
+    "FoW gating; local coarse factory clusters stay find_patches"
+    "(kind=factory); get_state.surfaces lists every surface with its "
+    "player-force building count. "
     "Drill into ONE charted patch with ore_patch_details(x,y) — exact patch "
     "total_amount/tile_count/bbox/centroid/richness + optional row_runs "
     "(include_coords); FoW-honest: uncharted seed → found:false charted:false, "
@@ -218,6 +226,7 @@ ACTION_TOOLS = frozenset(
         "inspect_terrain",
         "find_nearest",
         "find_patches",
+        "get_factory_overview",
         "ore_patch_details",
         "trace_network",
         "place_preview",
@@ -389,11 +398,12 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_state",
         "description": (
-            "Call factogent.get_state over RCON; compact JSON game state, "
-            "plus optional agent inventory slot summary {slots, free_slots, "
-            "distinct}, capped crafting_queue/mining and "
-            "live effective character stats (mining_speed, crafting_speed, "
-            "running_speed_tiles_per_sec, reach_distance, "
+            "Call factogent.get_state over RCON; compact JSON game state "
+            "(surfaces[] lists every surface with its player-force building "
+            "count — #822), plus optional agent inventory slot summary "
+            "{slots, free_slots, distinct}, capped crafting_queue/mining "
+            "and live effective character stats (mining_speed, "
+            "crafting_speed, running_speed_tiles_per_sec, reach_distance, "
             "resource_reach_distance) when the character exists."
         ),
         "inputSchema": {"type": "object", "properties": {}},
@@ -1589,6 +1599,69 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "get_factory_overview",
+        "description": (
+            "Whole-surface functional zone overview (#822): cluster "
+            "force-player non-ghost functional buildings (assemblers/"
+            "furnaces/drills/labs/power/storage/turrets/…) into spatial "
+            "zones — each zone: bbox/center/entity_count/machines + sparse "
+            "recipes (entity_runtime recipe), problems (non-healthy "
+            "entity_status counts), nearby player chart tags (agent blip "
+            "excluded). Optional recipe/entity/status filters + "
+            "cluster_radius (default 28, clamped 8-128). Self-knowledge "
+            "force='player' scan — player-built entities only, no "
+            "terrain/resource reads, no per-chunk FoW gating (unlike "
+            "find_patches); ENTITY_SCAN_CAP 5000 / ZONES_CAP 40 / totals "
+            "top-24 → truncated flags; never spawns. Complementary, not "
+            "duplicative: local/nearby coarse factory clusters → "
+            "find_patches(kind=factory) (charted-only, radius-capped); "
+            "whole-surface functional overview (where is recipe X made / "
+            "which sub-factory is stalled) → this."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "recipe": {
+                    "type": "string",
+                    "description": (
+                        "Filter to buildings currently configured with "
+                        "this recipe (crafting machines via get_recipe; "
+                        "furnaces smelting it)."
+                    ),
+                },
+                "entity": {
+                    "type": "string",
+                    "description": (
+                        "Filter to this exact entity prototype name "
+                        "(queries the name directly instead of the "
+                        "functional type list)."
+                    ),
+                },
+                "status": {
+                    "type": "string",
+                    "description": (
+                        "Filter to buildings whose entity_status name "
+                        "equals this (e.g. no_power, no_fuel, "
+                        "no_ingredients, full_output, no_recipe)."
+                    ),
+                },
+                "cluster_radius": {
+                    "type": "number",
+                    "description": (
+                        "Zone merge radius in tiles (default 28, "
+                        "clamped 8-128)."
+                    ),
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "idempotentHint": True},
     },
     {
         "name": "ore_patch_details",

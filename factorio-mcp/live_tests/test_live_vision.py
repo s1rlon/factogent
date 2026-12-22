@@ -736,6 +736,172 @@ class TestVision(LiveTestCase):
                     pass
             session.close()
 
+    def test_get_factory_overview(self) -> None:
+        """#822: whole-surface functional zones + get_state.surfaces.
+
+        Fixture pattern follows the find_patches factory fixture: RCON
+        create_entity (raise_built=false) near the agent, destroyed after.
+        The empty-base gate creates a temporary surface (fresh Space Age
+        saves only have nauvis — lazy surface creation — and nauvis has
+        the agent character; cross_name pattern from
+        test_live_production.py). Pending world restart:
+        run with FACTOGENT_LIVE=1 against the QA world after the mod/MCP
+        restart (#822 live-deferred note in the PR body).
+        """
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            def call_overview(arguments: dict[str, Any]) -> dict[str, Any]:
+                res = session.request(
+                    "tools/call",
+                    {"name": "get_factory_overview", "arguments": arguments},
+                )
+                self.assertFalse(res["result"].get("isError", False), res)
+                return json.loads(res["result"]["content"][0]["text"])
+
+            # (a) get_state.surfaces lists nauvis + player-force counts.
+            state = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )["result"]
+            self.assertFalse(state.get("isError", False), state)
+            state_obj = json.loads(state["content"][0]["text"])
+            surfaces = state_obj.get("surfaces")
+            self.assertIsInstance(surfaces, list)
+            self.assertEqual(len(surfaces), int(state_obj["surface_count"]))
+            nauvis = next(
+                (s for s in surfaces if s.get("name") == "nauvis"), None
+            )
+            self.assertIsNotNone(nauvis, "surfaces list is missing nauvis")
+            self.assertIsInstance(nauvis.get("player_entities"), int)
+
+            # (b) Empty base → zones [] on a freshly created surface
+            # (temp surface; deleted in the inner finally).
+            empty_name = "factogent-822-empty"
+            created = _rcon_exec(
+                "/silent-command "
+                f"if not game.surfaces['{empty_name}'] then "
+                f"game.create_surface('{empty_name}') end;"
+                "rcon.print('ok')"
+            )
+            self.assertIn("ok", created)
+            try:
+                res = call_overview({"surface": empty_name})
+                self.assertTrue(res.get("ok"))
+                self.assertEqual(int(res["entity_count"]), 0)
+                self.assertEqual(int(res["zone_count"]), 0)
+                self.assertEqual(res["zones"], [])
+                print(
+                    f"[live] get_factory_overview empty base {empty_name} "
+                    "→ zones []"
+                )
+            finally:
+                try:
+                    _rcon_exec(
+                        "/silent-command "
+                        f"if game.surfaces['{empty_name}'] then "
+                        f"game.delete_surface('{empty_name}') end;"
+                        "rcon.print('ok')"
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+
+            # (c) Fixture near the agent: furnace ×2 + drill + assembler
+            # (recipe set). Statuses settle after a few ticks.
+            state = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )["result"]
+            pos = json.loads(state["content"][0]["text"])["agent"]["position"]
+            ax, ay = float(pos["x"]), float(pos["y"])
+            fixtures = [
+                ("stone-furnace", 4, 0),
+                ("stone-furnace", -4, 0),
+                ("burner-mining-drill", 0, 4),
+                ("assembling-machine-1", 0, -4),
+            ]
+            for name, dx, dy in fixtures:
+                set_recipe = (
+                    # iron-plate is a smelting recipe in 2.1 — an
+                    # assembling machine needs an assembling recipe
+                    # (iron-gear-wheel is available at tick 0; same
+                    # choice as the other assembler fixtures here).
+                    "if e then e.set_recipe('iron-gear-wheel') end;"
+                    if name == "assembling-machine-1"
+                    else ""
+                )
+                lua = (
+                    f"local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    f"local pf=game.forces['player'];"
+                    f"local e=s.create_entity{{name='{name}',"
+                    f"position={{x={ax + dx},y={ay + dy}}},force=pf,"
+                    f"raise_built=false}};"
+                    f"{set_recipe}"
+                    "rcon.print(e and 'ok' or 'fail')"
+                )
+                if _rcon_exec(f"/silent-command {lua}").strip() == "ok":
+                    placed.append((name, ax + dx, ay + dy))
+            self.assertGreaterEqual(len(placed), 4)
+            _wait_ticks(session, 3)
+
+            res = call_overview({})
+            self.assertTrue(res.get("ok"))
+            self.assertGreaterEqual(int(res["entity_count"]), 4)
+            # Deterministic zone pick: all three fixture machine types in
+            # one zone, then the candidate whose center is nearest the
+            # agent (fixtures sit within 4 tiles → zone center ≤ ~100).
+            candidates = []
+            for zone in res["zones"]:
+                machines = zone.get("machines") or {}
+                if (
+                    machines.get("assembling-machine-1", 0) >= 1
+                    and machines.get("stone-furnace", 0) >= 2
+                    and machines.get("burner-mining-drill", 0) >= 1
+                ):
+                    center = zone.get("center") or {}
+                    dist = math.hypot(
+                        float(center.get("x", 1e9)) - ax,
+                        float(center.get("y", 1e9)) - ay,
+                    )
+                    candidates.append((dist, zone))
+            self.assertTrue(candidates, "fixture not clustered into one zone")
+            candidates.sort(key=lambda pair: pair[0])
+            fixture_zone = candidates[0][1]
+            self.assertLessEqual(candidates[0][0], 100.0)
+            machines = fixture_zone["machines"]
+            self.assertGreaterEqual(int(machines["stone-furnace"]), 2)
+            self.assertGreaterEqual(
+                int(machines.get("burner-mining-drill", 0)), 1
+            )
+            self.assertIn("bbox", fixture_zone)
+            self.assertIn("center", fixture_zone)
+            # Assembler recipe aggregated via entity_runtime.recipe_name.
+            self.assertIn(
+                "iron-gear-wheel", fixture_zone.get("recipes") or {}
+            )
+            # Unfueled burner fixtures report a non-healthy status.
+            self.assertIn("no_fuel", fixture_zone.get("problems") or {})
+            # Top-level totals carry the fixture names.
+            self.assertGreaterEqual(
+                int(res["totals"].get("stone-furnace", 0)), 2
+            )
+            print("[live] get_factory_overview fixture zone OK")
+
+            # (d) entity= filter narrows cleanly to the exact name.
+            res = call_overview({"entity": "stone-furnace"})
+            self.assertTrue(res.get("ok"))
+            self.assertGreaterEqual(int(res["entity_count"]), 2)
+            for zone in res["zones"]:
+                self.assertEqual(set(zone["machines"]), {"stone-furnace"})
+            print("[live] get_factory_overview entity=stone-furnace filter OK")
+        finally:
+            for name, px, py in placed:
+                try:
+                    _destroy_nearby(name, px, py)
+                except Exception:  # noqa: BLE001
+                    pass
+            session.close()
+
     def test_ore_patch_details_charted_patch(self) -> None:
         """#737: single charted patch deep readout — exact sum, isolation, FoW.
 
