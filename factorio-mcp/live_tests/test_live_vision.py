@@ -741,8 +741,10 @@ class TestVision(LiveTestCase):
 
         Fixture pattern follows the find_patches factory fixture: RCON
         create_entity (raise_built=false) near the agent, destroyed after.
-        The empty-base gate uses a zero-player-entity surface (Space Age
-        QA worlds always carry unbuilt surfaces). Pending world restart:
+        The empty-base gate creates a temporary surface (fresh Space Age
+        saves only have nauvis — lazy surface creation — and nauvis has
+        the agent character; cross_name pattern from
+        test_live_production.py). Pending world restart:
         run with FACTOGENT_LIVE=1 against the QA world after the mod/MCP
         restart (#822 live-deferred note in the PR body).
         """
@@ -774,27 +776,36 @@ class TestVision(LiveTestCase):
             self.assertIsNotNone(nauvis, "surfaces list is missing nauvis")
             self.assertIsInstance(nauvis.get("player_entities"), int)
 
-            # (b) Empty base → zones [] on a zero-player-entity surface.
-            empty = next(
-                (
-                    s
-                    for s in surfaces
-                    if int(s.get("player_entities") or 0) == 0
-                ),
-                None,
+            # (b) Empty base → zones [] on a freshly created surface
+            # (temp surface; deleted in the inner finally).
+            empty_name = "factogent-822-empty"
+            created = _rcon_exec(
+                "/silent-command "
+                f"if not game.surfaces['{empty_name}'] then "
+                f"game.create_surface('{empty_name}') end;"
+                "rcon.print('ok')"
             )
-            self.assertIsNotNone(
-                empty, "expected at least one unbuilt surface in the QA world"
-            )
-            res = call_overview({"surface": empty["name"]})
-            self.assertTrue(res.get("ok"))
-            self.assertEqual(int(res["entity_count"]), 0)
-            self.assertEqual(int(res["zone_count"]), 0)
-            self.assertEqual(res["zones"], [])
-            print(
-                f"[live] get_factory_overview empty base {empty['name']} "
-                "→ zones []"
-            )
+            self.assertIn("ok", created)
+            try:
+                res = call_overview({"surface": empty_name})
+                self.assertTrue(res.get("ok"))
+                self.assertEqual(int(res["entity_count"]), 0)
+                self.assertEqual(int(res["zone_count"]), 0)
+                self.assertEqual(res["zones"], [])
+                print(
+                    f"[live] get_factory_overview empty base {empty_name} "
+                    "→ zones []"
+                )
+            finally:
+                try:
+                    _rcon_exec(
+                        "/silent-command "
+                        f"if game.surfaces['{empty_name}'] then "
+                        f"game.delete_surface('{empty_name}') end;"
+                        "rcon.print('ok')"
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
 
             # (c) Fixture near the agent: furnace ×2 + drill + assembler
             # (recipe set). Statuses settle after a few ticks.
@@ -811,7 +822,11 @@ class TestVision(LiveTestCase):
             ]
             for name, dx, dy in fixtures:
                 set_recipe = (
-                    "if e then e.set_recipe('iron-plate') end;"
+                    # iron-plate is a smelting recipe in 2.1 — an
+                    # assembling machine needs an assembling recipe
+                    # (iron-gear-wheel is available at tick 0; same
+                    # choice as the other assembler fixtures here).
+                    "if e then e.set_recipe('iron-gear-wheel') end;"
                     if name == "assembling-machine-1"
                     else ""
                 )
@@ -832,18 +847,27 @@ class TestVision(LiveTestCase):
             res = call_overview({})
             self.assertTrue(res.get("ok"))
             self.assertGreaterEqual(int(res["entity_count"]), 4)
-            fixture_zone = None
+            # Deterministic zone pick: all three fixture machine types in
+            # one zone, then the candidate whose center is nearest the
+            # agent (fixtures sit within 4 tiles → zone center ≤ ~100).
+            candidates = []
             for zone in res["zones"]:
                 machines = zone.get("machines") or {}
                 if (
                     machines.get("assembling-machine-1", 0) >= 1
                     and machines.get("stone-furnace", 0) >= 2
+                    and machines.get("burner-mining-drill", 0) >= 1
                 ):
-                    fixture_zone = zone
-                    break
-            self.assertIsNotNone(
-                fixture_zone, "fixture not clustered into one zone"
-            )
+                    center = zone.get("center") or {}
+                    dist = math.hypot(
+                        float(center.get("x", 1e9)) - ax,
+                        float(center.get("y", 1e9)) - ay,
+                    )
+                    candidates.append((dist, zone))
+            self.assertTrue(candidates, "fixture not clustered into one zone")
+            candidates.sort(key=lambda pair: pair[0])
+            fixture_zone = candidates[0][1]
+            self.assertLessEqual(candidates[0][0], 100.0)
             machines = fixture_zone["machines"]
             self.assertGreaterEqual(int(machines["stone-furnace"]), 2)
             self.assertGreaterEqual(
@@ -852,7 +876,9 @@ class TestVision(LiveTestCase):
             self.assertIn("bbox", fixture_zone)
             self.assertIn("center", fixture_zone)
             # Assembler recipe aggregated via entity_runtime.recipe_name.
-            self.assertIn("iron-plate", fixture_zone.get("recipes") or {})
+            self.assertIn(
+                "iron-gear-wheel", fixture_zone.get("recipes") or {}
+            )
             # Unfueled burner fixtures report a non-healthy status.
             self.assertIn("no_fuel", fixture_zone.get("problems") or {})
             # Top-level totals carry the fixture names.

@@ -2226,6 +2226,11 @@ class TestServer(unittest.TestCase):
         # Agent chart-tag pin excluded from zone + top-level tags.
         self.assertIn("storage.agent_chart_tag_number", overview_lua)
         self.assertIn("find_chart_tags", overview_lua)
+        # LuaCustomChartTag.icon is a SignalID table (official 2.1.28
+        # runtime-api.json read_type: SignalID) or nil — never a number;
+        # guard the fixed shape against regressions (#904 review).
+        self.assertIn('type(icon) == "table"', overview_lua)
+        self.assertNotIn('type(icon) == "number"', overview_lua)
         # Read-only / never spawns / no terrain-resource reads (self-knowledge
         # rationale: player-built entities only → no per-chunk FoW gating).
         self.assertNotIn("create_entity", overview_lua)

@@ -38,7 +38,11 @@
    `observe`/`get_entity` exactly). Zone `tags` = player chart-tag texts
    whose position falls inside the zone bbox expanded by `cluster_radius`;
    the agent's own blip (`storage.agent_chart_tag_number`) is excluded from
-   both zone tags and the top-level `tags` list.
+   both zone tags and the top-level `tags` list. Zone tag lists skip empty
+   text (icon-only tags fall back to the signal name); `icon` is carried as
+   a compact SignalID copy `{type?, name?, quality?}` (official 2.1.28
+   runtime-api.json: `LuaCustomChartTag.icon` read_type is SignalID — a
+   table or nil, never a number).
 5. **`get_state.surfaces` additive field.** Sorted
    `[{name, player_entities}]` — every surface + its player-force building
    count via `count_entities_filtered({force="player"})` (O(1) engine count,
@@ -66,9 +70,10 @@
 - **Caps keep the payload bounded:** 5000 scanned / 40 zones / top-24
   totals, all with observable truncation flags — same bounded-design
   discipline as `find_patches` (#735) and `trace_network` (#785).
-- **#901 pin lesson applied:** while #902 (open, claims mod 0.3.97 / MCP
-  0.3.102) is unmerged, this slice claims **mod 0.3.98 / MCP 0.3.103** —
-  identical pin edits in two open PRs silently collapse the second merge.
+- **#901 pin lesson applied:** #902 merged **first** at `6f5515d` (mod
+  `0.3.97` / MCP `0.3.102`); this slice rebased onto it and claims
+  **mod `0.3.98` / MCP `0.3.103`** sequential from there — identical pin
+  edits in two open PRs silently collapse the second merge.
 
 ## Consequences
 
@@ -79,9 +84,9 @@
   + "Macro patch survey" when-to-use note) + `factorio-mcp/README.md`
   (count/table/readOnlyHint) shipped in the same PR — no new skill, no
   allowlist change.
-- Pins bumped together from main `c80cded`: mod `0.3.96 → 0.3.98`, MCP
-  `0.3.101 → 0.3.103` (pin-collision claim vs open #902; re-sequence if
-  #902 merges first).
+- Pins bumped sequential from main `6f5515d` (#902 merged first): mod
+  `0.3.97 → 0.3.98`, MCP `0.3.102 → 0.3.103` (pin-collision claim per
+  the #901 lesson; tag `factogent-api-v0.3.98` verified unused).
 
 ## Files
 

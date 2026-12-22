@@ -107,8 +107,10 @@ end
 
 -- Player chart tags on the surface, excluding the agent's own blip
 -- (storage.agent_chart_tag_number). Rows: {tag_number, position, text,
--- icon?}; icon omitted when unreadable (sparse convention). Invalid/
--- unreadable tags are skipped, never fatal.
+-- icon?}; icon is a compact SignalID copy {type?, name?, quality?} —
+-- official 2.1.28 runtime-api.json: LuaCustomChartTag.icon read_type is
+-- SignalID (a table) or nil, never a number. Omitted when unreadable
+-- (sparse convention). Invalid/unreadable tags are skipped, never fatal.
 local function player_chart_tags(force, surface)
   local agent_tag = storage.agent_chart_tag_number
   local rows = {}
@@ -144,11 +146,34 @@ local function player_chart_tags(force, surface)
           position = { x = position.x, y = position.y },
           text = text,
         }
+        -- SignalID table {type?, name?, quality?} (all optional; `type`
+        -- reads nil for item signals) — copy the present fields only.
         local icon_ok, icon = pcall(function()
           return tag.icon
         end)
-        if icon_ok and type(icon) == "number" then
-          row.icon = icon
+        if icon_ok and type(icon) == "table" then
+          local icon_row = {}
+          local itype_ok, icon_type = pcall(function()
+            return icon.type
+          end)
+          if itype_ok and icon_type ~= nil then
+            icon_row.type = icon_type
+          end
+          local iname_ok, icon_name = pcall(function()
+            return icon.name
+          end)
+          if iname_ok and type(icon_name) == "string" then
+            icon_row.name = icon_name
+          end
+          local iquality_ok, icon_quality = pcall(function()
+            return icon.quality
+          end)
+          if iquality_ok and icon_quality ~= nil then
+            icon_row.quality = icon_quality
+          end
+          if next(icon_row) ~= nil then
+            row.icon = icon_row
+          end
         end
         rows[#rows + 1] = row
       end
@@ -393,7 +418,17 @@ function factory_overview.run(args)
           and ty >= min_y - radius
           and ty <= max_y + radius
         then
-          zone_tags[#zone_tags + 1] = tag.text
+          local label = tag.text
+          if label == "" then
+            -- Icon-only tag: fall back to the signal name.
+            local icon = tag.icon
+            if type(icon) == "table" and type(icon.name) == "string" then
+              label = icon.name
+            end
+          end
+          if label ~= "" then
+            zone_tags[#zone_tags + 1] = label
+          end
         end
       end
       if #zone_tags > 0 then
