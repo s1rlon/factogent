@@ -77,18 +77,6 @@ def _get_state(session: Session) -> dict[str, Any]:
     return json.loads(tool_text(result))
 
 
-def _inv_count(inventory: Any, name: str) -> int:
-    if not isinstance(inventory, list):
-        return 0
-    total = 0
-    for row in inventory:
-        if isinstance(row, dict) and row.get("name") == name:
-            count = row.get("count")
-            if isinstance(count, (int, float)) and not isinstance(count, bool):
-                total += int(count)
-    return total
-
-
 def explore_move(session: Session, *, sleep_fn=time.sleep) -> dict[str, Any]:
     """Walk one short waypoint; return summary with ok bool."""
     body = _get_state(session)
@@ -169,7 +157,7 @@ def mine_cycle(session: Session, *, sleep_fn=time.sleep) -> dict[str, Any]:
         return {"ok": False, "status": "no_ore_nearby", "tick": tick}
 
     ore_name = patch.name
-    before = _inv_count(agent0.get("inventory"), ore_name)
+    before = mine_smoke.held_count(session, ore_name)
     mine = tool_call(
         session,
         "mine",
@@ -184,25 +172,24 @@ def mine_cycle(session: Session, *, sleep_fn=time.sleep) -> dict[str, Any]:
     if mine.get("isError"):
         return {"ok": False, "status": "mine_refused", "reason": tool_text(mine), "ore": ore_name, "tick": tick}
 
-    last_inv = agent0.get("inventory")
     for _ in range(MINE_POLL_MAX):
         sleep_fn(POLL_INTERVAL_S)
         final = _get_state(session)
         tick = final.get("tick", tick)
         agent = final.get("agent") or {}
-        last_inv = agent.get("inventory")
-        if _inv_count(last_inv, ore_name) > before:
+        if mine_smoke.held_count(session, ore_name) > before:
             break
         if agent and not agent.get("mining") and not agent.get("moving"):
             break
-    gained = _inv_count(last_inv, ore_name) > before
+    after = mine_smoke.held_count(session, ore_name)
+    gained = after > before
     return {
         "ok": gained,
         "status": "ok" if gained else "no_ore_gained",
         "ore": ore_name,
         "tick": tick,
         "patch": {"name": ore_name, "x": patch.position.x, "y": patch.position.y, "amount": patch.amount},
-        "inventory_count": _inv_count(last_inv, ore_name),
+        "inventory_count": after,
     }
 
 

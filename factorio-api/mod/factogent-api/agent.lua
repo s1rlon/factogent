@@ -523,29 +523,27 @@ function agent.maybe_chart_vision(character, force)
   agent.chart_vision(character, force)
 end
 
--- Capped main-inventory summary for tool payloads.
-function agent.inventory_summary(character)
-  local inv = character.get_main_inventory()
+-- Compact slot summary for get_state (#810): capacity/pressure only, never
+-- item rows — get_inventory is the SoT for held character items.
+function agent.inventory_slot_summary(character)
+  local inv = character and character.get_main_inventory() or nil
   if not inv then
-    return {}
+    return { slots = 0, free_slots = 0, distinct = 0 }
   end
   local contents = inv.get_contents()
-  local rows = {}
+  local distinct = 0
   if contents then
     for _, stack in pairs(contents) do
       if type(stack) == "table" and stack.name then
-        rows[#rows + 1] = { name = stack.name, count = stack.count or 0 }
+        distinct = distinct + 1
       end
     end
   end
-  table.sort(rows, function(a, b)
-    return (a.count or 0) > (b.count or 0)
-  end)
-  local out = {}
-  for i = 1, math.min(#rows, util.INV_CAP) do
-    out[i] = rows[i]
-  end
-  return out
+  return {
+    slots = #inv,
+    free_slots = inv.count_empty_stacks(),
+    distinct = distinct,
+  }
 end
 
 -- Capped crafting-queue snippet for get_state / craft results.

@@ -3,7 +3,6 @@
 local util = {}
 
 util.PREFIX = "[factogent-api] "
-util.INV_CAP = 20
 util.QUEUE_CAP = 10
 util.MINE_RADIUS = 1
 util.CRAFT_COUNT_MAX = 50

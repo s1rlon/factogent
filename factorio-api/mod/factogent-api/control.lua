@@ -87,7 +87,7 @@ local function register_interface()
           local agent_payload = {
             unit_number = character.unit_number,
             position = { x = character.position.x, y = character.position.y },
-            inventory = agent.inventory_summary(character),
+            inventory = agent.inventory_slot_summary(character),
             crafting_queue = agent.craft_queue_snippet(character),
             mining = agent.mining_snippet(character),
             moving = agent.moving_snippet(),

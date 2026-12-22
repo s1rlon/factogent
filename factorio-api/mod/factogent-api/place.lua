@@ -135,7 +135,6 @@ function place.run(args)
     name = entity.name,
     position = { x = entity.position.x, y = entity.position.y },
     direction = direction_name,
-    inventory = agent.inventory_summary(character),
   }
   -- Placement metadata (#732): unit_number, mirroring, tile dims.
   if type(entity.unit_number) == "number" then

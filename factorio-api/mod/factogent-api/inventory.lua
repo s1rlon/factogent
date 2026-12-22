@@ -1,5 +1,6 @@
 -- Full (uncapped) inventory read for the mod-managed agent character.
--- Never spawns; never aliases agent.inventory_summary or any top-N cap.
+-- Never spawns; never aliases the compact get_state.agent.inventory slot
+-- summary or any top-N cap.
 
 local util = require("util")
 local agent = require("agent")

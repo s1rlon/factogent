@@ -100,7 +100,16 @@ def _entity(
 
 
 def _agent(x: float, y: float, moving: Any = None) -> dict[str, Any]:
-    return {"tick": 11, "agent": {"position": {"x": x, "y": y}, "moving": moving, "inventory": []}}
+    # #810: get_state.agent.inventory is a compact slot summary; held-item
+    # reads go through get_inventory (_main).
+    return {
+        "tick": 11,
+        "agent": {
+            "position": {"x": x, "y": y},
+            "moving": moving,
+            "inventory": {"slots": 80, "free_slots": 80, "distinct": 0},
+        },
+    }
 
 
 def _move_pair(x: float, y: float) -> list[dict[str, Any]]:
@@ -245,13 +254,19 @@ def _tree_observe(
 def _state_agent(
     x: float, y: float, inventory_rows: list[dict[str, Any]], *, mining: bool = False
 ) -> dict[str, Any]:
+    # #810: slot summary shape; the rows only derive distinct/free_slots
+    # (held-item verification reads get_inventory via _main).
     return {
         "tick": 12,
         "agent": {
             "position": {"x": x, "y": y},
             "mining": mining,
             "moving": False,
-            "inventory": inventory_rows,
+            "inventory": {
+                "slots": 80,
+                "free_slots": 80 - len(inventory_rows),
+                "distinct": len(inventory_rows),
+            },
         },
     }
 
@@ -276,6 +291,9 @@ class TestFuelSelfHealOffline(unittest.TestCase):
             *[_tree_observe([]) for _ in range(len(iron.OBSERVE_CENTERS) - 1)],
             _ok({"ok": True, "status": "mining"}),
             _ok(_state_agent(5.0, 3.5, [{"name": "wood", "count": 3}])),
+            # #810: _poll_wood reads wood via get_inventory, then ensure_fuel
+            # re-reads main after the chop.
+            _ok(_main(**{"wood": 3})),
             _ok(_main(**{"wood": 3})),
         ]
         session = FakeSession(script)
@@ -317,11 +335,17 @@ class TestFuelSelfHealOffline(unittest.TestCase):
             *[_tree_observe([]) for _ in range(len(iron.OBSERVE_CENTERS) - 1)],
             _ok({"ok": True, "status": "mining"}),
             _ok(_state_agent(5.0, 3.5, [{"name": "wood", "count": 3}])),
+            # #810: _poll_wood reads wood via get_inventory, then ensure_fuel
+            # re-reads main after the chop.
+            _ok(_main(**{"wood": 3})),
             _ok(_main(**{"wood": 3})),
             _observe(0, 0, [iron_res]),
             _ok(_agent(0.0, 0.0)),
             _ok({"ok": True, "status": "mining"}),
             _ok(_state_agent(9.0, 2.0, [{"name": "iron-ore", "count": 5}])),
+            # #810: poll_until_iron reads iron via get_inventory, then
+            # ensure_ore re-reads main after the mine.
+            _ok(_main(**{"wood": 3, "iron-ore": 5})),
             _ok(_main(**{"wood": 3, "iron-ore": 5})),
             _ok(_agent(0.0, 0.0)),
             *_move_pair(8.0, 2.0),

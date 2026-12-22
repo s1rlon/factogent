@@ -25,11 +25,36 @@ def _pong() -> dict[str, Any]:
     return _ok(json.dumps(ping_success_payload(), separators=(",", ":")))
 
 
-def _agent(x: float, y: float, *, moving: Any = None, inventory: list | None = None) -> dict[str, Any]:
+def _agent(x: float, y: float, *, moving: Any = None) -> dict[str, Any]:
+    # #810: demo held-item reads go through get_inventory (_inv_ok), not
+    # get_state.agent.inventory (compact slot summary).
     return {
         "tick": 10,
-        "agent": {"position": {"x": x, "y": y}, "moving": moving, "mining": None, "inventory": inventory or []},
+        "agent": {
+            "position": {"x": x, "y": y},
+            "moving": moving,
+            "mining": None,
+        },
     }
+
+
+def _inv_ok(count: int, ore: str = "iron-ore") -> dict[str, Any]:
+    """get_inventory envelope: character main holds ``count`` of ``ore``."""
+    items = [{"name": ore, "count": count}] if count else []
+    return _ok_json(
+        {
+            "ok": True,
+            "inventories": {
+                "main": {
+                    "slots": 80,
+                    "free_slots": 80 - len(items),
+                    "distinct": len(items),
+                    "count": count,
+                    "items": items,
+                }
+            },
+        }
+    )
 
 
 def _observe(resources: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -79,10 +104,13 @@ class TestDemoJoinWatchOffline(unittest.TestCase):
     def test_sequence_move_then_mine_iron(self) -> None:
         iron = {"name": "iron-ore", "position": {"x": 10.0, "y": 2.0}, "amount": 40}
         script = [_pong(), *_explore_ok()]
-        script.append(_ok_json(_agent(4.0, 0.0, inventory=[])))
+        script.append(_ok_json(_agent(4.0, 0.0)))
         script.append(_observe([iron]))
+        script.append(_inv_ok(0))
         script.append(_ok_json({"ok": True, "status": "moving"}))
-        script.append(_ok_json(_agent(10.0, 2.0, inventory=[{"name": "iron-ore", "count": 1}])))
+        script.append(_ok_json(_agent(10.0, 2.0)))
+        script.append(_inv_ok(1))
+        script.append(_inv_ok(1))
         session = FakeSession(script)
         with mock.patch.object(demo.time, "sleep", return_value=None):
             code, summary = demo.run_loop(session, loops=1, sleep_fn=lambda _s: None)
@@ -97,7 +125,7 @@ class TestDemoJoinWatchOffline(unittest.TestCase):
         self.assertEqual(mine_args["duration"], demo.MINE_DURATION)
 
     def test_barren_map_fallback_after_watchable_move(self) -> None:
-        script = [_pong(), *_explore_ok(), _ok_json(_agent(4.0, 0.0, inventory=[]))]
+        script = [_pong(), *_explore_ok(), _ok_json(_agent(4.0, 0.0))]
         for _ore in demo.ORE_PREF:
             for _x, _y in mine_smoke.OBSERVE_CENTERS:
                 script.append(_observe([]))

@@ -160,7 +160,7 @@ def smelt_copper(session: Any, patch: Any, *, sleep_fn, want: int = 1) -> list[d
         for _ in range(PMAX):
             sleep_fn(POLL)
             agent = ok_json(session, "get_state").get("agent") or {}
-            if burner.item_count(agent.get("inventory") or [], CO) > before:
+            if burner.item_count(inventory(session), CO) > before:
                 break
             if not agent.get("mining") and not agent.get("moving"):
                 break

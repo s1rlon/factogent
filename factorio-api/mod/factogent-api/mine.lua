@@ -207,7 +207,6 @@ function mine.start_mining_job(character, target, duration_ticks)
     position = pos,
     duration_ticks = duration_ticks,
     remaining_ticks = duration_ticks,
-    inventory = agent.inventory_summary(character),
     mining = agent.mining_snippet(character),
   }
 end
@@ -336,7 +335,6 @@ function mine.run(args)
       move = walk_goal,
       duration = duration,
       duration_ticks = duration_ticks,
-      inventory = agent.inventory_summary(character),
       moving = agent.moving_snippet(),
     })
   end

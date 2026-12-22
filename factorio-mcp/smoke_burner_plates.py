@@ -208,7 +208,7 @@ def _poll_wood(session: Any, before: int, *, sleep_fn) -> bool:
     for _ in range(POLL_MAX):
         sleep_fn(POLL_S)
         agent = ok_json(session, "get_state").get("agent") or {}
-        gained = item_count(agent.get("inventory"), WOOD)
+        gained = item_count(inventory(session), WOOD)
         if gained > before:
             return True
         if not agent.get("mining") and not agent.get("moving"):

@@ -63,8 +63,9 @@ SERVER_INSTRUCTIONS = (
     f"Vanilla run ≈{CHARACTER_RUNNING_SPEED_TILES_PER_TICK} tiles/tick "
     f"(≈{CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS:g} tiles/s @ 60 UPS); "
     "path tiles / exoskeleton modify speed — do not treat 0.15 as tiles/s. "
-    "Prefer get_inventory over the capped get_state.agent.inventory snippet when full "
-    "character inventory contents matter. "
+    "get_state.agent.inventory is a compact {slots, free_slots, distinct} "
+    "slot summary (no item rows); prefer get_inventory for full character "
+    "inventory contents (all five inventories). "
     "Use insert/take for hand-reach machines; get_entity is the primary "
     "single-entity inspect (layout + live runtime + inventories incl. "
     "module; 3-tier FoW: uncharted -> error, charted fog -> static row "
@@ -386,7 +387,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "get_state",
         "description": (
             "Call factogent.get_state over RCON; compact JSON game state, "
-            "plus optional capped agent inventory/crafting_queue/mining and "
+            "plus optional agent inventory slot summary {slots, free_slots, "
+            "distinct}, capped crafting_queue/mining and "
             "live effective character stats (mining_speed, crafting_speed, "
             "running_speed_tiles_per_sec, reach_distance, "
             "resource_reach_distance) when the character exists."
@@ -398,8 +400,9 @@ TOOLS: list[dict[str, Any]] = [
         "name": "get_inventory",
         "description": (
             "Full uncapped inventories for the mod-managed agent character "
-            "(main, guns, ammo, armor, trash — every stack; not the capped "
-            "get_state.agent.inventory snippet). Does not spawn the character."
+            "(main, guns, ammo, armor, trash — every stack); SoT for held "
+            "items (get_state.agent.inventory is only a compact slot "
+            "summary). Does not spawn the character."
         ),
         "inputSchema": {
             "type": "object",
