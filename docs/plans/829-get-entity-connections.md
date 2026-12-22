@@ -100,7 +100,7 @@ Play-touching (MCP `get_entity` payload). How-only, surface-agnostic, **no new s
 - `skill-library/machine-to-machine-feed/SKILL.md` — confirm the handoff: `get_entity` on the destination lists the expected feeder under `connections.feeders` (`role = "in"`).
 - `skill-library/logistic-chest-roles/SKILL.md` — network membership is visible via `connections.logistic_network` (`cells` + available/all robots; omitted outside a network); robot-network **placement** stays deferred per this skill's scope.
 - `skill-library/oil-processing-basics/SKILL.md` — pumpjack/refinery port abutment checkable via `connections.fluid_connections` on either machine.
-- `skill-library/setup-mining-drill/SKILL.md` — cover check from the other side: `get_entity` on the chest/furnace shows the drill under `connections.feeders` (`role = "out"`) once mining actually starts (#732 link honesty unchanged).
+- `skill-library/setup-mining-drill/SKILL.md` — cover check from the other side: `get_entity` on the chest/furnace shows the drill under `connections.feeders` (`role = "in"`) once mining actually starts (#732 link honesty unchanged).
 - `skill-library/smelting-and-furnaces/SKILL.md` — furnace feed check via `connections.feeders` on the furnace.
 - **N/A:** `belt-lanes-and-splitters` — belt-lane/splitter verification is unchanged by this slice; `feeders` covers only `inserter`/`mining-drill` types and no `connections` key changes belt behavior. `coordinates-and-terrain` — map-geometry skill; entity-topology data does not alter coordinate/terrain procedure. **Disclose-not-absorb:** #904's unmerged update touches `coordinates-and-terrain/SKILL.md` (Macro row); this slice does not touch that file, so no skill-file ordering constraint (pin order is §3).
 
