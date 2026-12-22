@@ -23,6 +23,7 @@ local rotate_flip = require("rotate_flip")
 local inspect_terrain = require("inspect_terrain")
 local find_nearest = require("find_nearest")
 local find_patches = require("find_patches")
+local factory_overview = require("factory_overview")
 local ore_patch_details = require("ore_patch_details")
 local trace_network = require("trace_network")
 local place_preview = require("place_preview")
@@ -65,15 +66,26 @@ local function register_interface()
         }
       end
 
-      local surface_count = 0
-      for _ in pairs(game.surfaces) do
-        surface_count = surface_count + 1
+      -- Every surface + its player-force building count (#822): O(1)
+      -- engine count, zero FoW leak, never spawns the character. Sorted
+      -- by name; surface_count stays #surfaces (back-compat).
+      local surfaces = {}
+      for name, surf in pairs(game.surfaces) do
+        surfaces[#surfaces + 1] = {
+          name = name,
+          player_entities = surf.count_entities_filtered({ force = "player" }),
+        }
       end
+      table.sort(surfaces, function(a, b)
+        return a.name < b.name
+      end)
+      local surface_count = #surfaces
 
       local payload = {
         tick = game.tick,
         speed = game.speed,
         surface_count = surface_count,
+        surfaces = surfaces,
         player_count = #game.connected_players,
         forces = forces,
       }
@@ -337,6 +349,15 @@ local function register_interface()
       local ok, result = pcall(find_patches.run, args or {})
       if not ok then
         util.flog("find_patches pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    get_factory_overview = function(args)
+      local ok, result = pcall(factory_overview.run, args or {})
+      if not ok then
+        util.flog("get_factory_overview pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

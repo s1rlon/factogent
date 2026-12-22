@@ -340,6 +340,10 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     _contents = obj.get("contents")
     if isinstance(_contents, dict):
         _normalize_empty_list_field(_contents, "total")
+    # get_factory_overview zones / tags (#822; no-op when absent — Lua
+    # omits empty per-zone tags, but top-level zones is always present).
+    _normalize_empty_list_field(obj, "zones")
+    _normalize_empty_list_field(obj, "tags")
     # get_research / get_item / get_production_stats lists (also no-op when
     # keys absent).
     _normalize_research_lists(obj)
