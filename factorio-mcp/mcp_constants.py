@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.101"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.102"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -96,9 +96,11 @@ SERVER_INSTRUCTIONS = (
     "queue "
     "with set_research; poll get_state.forces[] or get_research for progress. "
     "Browse items with get_item (case-insensitive substring query, AND filters "
-    "unlocked/locked/placeable/hand-craftable/fuel/mineable/module, "
+    "unlocked/locked/placeable/hand-craftable/fuel/mineable/module/fluid, "
     "entity_type, "
-    "group, ingredient, or batch exact name); exact name returns full rows "
+    "group, ingredient, or batch exact name); fluid prototypes are browsable "
+    "too (filter/type 'fluid'; rows carry type='fluid' + sparse "
+    "default_temperature/max_temperature/mining); exact name returns full rows "
     "(detail=true default), browse returns compact rows with recipe_count "
     "(detail=true for full recipes/boxes); "
     "fuels may include sparse fuel (value_j / value_mj / categories / burnt_result); "
@@ -253,6 +255,7 @@ _ITEM_FILTER_ENUM = (
     "fuel",
     "mineable",
     "module",
+    "fluid",
 )
 
 _ENTITY_INV_WRITE_BASE: dict[str, Any] = {
@@ -877,21 +880,27 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_item",
         "description": (
-            "Browse item prototypes with unlock path + craft/build cost "
-            "(#731). "
+            "Browse item and fluid prototypes with unlock path + "
+            "craft/build cost (#731; fluids #807). "
             "Requires at least one selector: name, query, filter, type, "
             "entity_type, group, or ingredient (no full-catalog dump). "
-            "query: case-insensitive plain substring of the item name. "
+            "query: case-insensitive plain substring of the item/fluid "
+            "name. "
             "filter: AND (intersection) across tokens unlocked, locked, "
             "placeable, hand-craftable, fuel, mineable (resource prototypes), "
-            "module; type filters LuaItemPrototype.type (string or short "
-            "array, OR within key, AND across keys); entity_type matches "
+            "module, fluid (fluid rows only); type filters prototype type "
+            "(string or short "
+            "array, OR within key, AND across keys; 'fluid' matches fluid "
+            "rows); entity_type matches "
             "place_result.type (e.g. mining-drill, assembling-machine, "
-            "furnace, transport-belt); group matches the item group name "
+            "furnace, transport-belt; fluid rows never match); group matches "
+            "the prototype group name "
             "(logistics, production, intermediate-products, combat, space); "
-            "ingredient is a reverse recipe lookup (items whose producing "
+            "ingredient is a reverse recipe lookup (items and fluids whose "
+            "producing "
             "recipes consume that item/fluid ingredient). name: exact id — "
-            "string or short array (max 10, unique); batch rows come in "
+            "string or short array (max 10, unique; item namespace first, "
+            "then fluid); batch rows come in "
             "requested order with missing [...] for names that matched "
             "nothing (unknown item only when ALL names are missing; single "
             "string miss = unknown item). detail: exact-name lookups return "
@@ -901,6 +910,10 @@ TOOLS: list[dict[str, Any]] = [
             "recipe_count, sparse fuel (value_j / value_mj), machine_stats "
             "(crafting_speed, mining_speed, belt_items_per_sec, module_slots, "
             "…), module, mining — no recipes/boxes/orientation/place_cost); "
+            "fluid rows carry type='fluid' + sparse default_temperature / "
+            "max_temperature / fuel / mining and never "
+            "stack_size/place_result/machine_stats/module (hand_craftable "
+            "always false); "
             "pass detail=true for full rows: recipes (cap 8; each with "
             "energy = craft seconds at speed 1 + unlock_path), place_cost, "
             "optional collision_box/selection_box (left_top/right_bottom), "
@@ -919,7 +932,8 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "name": {
                     "description": (
-                        "Exact item prototype id — single string, or a short "
+                        "Exact item or fluid prototype id — single string, "
+                        "or a short "
                         "array (max 10, unique) for batch lookup; batch rows "
                         "stay in requested order and missing [...] lists the "
                         "names that matched nothing."
@@ -946,9 +960,11 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "filter": {
                     "description": (
-                        "Item filter — AND (intersection) across tokens: "
+                        "Item/fluid filter — AND (intersection) across "
+                        "tokens: "
                         "unlocked, locked, placeable, hand-craftable, fuel, "
-                        "mineable (raw resource prototypes), module (string "
+                        "mineable (raw resource prototypes), module, fluid "
+                        "(string "
                         "or short array)."
                     ),
                     "oneOf": [
@@ -963,7 +979,7 @@ TOOLS: list[dict[str, Any]] = [
                                 "enum": list(_ITEM_FILTER_ENUM),
                             },
                             "minItems": 1,
-                            "maxItems": 7,
+                            "maxItems": 8,
                             "uniqueItems": True,
                         },
                     ],
@@ -971,8 +987,10 @@ TOOLS: list[dict[str, Any]] = [
                 "type": {
                     **_STRING_OR_STRING_ARRAY,
                     "description": (
-                        "Item prototype type filter (LuaItemPrototype.type, e.g. "
-                        "'item', 'tool', 'ammo', 'gun', 'module'; string or short "
+                        "Prototype type filter (LuaItemPrototype.type for "
+                        "items, e.g. "
+                        "'item', 'tool', 'ammo', 'gun', 'module'; 'fluid' "
+                        "selects fluid prototype rows; string or short "
                         "array, OR within key)."
                     ),
                 },
@@ -997,7 +1015,8 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "minLength": 1,
                     "description": (
-                        "Reverse recipe lookup: items with at least one "
+                        "Reverse recipe lookup: items and fluids with at "
+                        "least one "
                         "producing recipe whose ingredients contain this "
                         "name (item or fluid ingredient)."
                     ),

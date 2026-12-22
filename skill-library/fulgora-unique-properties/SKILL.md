@@ -50,12 +50,12 @@ Character is on (or about to act on) **Fulgora**, and the missing how is lightni
 2. Scrap is **not** smelted like ore. Unlock/place a **`recycler`** via **`get_item`** → craft/place (compose `craft-place-crafting-machine` only when that entity is a crafting-machine placeable; otherwise craft + **`place`** directly after `get_item`).
 3. **Recycler recipes are furnace-style (auto from input)** on current MCP — **`insert`** the item to recycle into `input`; do **not** call **`set_recipe`** on a recycler (assembling-machine-only; furnaces return `not assembling-machine`). Confirm live with observe / errors — never invent a `recycle` MCP tool.
 4. **`take`** / **`get_entity_inventory`** outputs. Scrap recycling yields a **random weighted mix** (gears, ice, circuits, **holmium-ore**, …) — treat each craft’s product as live inventory fact; do **not** hardcode guaranteed outputs per craft.
-5. Further recycling of intermediates (gears → plates, ice → water recipes, etc.) uses the same recycler/`insert` pattern or fluid/chem machines — confirm each recipe with **`get_item`**. Pipe water/oil with **`fluid-pipe-networks`**.
+5. Further recycling of intermediates (gears → plates, ice → water recipes, etc.) uses the same recycler/`insert` pattern or fluid/chem machines — confirm each recipe with **`get_item`** (fluid rows are catalog-visible too: `get_item(name="water")` resolves #807). Pipe water/oil with **`fluid-pipe-networks`**.
 
 ### 5. Holmium / electromagnetic path
 
 1. **Holmium ore** comes from scrap recycling (no holmium patch). Collect via recycler output; never invent free holmium.
-2. Holmium intermediates (**holmium solution**, **electrolyte**, plates, …) and **electromagnetic science pack** — browse with **`get_item`** / **`get_research`**. Fluid steps need real pipes + live `fluidboxes` (compose `fluid-pipe-networks`).
+2. Holmium intermediates (**holmium solution**, **electrolyte**, plates, …) and **electromagnetic science pack** — browse with **`get_item`** / **`get_research`**; fluid steps are catalog-checkable (`get_item(name="holmium-solution")` resolves a `type='fluid'` row with producing recipes — #807). Fluid steps need real pipes + live `fluidboxes` (compose `fluid-pipe-networks`).
 3. Place **`electromagnetic-plant`** (Fulgora-craft-locked crafting machine) with the usual craft→**`place`** path; configure recipes with **`set_recipe`** when the entity is an assembling-machine, then **`insert`** ingredients. Verify with **`observe`** / inventories / `status`.
 4. Do **not** invent quality, module, or GUI-only EM controls. Module slots stay OOS (#163).
 

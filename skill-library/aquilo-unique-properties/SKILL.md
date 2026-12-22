@@ -5,7 +5,7 @@ description: How to handle Aquilo-only heat pipes / freezing, ice platforms, and
 
 # Aquilo unique properties
 
-**Surface-unique** how for planet **Aquilo** only (#421 / #375). Shared belts, pipes, inserters, assemblers, mining, poles, and chests stay in surface-agnostic skills — do **not** clone them here (#182). Act only through Factorio MCP (`factorio_*`). Confirm live prototypes with **`get_item`** / **`get_research`**; never invent unlocks, fluids, or temperatures.
+**Surface-unique** how for planet **Aquilo** only (#421 / #375). Shared belts, pipes, inserters, assemblers, mining, poles, and chests stay in surface-agnostic skills — do **not** clone them here (#182). Act only through Factorio MCP (`factorio_*`). Confirm live prototypes with **`get_item`** / **`get_research`**; never invent unlocks, fluids, or temperatures. Fluid names are catalog-checkable (#807): **`get_item(name="ammonia")`** / **`get_item(name="ammoniacal-solution")`** resolve `type='fluid'` rows, and **`get_item(ingredient="ammoniacal-solution")`** surfaces the `ammoniacal-solution-separation` recipe's products (ice + ammonia) — live fluidboxes stay SoT for amounts/temperature.
 
 **Parameters** (caller supplies; this skill does not pick goals):
 

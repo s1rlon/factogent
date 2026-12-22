@@ -395,10 +395,12 @@ class TestServer(unittest.TestCase):
             # #731: mineable + module filter tokens.
             self.assertIn("mineable", item_filter_enums)
             self.assertIn("module", item_filter_enums)
+            # #807: fluid filter token.
+            self.assertIn("fluid", item_filter_enums)
             array_branch = next(
                 b for b in item_filter["oneOf"] if b.get("type") == "array"
             )
-            self.assertEqual(array_branch.get("maxItems"), 7)
+            self.assertEqual(array_branch.get("maxItems"), 8)
             # #731: batch name (string or array max 10, unique).
             name_schema = get_item_schema["properties"]["name"]
             name_array = next(
@@ -2911,6 +2913,7 @@ class TestServer(unittest.TestCase):
             "fuel",
             "mineable",
             "module",
+            "fluid",
         ):
             self.assertIn(filt, item_lua)
         self.assertIn("fuel_value", item_lua)
@@ -2943,11 +2946,31 @@ class TestServer(unittest.TestCase):
         # mineable = direct resource type check, NOT the #893 mining helper.
         self.assertIn("function is_mineable", item_lua)
         self.assertIn('eproto.type == "resource"', item_lua)
-        # group read under pcall (userdata __index raises for absent fields).
-        self.assertIn("function item_group_name", item_lua)
-        self.assertIn("iproto.group", item_lua)
+        # group read under pcall (userdata __index raises for absent fields;
+        # #807: shared prototype_group_name for item + fluid prototypes).
+        self.assertIn("function prototype_group_name", item_lua)
+        self.assertIn("proto.group", item_lua)
         # ingredient reverse recipe-lookup index.
         self.assertIn("function build_ingredient_index", item_lua)
+        # #807 review nit-1: dual item/fluid ingredient match sets.
+        self.assertIn("fluid_ingredient_set", item_lua)
+        self.assertIn("item_matched", item_lua)
+        self.assertIn("fluid_matched", item_lua)
+        # #807: fluid support — dual product index, fluid row builder,
+        # pcall-guarded fluid prototype reads, filter/type integration.
+        self.assertIn("fluid = true", item_lua)
+        self.assertIn("prototypes.fluid", item_lua)
+        self.assertIn("function build_fluid_row", item_lua)
+        self.assertIn("fluid_product_index", item_lua)
+        self.assertIn('recipe_produces(proto, "item", iname)', item_lua)
+        self.assertIn('recipe_produces(proto, "fluid", fname)', item_lua)
+        self.assertIn("function fluid_number", item_lua)
+        self.assertIn("fluid_cheap_passes", item_lua)
+        self.assertIn("default_temperature", item_lua)
+        self.assertIn("max_temperature", item_lua)
+        self.assertIn('row.type ~= "fluid"', item_lua)
+        self.assertIn("prototype_stats.resource_mining_for_fluid", item_lua)
+        self.assertIn("hand_craftable = false", item_lua)
         # batch name: ordered list, cap, missing spelling.
         self.assertIn("function normalize_name_list", item_lua)
         self.assertIn("NAME_BATCH_MAX", item_lua)
@@ -2956,7 +2979,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("row.recipe_count", item_lua)
         self.assertIn("if compact then", item_lua)
         self.assertIn(
-            "function matches_filters(iname, iproto, row, filters)", item_lua
+            "function matches_filters(iname, row, filters)", item_lua
         )
         # hand_craftable must not be gated on recipe enabled/unlocked state (#692).
         self.assertIsNone(
@@ -3018,7 +3041,7 @@ class TestServer(unittest.TestCase):
         array_branch = next(
             b for b in filter_schema["oneOf"] if b.get("type") == "array"
         )
-        self.assertEqual(array_branch.get("maxItems"), 7)
+        self.assertEqual(array_branch.get("maxItems"), 8)
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         self.assertIn("fluid_ports_by_direction", docs_api)
         self.assertIn("items_move", docs_api)
@@ -3124,6 +3147,11 @@ class TestServer(unittest.TestCase):
         self.assertIn(
             "function prototype_stats.resource_mining_for_item", ps_lua
         )
+        # #807: fluid-name entry point + fluid product indexing.
+        self.assertIn(
+            "function prototype_stats.resource_mining_for_fluid", ps_lua
+        )
+        self.assertIn('prod.type == "fluid"', ps_lua)
         # Factorio 2.1 MineableProperties / resource facts (#802 plan
         # verification against runtime-api.json).
         self.assertIn("mineable_properties", ps_lua)
@@ -6582,7 +6610,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 65  # update on add/drop (#731)
+    LIVE_TEST_COUNT = 66  # update on add/drop (#731, #807)
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

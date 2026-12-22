@@ -23,7 +23,7 @@ You already need one of the listed intermediates (caller chose `product`). Confi
 
 ## Workflow
 
-1. **`get_item`** `name=<product>` — read producing **`recipes[]`**: ingredients (item vs fluid), products, `category`, `unlock_path`, `hand_craftable`. Re-`get_research` if locked. Never invent ratios or categories.
+1. **`get_item`** `name=<product>` — read producing **`recipes[]`**: ingredients (item vs fluid), products, `category`, `unlock_path`, `hand_craftable`. Fluid products (`sulfuric-acid`, `lubricant`, …) are catalog-visible as `type='fluid'` rows (#807) — `get_item(name="sulfuric-acid")` resolves; there is no "fluid recipes are not lookable" gap. Re-`get_research` if locked. Never invent ratios or categories.
 2. **Pick machine from category (live):**
    - **Chemistry** (`plastic-bar`, `sulfur`, `sulfuric-acid`, `battery`, `lubricant`, …) → **`chemical-plant`** (Factorio type **`assembling-machine`** — MCP **`set_recipe`** applies). Compose **`oil-processing-basics`** for oil/chem place + crude chain when needed.
    - **Crafting / crafting-with-fluid** (`low-density-structure`, `processing-unit`, `rocket-fuel`, …) → an **`assembling-machine-*`** whose crafting categories accept the recipe (often tier-2+ when fluids are required). Confirm via **`get_item`** / machine prototype — never invent “assembler-1 can do fluids.”
