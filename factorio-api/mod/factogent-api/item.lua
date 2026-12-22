@@ -1,4 +1,7 @@
--- Read-only item browser: unlock path + craft/build cost (#258).
+-- Read-only item browser: unlock path + craft/build cost (#258); search &
+-- filtering rework (#731): case-insensitive plain-substring `query`, AND
+-- `filter` (+ mineable/module), batch `name`, entity_type/group/ingredient
+-- selectors, compact browse rows vs full exact-lookup rows.
 -- Never spawns the agent character. Filter booleans use the full producing-recipe
 -- set; the per-item recipes[] array is a payload cap only (#264).
 
@@ -15,17 +18,25 @@ local FILTER_NAMES = {
   placeable = true,
   ["hand-craftable"] = true,
   fuel = true,
+  mineable = true,
+  module = true,
 }
 
 local RECIPES_CAP = 8
 local LIMIT_DEFAULT = 50
 local LIMIT_MAX = 100
+-- Batch exact-lookup cap (#731): name may be one string or a short array.
+local NAME_BATCH_MAX = 10
 
 local ALLOWED_KEYS = {
   name = true,
+  query = true,
   filter = true,
   type = true,
-  prefix = true,
+  entity_type = true,
+  group = true,
+  ingredient = true,
+  detail = true,
   offset = true,
   limit = true,
 }
@@ -76,6 +87,38 @@ end
 
 local function normalize_types(raw)
   return normalize_string_list(raw, nil)
+end
+
+-- Batch exact-lookup names (#731): one string OR a non-empty array of
+-- unique non-empty strings (max NAME_BATCH_MAX). Ordered list in requested
+-- order (no sort — the caller maps rows to its input); duplicates are bad
+-- arguments per the plan's "unique" contract.
+local function normalize_name_list(raw)
+  if raw == nil then
+    return nil, nil
+  end
+  if type(raw) == "string" then
+    if raw == "" then
+      return nil, "bad arguments"
+    end
+    return { raw }, nil
+  end
+  if type(raw) ~= "table" then
+    return nil, "bad arguments"
+  end
+  local seen = {}
+  local list = {}
+  for _, token in ipairs(raw) do
+    if type(token) ~= "string" or token == "" or seen[token] then
+      return nil, "bad arguments"
+    end
+    seen[token] = true
+    list[#list + 1] = token
+  end
+  if #list == 0 or #list > NAME_BATCH_MAX then
+    return nil, "bad arguments"
+  end
+  return list, nil
 end
 
 local function has_fluid(entries)
@@ -304,26 +347,85 @@ local function item_flags(recipe_names, force, char_cats)
   }
 end
 
-local function matches_filters(row, filters)
+-- #731: direct resource type check — NOT the #893 mining helper
+-- (resource_mining_for_item returns nil for resources without a positive
+-- mining_time or with minable == false, which would silently shrink the
+-- mineable filter; vanilla ores satisfy both checks).
+local function is_mineable(iname)
+  local eproto = prototypes.entity[iname]
+  return eproto ~= nil and eproto.type == "resource"
+end
+
+-- #731: Factorio 2.x LuaItemPrototype.group is userdata and the __index
+-- raises for absent fields instead of returning nil — read under pcall
+-- (#721 pattern; attribute reads only, no colon calls).
+local function item_group_name(iproto)
+  local ok, gname = pcall(function()
+    local group = iproto.group
+    if not group then
+      return nil
+    end
+    return group.name
+  end)
+  if ok and type(gname) == "string" then
+    return gname
+  end
+  return nil
+end
+
+-- #731: reverse recipe lookup — items produced by at least one recipe whose
+-- ingredients contain the target name (item AND fluid ingredient entries
+-- both carry .name; IngredientPrototype union per official 2.1 docs).
+local function build_ingredient_index(target)
+  local matched = {}
+  for _, proto in pairs(prototypes.recipe) do
+    if proto and proto.ingredients then
+      local has_target = false
+      for _, entry in pairs(proto.ingredients) do
+        if entry.name == target then
+          has_target = true
+          break
+        end
+      end
+      if has_target and proto.products then
+        for _, prod in pairs(proto.products) do
+          if prod.type == "item" and type(prod.name) == "string" then
+            matched[prod.name] = true
+          end
+        end
+      end
+    end
+  end
+  return matched
+end
+
+-- #731: filter array is AND (intersection) across all requested tokens.
+local function matches_filters(iname, iproto, row, filters)
   if filters == nil then
     return true
   end
-  if filters.placeable and row.place_result ~= nil then
-    return true
+  if filters.unlocked and not row.unlocked then
+    return false
   end
-  if filters["hand-craftable"] and row.hand_craftable then
-    return true
+  if filters.locked and not row.locked then
+    return false
   end
-  if filters.unlocked and row.unlocked then
-    return true
+  if filters.placeable and row.place_result == nil then
+    return false
   end
-  if filters.locked and row.locked then
-    return true
+  if filters["hand-craftable"] and not row.hand_craftable then
+    return false
   end
-  if filters.fuel and row.fuel ~= nil then
-    return true
+  if filters.fuel and row.fuel == nil then
+    return false
   end
-  return false
+  if filters.mineable and not is_mineable(iname) then
+    return false
+  end
+  if filters.module and iproto.type ~= "module" then
+    return false
+  end
+  return true
 end
 
 -- Sparse fuel catalog (#670): Factorio 2.1 fuel_categories (not 1.1 fuel_category).
@@ -373,7 +475,15 @@ local function build_fuel(iproto)
   return fuel
 end
 
-local function build_item_row(iname, iproto, force, product_index, unlock_index, char_cats)
+local function build_item_row(
+  iname,
+  iproto,
+  force,
+  product_index,
+  unlock_index,
+  char_cats,
+  compact
+)
   local recipe_names = product_index[iname] or {}
   -- Defensive: only keep recipes that still produce this item.
   local producing = {}
@@ -400,7 +510,9 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   local orientation = nil
   local machine_stats = nil
   if place_result_name then
-    place_cost = place_cost_for_entity(place_result_name)
+    if not compact then
+      place_cost = place_cost_for_entity(place_result_name)
+    end
     -- Footprint from place_result entity prototype (#354).
     local eproto = place_result
     if not eproto or eproto.tile_width == nil then
@@ -410,12 +522,15 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
       place_result_type = eproto.type
     end
     tile_width, tile_height = util.prototype_tile_size(eproto)
-    -- Actual box extents for clearance (prototype field names).
-    collision_box, selection_box = placeable_orientation.entity_boxes(eproto)
-    -- Pre-place ports / inserter / belt travel / poles (#546).
-    orientation = placeable_orientation.build(eproto)
+    if not compact then
+      -- Actual box extents for clearance (prototype field names).
+      collision_box, selection_box = placeable_orientation.entity_boxes(eproto)
+      -- Pre-place ports / inserter / belt travel / poles (#546).
+      orientation = placeable_orientation.build(eproto)
+    end
     -- Machine throughput / power / module-slot stats (#728); nil for
-    -- non-machines (chests, walls, …) — omitted from the row.
+    -- non-machines (chests, walls, …) — omitted from the row. Kept on
+    -- compact rows (already sparse).
     machine_stats = prototype_stats.machine_stats(eproto)
   end
 
@@ -424,12 +539,24 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
     type = iproto.type,
     stack_size = iproto.stack_size,
     place_result = place_result_name,
-    place_cost = place_cost,
     unlocked = flags.unlocked,
     locked = flags.locked,
     hand_craftable = flags.hand_craftable,
-    recipes = recipe_payload_rows(producing, iname, force, unlock_index),
   }
+  if compact then
+    -- #731 compact browse row: no place_cost / recipes[] / boxes /
+    -- orientation / move_speed. recipe_count tells the agent whether
+    -- producing recipes exist before a detail=true lookup.
+    row.recipe_count = #producing
+  else
+    row.place_cost = place_cost
+    row.recipes = recipe_payload_rows(producing, iname, force, unlock_index)
+  end
+  -- Item group (#731; both row shapes — additive, omitted when absent).
+  local group_name = item_group_name(iproto)
+  if group_name ~= nil then
+    row.group = group_name
+  end
   if place_result_type ~= nil then
     row.place_result_type = place_result_type
   end
@@ -446,10 +573,13 @@ local function build_item_row(iname, iproto, force, product_index, unlock_index,
   if orientation ~= nil then
     row.orientation = orientation
   end
-  -- Tile / exo walk-speed modifiers (FAC-301); omit when N/A.
-  local move_speed = move_speed_modifiers.from_item_prototype(iproto)
-  if move_speed ~= nil then
-    row.move_speed = move_speed
+  -- Tile / exo walk-speed modifiers (FAC-301); omit when N/A. Compact
+  -- rows drop move_speed (exact-name full rows keep it).
+  if not compact then
+    local move_speed = move_speed_modifiers.from_item_prototype(iproto)
+    if move_speed ~= nil then
+      row.move_speed = move_speed
+    end
   end
   -- Fuel energy (#670); omit whole object for non-fuels.
   local fuel = build_fuel(iproto)
@@ -508,18 +638,45 @@ function item.get(args)
     return util.err_result(terr)
   end
 
-  local name_filter = args.name
-  if name_filter ~= nil then
-    if type(name_filter) ~= "string" or name_filter == "" then
+  local entity_type_set, entity_type_list, eter =
+    normalize_types(args.entity_type)
+  if eter then
+    return util.err_result(eter)
+  end
+
+  local group_set, group_list, gerr = normalize_types(args.group)
+  if gerr then
+    return util.err_result(gerr)
+  end
+
+  local name_list, nerr = normalize_name_list(args.name)
+  if nerr then
+    return util.err_result(nerr)
+  end
+
+  -- #731: case-insensitive plain substring query (fourth-arg `true` so
+  -- hyphens in "iron-ore" are never Lua pattern modifiers).
+  local query = args.query
+  if query ~= nil then
+    if type(query) ~= "string" or query == "" then
+      return util.err_result("bad arguments")
+    end
+  end
+  local query_lower = query and string.lower(query) or nil
+
+  local ingredient = args.ingredient
+  if ingredient ~= nil then
+    if type(ingredient) ~= "string" or ingredient == "" then
       return util.err_result("bad arguments")
     end
   end
 
-  local prefix = args.prefix
-  if prefix ~= nil then
-    if type(prefix) ~= "string" or prefix == "" then
-      return util.err_result("bad arguments")
-    end
+  -- #731: exact name lookups default to full rows; browse/search to compact.
+  local detail = args.detail
+  if detail == nil then
+    detail = name_list ~= nil
+  elseif type(detail) ~= "boolean" then
+    return util.err_result("bad arguments")
   end
 
   local offset = args.offset
@@ -539,7 +696,16 @@ function item.get(args)
   end
   limit = math.min(limit, LIMIT_MAX)
 
-  if name_filter == nil and filters == nil and type_set == nil and prefix == nil then
+  -- At least one selector required (no unfiltered full-catalog dump).
+  if
+    name_list == nil
+    and query == nil
+    and filters == nil
+    and type_set == nil
+    and entity_type_set == nil
+    and group_set == nil
+    and ingredient == nil
+  then
     return util.err_result("bad arguments")
   end
 
@@ -553,50 +719,117 @@ function item.get(args)
 
   local product_index = build_product_index()
   local unlock_index = build_unlock_index()
+  local ingredient_set = nil
+  if ingredient ~= nil then
+    ingredient_set = build_ingredient_index(ingredient)
+  end
 
-  if name_filter then
-    local iproto = prototypes.item[name_filter]
-    if not iproto then
-      return util.err_result("unknown item")
+  -- Row-independent selectors (cheap — run before building any row).
+  local function cheap_passes(iname, iproto)
+    if
+      query_lower ~= nil
+      and string.find(string.lower(iname), query_lower, 1, true) == nil
+    then
+      return false
     end
-    local row = build_item_row(
-      name_filter,
-      iproto,
-      force,
-      product_index,
-      unlock_index,
-      char_cats
-    )
-    local items = {}
-    if (type_set == nil or type_set[iproto.type]) and matches_filters(row, filters) then
-      if prefix == nil or string.sub(row.name, 1, #prefix) == prefix then
-        items[1] = row
+    if type_set ~= nil and not type_set[iproto.type] then
+      return false
+    end
+    if ingredient_set ~= nil and not ingredient_set[iname] then
+      return false
+    end
+    if group_set ~= nil then
+      local gname = item_group_name(iproto)
+      if gname == nil or not group_set[gname] then
+        return false
       end
     end
-    util.flog("get_item name=" .. name_filter .. " matched=" .. tostring(#items))
-    return util.ok_result({
+    return true
+  end
+
+  -- Row-dependent selectors (entity_type via place_result_type; AND filters).
+  local function row_passes(iname, iproto, row)
+    if
+      entity_type_set ~= nil
+      and (
+        row.place_result_type == nil
+        or not entity_type_set[row.place_result_type]
+      )
+    then
+      return false
+    end
+    return matches_filters(iname, iproto, row, filters)
+  end
+
+  if name_list then
+    local items = {}
+    local missing = {}
+    for _, iname in ipairs(name_list) do
+      local iproto = prototypes.item[iname]
+      if not iproto then
+        missing[#missing + 1] = iname
+      elseif cheap_passes(iname, iproto) then
+        local row = build_item_row(
+          iname,
+          iproto,
+          force,
+          product_index,
+          unlock_index,
+          char_cats,
+          not detail
+        )
+        if row_passes(iname, iproto, row) then
+          items[#items + 1] = row
+        end
+      end
+    end
+    if #items == 0 and #missing == #name_list then
+      -- Single-string miss keeps the old contract; a batch errs only when
+      -- ALL requested names are missing.
+      return util.err_result("unknown item")
+    end
+    util.flog(
+      "get_item names="
+        .. #name_list
+        .. " matched="
+        .. tostring(#items)
+        .. " missing="
+        .. tostring(#missing)
+    )
+    local name_result = {
       filter = filter_list,
       type = type_list,
-      prefix = prefix,
+      entity_type = entity_type_list,
+      group = group_list,
+      query = query,
+      ingredient = ingredient,
+      detail = detail,
       matched = #items,
       returned = #items,
       has_more = false,
       next_offset = nil,
       items = items,
-    })
+    }
+    if #missing > 0 then
+      name_result.missing = missing
+    end
+    return util.ok_result(name_result)
   end
 
   local matched_rows = {}
   for iname, iproto in pairs(prototypes.item) do
-    if type(iname) == "string" and iproto then
-      if
-        (prefix == nil or string.sub(iname, 1, #prefix) == prefix)
-        and (type_set == nil or type_set[iproto.type])
-      then
-        local row = build_item_row(iname, iproto, force, product_index, unlock_index, char_cats)
-        if matches_filters(row, filters) then
-          matched_rows[#matched_rows + 1] = row
-        end
+    if type(iname) == "string" and iproto and cheap_passes(iname, iproto) then
+      local row = build_item_row(
+        iname,
+        iproto,
+        force,
+        product_index,
+        unlock_index,
+        char_cats,
+        not detail
+      )
+      if row_passes(iname, iproto, row) then
+        matched_rows[#matched_rows + 1] = row
       end
     end
   end
@@ -616,7 +849,11 @@ function item.get(args)
   local result = {
     filter = filter_list,
     type = type_list,
-    prefix = prefix,
+    entity_type = entity_type_list,
+    group = group_list,
+    query = query,
+    ingredient = ingredient,
+    detail = detail,
     matched = matched,
     offset = offset,
     returned = returned,

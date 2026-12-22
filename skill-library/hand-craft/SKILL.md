@@ -28,7 +28,7 @@ When the product id is unknown, browse the force-`player` hand-craftable catalog
 {"filter": "hand-craftable", "offset": 0, "limit": 50}
 ```
 
-Success body keys (MCP `content[0].text` JSON; `ok` true): `filter` (echo list, e.g. `["hand-craftable"]`), optional `prefix`, `matched`, `offset`, `returned`, `has_more`, `next_offset`, `items`. Defaults: `offset` **0**, `limit` **50** (max **100**). Sort is by item `name` ascending.
+Success body keys (MCP `content[0].text` JSON; `ok` true): `filter` (echo list, e.g. `["hand-craftable"]`), `detail`, optional `query`, `matched`, `offset`, `returned`, `has_more`, `next_offset`, `items`. Defaults: `offset` **0**, `limit` **50** (max **100**). Sort is by item `name` ascending.
 
 Page until done: while `has_more` is true, call again with the same `filter` and `offset` set to **`next_offset`** (integer). Example next page when `next_offset` was `50`:
 
@@ -36,7 +36,7 @@ Page until done: while `has_more` is true, call again with the same `filter` and
 {"filter": "hand-craftable", "offset": 50, "limit": 50}
 ```
 
-When `has_more` is false, `next_offset` is null — stop. Optional `prefix` ANDs with the filter (narrower browse). Each `items[]` row has `hand_craftable`, `unlocked` / `locked`, and capped `recipes[]` (ingredients / `unlock_path`) — catalog truth, not live inventory craftable counts.
+When `has_more` is false, `next_offset` is null — stop. Optional `query` (case-insensitive substring of the item name) ANDs with the filter (narrower browse). Browse rows are **compact** by default (`detail: false`): `hand_craftable`, `unlocked` / `locked`, and `recipe_count` — no `recipes[]` details. Catalog truth, not live inventory craftable counts. Confirm ingredient / `unlock_path` details on the exact-name step below (`get_item name=<product>` → full row), or pass `detail: true` on the browse call when you need `recipes[]` on-page.
 
 ### Craft one product
 
@@ -52,7 +52,7 @@ When `has_more` is false, `next_offset` is null — stop. Optional `prefix` ANDs
 | `recipe locked` | Force recipe disabled — unlock via tech / **`research_trigger`** path (`get_item` / `get_research`); trigger techs research **instantly** when met (no **`set_research`**). Gathering more of the same ingredients will not help |
 | `not hand-craftable` | Furnace/smelting, fluid recipes, or disabled hand craft — use machine / smelt skills |
 | `missing ingredients` | Recipe enabled + hand-craftable but inventory short of leaf (or intermediate) inputs — gather/smelt; never invent |
-| `unknown recipe` / `bad arguments` | Wrong id / args — re-`get_item` (empty list call without `filter`/`type`/`prefix` is `bad arguments`) |
+| `unknown recipe` / `bad arguments` | Wrong id / args — re-`get_item` (empty list call without `filter`/`type`/`query` is `bad arguments`) |
 | `unknown item` | Exact `name` miss — re-list with `filter: "hand-craftable"` or fix the id |
 
 ## Memory

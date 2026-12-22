@@ -363,10 +363,23 @@ class TestServer(unittest.TestCase):
             self.assertEqual(limit_schema.get("maximum"), 200)
             get_item_schema = tool_map["get_item"]["inputSchema"]
             self.assertFalse(get_item_schema.get("additionalProperties", True))
+            # #731: prefix out; query/entity_type/group/ingredient/detail in.
             self.assertEqual(
                 set(get_item_schema["properties"].keys()),
-                {"name", "filter", "type", "prefix", "offset", "limit"},
+                {
+                    "name",
+                    "query",
+                    "filter",
+                    "type",
+                    "entity_type",
+                    "group",
+                    "ingredient",
+                    "detail",
+                    "offset",
+                    "limit",
+                },
             )
+            self.assertNotIn("prefix", get_item_schema["properties"])
             item_filter = get_item_schema["properties"]["filter"]
             self.assertIn("oneOf", item_filter)
             item_filter_enums = {
@@ -379,10 +392,32 @@ class TestServer(unittest.TestCase):
                 )
             }
             self.assertIn("fuel", item_filter_enums)
+            # #731: mineable + module filter tokens.
+            self.assertIn("mineable", item_filter_enums)
+            self.assertIn("module", item_filter_enums)
             array_branch = next(
                 b for b in item_filter["oneOf"] if b.get("type") == "array"
             )
-            self.assertEqual(array_branch.get("maxItems"), 5)
+            self.assertEqual(array_branch.get("maxItems"), 7)
+            # #731: batch name (string or array max 10, unique).
+            name_schema = get_item_schema["properties"]["name"]
+            name_array = next(
+                b for b in name_schema["oneOf"] if b.get("type") == "array"
+            )
+            self.assertEqual(name_array.get("maxItems"), 10)
+            self.assertTrue(name_array.get("uniqueItems"))
+            # #731: query / ingredient plain strings; detail boolean.
+            query_schema = get_item_schema["properties"]["query"]
+            self.assertEqual(query_schema.get("type"), "string")
+            self.assertEqual(query_schema.get("minLength"), 1)
+            ingredient_schema = get_item_schema["properties"]["ingredient"]
+            self.assertEqual(ingredient_schema.get("type"), "string")
+            self.assertEqual(ingredient_schema.get("minLength"), 1)
+            self.assertEqual(
+                get_item_schema["properties"]["detail"].get("type"), "boolean"
+            )
+            for key in ("entity_type", "group"):
+                self.assertIn("oneOf", get_item_schema["properties"][key])
             self.assertEqual(get_item_schema["properties"]["limit"].get("maximum"), 100)
             ps_schema = tool_map["get_production_stats"]["inputSchema"]
             self.assertFalse(ps_schema.get("additionalProperties", True))
@@ -2834,7 +2869,15 @@ class TestServer(unittest.TestCase):
         self.assertIn("proto.categories", item_lua)
         self.assertIn('proto.has_category("crafting")', item_lua)
         self.assertIn("primary_recipe_category", item_lua)
-        for filt in ("unlocked", "locked", "placeable", "hand-craftable", "fuel"):
+        for filt in (
+            "unlocked",
+            "locked",
+            "placeable",
+            "hand-craftable",
+            "fuel",
+            "mineable",
+            "module",
+        ):
             self.assertIn(filt, item_lua)
         self.assertIn("fuel_value", item_lua)
         self.assertIn("value_mj", item_lua)
@@ -2852,6 +2895,35 @@ class TestServer(unittest.TestCase):
         self.assertIn("place_result_type", item_lua)
         self.assertIn("normalize_types", item_lua)
         self.assertIn("type_set", item_lua)
+        # #731 search/filter rework guards (item.lua).
+        # prefix is removed outright (consultant decision on #731) — the
+        # unknown-key guard then rejects it as bad arguments.
+        self.assertNotIn("prefix", item_lua)
+        for key in ("query", "entity_type", "group", "ingredient", "detail"):
+            self.assertIn(f"{key} = true", item_lua)
+        # Case-insensitive PLAIN substring: 4th-arg true mandatory so
+        # hyphens ("iron-ore") are never Lua pattern modifiers.
+        self.assertIn(
+            "string.find(string.lower(iname), query_lower, 1, true)", item_lua
+        )
+        # mineable = direct resource type check, NOT the #893 mining helper.
+        self.assertIn("function is_mineable", item_lua)
+        self.assertIn('eproto.type == "resource"', item_lua)
+        # group read under pcall (userdata __index raises for absent fields).
+        self.assertIn("function item_group_name", item_lua)
+        self.assertIn("iproto.group", item_lua)
+        # ingredient reverse recipe-lookup index.
+        self.assertIn("function build_ingredient_index", item_lua)
+        # batch name: ordered list, cap, missing spelling.
+        self.assertIn("function normalize_name_list", item_lua)
+        self.assertIn("NAME_BATCH_MAX", item_lua)
+        self.assertIn("missing", item_lua)
+        # compact vs full rows + AND filters.
+        self.assertIn("row.recipe_count", item_lua)
+        self.assertIn("if compact then", item_lua)
+        self.assertIn(
+            "function matches_filters(iname, iproto, row, filters)", item_lua
+        )
         # hand_craftable must not be gated on recipe enabled/unlocked state (#692).
         self.assertIsNone(
             re.search(
@@ -2903,6 +2975,8 @@ class TestServer(unittest.TestCase):
         self.assertIn("value_mj", get_item_tool["description"])
         self.assertIn("value_j", get_item_tool["description"])
         self.assertIn("fuel", get_item_tool["description"])
+        # #731: the get_item contract no longer exposes prefix.
+        self.assertNotIn("prefix", get_item_tool["description"])
         import mcp_constants as consts
 
         self.assertIn("fuel", consts._ITEM_FILTER_ENUM)
@@ -2910,7 +2984,7 @@ class TestServer(unittest.TestCase):
         array_branch = next(
             b for b in filter_schema["oneOf"] if b.get("type") == "array"
         )
-        self.assertEqual(array_branch.get("maxItems"), 5)
+        self.assertEqual(array_branch.get("maxItems"), 7)
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         self.assertIn("fluid_ports_by_direction", docs_api)
         self.assertIn("items_move", docs_api)
@@ -4702,7 +4776,7 @@ class TestServer(unittest.TestCase):
             {
                 "ok": True,
                 "filter": {},
-                "prefix": None,
+                "query": None,
                 "matched": 1,
                 "offset": 0,
                 "returned": 1,
@@ -4740,13 +4814,62 @@ class TestServer(unittest.TestCase):
         self.assertEqual(recipe["products"], [])
         self.assertEqual(recipe["unlock_path"], [])
 
+    def test_get_item_compact_row_missing_normalization(self) -> None:
+        """decode_action_result: compact rows + missing serialization (#731).
+
+        _normalize_item_lists must no-op on compact rows (no recipes key)
+        and leave the new scalar echo fields (query/detail) + missing array
+        untouched.
+        """
+        mod = load_server()
+        raw = json.dumps(
+            {
+                "ok": True,
+                "filter": {},
+                "query": "drill",
+                "detail": False,
+                "matched": 1,
+                "offset": 0,
+                "returned": 1,
+                "has_more": False,
+                "next_offset": None,
+                "missing": ["nonexistent-xyz"],
+                "items": [
+                    {
+                        "name": "burner-mining-drill",
+                        "type": "item",
+                        "stack_size": 50,
+                        "place_result": "burner-mining-drill",
+                        "place_result_type": "mining-drill",
+                        "unlocked": True,
+                        "locked": False,
+                        "hand_craftable": False,
+                        "recipe_count": 1,
+                    }
+                ],
+            }
+        )
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["filter"], [])
+        self.assertEqual(parsed["query"], "drill")
+        self.assertFalse(parsed["detail"])
+        self.assertEqual(parsed["missing"], ["nonexistent-xyz"])
+        row = parsed["items"][0]
+        self.assertEqual(row["recipe_count"], 1)
+        self.assertNotIn("recipes", row)
+        self.assertNotIn("collision_box", row)
+        self.assertNotIn("orientation", row)
+        self.assertNotIn("place_cost", row)
+
     def test_get_item_fixture_shapes(self) -> None:
         """Offline fixture shapes for placeable + hand-craft item rows (#258)."""
         mod = load_server()
         gear = {
             "ok": True,
             "filter": ["hand-craftable"],
-            "prefix": None,
+            "query": None,
             "matched": 1,
             "returned": 1,
             "has_more": False,
@@ -6425,7 +6548,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 64  # #832..#786 + #802/#805/#866/#870; update on add/drop
+    LIVE_TEST_COUNT = 65  # update on add/drop (#731)
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
