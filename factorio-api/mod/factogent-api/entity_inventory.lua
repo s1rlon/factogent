@@ -280,7 +280,7 @@ local function resolve_charted_entity(args)
   }, nil
 end
 
-local function success_payload(entity, inventory_key, item, count, character)
+local function success_payload(entity, inventory_key, item, count)
   return {
     name = entity.name,
     position = { x = entity.position.x, y = entity.position.y },
@@ -288,7 +288,6 @@ local function success_payload(entity, inventory_key, item, count, character)
     inventory = inventory_key,
     item = item,
     count = count,
-    agent_inventory = agent.inventory_summary(character),
   }
 end
 
@@ -372,7 +371,7 @@ function entity_inventory.insert(args)
       .. " count="
       .. tostring(count)
   )
-  return util.ok_result(success_payload(ctx.entity, inv_key, item, count, ctx.character))
+  return util.ok_result(success_payload(ctx.entity, inv_key, item, count))
 end
 
 function entity_inventory.take(args)
@@ -449,7 +448,7 @@ function entity_inventory.take(args)
       .. " count="
       .. tostring(count)
   )
-  return util.ok_result(success_payload(ctx.entity, inv_key, item, count, ctx.character))
+  return util.ok_result(success_payload(ctx.entity, inv_key, item, count))
 end
 
 --- Shared inventory read (#771): every present inventory among

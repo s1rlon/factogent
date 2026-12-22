@@ -80,7 +80,6 @@ function pickup_items.run(args)
     picked = picked,
     remaining = remaining,
     radius = radius,
-    inventory = agent.inventory_summary(character),
   })
 end
 

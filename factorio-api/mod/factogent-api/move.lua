@@ -89,7 +89,6 @@ function move.finish_arrived(character, goal)
     reason = "already_there",
     distance = distance,
     move = goal,
-    inventory = agent.inventory_summary(character),
     moving = agent.moving_snippet(),
   })
 end
@@ -595,7 +594,6 @@ function move.run(args)
   return util.ok_result({
     status = "moving",
     move = goal,
-    inventory = agent.inventory_summary(character),
     moving = agent.moving_snippet(),
   })
 end

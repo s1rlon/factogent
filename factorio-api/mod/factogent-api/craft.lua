@@ -104,7 +104,6 @@ function craft.run(args)
   return util.ok_result({
     recipe = recipe,
     queued = queued,
-    inventory = agent.inventory_summary(character),
     crafting_queue = agent.craft_queue_snippet(character),
   })
 end

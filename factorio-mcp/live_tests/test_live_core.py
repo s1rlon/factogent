@@ -13,6 +13,7 @@ import json
 import os
 import time
 import unittest
+from typing import Any
 
 from live_tests.support import (
     LiveTestCase, _DISTINCT_FIXTURE_ITEMS, _agent_resolve_prelude,
@@ -25,6 +26,19 @@ from live_tests.support import (
     _set_technologies_researched, _teleport_agent_to_spawn,
 )
 from mcp_test_support import ROOT, version_pins
+
+
+def _held_main_items(session: Any) -> list[dict[str, Any]]:
+    """Character main rows via get_inventory — #810: get_state.agent.inventory
+    is a compact slot summary, so held-item verification reads get_inventory."""
+    res = session.request(
+        "tools/call", {"name": "get_inventory", "arguments": {}}
+    )
+    assert not res["result"].get("isError", False), res
+    payload = json.loads(res["result"]["content"][0]["text"])
+    main = (payload.get("inventories") or {}).get("main") or {}
+    items = main.get("items")
+    return items if isinstance(items, list) else []
 
 
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
@@ -398,6 +412,10 @@ class TestCore(LiveTestCase):
                 {"name": "move", "arguments": {"x": 1, "y": 0}},
             )["result"]
             self.assertFalse(move1.get("isError", False), f"move failed: {move1}")
+            # #810: write tools no longer echo character inventory.
+            self.assertNotIn(
+                "inventory", json.loads(move1["content"][0]["text"])
+            )
             _clear_character_main()
             _restore_baseline_starters()
 
@@ -405,21 +423,32 @@ class TestCore(LiveTestCase):
             self.assertFalse(state1["result"].get("isError", False))
             agent1 = json.loads(state1["result"]["content"][0]["text"]).get("agent") or {}
             inv1 = agent1.get("inventory")
+            # #810: compact slot summary — dict shape + capacity invariants.
+            self.assertIsInstance(inv1, dict)
+            self.assertGreater(inv1.get("slots", 0), 0)
+            self.assertGreaterEqual(inv1.get("free_slots", -1), 0)
+            self.assertLessEqual(
+                inv1.get("free_slots", 0), inv1.get("slots", 0)
+            )
+            self.assertGreaterEqual(inv1.get("distinct", -1), 0)
+            main1 = _held_main_items(session)
+            self.assertEqual(inv1.get("distinct"), len(main1))
             print(f"\n[live] starters after baseline fixture inv={inv1}")
+            print(f"[live] main={main1}")
             for name in ("burner-mining-drill", "stone-furnace", "wood"):
                 self.assertEqual(
-                    _inv_count(inv1, name),
+                    _inv_count(main1, name),
                     1,
-                    f"expected starter {name} after create: {inv1}",
+                    f"expected starter {name} after create: {main1}",
                 )
             self.assertEqual(
-                _inv_count(inv1, "iron-plate"),
+                _inv_count(main1, "iron-plate"),
                 0,
-                f"project starters must not grant iron-plate: {inv1}",
+                f"project starters must not grant iron-plate: {main1}",
             )
-            furnace_before = _inv_count(inv1, "stone-furnace")
-            drill_before = _inv_count(inv1, "burner-mining-drill")
-            wood_before = _inv_count(inv1, "wood")
+            furnace_before = _inv_count(main1, "stone-furnace")
+            drill_before = _inv_count(main1, "burner-mining-drill")
+            wood_before = _inv_count(main1, "wood")
 
             guns = _gun_ammo_counts()
             print(f"[live] gun/ammo slots={guns}")
@@ -435,12 +464,15 @@ class TestCore(LiveTestCase):
             )["result"]
             self.assertFalse(move2.get("isError", False), f"move2 failed: {move2}")
             state2 = session.request("tools/call", {"name": "get_state", "arguments": {}})
-            inv2 = (json.loads(state2["result"]["content"][0]["text"]).get("agent") or {}).get(
-                "inventory"
+            body2 = json.loads(state2["result"]["content"][0]["text"])
+            agent2 = body2.get("agent") or {}
+            self.assertIsInstance(agent2.get("inventory"), dict)
+            main2 = _held_main_items(session)
+            self.assertEqual(_inv_count(main2, "stone-furnace"), furnace_before)
+            self.assertEqual(
+                _inv_count(main2, "burner-mining-drill"), drill_before
             )
-            self.assertEqual(_inv_count(inv2, "stone-furnace"), furnace_before)
-            self.assertEqual(_inv_count(inv2, "burner-mining-drill"), drill_before)
-            self.assertEqual(_inv_count(inv2, "wood"), wood_before)
+            self.assertEqual(_inv_count(main2, "wood"), wood_before)
             guns2 = _gun_ammo_counts()
             self.assertEqual(guns2.get("pistol"), guns.get("pistol"))
             self.assertEqual(guns2.get("magazine"), guns.get("magazine"))
@@ -459,7 +491,10 @@ class TestCore(LiveTestCase):
                 spent = False
             else:
                 spent = True
-                self.assertTrue(json.loads(place["content"][0]["text"])["ok"])
+                place_obj = json.loads(place["content"][0]["text"])
+                self.assertTrue(place_obj["ok"])
+                # #810: place no longer echoes character inventory.
+                self.assertNotIn("inventory", place_obj)
 
             move3 = session.request(
                 "tools/call",
@@ -467,18 +502,24 @@ class TestCore(LiveTestCase):
             )["result"]
             self.assertFalse(move3.get("isError", False), f"move3 failed: {move3}")
             state3 = session.request("tools/call", {"name": "get_state", "arguments": {}})
-            inv3 = (json.loads(state3["result"]["content"][0]["text"]).get("agent") or {}).get(
-                "inventory"
-            )
+            body3 = json.loads(state3["result"]["content"][0]["text"])
+            agent3 = body3.get("agent") or {}
+            self.assertIsInstance(agent3.get("inventory"), dict)
+            main3 = _held_main_items(session)
             if spent:
                 self.assertEqual(
-                    _inv_count(inv3, "stone-furnace"),
+                    _inv_count(main3, "stone-furnace"),
                     furnace_before - 1,
-                    f"re-grant after spend: {inv3}",
+                    f"re-grant after spend: {main3}",
                 )
             else:
-                self.assertEqual(_inv_count(inv3, "stone-furnace"), furnace_before)
-            print(f"[live] after ensure-after-spend inv={inv3} spent={spent}")
+                self.assertEqual(
+                    _inv_count(main3, "stone-furnace"), furnace_before
+                )
+            print(
+                f"[live] after ensure-after-spend "
+                f"inv={agent3.get('inventory')} spent={spent}"
+            )
         finally:
             session.close()
 

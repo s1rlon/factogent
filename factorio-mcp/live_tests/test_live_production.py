@@ -610,7 +610,11 @@ class TestProduction(LiveTestCase):
                                 )
                             if agent and not agent.get("mining") and not agent.get("moving"):
                                 mined_ok = True
-                                print(f"[live] mine job settled inv={agent.get('inventory')}")
+                                inv_summary = agent.get("inventory")
+                                print(
+                                    f"[live] mine job settled "
+                                    f"inv_summary={inv_summary}"
+                                )
                                 break
                         else:
                             mined_ok = True  # map-tolerant: still progressing is ok
@@ -1418,7 +1422,8 @@ class TestProduction(LiveTestCase):
             self.assertEqual(fuel_obj["inventory"], "fuel")
             self.assertEqual(fuel_obj["item"], "coal")
             self.assertEqual(fuel_obj["count"], 5)
-            self.assertIn("agent_inventory", fuel_obj)
+            # #810: insert/take no longer echo agent_inventory.
+            self.assertNotIn("agent_inventory", fuel_obj)
 
             ins_ore = session.request(
                 "tools/call",

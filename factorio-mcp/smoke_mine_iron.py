@@ -80,12 +80,22 @@ def tool_text(result: dict[str, Any]) -> str:
     return text if isinstance(text, str) else ""
 
 
-def iron_count(inventory: Any) -> int:
-    if not isinstance(inventory, list):
+def held_count(session: Session, name: str) -> int:
+    """Count items named ``name`` held in character main (get_inventory SoT).
+
+    #810: get_state.agent.inventory is a compact slot summary (no item rows),
+    so held-item reads go through get_inventory — never parse get_state.
+    """
+    result = tool_call(session, "get_inventory", {})
+    if result.get("isError"):
+        raise RuntimeError("mcp failed")
+    payload = json.loads(tool_text(result))
+    items = ((payload.get("inventories") or {}).get("main") or {}).get("items")
+    if not isinstance(items, list):
         return 0
     total = 0
-    for row in inventory:
-        if isinstance(row, dict) and row.get("name") == IRON:
+    for row in items:
+        if isinstance(row, dict) and row.get("name") == name:
             count = row.get("count")
             if isinstance(count, (int, float)) and not isinstance(count, bool):
                 total += int(count)
@@ -143,9 +153,14 @@ def poll_until_iron(
     before: int,
     *,
     sleep_fn=time.sleep,
-) -> tuple[bool, dict[str, Any]]:
-    """Poll get_state until iron increases or mining/moving settles."""
+) -> tuple[bool, dict[str, Any], int]:
+    """Poll get_state until iron increases or mining/moving settles.
+
+    Returns ``(gained, last_state, held_after)``; held-item reads go through
+    get_inventory (#810 — get_state.agent.inventory is a slot summary).
+    """
     last: dict[str, Any] = {}
+    after = before
     for _ in range(POLL_MAX):
         sleep_fn(POLL_INTERVAL_S)
         result = tool_call(session, "get_state", {})
@@ -153,11 +168,12 @@ def poll_until_iron(
             raise RuntimeError("mcp failed")
         last = json.loads(tool_text(result))
         agent = last.get("agent") or {}
-        if iron_count(agent.get("inventory")) > before:
-            return True, last
+        after = held_count(session, IRON)
+        if after > before:
+            return True, last, after
         if agent and not agent.get("mining") and not agent.get("moving"):
-            return iron_count(agent.get("inventory")) > before, last
-    return iron_count((last.get("agent") or {}).get("inventory")) > before, last
+            return False, last, after
+    return after > before, last, after
 
 
 def run_vertical(session: Session, *, sleep_fn=time.sleep) -> tuple[int, dict[str, Any]]:
@@ -174,7 +190,7 @@ def run_vertical(session: Session, *, sleep_fn=time.sleep) -> tuple[int, dict[st
         state_obj = json.loads(tool_text(state))
         summary["tick"] = state_obj.get("tick")
         agent0 = state_obj.get("agent") or {}
-        before = iron_count(agent0.get("inventory"))
+        before = held_count(session, IRON)
         origin_pos = agent0.get("position") or {}
         origin = (
             float(origin_pos.get("x") or 0.0),
@@ -214,7 +230,9 @@ def run_vertical(session: Session, *, sleep_fn=time.sleep) -> tuple[int, dict[st
 
         mined = json.loads(tool_text(mine))
         summary["mine_status"] = mined.get("status")
-        gained, final = poll_until_iron(session, before, sleep_fn=sleep_fn)
+        gained, final, iron_after = poll_until_iron(
+            session, before, sleep_fn=sleep_fn
+        )
         agent = final.get("agent") or {}
         summary["tick"] = final.get("tick", summary.get("tick"))
         summary["inventory"] = agent.get("inventory")
@@ -223,7 +241,7 @@ def run_vertical(session: Session, *, sleep_fn=time.sleep) -> tuple[int, dict[st
         summary["last_error"] = agent.get("last_error")
         if gained:
             summary["status"] = "ok"
-            summary["iron"] = iron_count(agent.get("inventory"))
+            summary["iron"] = iron_after
             return EXIT_OK, summary
         # #319: nil unit_number mid-job cancel surfaces as last_error=no resource.
         return EXIT_NO_IRON_GAINED, {

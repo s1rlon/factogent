@@ -1444,6 +1444,40 @@ class TestServer(unittest.TestCase):
         self.assertIn('require("inventory")', control_lua)
         self.assertIn("inventory error", control_lua)
 
+    def test_inventory_slot_summary_contract(self) -> None:
+        """Static guard (#810): capped inventory_summary/INV_CAP gone;
+        get_state uses inventory_slot_summary; write tools stop echoing."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        for lua in sorted(mod_dir.glob("*.lua")):
+            text = lua.read_text(encoding="utf-8")
+            self.assertNotIn("inventory_summary", text, lua.name)
+            self.assertNotIn("INV_CAP", text, lua.name)
+        agent_lua = (mod_dir / "agent.lua").read_text(encoding="utf-8")
+        self.assertIn(
+            "function agent.inventory_slot_summary(character)", agent_lua
+        )
+        self.assertIn("count_empty_stacks", agent_lua)
+        self.assertIn("slots = #inv", agent_lua)
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn(
+            "inventory = agent.inventory_slot_summary(character)", control_lua
+        )
+        for name in (
+            "move.lua",
+            "place.lua",
+            "mine.lua",
+            "craft.lua",
+            "pickup_items.lua",
+            "entity_inventory.lua",
+        ):
+            text = (mod_dir / name).read_text(encoding="utf-8")
+            self.assertNotIn("inventory_summary", text, name)
+            self.assertNotIn("agent_inventory", text, name)
+        mcp_src = (ROOT / "factorio-mcp" / "mcp_constants.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("agent_inventory", mcp_src)
+
     def test_entity_inventory_decoder_unit(self) -> None:
         """decode_entity_inventory_result: {}→[], completeness, unknown key reject."""
         mod = load_server()

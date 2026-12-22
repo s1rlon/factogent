@@ -56,15 +56,40 @@ def _patch(x: float, y: float) -> Any:
     return type("Patch", (), {"position": type("Pos", (), {"x": x, "y": y})()})()
 
 
+def _slot_inv(distinct: int = 0) -> dict[str, Any]:
+    """New-shape get_state.agent.inventory slot summary (#810)."""
+    return {"slots": 80, "free_slots": 80 - distinct, "distinct": distinct}
+
+
 def _iron_inv(count: int) -> dict[str, Any]:
+    # #810: get_state.agent.inventory is a compact slot summary (no item rows).
     return {
         "tick": 50,
         "agent": {
             "mining": None,
             "moving": None,
-            "inventory": [{"name": "iron-ore", "count": count}],
+            "inventory": _slot_inv(1 if count else 0),
         },
     }
+
+
+def _inv_ok(count: int) -> dict[str, Any]:
+    """get_inventory envelope: character main holds ``count`` iron-ore."""
+    items = [{"name": "iron-ore", "count": count}] if count else []
+    return _ok_json(
+        {
+            "ok": True,
+            "inventories": {
+                "main": {
+                    "slots": 80,
+                    "free_slots": 80 - len(items),
+                    "distinct": len(items),
+                    "count": count,
+                    "items": items,
+                }
+            },
+        }
+    )
 
 
 class FakeSession:
@@ -93,19 +118,25 @@ class TestSmokeMineIronOffline(unittest.TestCase):
         session = FakeSession(
             [
                 _pong(),
-                _ok_json({"tick": 100, "agent": {"inventory": []}}),
+                _ok_json({"tick": 100, "agent": {"inventory": _slot_inv()}}),
+                _inv_ok(0),
                 _ok_observe(0, 0, resources),
                 _ok_json({"ok": True, "status": "moving"}),
                 _ok_json(_iron_inv(1)),
+                _inv_ok(1),
             ]
         )
         code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
         self.assertEqual(code, smoke.EXIT_OK)
         self.assertEqual(summary["iron"], 1)
         names = [c[0] for c in session.calls]
-        self.assertEqual(names[:5], ["ping", "get_state", "observe", "mine", "get_state"])
+        self.assertEqual(
+            names,
+            ["ping", "get_state", "get_inventory", "observe", "mine",
+             "get_state", "get_inventory"],
+        )
         self.assertEqual(names.count("observe"), 1)
-        mine_args = session.calls[3][1]
+        mine_args = session.calls[4][1]
         self.assertEqual(mine_args["name"], "iron-ore")
         self.assertEqual(mine_args["x"], 10.0)
         self.assertEqual(mine_args["duration"], smoke.MINE_DURATION)
@@ -116,7 +147,8 @@ class TestSmokeMineIronOffline(unittest.TestCase):
     def test_no_iron_nearby_after_grid(self) -> None:
         script: list[dict[str, Any]] = [
             _pong(),
-            _ok_json({"tick": 1, "agent": {"inventory": []}}),
+            _ok_json({"tick": 1, "agent": {"inventory": _slot_inv()}}),
+            _inv_ok(0),
         ]
         for x, y in smoke.OBSERVE_CENTERS:
             script.append(
@@ -138,7 +170,8 @@ class TestSmokeMineIronOffline(unittest.TestCase):
         session = FakeSession(
             [
                 _pong(),
-                _ok_json({"tick": 2, "agent": {"inventory": []}}),
+                _ok_json({"tick": 2, "agent": {"inventory": _slot_inv()}}),
+                _inv_ok(0),
                 _ok_observe(0, 0, [iron]),
                 _err("out of range"),
             ]
@@ -153,7 +186,8 @@ class TestSmokeMineIronOffline(unittest.TestCase):
         session = FakeSession(
             [
                 _pong(),
-                _ok_json({"tick": 3, "agent": {"inventory": []}}),
+                _ok_json({"tick": 3, "agent": {"inventory": _slot_inv()}}),
+                _inv_ok(0),
                 _ok_observe(0, 0, [{"name": "coal", "position": {"x": 1.0, "y": 0.0}, "amount": 99}]),
                 _ok_observe(
                     96,
@@ -162,6 +196,7 @@ class TestSmokeMineIronOffline(unittest.TestCase):
                 ),
                 _ok_json({"ok": True, "status": "mining"}),
                 _ok_json(_iron_inv(2)),
+                _inv_ok(2),
             ]
         )
         code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
@@ -183,7 +218,8 @@ class TestSmokeMineIronOffline(unittest.TestCase):
         session = FakeSession(
             [
                 _pong(),
-                _ok_json({"tick": 2, "agent": {"inventory": []}}),
+                _ok_json({"tick": 2, "agent": {"inventory": _slot_inv()}}),
+                _inv_ok(0),
                 _ok_observe(0, 0, [iron]),
                 _ok_json({"ok": True, "status": "mining"}),
                 _ok_json(
@@ -192,11 +228,12 @@ class TestSmokeMineIronOffline(unittest.TestCase):
                         "agent": {
                             "mining": None,
                             "moving": None,
-                            "inventory": [],
+                            "inventory": _slot_inv(),
                             "last_error": "no resource",
                         },
                     }
                 ),
+                _inv_ok(0),
             ]
         )
         code, summary = smoke.run_vertical(session, sleep_fn=lambda _s: None)
