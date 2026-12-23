@@ -196,11 +196,19 @@ function blueprint.capture(args)
     for _, row in ipairs(rows) do
       if type(row.name) == "string" then
         entities[row.name] = (entities[row.name] or 0) + 1
-        local bx = math.floor(row.position.x)
-        local by = math.floor(row.position.y)
         local tw, th = row_tile_size(row.name, row.direction)
-        extend(bx, by)
-        extend(bx + tw - 1, by + th - 1)
+        -- row.position is the entity CENTER: the footprint spans
+        -- center ± half-size (tile indices floor(min)..ceil(max)-1).
+        -- The old floor(position)..+size-1 form shifted every
+        -- multi-tile entity right/down by floor(size/2) (#96 review).
+        extend(
+          math.floor(row.position.x - tw / 2),
+          math.floor(row.position.y - th / 2)
+        )
+        extend(
+          math.ceil(row.position.x + tw / 2) - 1,
+          math.ceil(row.position.y + th / 2) - 1
+        )
         if type(row.recipe) == "string" and row.recipe ~= "" then
           recipes[row.recipe] = true
         end
@@ -318,43 +326,51 @@ function blueprint.place(args)
       return util.err_result("empty blueprint")
     end
 
-    -- Rotated world bbox (tile indices) for the FoW gate + blocker scan.
+    -- Continuous relative box (floats) for the FoW gate + blocker scan.
+    -- row.position is the entity CENTER: extents are center ± half-size,
+    -- kept continuous so the corner rotation below does not snap to tile
+    -- indices (integer corner rotation shifts negative axes by 1 tile —
+    -- #96 review FoW leak).
     local rows = stack.get_blueprint_entities() or {}
     local tiles = stack.get_blueprint_tiles() or {}
-    local min_rx, max_rx, min_ry, max_ry = nil, nil, nil, nil
-    local function extend_rel(rx, ry)
-      if not min_rx or rx < min_rx then min_rx = rx end
-      if not max_rx or rx > max_rx then max_rx = rx end
-      if not min_ry or ry < min_ry then min_ry = ry end
-      if not max_ry or ry > max_ry then max_ry = ry end
+    local rx0, rx1, ry0, ry1 = nil, nil, nil, nil
+    local function extend_rel(cx0, cx1, cy0, cy1)
+      if not rx0 or cx0 < rx0 then rx0 = cx0 end
+      if not rx1 or cx1 > rx1 then rx1 = cx1 end
+      if not ry0 or cy0 < ry0 then ry0 = cy0 end
+      if not ry1 or cy1 > ry1 then ry1 = cy1 end
     end
     for _, row in ipairs(rows) do
       if type(row.name) == "string" and type(row.position) == "table" then
-        local bx = math.floor(row.position.x)
-        local by = math.floor(row.position.y)
         local tw, th = row_tile_size(row.name, row.direction)
-        extend_rel(bx, by)
-        extend_rel(bx + tw - 1, by + th - 1)
+        extend_rel(
+          row.position.x - tw / 2, row.position.x + tw / 2,
+          row.position.y - th / 2, row.position.y + th / 2
+        )
       end
     end
     for _, tile in ipairs(tiles) do
       if type(tile.position) == "table" then
-        extend_rel(math.floor(tile.position.x), math.floor(tile.position.y))
+        -- 1×1 tile: floor(position) is its top-left; box is [tl, tl+1).
+        local tx = math.floor(tile.position.x)
+        local ty = math.floor(tile.position.y)
+        extend_rel(tx, tx + 1, ty, ty + 1)
       end
     end
-    if not min_rx then
+    if not rx0 then
       -- Setup non-empty but no positional rows: degenerate; treat the
       -- anchor tile only (keeps the FoW gate meaningful).
-      min_rx, max_rx, min_ry, max_ry = 0, 0, 0, 0
+      rx0, rx1, ry0, ry1 = 0, 0, 0, 0
     end
 
-    -- Headless FoW gate (#468): rotate the relative bbox around the
-    -- anchor and require every covered chunk explored BEFORE stamping.
+    -- Headless FoW gate (#468): rotate the 4 corners of the CONTINUOUS
+    -- relative box around (0, 0), add the anchor, and require every
+    -- covered chunk explored BEFORE stamping.
     local corners = {
-      { min_rx, min_ry },
-      { min_rx, max_ry },
-      { max_rx, min_ry },
-      { max_rx, max_ry },
+      { rx0, ry0 },
+      { rx0, ry1 },
+      { rx1, ry0 },
+      { rx1, ry1 },
     }
     local wmin_x, wmax_x, wmin_y, wmax_y = nil, nil, nil, nil
     for _, corner in ipairs(corners) do
@@ -403,24 +419,27 @@ function blueprint.place(args)
         end
         local gname = g.ghost_name or g.name or "ghost"
         ghost_counts[gname] = (ghost_counts[gname] or 0) + 1
-        local bx = math.floor(g.position.x)
-        local by = math.floor(g.position.y)
-        if g.type == "entity-ghost" then
-          local tw, th = row_tile_size(gname, g.direction)
-          if gmin_x == nil or bx < gmin_x then gmin_x = bx end
-          if gmax_x == nil or bx + tw - 1 > gmax_x then
-            gmax_x = bx + tw - 1
-          end
-          if gmin_y == nil or by < gmin_y then gmin_y = by end
-          if gmax_y == nil or by + th - 1 > gmax_y then
-            gmax_y = by + th - 1
-          end
+        -- True world extent straight from bounding_box (respects
+        -- orientation); the old position+size form shifted multi-tile
+        -- ghosts right/down (#96 review). Tile indices are
+        -- floor(left)..ceil(right)-1.
+        local bb = g.bounding_box
+        local bx0, bx1, by0, by1
+        if bb then
+          bx0 = math.floor(bb.left_top.x)
+          bx1 = math.ceil(bb.right_bottom.x) - 1
+          by0 = math.floor(bb.left_top.y)
+          by1 = math.ceil(bb.right_bottom.y) - 1
         else
-          if gmin_x == nil or bx < gmin_x then gmin_x = bx end
-          if gmax_x == nil or bx > gmax_x then gmax_x = bx end
-          if gmin_y == nil or by < gmin_y then gmin_y = by end
-          if gmax_y == nil or by > gmax_y then gmax_y = by end
+          bx0 = math.floor(g.position.x)
+          bx1 = bx0
+          by0 = math.floor(g.position.y)
+          by1 = by0
         end
+        if gmin_x == nil or bx0 < gmin_x then gmin_x = bx0 end
+        if gmax_x == nil or bx1 > gmax_x then gmax_x = bx1 end
+        if gmin_y == nil or by0 < gmin_y then gmin_y = by0 end
+        if gmax_y == nil or by1 > gmax_y then gmax_y = by1 end
       end
       local cost_ok, cost_list = pcall(function()
         return stack.cost_to_build
@@ -450,6 +469,19 @@ function blueprint.place(args)
     end
 
     -- #ghosts == 0: classify blocked vs already-present (plan #96).
+    -- Non-colliding types never block a stamp and are never "already
+    -- present": entity/tile ghosts, ground items, the agent character,
+    -- resources (ore) and corpses (stumps). The old scan skipped only
+    -- ghosts/items/character, so it blamed ore/stumps for blockers
+    -- (#96 review).
+    local NON_COLLIDING = {
+      ["entity-ghost"] = true,
+      ["tile-ghost"] = true,
+      ["item-entity"] = true,
+      ["character"] = true,
+      ["resource"] = true,
+      ["corpse"] = true,
+    }
     local area = {
       { math.floor(wmin_x), math.floor(wmin_y) },
       { math.floor(wmax_x) + 1, math.floor(wmax_y) + 1 },
@@ -461,22 +493,14 @@ function blueprint.place(args)
         blueprint_names[row.name] = true
       end
     end
+    -- Blocker: a colliding entity whose name is NOT part of the
+    -- blueprint. Ore/stumps/ghosts/items/character are not blockers.
     local blocker = nil
-    local foreign_seen = false
-    local own_seen = false
     for _, ent in ipairs(found) do
-      if ent.valid and ent.type ~= "entity-ghost"
-        and ent.type ~= "tile-ghost"
-        and ent.type ~= "item-entity"
-        and ent.type ~= "character" then
-        if blueprint_names[ent.name] then
-          own_seen = true
-        else
-          foreign_seen = true
-          if not blocker then
-            blocker = ent
-          end
-        end
+      if ent.valid and not NON_COLLIDING[ent.type]
+        and not blueprint_names[ent.name] then
+        blocker = ent
+        break
       end
     end
     if blocker then
@@ -486,13 +510,36 @@ function blueprint.place(args)
           .. "," .. math.floor(blocker.position.y) .. ")"
       )
     end
-    if foreign_seen then
-      -- Defensive: unreachable while blocker tracks the first foreign.
-      return util.err_result("cannot place blueprint: blocked")
+    -- already_present ONLY when EVERY blueprint entity site holds an
+    -- identically-named entity at its rotated world center. A bare
+    -- "any matching entity seen" returned already_present while a
+    -- foreign blocker or a 1-tile-shifted twin sat in the area
+    -- (#96 review); per-site center matching closes that hole.
+    local all_present = true
+    local checked = 0
+    for _, row in ipairs(rows) do
+      if type(row.name) == "string" and type(row.position) == "table" then
+        checked = checked + 1
+        local ox, oy = rotate_offset(row.position.x, row.position.y, direction)
+        local wx, wy = x + ox, y + oy
+        local matched = false
+        for _, ent in ipairs(found) do
+          if ent.valid and ent.name == row.name then
+            local dx = ent.position.x - wx
+            local dy = ent.position.y - wy
+            if dx * dx + dy * dy <= 0.51 * 0.51 then
+              matched = true
+              break
+            end
+          end
+        end
+        if not matched then
+          all_present = false
+          break
+        end
+      end
     end
-    if own_seen then
-      -- Every site already holds an identically-named entity; the
-      -- engine created no ghosts and reported no collision.
+    if all_present and checked > 0 then
       local cost_ok, cost_list = pcall(function()
         return stack.cost_to_build
       end)
@@ -589,13 +636,17 @@ function blueprint.build_ghosts(args)
   local ghosts = surface.find_entities_filtered(query)
 
   -- Deterministic order: distance² from character asc, then x, y, name.
+  -- The name filter applies HERE, before sort + cap: a distant flood of
+  -- other ghost types can no longer consume the 100-slot cap and starve
+  -- the requested type (#96 review).
   local candidates = {}
   for _, g in ipairs(ghosts) do
-    if g.valid then
+    local gname = g.ghost_name or g.name or ""
+    if g.valid and (name_filter == nil or gname == name_filter) then
       candidates[#candidates + 1] = {
         ghost = g,
         d2 = util.dist2(character.position, g.position),
-        name = g.ghost_name or g.name or "",
+        name = gname,
       }
     end
   end
@@ -631,7 +682,8 @@ function blueprint.build_ghosts(args)
   for _, cand in ipairs(candidates) do
     local g = cand.ghost
     local gname = cand.name
-    if g.valid and (name_filter == nil or gname == name_filter) then
+    -- Candidates are pre-filtered by name (above), so no re-check here.
+    if g.valid then
       -- Reach gate: normal character build_distance (plan #96).
       if util.dist2(character.position, g.position)
         > build_distance * build_distance then
@@ -697,7 +749,18 @@ function blueprint.build_ghosts(args)
     end
   end
 
-  local remaining = #surface.find_entities_filtered(query)
+  -- remaining_ghosts honors the same name filter as the revival pass
+  -- (#96 review): an unfiltered recount would report non-matching
+  -- ghosts as still pending when a name filter was requested.
+  local remaining = 0
+  for _, g in ipairs(surface.find_entities_filtered(query)) do
+    if g.valid then
+      local gname = g.ghost_name or g.name or ""
+      if name_filter == nil or gname == name_filter then
+        remaining = remaining + 1
+      end
+    end
+  end
 
   storage.agent_character_position = {
     x = character.position.x,

@@ -7510,6 +7510,63 @@ class TestBlueprintTools(unittest.TestCase):
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         self.assertIn("Thirty-eight tools", readme)
 
+    def test_blueprint_footprint_review_guards(self) -> None:
+        """#96 review: pin the three fix shapes so they cannot re-enter.
+
+        Finding 1 — center-based extents: the shifted ``floor(position)..
+        +size-1`` footprint formula is BANNED (un-pinnable); the center
+        extents + ``bounding_box`` reads are present. Finding 2 — resource/
+        corpse are non-colliding; ``already_present`` is gated on per-site
+        center matching (no bare own_seen). Finding 3 — the build_ghosts
+        name filter applies before the sort + 100-cap, and remaining_ghosts
+        honors it.
+        """
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        lua = (mod_dir / "blueprint.lua").read_text(encoding="utf-8")
+        code_only = "\n".join(
+            line for line in lua.splitlines()
+            if not line.lstrip().startswith("--")
+        )
+
+        # Finding 1: the shifted formula is banned; center extents present.
+        self.assertNotIn("+ tw - 1", code_only)
+        self.assertNotIn("+ th - 1", code_only)
+        self.assertIn("row.position.x - tw / 2", code_only)
+        self.assertIn("math.ceil(row.position.x + tw / 2) - 1", code_only)
+        self.assertIn("row.position.y - th / 2", code_only)
+        self.assertIn("math.ceil(row.position.y + th / 2) - 1", code_only)
+        # place_blueprint rotates CONTINUOUS corners (floats), not tile idx.
+        self.assertIn(
+            "row.position.x - tw / 2, row.position.x + tw / 2", code_only
+        )
+        # #ghosts>0 bbox reads bounding_box directly (true world extent).
+        self.assertIn("g.bounding_box", code_only)
+        self.assertIn("bb.left_top", code_only)
+        self.assertIn("bb.right_bottom", code_only)
+
+        # Finding 2: resource + corpse are non-colliding (never blockers).
+        self.assertIn('["resource"] = true', code_only)
+        self.assertIn('["corpse"] = true', code_only)
+        # already_present is gated on per-site center matching, not own_seen.
+        self.assertIn("all_present", code_only)
+        self.assertNotIn("own_seen", code_only)
+
+        # Finding 3: name filter applies while building candidates, BEFORE
+        # the sort + MAX_BUILD_GHOSTS cap; remaining_ghosts honors it too.
+        cand_idx = code_only.index("local candidates = {}")
+        filter_idx = code_only.index(
+            "name_filter == nil or gname == name_filter"
+        )
+        cap_idx = code_only.index("> MAX_BUILD_GHOSTS")
+        self.assertLess(cand_idx, filter_idx, "filter must be in cand loop")
+        self.assertLess(filter_idx, cap_idx, "filter must precede the cap")
+        rem_idx = code_only.index("local remaining = 0")
+        self.assertGreater(rem_idx, cap_idx)
+        self.assertIn(
+            "name_filter == nil or gname == name_filter",
+            code_only[rem_idx:],
+        )
+
 
 class TestLiveSplitDiscovery(unittest.TestCase):
     """#832: the split live suite must discover exactly once.
@@ -7522,7 +7579,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     """
 
     # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96)
-    LIVE_TEST_COUNT = 78
+    LIVE_TEST_COUNT = 79
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
