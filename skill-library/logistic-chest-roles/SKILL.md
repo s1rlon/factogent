@@ -43,7 +43,7 @@ Do **not** mint per-chest tip skill IDs (`passive-provider-chest-*`, planet-pref
 3. **Clear tile** — **`observe`** a free footprint; **`move`** within build distance. Optional **`place_preview`** when unsure (charted-only preview; green ≠ inventory/reach).
 4. **`place`** `name=<name>` (direction usually irrelevant for chests — use MCP default if required). Confirm with **`observe`**: live **`name`** must match the intended role. Wrong name → re-place the correct entity (no “change role” MCP verb).
 5. **Inventory** — logistic chests use MCP key **`output`** like other chests: **`insert`** / **`take`** / **`get_entity_inventory`**. Verify contents with those tools + **`observe`** / **`observe_counts`**. Do **not** invent slot filters or request counts.
-6. **Role check** — treat behavior as a consequence of the entity `name` above. Without robots / network coverage, chests still hold items via inserters/`insert` — do **not** invent robot deliveries.
+6. **Role check** — treat behavior as a consequence of the entity `name` above. Without robots / network coverage, chests still hold items via inserters/`insert` — do **not** invent robot deliveries. Network membership is visible via `get_entity` `connections.logistic_network` (`cells` + available/all robots; omitted outside a network, #829); robot-network **placement** stays deferred per this skill's scope.
 
 ### Gaps (defer until MCP verbs)
 

@@ -5,7 +5,8 @@
 -- (same invariant as #559 reads). Composes the shared helpers:
 -- observe_common.entity_row (layout/ports), entity_inventory.read_all
 -- (inventories), entity_runtime.live_state (live runtime),
--- prototype_stats.machine_stats (static module_slots).
+-- prototype_stats.machine_stats (static module_slots),
+-- entity_connections.read (reverse topology; visible tier only, #829).
 
 local util = require("util")
 local agent = require("agent")
@@ -13,6 +14,7 @@ local observe_common = require("observe_common")
 local entity_inventory = require("entity_inventory")
 local entity_runtime = require("entity_runtime")
 local prototype_stats = require("prototype_stats")
+local entity_connections = require("entity_connections")
 
 local get_entity = {}
 
@@ -195,6 +197,14 @@ function get_entity.run(args)
     for key, value in pairs(live) do
       row[key] = value
     end
+  end
+
+  -- Reverse topology (#829): visible tier ONLY — the charted / uncharted
+  -- branches above return before this point, so connections never leak
+  -- under fog. Sparse: omitted entirely when there is nothing to report.
+  local connections = entity_connections.read(ent, surface, chart_force)
+  if connections ~= nil then
+    row.connections = connections
   end
 
   util.flog(

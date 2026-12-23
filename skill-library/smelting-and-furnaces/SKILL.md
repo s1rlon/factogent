@@ -48,7 +48,7 @@ Need a furnace or foundry placed/powered, or need a smelting/casting product fro
 ### Load, poll, take (furnaces)
 
 9. **Load input** — when hand-loading, **`insert`** `item=<input>`, `inventory=input`. If a mining drill already covers this furnace’s input face with its **output port**, ore arrives in **`input`** without character `insert` — still power/fuel as above. Omit `count` to dump all held of that item from hand (capped at 1000); pass an explicit `count` when sharing across machines. Compose **`move`** if `out of range`. Never `insert` into furnace `output` — crafter output is take-only (`cannot insert`).
-10. **Poll** — **`get_entity_inventory`** when the furnace chunk is charted (remote FoW-only read; map-range OK) and optionally **`observe_counts`** until `output` has `<product>`. Furnaces are real-time; do not assume same-tick products. Bound the wait; if empty after a long poll, check fuel/power/input and reload. **`insert`** / **`take`** still need **`move`** into ≈10.
+10. **Poll** — **`get_entity_inventory`** when the furnace chunk is charted (remote FoW-only read; map-range OK) and optionally **`observe_counts`** until `output` has `<product>`. Furnaces are real-time; do not assume same-tick products. Bound the wait; if empty after a long poll, check fuel/power/input and reload. **`insert`** / **`take`** still need **`move`** into ≈10. Furnace feed check (#829): **`get_entity`** on the furnace lists feeders under `connections.feeders`.
 11. **`take`** `<product>` from `output` into character main (walk into reach first) — omit `count` to take all available (capped at 1000); pass an explicit `count` only for a partial take.
 12. Confirm with **`get_inventory`** (full character read) — not the capped `get_state` snippet alone.
 

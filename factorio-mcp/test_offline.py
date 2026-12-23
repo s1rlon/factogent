@@ -1881,6 +1881,83 @@ class TestServer(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("get_entity", skill_coords)
 
+    def test_entity_connections_lua_contract(self) -> None:
+        """Static guard (#829): sparse reverse-topology `connections` block.
+
+        entity_connections.lua: pcall dot-call reads, real 2.1 fluid/wire/
+        logistic APIs, caps + truncated, no update_connections / spawn;
+        get_entity.lua attaches only on the visible tier.
+        """
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        ec_lua = (mod_dir / "entity_connections.lua").read_text(
+            encoding="utf-8"
+        )
+        ge_lua = (mod_dir / "get_entity.lua").read_text(encoding="utf-8")
+        # pcall-guarded reads only — no colon calls on LuaObject (#721/#891).
+        self.assertIn("pcall(fn)", ec_lua)
+        self.assertNotIn(":get_fluid_box_neighbours", ec_lua)
+        self.assertNotIn(":get_wire_connectors", ec_lua)
+        self.assertNotIn(":find_entities_filtered", ec_lua)
+        # Caps + truncated flag (#772 precedent): an agent seeing exactly
+        # CAP rows must be able to tell "24" from "capped".
+        self.assertIn("FEEDERS_CAP", ec_lua)
+        self.assertIn("FLUID_CONN_CAP", ec_lua)
+        self.assertIn("CIRCUIT_CONN_CAP", ec_lua)
+        self.assertIn("truncated", ec_lua)
+        # Real 2.1 fluid API only — the 1.x shapes were removed in 2.0 and
+        # must never reappear (issue #829's body carried the stale shape).
+        self.assertIn("fluids_count", ec_lua)
+        self.assertIn("get_fluid_box_neighbours", ec_lua)
+        self.assertNotIn("LuaFluidBox", ec_lua)
+        self.assertNotIn("ent.fluidbox", ec_lua)
+        self.assertNotIn("get_connections", ec_lua)
+        # Wires: get_wire_connectors(false) + real_connections .target.owner.
+        self.assertIn("get_wire_connectors(false)", ec_lua)
+        self.assertIn("real_connections", ec_lua)
+        self.assertIn("circuit_red", ec_lua)
+        self.assertIn("circuit_green", ec_lua)
+        # Logistic: cells (never roboports — no such attribute) + robots.
+        self.assertIn("logistic_network", ec_lua)
+        self.assertIn("cells", ec_lua)
+        self.assertIn("available_logistic_robots", ec_lua)
+        self.assertNotIn("roboports", ec_lua)
+        # Feeders: drop/pickup target matching + held stack + the
+        # per-neighbour chunk-visibility gate (live entity state — plan §1
+        # asymmetry: fluid/wire/logistic are static topology).
+        self.assertIn("drop_target", ec_lua)
+        self.assertIn("pickup_target", ec_lua)
+        self.assertIn("held_stack", ec_lua)
+        self.assertIn("chunk_visibility", ec_lua)
+        self.assertIn('type = { "inserter", "mining-drill" }', ec_lua)
+        # No spawn; no update_connections (#732 corruption guard).
+        self.assertNotIn("ensure_agent_character", ec_lua)
+        self.assertNotIn("create_entity", ec_lua)
+        self.assertNotIn("update_connections", ec_lua)
+        # get_entity attaches connections on the VISIBLE tier only: after
+        # the charted branch's return (zero fog leak).
+        self.assertIn('require("entity_connections")', ge_lua)
+        charted_ret = ge_lua.find("return util.ok_result(row)")
+        read_idx = ge_lua.find("entity_connections.read(")
+        self.assertGreater(charted_ret, 0)
+        self.assertGreater(read_idx, charted_ret)
+        # Docs / tool-description sync (#829).
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("fluid_connections", docs_api)
+        self.assertIn("circuit_connections", docs_api)
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("fluid_connections", readme)
+        import mcp_constants as consts
+
+        ge_desc = next(
+            t["description"] for t in consts.TOOLS if t["name"] == "get_entity"
+        )
+        self.assertIn("connections", ge_desc)
+        self.assertIn("fluid_connections", ge_desc)
+
     def test_get_entity_decoder_normalizes_empty_items(self) -> None:
         """decode_action_result normalizes inventories.*.items {} → [] (#771)."""
         mod = load_server()
@@ -6854,7 +6931,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 68  # update on add/drop (#731, #807, #822, #823)
+    LIVE_TEST_COUNT = 69  # update on add/drop (#731, #807, #822, #823, #829)
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
@@ -6899,12 +6976,12 @@ class TestLiveSplitDiscovery(unittest.TestCase):
             f"expected core-first plan order, got {first.id()}",
         )
 
-    def test_vision_narrow_pattern_discovers_exactly_fifteen(self):
+    def test_vision_narrow_pattern_discovers_exactly_sixteen(self):
         loader = unittest.TestLoader()
         suite = loader.discover(
             str(ROOT / "factorio-mcp"), pattern="test_live_vision.py"
         )
-        self.assertEqual(suite.countTestCases(), 15)
+        self.assertEqual(suite.countTestCases(), 16)
 
 
 if __name__ == "__main__":

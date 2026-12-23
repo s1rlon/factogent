@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.104"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.105"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -450,7 +450,11 @@ TOOLS: list[dict[str, Any]] = [
             "never reveals existence); charted fog -> static row only "
             "(visibility='charted'; no inventories / live runtime; moving "
             "non-player units + ground piles hidden); visible -> full live "
-            "payload. Every ok reply carries tick."
+            "payload. Visible tier adds sparse connections (reverse "
+            "topology: feeders in/out + held, fluid_connections per-port "
+            "neighbours, logistic_network cells/robots, circuit_connections "
+            "red/green wire neighbours; omitted when empty, capped lists "
+            "flag truncated). Every ok reply carries tick."
         ),
         "inputSchema": {
             "type": "object",
