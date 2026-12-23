@@ -1,13 +1,14 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  // Factorio MCP + skill-library are attached at root so a coordinator-launched
-  // `qa` subagent can play without `cd qa`. Delivery subagents deny factorio_*;
-  // root denies factorio_* play tools but re-allows factorio_ping so the
-  // coordinator can smoke MCP/mod versions (#335). Only the `qa` agent
-  // re-allows full factorio_* (last match wins). Completion play stays the
-  // human primary harness under player/opencode.jsonc.
-  // `skill-library` backs root-launched `qa` play skills; `pm/skills` holds
-  // coordinator-only skills (never attached to player/ or qa/ opencode.jsonc).
+  // Factorio MCP + skill-library are attached at root so coordinator-launched
+  // `qa` and LAN-only `player` training subagents can play without changing cwd.
+  // Delivery subagents deny factorio_*; root denies factorio_* play tools but
+  // re-allows factorio_ping so the coordinator can smoke MCP/mod versions (#335).
+  // Only `qa` and `player` re-allow full factorio_* (last match wins). Human
+  // completion play stays under player/opencode.jsonc; Cloud sessions never
+  // dispatch `player`.
+  // `skill-library` backs root-launched `qa` / `player` play skills; `pm/skills`
+  // holds coordinator-only skills (never attached to player/ or qa/ opencode.jsonc).
   "skills": ["skill-library", "pm/skills"],
   "mcp": {
     "servers": {
@@ -58,6 +59,7 @@
     { "action": "subagent", "resource": "implementor", "effect": "allow" },
     { "action": "subagent", "resource": "reviewer", "effect": "allow" },
     { "action": "subagent", "resource": "qa", "effect": "allow" },
+    { "action": "subagent", "resource": "player", "effect": "allow" },
     { "action": "subagent", "resource": "pm", "effect": "allow" },
     { "action": "factorio_*", "resource": "*", "effect": "deny" },
     { "action": "factorio_ping", "resource": "*", "effect": "allow" },

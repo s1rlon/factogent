@@ -14,6 +14,7 @@ Coordinator-only runbook for bringing up the right services, env flags, and moni
 | **A. QA `milestone-run`** (**LAN host only — never Cloud**) | LAN host Factorio (`factorio-api/scripts/start-server.sh`) | **Fresh wipe mandatory** at run start (default seed `1111111111`) unless mission explicitly reuses a save; subsequent steps in the same run pass `resume_world: true` | **Start `run-monitor/serve.py`** (`--target <macro_target>` or no flag for full ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | **Coordinator-led loop** dispatching a fresh LAN `qa` worker per milestone (OpenCode `qa` / Local Grok CLI / Local Codex) |
 | **B. Live observe / join-and-watch** | **Dedicated LAN Linux host via Docker Compose only** (`factorio-api/compose/`) — *never* LXC `start-server.sh` | Fresh volume wipe if clean baseline needed; else resume | **Co-located Compose `run-monitor`** (SSH tunnel or `RUN_MONITOR_BIND`; dev-box fallback uses `FACTOGENT_DISABLE_LOCAL_SEED=1`) | **`FACTOGENT_ANNOUNCE=1`** + **`FACTOGENT_TRACE_LOG=1`** | No-LLM demo script, local `qa`, or human-launched `player/` |
 | **C. QA `per-feature`** *(contrast)* | Local `start-server.sh` or in-VM Cloud | Fresh wipe unless mission opts into fixture save (fixture RCON OK) | Optional | `FACTOGENT_TRACE_LOG=1` optional | `qa` worker (mode `per-feature`; local or Cloud) |
+| **D. Player `training-run` + RSI loop** (**LAN host only — never Cloud**) | LAN host Factorio (`start-server.sh` or LAN Compose) | **Fresh wipe** per training run (default seed `1111111111`) unless resuming a prior run | **Start `run-monitor/serve.py`** (no `--target`, full victory ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | **Coordinator-dispatched `player` subagent** (`.opencode/agents/player.md`) running continuously toward `victory` inside the two-tier RSI loop |
 
 ## Common preflight (both modes)
 
@@ -192,7 +193,23 @@ Ensure **`FACTOGENT_ANNOUNCE=1`** (in-game `[factogent] …` write-tool stream) 
   python3 factorio-mcp/demo_join_watch_move_mine.py
   ```
 - **Live-watched QA run:** dispatch local `qa` (Grok CLI / OpenCode) with the LAN `FACTOGENT_RCON_*` env + `FACTOGENT_ANNOUNCE=1` + `FACTOGENT_TRACE_LOG=1`. **Never** run Cloud QA against private LAN RCON.
-- **Completion `player/`:** **human-launched only** (`cd player && opencode` with LAN `FACTOGENT_RCON_*` env; `player/opencode.jsonc` already sets `FACTOGENT_ANNOUNCE=1` and `FACTOGENT_TRACE_LOG=1`). Coordinator prepares server + `run-monitor` and hands off to the consultant — never spawns `player` as a subagent.
+- **Completion `player/` (human primary):** `cd player && opencode` with LAN `FACTOGENT_RCON_*` env (`player/opencode.jsonc` already sets `FACTOGENT_ANNOUNCE=1` and `FACTOGENT_TRACE_LOG=1`). For coordinator-dispatched LAN **training runs**, see **Mode D** below.
+
+---
+
+## Mode D — Player `training-run` + Two-Tier RSI Loop (**LAN host only — never Cloud**)
+
+Use this when the consultant wants autonomous **training runs** targeting **`victory`** (with the 40-hour Space Age soft pacing target) that continuously improve both the player's own layouts and the repo's tools/skills:
+
+1. **Prep (same as Mode A §§2–4):** start/wipe the LAN Factorio server (default seed `1111111111`, or resume a save if requested), start `run-monitor/serve.py` (no `--target`, full victory ladder), and verify `factorio_ping` `mcp_version` / `mod_version`.
+2. **Dispatch `player` subagent** (`.opencode/agents/player.md`, **LAN host only — never Cloud**):
+   - Mission: play continuously toward `victory` via Factorio MCP (`player/instructions.md`), pinning all `ai-memory_*` calls to `workspace: "player"`, `project: "session1"`.
+   - **Inner RSI loop (self-directed, zero coordinator involvement):** before building major blocks/layouts, `player` writes `plans/<slug>.md` with expected throughput/MW/build-time metrics, builds, measures actual live effectiveness (`get_production_stats`, `get_factory_overview`/`get_entity`/`trace_network`, `tick` delta), and appends a `1–5` rating + `keep` (→ `layouts/`) / `revise` / `retire` verdict.
+   - File `player-feedback` Issues only on real tool/skill bugs; return a concise run summary on `victory`, hard blocker, or coordinator budget stop.
+3. **Outer RSI loop (coordinator-led, between runs):**
+   - **Measure:** inspect `get_milestones`, `run-monitor` timings/traces, newly filed `player-feedback` Issues, and `player`'s rated `plans/`/`layouts/` in `player` / `session1`.
+   - **Improve:** triage real bugs/gaps into GitHub Issues and drive the standard delivery loop (`planner` → `auditor` → `implementor` → `reviewer` → consultant merge); sweep stale/retired `player` / `session1` pages.
+   - **Replay:** after fixes land (respawn MCP / restart Factorio if mod changed), wipe cleanly and dispatch the next `player` training run, comparing milestone times and layout ratings against prior runs.
 
 ---
 
@@ -200,6 +217,7 @@ Ensure **`FACTOGENT_ANNOUNCE=1`** (in-game `[factogent] …` write-tool stream) 
 
 - Never run join-and-watch on the LXC dev `start-server.sh` path (not joinable from desktop) or install packages on the LAN Compose host OS.
 - Never publish RCON on `0.0.0.0` or tunnel private LAN RCON / LAN ai-memory to Cloud.
-- Never start a `milestone-run` on a dirty save unless the mission explicitly opts into save reuse.
+- Never dispatch `player` training runs or QA `milestone-run` in Cloud environments.
+- Never start a `milestone-run` or fresh `training-run` on a dirty save unless the mission explicitly opts into save reuse.
 - Never ignore `mcp_version` / `mod_version` drift from `ping`.
 - Never merge PRs or expose RCON passwords / PII.
