@@ -21,7 +21,10 @@
   },
   "agents": {
     "player": {
-      "mode": "primary",
+      // mode: all — shares agent ID `player` with .opencode/agents/player.md;
+      // keep mode and permissions identical across both files so OpenCode
+      // merge layers stay order-independent.
+      "mode": "all",
       "system": "{file:./instructions.md}",
       "permissions": [
         { "action": "*", "resource": "*", "effect": "deny" },
@@ -30,6 +33,14 @@
         // #576: direct ai-memory MCP (root opencode.jsonc, codemode: false)
         // registers tools as ai-memory_<tool>; memory_* alone never matches.
         { "action": "ai-memory_*", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "player/instructions.md", "effect": "allow" },
+        { "action": "read", "resource": "instructions.md", "effect": "allow" },
+        { "action": "read", "resource": "player/opencode.jsonc", "effect": "allow" },
+        { "action": "read", "resource": "opencode.jsonc", "effect": "allow" },
+        { "action": "read", "resource": "player/.ai-memory.toml", "effect": "allow" },
+        { "action": "read", "resource": ".ai-memory.toml", "effect": "allow" },
+        { "action": "read", "resource": "skill-library/**", "effect": "allow" },
+        { "action": "read", "resource": "../skill-library/**", "effect": "allow" },
         { "action": "skill", "resource": "setup-mining-drill", "effect": "allow" },
         { "action": "skill", "resource": "chop-tree", "effect": "allow" },
         { "action": "skill", "resource": "pickup-placed-entities", "effect": "allow" },
