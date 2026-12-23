@@ -454,8 +454,9 @@ class TestBuilding(LiveTestCase):
 
         Live gate deferred until the LAN world is back (plan #914): the
         exact 2.1 calls (place_as_tile_result / collides_with / set_tiles)
-        were verified against the official lua-api docs at implementation
-        time; concrete-on-land-vs-water is pinned here (landfill
+        were verified against the runtime-stage 2.1 docs (runtime-api.json
+        + live 2.1.28 runtime pages) at implementation time;
+        concrete-on-land-vs-water is pinned here (landfill
         on-water-vs-land rides the same mask mechanism).
         """
         import time

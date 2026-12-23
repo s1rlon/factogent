@@ -147,8 +147,12 @@ function place_tiles.run(args)
   if not pat then
     return util.err_result("unknown item")
   end
-  -- place_as_tile_result: PlaceAsTileResult {result, condition,
-  -- condition_size, invert, tile_condition} (2.1 runtime concept).
+  -- place_as_tile_result: PlaceAsTileResult {result ::
+  -- LuaTilePrototype, condition :: CollisionMask, condition_size,
+  -- invert, tile_condition :: array[LuaTilePrototype]} — RUNTIME stage
+  -- (runtime-api.json; same accessor as move_speed_modifiers). The
+  -- data-stage field place_as_tile (TileID strings) is NOT what
+  -- prototypes.item returns at control stage — do not switch to it.
   local ok_pat, place_result = pcall(function()
     return pat.place_as_tile_result
   end)

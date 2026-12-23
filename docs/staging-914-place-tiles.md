@@ -77,9 +77,22 @@
   #807/#823/#910): `test_place_tiles` in `live_tests/test_live_building.py`
   pins the 2×3 stone-path pave + skip re-run + concrete-upgrade refund +
   non-tile-item reject + concrete-on-water legality reject (discovered
-  positions, seed-agnostic; original tiles restored in teardown). The
-  exact 2.1 calls (`place_as_tile_result` / `collides_with` / `set_tiles` /
-  `mineable_properties`) were verified against the official lua-api docs
-  at implement time; the plan's live-verify hedge stays appropriate.
+  positions, seed-agnostic; original tiles restored in teardown). Field
+  shapes verified against the **runtime-stage** official docs
+  (`.cache/factorio-docs/runtime-api.json` 2.1.25 + live 2.1.28 runtime
+  pages): `LuaItemPrototype.place_as_tile_result` → `PlaceAsTileResult
+  {result :: LuaTilePrototype, condition :: CollisionMask, invert,
+  tile_condition :: array[LuaTilePrototype]}` (2.1 changelog: tile_condition
+  "returns arrays of LuaPrototypes instead of arrays of strings"),
+  `LuaTilePrototype.mineable_properties {minable :: boolean, products ::
+  array[Product]}`, `LuaTile.collides_with(layer)`. The **data stage**
+  uses different names (`ItemPrototype.place_as_tile` with `TileID`
+  strings; `TilePrototype.minable :: MinableProperties{result/results/
+  count}`) — those are not the runtime accessors; shipped precedents:
+  `move_speed_modifiers.lua` (`iproto.place_as_tile_result`),
+  `prototype_stats.lua` / `mine.lua` (`mineable_properties.minable` /
+  `.products`). Review #921 findings 1–4 conflated the two stages; the
+  offline guard now bans the data-stage accessor in module code. The
+  plan's live-verify hedge stays appropriate.
 - Ops: restart Factorio for mod 0.3.104 **and** fresh MCP for 0.3.109;
   QA runs `test_place_tiles` at world restart.

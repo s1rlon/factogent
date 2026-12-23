@@ -4379,6 +4379,7 @@ class TestServer(unittest.TestCase):
         docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         import mcp_announce
+        import re
 
         mod = load_server()
 
@@ -4416,6 +4417,26 @@ class TestServer(unittest.TestCase):
         self.assertIn("inv.remove", tiles_lua)
         self.assertIn("surface.set_tiles(to_place, true)", tiles_lua)
         self.assertIn("mineable_properties", tiles_lua)
+        # Runtime-stage API pins (review #921 findings 1-4/#6): the
+        # control-stage `prototypes.*` global returns RUNTIME prototypes
+        # (runtime-api.json 2.1.25 + live 2.1.28 runtime pages):
+        # LuaItemPrototype.place_as_tile_result -> PlaceAsTileResult
+        # {result :: LuaTilePrototype, condition :: CollisionMask,
+        # tile_condition :: array[LuaTilePrototype] — 2.1 changelog:
+        # "arrays of LuaPrototypes instead of arrays of strings"},
+        # LuaTilePrototype.mineable_properties {minable :: boolean,
+        # products :: array[Product]}, LuaTile.collides_with(layer).
+        # The DATA stage uses different names (ItemPrototype.place_as_tile
+        # with TileID strings; TilePrototype.minable :: MinableProperties
+        # result/results/count) — reading those here would nil every
+        # access. Shipped runtime precedents: move_speed_modifiers.lua
+        # (iproto.place_as_tile_result), prototype_stats.lua / mine.lua
+        # (mineable_properties.minable/.products).
+        self.assertIn('"minable"', tiles_lua)
+        self.assertIn('"products"', tiles_lua)
+        _code_only = re.sub(r"--[^\n]*", "", tiles_lua)
+        # Ban the data-stage accessor in code (comments may document it).
+        self.assertNotRegex(_code_only, r"place_as_tile(?!_result)")
         self.assertIn("skipped_count", tiles_lua)
         self.assertIn("blocked_count", tiles_lua)
         self.assertIn("remaining_count", tiles_lua)
