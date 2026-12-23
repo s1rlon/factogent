@@ -1,7 +1,8 @@
 -- Sparse prototype throughput / power / module stats for get_item rows (#728),
 -- resource mining metadata for mined-resource rows / patch readouts (#802)
--- and fluid rows (#807), and live effective character stats for
--- get_state.agent (#805). Pure, read-only builders over Factorio 2.1
+-- and fluid rows (#807), live effective character stats for
+-- get_state.agent (#805), and recipe crafter lists for get_item recipe
+-- rows (#842). Pure, read-only builders over Factorio 2.1
 -- entity/item prototypes / character + force objects; every LuaObject read
 -- is pcall-guarded (userdata __index raises on absent fields). Never spawns
 -- the agent character; no world state (prototype data is global, not
@@ -365,6 +366,106 @@ end
 --- fluids (petroleum-gas, steam, …).
 function prototype_stats.resource_mining_for_fluid(fluid_name)
   return prototype_stats.resource_mining_for_item(fluid_name)
+end
+
+-- Lazy crafting-category -> crafter entity-name index for
+-- crafters_for_recipe (#842, Factoriopedia "Made in" parity): built once
+-- per Lua VM load by scanning prototypes.entity (same immutable-prototype
+-- precedent as build_resource_product_index). Skips characters (hand
+-- crafting is already surfaced via hand_craftable) and hidden / unplaceable
+-- internals: require not eproto.hidden AND a non-empty
+-- items_to_place_this so internal / enemy prototypes never pollute
+-- crafted_in. crafting_categories is dictionary[string → true] — the value
+-- is meaningless and exists only for easy lookup (official 2.1.25
+-- runtime-api). Entity-side reads stay pcall-guarded via read(); names are
+-- appended in sorted ename order (pairs order is not deterministic).
+local crafters_by_category = nil
+
+local function build_crafters_by_category()
+  local index = {}
+  local names = {}
+  for ename in pairs(prototypes.entity) do
+    names[#names + 1] = ename
+  end
+  table.sort(names)
+  for _, ename in ipairs(names) do
+    local eproto = prototypes.entity[ename]
+    local kind = read(function()
+      return eproto.type
+    end)
+    if kind ~= "character" then
+      local hidden = read(function()
+        return eproto.hidden
+      end)
+      local placeables = read(function()
+        return eproto.items_to_place_this
+      end)
+      local categories = read(function()
+        return eproto.crafting_categories
+      end)
+      if
+        not hidden
+        and type(placeables) == "table"
+        and #placeables > 0
+        and type(categories) == "table"
+      then
+        for cat, enabled in pairs(categories) do
+          if enabled == true then
+            local bucket = index[cat]
+            if bucket == nil then
+              bucket = {}
+              index[cat] = bucket
+            end
+            bucket[#bucket + 1] = ename
+          end
+        end
+      end
+    end
+  end
+  return index
+end
+
+--- Sorted entity prototype names that can craft the given recipe (#842).
+--- nil when rproto is nil, has no categories, or no machine supports them.
+--- Derivation reads the real 2.1 LuaRecipePrototype.categories
+--- (array[string], already the full category list incl. Space Age
+--- multi-category recipes) — never the removed 1.1 singular category nor
+--- any invented additional-category field (not a 2.1 member; #806 trap: a
+--- fabricated field read under pcall fails silently, so the recipe side
+--- reads real fields with no fallback path; only the entity-side index
+--- scan is pcall-guarded).
+function prototype_stats.crafters_for_recipe(rproto)
+  if not rproto then
+    return nil
+  end
+  if crafters_by_category == nil then
+    crafters_by_category = build_crafters_by_category()
+  end
+  local categories = rproto.categories
+  if type(categories) ~= "table" then
+    return nil
+  end
+  local seen = {}
+  local crafters = {}
+  for i = 1, #categories do
+    local cat = categories[i]
+    if type(cat) == "string" and cat ~= "" then
+      local bucket = crafters_by_category[cat]
+      if bucket then
+        for _, ename in ipairs(bucket) do
+          if not seen[ename] then
+            seen[ename] = true
+            crafters[#crafters + 1] = ename
+          end
+        end
+      end
+    end
+  end
+  if #crafters == 0 then
+    return nil
+  end
+  table.sort(crafters)
+  return crafters
 end
 
 --- Compact live effective character stats for the mod-owned agent character

@@ -4,8 +4,9 @@
 -- selectors, compact browse rows vs full exact-lookup rows. Fluid support
 -- (#807): prototypes.fluid rows index alongside items (dual product index,
 -- `filter`/`type` "fluid", ingredient reverse lookup both directions).
--- Never spawns the agent character. Filter booleans use the full producing-recipe
--- set; the per-item recipes[] array is a payload cap only (#264).
+-- Recipe rows carry a sparse crafted_in crafter list (#842). Never spawns
+-- the agent character. Filter booleans use the full producing-recipe set;
+-- the per-item recipes[] array is a payload cap only (#264).
 
 local util = require("util")
 local placeable_orientation = require("placeable_orientation")
@@ -329,6 +330,14 @@ local function recipe_payload_rows(recipe_names, item_name, force, unlock_index)
       local energy = proto.energy
       if type(energy) == "number" then
         row.energy = energy
+      end
+      -- Sorted crafter entity names for this recipe (#842, Factoriopedia
+      -- "Made in" parity). Sparse — omitted when empty; attaches to full
+      -- rows only (compact rows carry recipe_count, no recipes[]), and
+      -- fluid full rows inherit it through this same shared builder.
+      local crafted_in = prototype_stats.crafters_for_recipe(proto)
+      if crafted_in ~= nil then
+        row.crafted_in = crafted_in
       end
       rows[#rows + 1] = row
     end
