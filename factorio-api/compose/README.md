@@ -73,6 +73,8 @@ docker compose up -d --build
 
 **Seed sidecar wipe parity (#703):** the bind-mounted run-data dir **survives** `docker volume rm` — a full world wipe also removes `${RUN_DATA_DIR}` (at minimum `map-seed`) so `ping` returns to `seed: null` until the next create. A subsequent `up` recreates the save and rewrites the sidecar (self-heals), but until then ping would report the stale seed.
 
+**Seed passthrough + honesty check (#941):** `FACTOGENT_MAP_GEN_SEED` (in `.env` or the shell env) is forwarded into the container and drives **new-save creation only** — an existing save keeps its seed; a wipe is required to re-seed. After a fresh create, the host `run-data/map-seed` sidecar and `ping`'s `seed` must agree with the launcher value — never trust a dev-box sidecar alone (it confirmed a wrong seed circularly; see #941 evidence).
+
 Alternatively, with the stack stopped, delete only `saves/agent.zip` (and `_autosave*.zip`) inside the volume and `up` again so create-if-absent runs. Destructive for demo hosts — prefer volume wipe when the whole data dir can go. **MCP-forwarder path:** prefer the save-only wipe — a full volume wipe rotates `rcon.password` and silently breaks MCP auth until re-sync (ai-memory `procedures/lan-compose-fresh-save-wipe.md`; [`pm/skills/start-factorio-session/SKILL.md`](../../pm/skills/start-factorio-session/SKILL.md) §2b). Local/Cloud headless QA uses `factorio-api/scripts/reset-qa-world.sh` / `FACTOGENT_FRESH_SAVE=1` instead of Compose `down -v`.
 
 ## Trust boundary (RCON)
