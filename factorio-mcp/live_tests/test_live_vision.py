@@ -3119,21 +3119,36 @@ class TestVision(LiveTestCase):
 
             def _fixture(name: str, x: float, y: float,
                          direction: str | None = None) -> bool:
-                """Console fixture: generate, clear a small pad, create."""
+                """Console fixture: generate, clear a small pad, create.
+
+                The pad pre-clear skips every already-placed fixture
+                position (review fix: sequential 1-tile-apart cluster
+                placements must not destroy their own members).
+                """
                 dir_arg = (
                     f",direction=defines.direction.{direction}"
                     if direction
                     else ""
+                )
+                protect = ",".join(
+                    f"{{x={px},y={py}}}" for _, px, py in placed
                 )
                 lua = (
                     "local s=game.surfaces['nauvis'] or game.surfaces[1];"
                     "local f=game.forces['player'];"
                     f"s.request_to_generate_chunks({{x={x},y={y}}}, 1);"
                     "s.force_generate_chunk_requests();"
-                    f"for _,e in pairs(s.find_entities_filtered{{"
+                    f"local protect={{{protect}}};"
+                    "for _,e in pairs(s.find_entities_filtered{"
                     f"position={{x={x},y={y}}},radius=3}}) do "
                     "if e.valid and e.name~='character' and e.type~='tree' "
-                    "and e.type~='resource' then e.destroy() end end;"
+                    "and e.type~='resource' then "
+                    "local skip=false;"
+                    "for _,p in ipairs(protect) do "
+                    "if math.abs(e.position.x-p.x)<0.5 "
+                    "and math.abs(e.position.y-p.y)<0.5 then "
+                    "skip=true; break end end;"
+                    "if not skip then e.destroy() end end end;"
                     f"local e=s.create_entity{{name='{name}',"
                     f"position={{x={x},y={y}}}{dir_arg},"
                     "force=f,raise_built=false};"
@@ -3158,19 +3173,23 @@ class TestVision(LiveTestCase):
                     break
                 time.sleep(_poll(0.3))
 
-            # (a) Feeder cluster — target-first (#732): chest, then the
-            # inserters. IN drops onto the chest from (cx, cy+1) facing
-            # south; OUT picks up from the chest at (cx-1, cy) facing east.
+            # (a) Feeder cluster — target-first (#732): chest first, then
+            # the inserters. Inserter geometry (official wiki + 2.1
+            # prototype dump: pickup = 1 tile BEHIND, drop = in FRONT):
+            # the south-facing inserter at (cx, cy+1) has the chest
+            # behind it → picks up from it → role "out"; the east-facing
+            # inserter at (cx-1, cy) drops onto the chest (its front)
+            # → role "in".
             cx, cy = 16.5, 4.5
             if not _fixture("iron-chest", cx, cy):
                 self.skipTest("could not place chest fixture (terrain)")
             self.assertTrue(
                 _fixture("inserter", cx, cy + 1.0, direction="south"),
-                "in feeder fixture failed",
+                "out feeder fixture failed",
             )
             self.assertTrue(
                 _fixture("inserter", cx - 1.0, cy, direction="east"),
-                "out feeder fixture failed",
+                "in feeder fixture failed",
             )
             # (b) Fluid cluster: boiler + one adjacent pipe.
             fx, fy = 20.5, 4.5
@@ -3184,11 +3203,14 @@ class TestVision(LiveTestCase):
             if not _fixture("iron-chest", sx, sy):
                 self.skipTest("could not place standalone chest fixture")
 
-            # (a) feeders: poll for both roles (lazy wiring #732 — drop_target
-            # wires ~1s after a target-first inserter; pickup_target can lag).
+            # (a) feeders: poll for both roles (lazy wiring #732 —
+            # drop_target wires ~1s after a target-first inserter;
+            # pickup_target can lag minutes). ~3-minute window (180 × 1 s)
+            # so the deferred QA run does not fail by design; early-break
+            # once both roles are present.
             roles: set[str] = set()
             body: dict = {}
-            for _ in range(60):
+            for _ in range(180):
                 res = _get(cx, cy, name="iron-chest")
                 self.assertFalse(res.get("isError", False), res)
                 body = json.loads(res["content"][0]["text"])
@@ -3196,7 +3218,7 @@ class TestVision(LiveTestCase):
                 roles = {row.get("role") for row in feeders}
                 if "in" in roles and "out" in roles:
                     break
-                time.sleep(_poll(0.5))
+                time.sleep(_poll(1.0))
             self.assertIn(
                 "in", roles,
                 f"role 'in' never wired (#732): {body.get('connections')}",
