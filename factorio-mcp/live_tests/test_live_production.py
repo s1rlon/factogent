@@ -4103,3 +4103,98 @@ class TestProduction(LiveTestCase):
             print("[live] get_item resource mining metadata ok")
         finally:
             session.close()
+
+    def test_get_item_crafted_in(self) -> None:
+        """#842 live gates: crafted_in crafter list on get_item recipe rows.
+
+        Plan acceptance: smelting / crafting / crafting-with-fluid /
+        chemistry item gates + the petroleum-gas fluid-row inheritance
+        through the shared recipe_payload_rows builder (#807/#902).
+        Dead-field assertion (#806 trap): crafted_in must be non-empty
+        wherever the gates expect machines.
+        """
+        session = self._shared
+
+        def call_ok(arguments):
+            res = session.request(
+                "tools/call", {"name": "get_item", "arguments": arguments}
+            )["result"]
+            self.assertFalse(res.get("isError", False), res)
+            return json.loads(res["content"][0]["text"])
+
+        def recipe_row(item_name, recipe_name):
+            payload = call_ok({"name": item_name})
+            rows = payload["items"][0].get("recipes", [])
+            for rec in rows:
+                if rec["name"] == recipe_name:
+                    return rec
+            self.fail(f"{item_name}: recipe {recipe_name} not in {rows}")
+
+        try:
+            session.initialize()
+            session.notify("notifications/initialized")
+
+            # (a) smelting: furnaces craft iron-plate; character and
+            # assembling-machine-1 must not appear.
+            plate = recipe_row("iron-plate", "iron-plate")
+            plate_machines = plate.get("crafted_in")
+            self.assertIsInstance(plate_machines, list, plate)
+            self.assertGreater(len(plate_machines), 0, plate)
+            for machine in (
+                "stone-furnace",
+                "steel-furnace",
+                "electric-furnace",
+            ):
+                self.assertIn(machine, plate_machines, plate)
+            self.assertNotIn("character", plate_machines, plate)
+            self.assertNotIn("assembling-machine-1", plate_machines, plate)
+
+            # (b) crafting: assemblers craft iron-gear-wheel.
+            gear = recipe_row("iron-gear-wheel", "iron-gear-wheel")
+            gear_machines = gear.get("crafted_in")
+            self.assertIsInstance(gear_machines, list, gear)
+            self.assertGreater(len(gear_machines), 0, gear)
+            for machine in (
+                "assembling-machine-1",
+                "assembling-machine-2",
+                "assembling-machine-3",
+            ):
+                self.assertIn(machine, gear_machines, gear)
+            self.assertNotIn("character", gear_machines, gear)
+
+            # (c) crafting-with-fluid: machine-2/3 craft processing-unit,
+            # machine-1 must not appear.
+            unit = recipe_row("processing-unit", "processing-unit")
+            unit_machines = unit.get("crafted_in")
+            self.assertIsInstance(unit_machines, list, unit)
+            self.assertGreater(len(unit_machines), 0, unit)
+            self.assertIn("assembling-machine-2", unit_machines, unit)
+            self.assertIn("assembling-machine-3", unit_machines, unit)
+            self.assertNotIn("assembling-machine-1", unit_machines, unit)
+
+            # (d) chemistry: chemical-plant crafts plastic-bar.
+            plastic = recipe_row("plastic-bar", "plastic-bar")
+            self.assertIn(
+                "chemical-plant", plastic.get("crafted_in") or [], plastic
+            )
+
+            # (e) fluid rows inherit the shared builder (#807/#902):
+            # petroleum-gas producing recipes carry crafted_in.
+            pgas = call_ok({"name": "petroleum-gas"})
+            pgas_recipes = pgas["items"][0].get("recipes", [])
+            self.assertTrue(pgas_recipes, pgas)
+            for rec in pgas_recipes:
+                machines = rec.get("crafted_in")
+                self.assertIsInstance(machines, list, rec)
+                self.assertGreater(len(machines), 0, rec)
+            basic = [
+                rec
+                for rec in pgas_recipes
+                if rec["name"] == "basic-oil-processing"
+            ]
+            if basic:
+                self.assertIn("oil-refinery", basic[0]["crafted_in"], basic)
+
+            print("[live] get_item crafted_in ok")
+        finally:
+            session.close()

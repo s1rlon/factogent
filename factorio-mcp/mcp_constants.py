@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.105"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.106"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -938,7 +938,9 @@ TOOLS: list[dict[str, Any]] = [
             "stack_size/place_result/machine_stats/module (hand_craftable "
             "always false); "
             "pass detail=true for full rows: recipes (cap 8; each with "
-            "energy = craft seconds at speed 1 + unlock_path), place_cost, "
+            "energy = craft seconds at speed 1, unlock_path, and sparse "
+            "crafted_in = sorted crafter entity names that can build the "
+            "recipe), place_cost, "
             "optional collision_box/selection_box (left_top/right_bottom), "
             "optional orientation (fluid_ports_by_direction, inserter "
             "pickup/drop, belt items_move=place_direction, electric_pole "

@@ -3522,6 +3522,51 @@ class TestServer(unittest.TestCase):
         self.assertIn("mining_time", skill_drill)
         self.assertIn("required_fluid", skill_drill)
 
+    def test_get_item_crafted_in_contract(self) -> None:
+        """Static guard (#842): crafters_for_recipe categories derivation."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        ps_lua = (mod_dir / "prototype_stats.lua").read_text(encoding="utf-8")
+        item_lua = (mod_dir / "item.lua").read_text(encoding="utf-8")
+
+        # Shared domain helper (#842 plan): lazy category -> crafter index.
+        self.assertIn("function prototype_stats.crafters_for_recipe", ps_lua)
+        self.assertIn("build_crafters_by_category", ps_lua)
+        # Real 2.1 field shapes only: the derivation iterates the actual
+        # rproto.categories array (never the removed 1.1 singular category
+        # nor the never-existing additional_categories — #806 trap: a
+        # fabricated field read under pcall fails silently).
+        self.assertIn("rproto.categories", ps_lua)
+        self.assertNotIn("rproto.category", ps_lua)
+        self.assertNotIn("additional_categories", ps_lua)
+        # Entity-side scan skips characters and hidden / unplaceable
+        # internals (crafting_categories dictionary + items_to_place_this).
+        self.assertIn('"character"', ps_lua)
+        self.assertIn("eproto.hidden", ps_lua)
+        self.assertIn("eproto.items_to_place_this", ps_lua)
+        self.assertIn("eproto.crafting_categories", ps_lua)
+
+        # item.lua wiring: sparse row.crafted_in inside the shared
+        # recipe_payload_rows builder (full item rows + fluid full rows).
+        self.assertIn("prototype_stats.crafters_for_recipe", item_lua)
+        self.assertIn("row.crafted_in", item_lua)
+        self.assertGreaterEqual(item_lua.count("recipe_payload_rows"), 3)
+        # Banned-name discipline (#904): recipe_of stays out.
+        self.assertNotIn("recipe_of", ps_lua)
+        self.assertNotIn("recipe_of", item_lua)
+
+        mod = load_server()
+        get_item_tool = next(t for t in mod.TOOLS if t["name"] == "get_item")
+        self.assertIn("crafted_in", get_item_tool["description"])
+
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("crafted_in", readme)
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("crafted_in", docs_api)
+
     def test_character_stats_lua_contract(self) -> None:
         """Static guard (#805): prototype_stats.character_stats + get_state.agent.stats.
 
@@ -6931,7 +6976,8 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 69  # update on add/drop (#731, #807, #822, #823, #829)
+    # update on add/drop (#731, #807, #822, #823, #829, #842)
+    LIVE_TEST_COUNT = 70
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
