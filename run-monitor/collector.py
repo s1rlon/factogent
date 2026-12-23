@@ -48,6 +48,8 @@ class PollResult:
     # None on the RCON-down path and for legacy fixtures).
     recommended: str | None = None
     production: dict[str, Any] | None = None
+    # #934: best-effort macro resource + water patches for the canvas viewport.
+    patches: list[dict[str, Any]] | None = None
 
 
 class _PollError(RuntimeError):
@@ -170,6 +172,35 @@ def evaluate_milestones(
     return results, recommended
 
 
+def _collect_patches(
+    client: Any,
+    *,
+    x: float,
+    y: float,
+) -> list[dict[str, Any]] | None:
+    """Best-effort macro resource + water patch read for the canvas viewport."""
+    collected: list[dict[str, Any]] = []
+    any_ok = False
+    for kind in ("resources", "water"):
+        try:
+            res = client.call_action_tool(
+                "find_patches", {"kind": kind, "x": x, "y": y}
+            )
+            obj = _decode_tool_json(res, f"find_patches:{kind}")
+        except Exception:
+            continue
+        any_ok = True
+        rows = obj.get("patches")
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if isinstance(row, dict):
+                entry = dict(row)
+                entry.setdefault("kind", kind)
+                collected.append(entry)
+    return collected if any_ok else None
+
+
 def collect_snapshot(
     *,
     target: str | None = None,
@@ -257,6 +288,7 @@ def collect_snapshot(
         checks, recommended = evaluate_milestones(
             milestone_snapshot, target=target
         )
+        patches = _collect_patches(client, x=x, y=y)
         return PollResult(
             connected=True,
             error=None,
@@ -272,6 +304,7 @@ def collect_snapshot(
             checks=checks,
             recommended=recommended,
             production=milestone_snapshot.get("production"),
+            patches=patches,
         )
     except _PollError as exc:
         return PollResult(
