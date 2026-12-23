@@ -77,6 +77,7 @@ class TestServer(unittest.TestCase):
                     "rotate",
                     "flip",
                     "observe_map",
+                    "observe_schematic",
                     "inspect_terrain",
                     "find_nearest",
                     "find_patches",
@@ -108,6 +109,9 @@ class TestServer(unittest.TestCase):
             self.assertTrue(tool_map["observe_counts"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["observe_map"]["annotations"]["readOnlyHint"])
+            self.assertTrue(
+                tool_map["observe_schematic"]["annotations"]["readOnlyHint"]
+            )
             self.assertTrue(tool_map["inspect_terrain"]["annotations"]["readOnlyHint"])
             self.assertTrue(tool_map["find_nearest"]["annotations"]["readOnlyHint"])
             self.assertTrue(
@@ -7540,7 +7544,7 @@ class TestBlueprintTools(unittest.TestCase):
             for name in ("capture_blueprint", "place_blueprint", "build_ghosts"):
                 self.assertIn(name, text, f"{rel}:{name}")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
-        self.assertIn("Thirty-eight tools", readme)
+        self.assertIn("Thirty-nine tools", readme)
 
     def test_blueprint_footprint_review_guards(self) -> None:
         """#96 review: pin the three fix shapes so they cannot re-enter.
@@ -7610,8 +7614,8 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96)
-    LIVE_TEST_COUNT = 79
+    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736)
+    LIVE_TEST_COUNT = 80
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
@@ -7656,12 +7660,12 @@ class TestLiveSplitDiscovery(unittest.TestCase):
             f"expected core-first plan order, got {first.id()}",
         )
 
-    def test_vision_narrow_pattern_discovers_exactly_sixteen(self):
+    def test_vision_narrow_pattern_discovers_exactly_seventeen(self):
         loader = unittest.TestLoader()
         suite = loader.discover(
             str(ROOT / "factorio-mcp"), pattern="test_live_vision.py"
         )
-        self.assertEqual(suite.countTestCases(), 16)
+        self.assertEqual(suite.countTestCases(), 17)
 
 
 if __name__ == "__main__":
