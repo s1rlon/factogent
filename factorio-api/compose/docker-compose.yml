@@ -12,6 +12,10 @@ services:
     ports:
       - "${GAME_BIND:-0.0.0.0}:${GAME_PORT:-34197}:34197/udp"
       - "${RCON_BIND:?set RCON_BIND to the host LAN IP}:${RCON_PORT:-27015}:27015/tcp"
+    environment:
+      # Seed passthrough (#941): entrypoint.sh reads FACTOGENT_MAP_GEN_SEED at
+      # --create only (default = the QA baseline); forward it from .env/shell.
+      FACTOGENT_MAP_GEN_SEED: ${FACTOGENT_MAP_GEN_SEED:-1111111111}
     volumes:
       - factogent-data:/factorio/data
       - ${RUN_DATA_DIR:-./run-data}:/factorio/run-data
