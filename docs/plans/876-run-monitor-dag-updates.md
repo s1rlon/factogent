@@ -2,6 +2,7 @@
 
 - **Issue:** #876
 - **Base:** `main` (`caf753a`, `run-monitor/` pure Python + static HTML/JS — no mod or MCP server changes)
+- **Commit type:** `feat:` — this slice changes `run-monitor` behavior (DAG-aware collector/state/UI). (This plan-file amendment itself is a `docs:` PR.)
 
 ## Problem
 
@@ -79,6 +80,7 @@ Upgrade `run-monitor/` (`collector.py`, `state.py`, `index.html`, `README.md`, `
   - Update `milestones_for_target` tests to assert DAG prerequisite closure (e.g. `milestones_for_target("red-science-scaled")` excludes optional `defense` and unrelated quests; `milestones_for_target("metallurgic-science")` excludes `fulgora-*` and `gleba-*`).
   - Test `state.py` emits `dag_status` (`done`/`available`/`locked`), `recommended`, `tier`, `optional`, `surface`, `hint`, `prerequisites`, `unlocks`, `progress`, `missing[]`, and compact `production` summary (both with and without optional `peak_*` fields).
   - Test `history.py` persistence and TSV export remain 100% compatible (`run-monitor/test_history.py`).
+  - **History fixture target (amended 2026-12-23 after implementor escalation):** the three history tests that pin target-window behavior (`test_restart_resume_preserves_timestamps_even_when_held_item_consumed`, `test_offline_world_reset_detected_even_when_tick_gte_max_tick`, `test_live_world_reset_rollover_same_second_collision_and_null_tick_ignored`) retarget their `RunState(target=...)` fixtures from `mine-coal` to `steam-power` (5 sites: `test_history.py` :282, :314, :438, :453, :475). Design 1's `path_to("mine-coal", ∅)` shrinks the tracked window from the old linear prefix `{spawn, mine-iron, mine-copper, mine-coal}` to `{spawn, mine-coal}`, dropping `mine-copper` those fixtures assert on. `path_to("steam-power", ∅)` = `{spawn, mine-iron, mine-copper, smelt-iron, smelt-copper, mine-coal, steam-power}` is a **superset** of the old linear window, so every fixture milestone stays tracked and the same resume/rollover/collision code paths are exercised under DAG targeting. Verified: the switch alone keeps `test_history` 16/16 green on clean `main`.
 
 ## Files to modify
 
@@ -87,6 +89,7 @@ Upgrade `run-monitor/` (`collector.py`, `state.py`, `index.html`, `README.md`, `
 - `run-monitor/index.html`
 - `run-monitor/README.md`
 - `run-monitor/test_run_monitor.py`
+- `run-monitor/test_history.py` (fixture retarget only — see Design §4 note; no schema/TSV changes)
 
 ## Verification plan
 
