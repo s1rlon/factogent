@@ -11,6 +11,7 @@ local observe_map = require("observe_map")
 local place = require("place")
 local place_line = require("place_line")
 local place_tiles = require("place_tiles")
+local blueprint = require("blueprint")
 local move = require("move")
 local mine = require("mine")
 local pickup_items = require("pickup_items")
@@ -181,6 +182,33 @@ local function register_interface()
       local ok, result = pcall(place_tiles.run, args or {})
       if not ok then
         util.flog("place_tiles pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    capture_blueprint = function(args)
+      local ok, result = pcall(blueprint.capture, args or {})
+      if not ok then
+        util.flog("capture_blueprint pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    place_blueprint = function(args)
+      local ok, result = pcall(blueprint.place, args or {})
+      if not ok then
+        util.flog("place_blueprint pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    build_ghosts = function(args)
+      local ok, result = pcall(blueprint.build_ghosts, args or {})
+      if not ok then
+        util.flog("build_ghosts pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

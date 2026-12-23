@@ -156,11 +156,17 @@ def remote_call_with_args(fn: str, args_json: str) -> str:
     return out
 
 
-def validate_args_json(args_json: str) -> str | None:
-    """Return ERR_ARGS if the encoded args are unsafe or too large, else None."""
+def validate_args_json(args_json: str, *, max_bytes: int = ARG_MAX_BYTES) -> str | None:
+    """Return ERR_ARGS if the encoded args are unsafe or too large, else None.
+
+    ``max_bytes`` lifts the size cap for a single caller (place_blueprint
+    carries a valid 0eNr... string up to BLUEPRINT_ARG_MAX_BYTES, #96);
+    every other tool keeps the ARG_MAX_BYTES default. The single-quote
+    rejection is unconditional.
+    """
     if "'" in args_json:
         return ERR_ARGS
-    if len(args_json.encode()) > ARG_MAX_BYTES:
+    if len(args_json.encode()) > max_bytes:
         return ERR_ARGS
     return None
 

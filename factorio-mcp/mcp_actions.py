@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,9 @@ import mcp_milestones
 
 from mcp_constants import (
     ACTION_TOOLS,
+    ARG_MAX_BYTES,
+    BLUEPRINT_ARG_MAX_BYTES,
+    BLUEPRINT_STRING_MAX_BYTES,
     ERR_ACTION,
     ERR_ACTION_NOT_JSON,
     ERR_ARGS,
@@ -58,6 +62,32 @@ _INVENTORY_KEYS = ("main", "guns", "ammo", "armor", "trash")
 # #771: module joins the read set (READ-only; insert/take writes stay
 # fuel/input/output — #163 owns module writes).
 _ENTITY_INVENTORY_KEYS = ("fuel", "input", "output", "module")
+
+# Native blueprint strings: ^0[A-Za-z0-9+/=]+$ (#96). Pre-RCON guard —
+# rejects apostrophes, quotes, newlines, control chars, and non-base64
+# payloads before the string can reach the console command.
+_BLUEPRINT_STRING_RE = re.compile(r"^0[A-Za-z0-9+/=]+$")
+
+
+def _validate_blueprint_args(
+    fn: str, arguments: dict[str, Any]
+) -> str | None:
+    """ERR_ARGS when place_blueprint carries a malformed string, else None.
+
+    No-op for every other tool. Length is checked against
+    BLUEPRINT_STRING_MAX_BYTES (bytes == ASCII chars for the base64-ish
+    alphabet); the args-level cap stays in validate_args_json.
+    """
+    if fn != "place_blueprint":
+        return None
+    bp = arguments.get("blueprint_string") if isinstance(arguments, dict) else None
+    if not isinstance(bp, str) or not bp:
+        return ERR_ARGS
+    if len(bp.encode()) > BLUEPRINT_STRING_MAX_BYTES:
+        return ERR_ARGS
+    if not _BLUEPRINT_STRING_RE.fullmatch(bp):
+        return ERR_ARGS
+    return None
 
 
 def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
@@ -343,6 +373,9 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     # place_line placed rows (#910; no-op when absent — an empty Lua
     # placed encodes as {}).
     _normalize_empty_list_field(obj, "placed")
+    # capture_blueprint recipes list (#96; no-op when absent — an empty
+    # Lua recipes encodes as {}).
+    _normalize_empty_list_field(obj, "recipes")
     # get_factory_overview zones / tags (#822) and map_tag list tags
     # (#823; no-op when absent — Lua omits empty lists, but top-level
     # zones/tags keys are always present on the respective payloads).
@@ -420,7 +453,15 @@ def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
         args_json = json.dumps(arguments, separators=(",", ":"))
     except (TypeError, ValueError):
         return tool_result(ERR_ARGS, is_error=True)
-    err = validate_args_json(args_json)
+    bp_err = _validate_blueprint_args(fn, arguments)
+    if bp_err:
+        return tool_result(bp_err, is_error=True)
+    # place_blueprint carries a valid 0eNr... string up to the blueprint
+    # cap (#96); every other tool keeps the 4 KiB ARG_MAX_BYTES.
+    max_bytes = (
+        BLUEPRINT_ARG_MAX_BYTES if fn == "place_blueprint" else ARG_MAX_BYTES
+    )
+    err = validate_args_json(args_json, max_bytes=max_bytes)
     if err:
         return tool_result(err, is_error=True)
     maybe_announce(fn, arguments)

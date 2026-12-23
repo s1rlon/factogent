@@ -88,6 +88,9 @@ class TestServer(unittest.TestCase):
                     "get_craft_queue",
                     "chat",
                     "map_tag",
+                    "capture_blueprint",
+                    "place_blueprint",
+                    "build_ghosts",
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity/
@@ -136,6 +139,9 @@ class TestServer(unittest.TestCase):
             )
             self.assertTrue(
                 tool_map["get_milestones"]["annotations"]["idempotentHint"]
+            )
+            self.assertTrue(
+                tool_map["capture_blueprint"]["annotations"]["readOnlyHint"]
             )
             inv_schema = tool_map["get_inventory"]["inputSchema"]
             self.assertEqual(inv_schema.get("properties"), {})
@@ -189,6 +195,8 @@ class TestServer(unittest.TestCase):
                 "move",
                 "chat",
                 "map_tag",
+                "place_blueprint",
+                "build_ghosts",
             ):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
@@ -5752,6 +5760,8 @@ class TestServer(unittest.TestCase):
                     "place",
                     "place_line",
                     "place_tiles",
+                    "place_blueprint",
+                    "build_ghosts",
                     "craft",
                     "insert",
                     "take",
@@ -5776,6 +5786,7 @@ class TestServer(unittest.TestCase):
             "get_entity_inventory",
             "get_research",
             "get_item",
+            "capture_blueprint",
         ):
             self.assertNotIn(silent, mcp_announce.ANNOUNCE_TOOLS)
 
@@ -7269,6 +7280,237 @@ class TestMilestoneQuestDag(unittest.TestCase):
         self.assertIn("milestone_snapshot = function", control_lua)
 
 
+class TestBlueprintTools(unittest.TestCase):
+    """#96: blueprint capture / ghost-only stamp / pre-bot revival guards."""
+
+    def test_blueprint_schema_contract(self) -> None:
+        """Schemas: capture read-only; place/build write; closed shapes."""
+        import mcp_constants as consts
+
+        tool_map = {t["name"]: t for t in consts.TOOLS}
+        self.assertEqual(consts.TOOLS[-3]["name"], "capture_blueprint")
+        self.assertEqual(consts.TOOLS[-2]["name"], "place_blueprint")
+        self.assertEqual(consts.TOOLS[-1]["name"], "build_ghosts")
+
+        cap = tool_map["capture_blueprint"]
+        self.assertTrue(cap["annotations"]["readOnlyHint"])
+        cap_schema = cap["inputSchema"]
+        self.assertEqual(cap_schema["required"], ["x1", "y1", "x2", "y2"])
+        self.assertFalse(cap_schema.get("additionalProperties", True))
+        self.assertEqual(
+            set(cap_schema["properties"].keys()),
+            {
+                "x1", "y1", "x2", "y2", "surface", "force",
+                "include_tiles", "include_modules",
+                "include_station_names", "label",
+            },
+        )
+
+        place = tool_map["place_blueprint"]
+        self.assertNotIn("annotations", place)
+        place_schema = place["inputSchema"]
+        self.assertEqual(place_schema["required"], ["blueprint_string", "x", "y"])
+        self.assertFalse(place_schema.get("additionalProperties", True))
+        self.assertEqual(
+            set(place_schema["properties"].keys()),
+            {"blueprint_string", "x", "y", "direction", "surface", "force"},
+        )
+        # Cardinal-only direction (#96 lock): 16-way values rejected.
+        self.assertEqual(
+            place_schema["properties"]["direction"]["enum"],
+            ["north", "east", "south", "west"],
+        )
+        self.assertEqual(
+            place_schema["properties"]["blueprint_string"]["maxLength"],
+            consts.BLUEPRINT_STRING_MAX_BYTES,
+        )
+        self.assertEqual(consts.BLUEPRINT_STRING_MAX_BYTES, 15872)
+        self.assertEqual(consts.BLUEPRINT_ARG_MAX_BYTES, 16384)
+        self.assertEqual(consts.ARG_MAX_BYTES, 4096)
+
+        build = tool_map["build_ghosts"]
+        self.assertNotIn("annotations", build)
+        build_schema = build["inputSchema"]
+        self.assertFalse(build_schema.get("additionalProperties", True))
+        self.assertNotIn("required", build_schema)
+        self.assertEqual(
+            set(build_schema["properties"].keys()),
+            {"x", "y", "radius", "name", "surface", "force"},
+        )
+
+        for name in ("capture_blueprint", "place_blueprint", "build_ghosts"):
+            self.assertIn(name, consts.ACTION_TOOLS, name)
+            self.assertIn(name, consts.SERVER_INSTRUCTIONS, name)
+
+    def test_blueprint_transport_contract(self) -> None:
+        """Pre-RCON guards: base64 pattern, length cap, max_bytes lift."""
+        mod = load_server()
+        import mcp_actions
+        import mcp_rcon
+
+        # The 4 KiB default cap is unchanged for every other tool.
+        self.assertEqual(mod._ARG_MAX_BYTES, 4096)
+        self.assertEqual(mcp_rcon.validate_args_json('{"name":"ok"}'), None)
+        self.assertEqual(
+            mcp_rcon.validate_args_json('{"name":"it\'s bad"}'), mod.ERR_ARGS
+        )
+        big_default = "x" * (mod._ARG_MAX_BYTES + 1)
+        self.assertEqual(mcp_rcon.validate_args_json(big_default), mod.ERR_ARGS)
+        # max_bytes lifts ONLY for the caller that passes it (#96).
+        import mcp_constants as consts
+
+        big_lifted = "x" * consts.BLUEPRINT_ARG_MAX_BYTES
+        self.assertEqual(
+            mcp_rcon.validate_args_json(
+                big_lifted, max_bytes=consts.BLUEPRINT_ARG_MAX_BYTES
+            ),
+            None,
+        )
+        self.assertEqual(mcp_rcon.validate_args_json(big_lifted), mod.ERR_ARGS)
+
+        valid = "0" + "A" * 100
+        self.assertIsNone(
+            mcp_actions._validate_blueprint_args("place_blueprint", {"blueprint_string": valid})
+        )
+        # Other tools are no-ops (no blueprint arg).
+        self.assertIsNone(
+            mcp_actions._validate_blueprint_args("capture_blueprint", {})
+        )
+        self.assertIsNone(mcp_actions._validate_blueprint_args("build_ghosts", {}))
+        # Malformed payloads rejected before RCON (#96): non-0 prefix,
+        # apostrophes, non-base64 chars, oversize, empty, non-str.
+        for bad in (
+            "not-a-bp",
+            "1" + "A" * 10,
+            "0'abc",
+            "0 abc",
+            "0\nabc",
+            "0" + "A" * (consts.BLUEPRINT_STRING_MAX_BYTES + 1),
+            "",
+            None,
+            42,
+        ):
+            self.assertEqual(
+                mcp_actions._validate_blueprint_args(
+                    "place_blueprint", {"blueprint_string": bad}
+                ),
+                mod.ERR_ARGS,
+                bad,
+            )
+        self.assertEqual(
+            mcp_actions._validate_blueprint_args(
+                "place_blueprint",
+                {
+                    "blueprint_string": "0"
+                    + "A" * (consts.BLUEPRINT_STRING_MAX_BYTES - 1)
+                },
+            ),
+            None,
+        )
+
+    def test_blueprint_lua_contract(self) -> None:
+        """Static guard: blueprint.lua domain invariants (#96)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        lua = (mod_dir / "blueprint.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+
+        # Temp script inventory: create + guaranteed destroy, backpack
+        # never touched (plan #96 helper contract).
+        self.assertIn("game.create_inventory(1)", lua)
+        self.assertIn("inv.destroy()", lua)
+        self.assertIn('stack.set_stack("blueprint")', lua)
+        # Import validation ladder: int32 codes + blueprint-only + setup.
+        self.assertIn("stack.import_stack(bp_string)", lua)
+        self.assertIn("code == 1", lua)
+        self.assertIn("stack.valid_for_read", lua)
+        self.assertIn("stack.is_blueprint", lua)
+        self.assertIn("stack.is_blueprint_setup()", lua)
+        self.assertIn('util.err_result("invalid blueprint string")', lua)
+        self.assertIn('util.err_result("not a blueprint")', lua)
+        self.assertIn('util.err_result("empty blueprint")', lua)
+        self.assertIn('util.err_result("blueprint too large")', lua)
+        self.assertIn("import_warning", lua)
+        # Ghost-only stamp: build_mode.normal only; never forced.
+        self.assertIn("defines.build_mode.normal", lua)
+        self.assertNotIn("build_mode.forced", lua)
+        self.assertNotIn("build_mode.superforced", lua)
+        # Headless FoW gate (#468): explored predicate BEFORE stamping,
+        # skip_fog_of_war=false so zero-player saves keep ghosts.
+        self.assertIn("agent.is_chunk_explored(force", lua)
+        self.assertIn('util.err_result("uncharted")', lua)
+        self.assertIn("skip_fog_of_war = false", lua)
+        self.assertIn("rotate_offset", lua)
+        # Cardinal-only direction (plan #96 lock); no invented flip
+        # fields (2.1 build_blueprint exposes none — #806).
+        self.assertIn("CARDINALS", lua)
+        self.assertNotIn("flip_horizontal", lua)
+        self.assertNotIn("flip_vertical", lua)
+        # Honest revival: build_distance reach gate, item spend via
+        # inv.remove, LuaEntity::revive with overflow, refund on failure,
+        # vanilla vacuum; NEVER update_connections (#732).
+        self.assertIn("build_distance", lua)
+        self.assertIn("inv.remove(", lua)
+        self.assertIn(".revive(", lua)
+        self.assertIn("raise_revive = false", lua)
+        self.assertIn("overflow = inv", lua)
+        self.assertIn("ground_items.collect_in_area(", lua)
+        # #732 corruption guard: the literal may appear in a header
+        # comment ("never call …"), so strip full-line comments first.
+        code_only = "\n".join(
+            line for line in lua.splitlines()
+            if not line.lstrip().startswith("--")
+        )
+        self.assertNotIn("update_connections", code_only)
+        self.assertIn("MAX_BUILD_GHOSTS = 100", lua)
+        self.assertIn("agent.ensure_agent_character(", lua)
+        self.assertIn('util.err_result("character on different surface")', lua)
+        # control.lua wiring: require + three pcall-wrapped remotes.
+        self.assertIn('require("blueprint")', control_lua)
+        for remote in ("capture_blueprint", "place_blueprint", "build_ghosts"):
+            self.assertIn(f"{remote} = function(args)", control_lua, remote)
+
+    def test_blueprint_announce_contract(self) -> None:
+        """Announce: writes speak, capture stays silent, bp strings shrink."""
+        import mcp_announce
+
+        self.assertIn("place_blueprint", mcp_announce.ANNOUNCE_TOOLS)
+        self.assertIn("build_ghosts", mcp_announce.ANNOUNCE_TOOLS)
+        self.assertNotIn("capture_blueprint", mcp_announce.ANNOUNCE_TOOLS)
+        msg = mcp_announce.format_announce_message(
+            "place_blueprint",
+            {
+                "blueprint_string": "0" + "A" * 500,
+                "x": 10,
+                "y": 20,
+                "direction": "east",
+            },
+        )
+        self.assertLessEqual(len(msg), mcp_announce.MESSAGE_MAX)
+        self.assertIn("<bp:501 chars>", msg)
+        # The abbreviated form keeps the placement coords visible.
+        self.assertIn('"direction":"east"', msg)
+        self.assertIn('"x":10', msg)
+        self.assertIn('"y":20', msg)
+
+    def test_blueprint_docs_synced(self) -> None:
+        """#96: docs/instructions/skills/staging updated in-PR."""
+        for rel in (
+            "docs/factorio-api.md",
+            "factorio-mcp/README.md",
+            "docs/staging-96-blueprints.md",
+            "docs/memory.md",
+            "player/instructions.md",
+            "qa/instructions.md",
+            "skill-library/ghost-placement/SKILL.md",
+            "skill-library/README.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            for name in ("capture_blueprint", "place_blueprint", "build_ghosts"):
+                self.assertIn(name, text, f"{rel}:{name}")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Thirty-eight tools", readme)
+
+
 class TestLiveSplitDiscovery(unittest.TestCase):
     """#832: the split live suite must discover exactly once.
 
@@ -7279,8 +7521,8 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914)
-    LIVE_TEST_COUNT = 77
+    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96)
+    LIVE_TEST_COUNT = 78
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

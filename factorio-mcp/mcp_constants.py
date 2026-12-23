@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.110"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.111"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -56,7 +56,17 @@ SERVER_INSTRUCTIONS = (
     "get_research, get_item, get_production_stats, get_milestones. "
     "Writes: place, place_line, place_tiles, insert, take, mine, "
     "pickup_items, craft, "
-    "set_research, set_recipe, rotate, flip, move, map_tag, chat. "
+    "set_research, set_recipe, rotate, flip, move, map_tag, chat, "
+    "place_blueprint, build_ghosts. "
+    "Blueprint workflow (#96): capture_blueprint captures an explored "
+    "in-world box into a native 0eNr... blueprint string + BOM summary "
+    "(read-only; store captured strings in player ai-memory layouts/); "
+    "place_blueprint stamps GHOSTS only (build_mode.normal — no free "
+    "entities; charted-only FoW; cardinal direction; no reach/items "
+    "needed, cross-surface OK); build_ghosts revives entity/tile ghosts "
+    "by hand within build_distance spending character-main items "
+    "(pre-bot path; construction robots build stamped ghosts once "
+    "unlocked). "
     "Use place_line for axis-aligned runs of belts, pipes, walls, poles, "
     "or rows of machines/inserters within build reach (one call, max 50 "
     "sites; belt travel / rail orientation auto-inferred when direction "
@@ -235,6 +245,12 @@ def err_mod_too_old(fn: str) -> str:
 
 # Max byte size for a JSON argument; keeps the console command manageable.
 ARG_MAX_BYTES = 4096
+# place_blueprint carries a native 0eNr... blueprint string: the args cap
+# lifts to this bound for that one tool (#96). Every other tool keeps
+# ARG_MAX_BYTES.
+BLUEPRINT_ARG_MAX_BYTES = 16384
+# Blueprint string byte cap (plan #96): base64-ish payload, ≤15872 bytes.
+BLUEPRINT_STRING_MAX_BYTES = 15872
 
 ACTION_TOOLS = frozenset(
     {
@@ -252,6 +268,9 @@ ACTION_TOOLS = frozenset(
         "place",
         "place_line",
         "place_tiles",
+        "capture_blueprint",
+        "place_blueprint",
+        "build_ghosts",
         "insert",
         "take",
         "mine",
@@ -2184,6 +2203,185 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "capture_blueprint",
+        "description": (
+            "Capture an explored in-world bounding box into a native "
+            "Factorio 2.1 blueprint string (#96). Read-only, find-only "
+            "(never spawns); every chunk overlapping the box must be "
+            "explored (uncharted -> error). Box is normalized "
+            "(min <= max); degenerate (zero width/height) or oversized "
+            "(> 4096 tiles) boxes are rejected. Returns the standard "
+            "0eNr... blueprint_string (<= 15872 bytes) plus a compact "
+            "summary: width/height, entity_count, tile_count, entities "
+            "{name: count}, optional tiles / recipes / cost_to_build "
+            "BOM {item: count} / label. Store captured strings in "
+            "player ai-memory layouts/<slug>.md for the RSI loop — "
+            "never in the character backpack (no blueprint books in "
+            "v0). Errors: bad arguments, unknown surface, unknown "
+            "force, uncharted, empty blueprint, blueprint too large."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x1": {"type": "number", "description": "Box corner x1."},
+                "y1": {"type": "number", "description": "Box corner y1."},
+                "x2": {"type": "number", "description": "Box corner x2."},
+                "y2": {"type": "number", "description": "Box corner y2."},
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "force": {
+                    "type": "string",
+                    "description": "Force name (default player).",
+                },
+                "include_tiles": {
+                    "type": "boolean",
+                    "description": (
+                        "Always include blueprintable tiles (default "
+                        "false)."
+                    ),
+                },
+                "include_modules": {
+                    "type": "boolean",
+                    "description": "Include modules (default true).",
+                },
+                "include_station_names": {
+                    "type": "boolean",
+                    "description": "Include train stop names (default false).",
+                },
+                "label": {
+                    "type": "string",
+                    "description": (
+                        "Optional blueprint label (trimmed, <= 80 bytes, "
+                        "no apostrophes)."
+                    ),
+                },
+            },
+            "required": ["x1", "y1", "x2", "y2"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "place_blueprint",
+        "description": (
+            "Stamp a captured 0eNr... blueprint string as GHOSTS ONLY "
+            "(#96): defines.build_mode.normal — zero free entities, zero "
+            "force-build, no deconstruction markers. Import runs through "
+            "a temporary script inventory (character backpack untouched); "
+            "no build_distance, character presence, or items required "
+            "(cross-surface map-view ghost stamping OK). Charted-only FoW "
+            "gate on the rotated bounding box (uncharted -> error). "
+            "direction is cardinal-only (north/east/south/west; default "
+            "north; 16-way directions rejected). Blueprint strings over "
+            "15872 bytes or non-base64 payloads are rejected. Returns "
+            "entity_ghosts / tile_ghosts / total_ghosts / ghost_counts / "
+            "stamped world bbox / cost_to_build BOM, or a clear collision "
+            "error (cannot place blueprint: blocked by <name> at (x,y)), "
+            "or already_present when every site holds an identical "
+            "entity. Ghosts are NOT finished buildings — revive by hand "
+            "with build_ghosts (pre-bot) or let construction robots "
+            "build once unlocked. Errors: bad arguments, invalid "
+            "blueprint string, not a blueprint, empty blueprint, "
+            "uncharted, cannot place blueprint: …."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "blueprint_string": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": BLUEPRINT_STRING_MAX_BYTES,
+                    "description": (
+                        "Native blueprint string (0eNr...; base64-ish, "
+                        "cap 15872 bytes)."
+                    ),
+                },
+                "x": {"type": "number", "description": "Anchor x."},
+                "y": {"type": "number", "description": "Anchor y."},
+                "direction": {
+                    "type": "string",
+                    "enum": ["north", "east", "south", "west"],
+                    "description": (
+                        "Cardinal stamp direction (default north). "
+                        "16-way directions are rejected."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "force": {
+                    "type": "string",
+                    "description": "Force name (default player).",
+                },
+            },
+            "required": ["blueprint_string", "x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "build_ghosts",
+        "description": (
+            "Early-game pre-bot construction (#96): revive entity and "
+            "tile ghosts within normal character build_distance by "
+            "spending REAL items from character main inventory (the "
+            "authentic left-click-over-ghosts equivalent — zero cheat; "
+            "no update_connections). Omit x/y to center on the agent "
+            "character; radius default 10 (min 1, clamped max 16); "
+            "optional name filter (ghost_name, e.g. transport-belt). "
+            "Ghost item costs resolve from ghost_prototype "
+            "items_to_place_this (place_item_for_entity fallback); "
+            "missing items are tallied, not spent; failed revivals "
+            "refund. Once construction robots unlock, bots build "
+            "stamped ghosts automatically — this is the pre-bot path. "
+            "Returns built_count / built_entities / built_tiles / "
+            "built{name: count}? / missing_items_count / missing_items? "
+            "/ out_of_range_count / blocked_count / remaining_ghosts. "
+            "Errors: bad arguments, unknown surface, unknown force, "
+            "character on different surface."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {
+                    "type": "number",
+                    "description": (
+                        "Center x (provide both x and y, or omit both "
+                        "to center on the agent character)."
+                    ),
+                },
+                "y": {
+                    "type": "number",
+                    "description": "Center y (must pair with x).",
+                },
+                "radius": {
+                    "type": "number",
+                    "description": (
+                        "Scan radius in tiles (default 10, min 1, "
+                        "clamped max 16)."
+                    ),
+                },
+                "name": {
+                    "type": "string",
+                    "description": (
+                        "Optional ghost_name filter (e.g. transport-belt)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "force": {
+                    "type": "string",
+                    "description": "Force name (default player).",
+                },
+            },
             "additionalProperties": False,
         },
     },
