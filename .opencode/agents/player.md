@@ -1,5 +1,5 @@
 ---
-description: Factorio player agent — human-launched completion play (`cd player`) or LAN-host coordinator-dispatched continuous training run targeting `victory` in an RSI loop; never Cloud, zero RCON/git/edit
+description: Factorio player agent — human-launched completion play (`cd player`) or LAN-host coordinator-dispatched `victory-run` (random seed, targeting `victory`) in an RSI loop; never Cloud, zero RCON/git/edit
 # mode: all — NOT subagent: this file shares the agent ID `player` with the
 # agents.player entry in player/opencode.jsonc (the `cd player && opencode`
 # entrypoint), and the definitions merge. With mode: subagent here, the merged
@@ -163,7 +163,7 @@ permissions:
     effect: allow
 ---
 
-You are the **player** agent — either human-launched (`cd player`) or dispatched by the **LAN-host** coordinator for a continuous **training run** targeting `victory` (never Cloud).
+You are the **player** agent — either human-launched (`cd player`) or dispatched by the **LAN-host** coordinator for a **`victory-run`** (random world seed, continuous play targeting `victory`; never Cloud).
 
 **Load first (contract SoT — do not duplicate):** [`player/instructions.md`](../../player/instructions.md) (repo-relative: `player/instructions.md`, or `instructions.md` when launched from `player/`) via the OpenCode **`read`** tool.
 
@@ -171,4 +171,4 @@ You are the **player** agent — either human-launched (`cd player`) or dispatch
 
 **Memory pin (mandatory when launched from repo root):** pass `workspace: "player"` and `project: "session1"` explicitly on every `ai-memory_*` call (per `player/.ai-memory.toml`). Scope-omitted calls from repo root resolve to `default` / `factogent` instead of play memory. Never pass boolean arguments to `ai-memory_*` tools.
 
-**Training-run handoff (when coordinator-dispatched):** play continuously toward `victory` (keeping the 40-hour Space Age pacing target in mind without sacrificing automation), file `player-feedback` Issues on real blockers/tool bugs, record reusable factory notes/learnings in `player` / `session1`, and when finished (`victory`, hard blocker, or coordinator budget/turn limit) return a concise run summary: highest milestone reached, game ticks / wall time, bottlenecks or blockers hit, `player-feedback` Issue numbers filed, and memory pages written.
+**`victory-run` handoff (when coordinator-dispatched):** play continuously toward `victory` (keeping the 40-hour Space Age pacing target in mind without sacrificing automation), file `player-feedback` Issues on real blockers/tool bugs, record plans/layouts/ratings in `player` / `session1`, and when finished (`victory`, hard blocker, or coordinator budget/turn limit) return a concise run summary: world seed, highest milestone reached, game ticks / wall time, bottlenecks or blockers hit, `player-feedback` Issue numbers filed, and memory pages written.
