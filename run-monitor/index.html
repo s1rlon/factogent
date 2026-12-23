@@ -995,6 +995,97 @@
     }
 
     .muted { color: var(--text-dim); font-style: italic; }
+
+    /* World Viewport (#934) */
+    .viewport-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .viewport-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .viewport-wrap {
+      position: relative;
+      width: 100%;
+      height: 360px;
+      background: #080c11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: grab;
+    }
+
+    .viewport-wrap.is-dragging {
+      cursor: grabbing;
+    }
+
+    #world-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .viewport-hud {
+      position: absolute;
+      left: 10px;
+      bottom: 8px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(11, 15, 20, 0.84);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .viewport-tooltip {
+      position: absolute;
+      z-index: 5;
+      max-width: 260px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      background: rgba(18, 24, 33, 0.95);
+      border: 1px solid var(--border-strong);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text);
+      pointer-events: none;
+      white-space: pre-line;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .viewport-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
   </style>
 </head>
 <body>
@@ -1053,6 +1144,50 @@
       <div class="card-body">
         <div id="history-meta" class="history-meta"></div>
         <div id="history-table-wrap" class="history-table-wrap"></div>
+      </div>
+    </section>
+
+    <section id="viewport-panel" class="card viewport-panel" aria-label="World Viewport">
+      <div class="card-header">
+        <div class="brand-group">
+          <h2 class="card-title">World Viewport</h2>
+          <span id="viewport-meta" class="meta-badge">—</span>
+        </div>
+        <div class="viewport-controls">
+          <label class="viewport-toggle">
+            <input id="chk-vp-follow" type="checkbox" checked> Follow Clanker
+          </label>
+          <label class="viewport-toggle">
+            <input id="chk-vp-patches" type="checkbox" checked> Patches
+          </label>
+          <label class="viewport-toggle">
+            <input id="chk-vp-ghosts" type="checkbox" checked> Ghosts
+          </label>
+          <label class="viewport-toggle">
+            <input id="chk-vp-trail" type="checkbox" checked> Trail
+          </label>
+          <label class="viewport-toggle">
+            <input id="chk-vp-grid" type="checkbox" checked> Grid
+          </label>
+          <button id="btn-vp-reset" class="btn" type="button">Reset View</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="viewport-wrap" class="viewport-wrap">
+          <canvas id="world-canvas"></canvas>
+          <div id="viewport-hud" class="viewport-hud">x: 0.0, y: 0.0 · 1.0x</div>
+          <div id="viewport-tooltip" class="viewport-tooltip" hidden></div>
+        </div>
+        <div class="viewport-legend" aria-label="Viewport legend">
+          <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>Clanker</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#facc15"></span>Belts</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#fb923c"></span>Inserters / Furnaces</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#2dd4bf"></span>Assemblers / Chem</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#60a5fa"></span>Drills</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#a78bfa"></span>Power / Labs</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#94a3b8;border:1px dashed #e2e8f0"></span>Ghosts</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:rgba(56,189,248,0.28);border:1px solid #38bdf8"></span>Water / Ore Patches</span>
+        </div>
       </div>
     </section>
 
@@ -2213,9 +2348,408 @@
         }
       }
 
+      /* ---- World Viewport (#934) ---- */
+      const vpState = {
+        cx: 0,
+        cy: 0,
+        scale: 10, // px per tile
+        dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        dragOrigCx: 0,
+        dragOrigCy: 0,
+        hoverWorld: null,
+        lastVp: null,
+      };
+
+      const PATCH_STYLE = {
+        "iron-ore": { fill: "rgba(96,165,250,0.22)", stroke: "#60a5fa", label: "iron" },
+        "copper-ore": { fill: "rgba(251,146,60,0.24)", stroke: "#fb923c", label: "copper" },
+        coal: { fill: "rgba(100,116,139,0.34)", stroke: "#94a3b8", label: "coal" },
+        stone: { fill: "rgba(214,211,209,0.24)", stroke: "#d6d3d1", label: "stone" },
+        "crude-oil": { fill: "rgba(192,132,252,0.26)", stroke: "#c084fc", label: "oil" },
+        "uranium-ore": { fill: "rgba(132,204,22,0.26)", stroke: "#84cc16", label: "uranium" },
+        water: { fill: "rgba(14,165,233,0.24)", stroke: "#38bdf8", label: "water" },
+      };
+
+      function entityColor(ent) {
+        const t = String(ent.type || "");
+        const n = String(ent.name || "");
+        if (t.includes("belt") || t === "splitter" || t === "loader" || n.includes("belt")) return "#facc15";
+        if (t === "inserter" || n.includes("inserter")) return "#f59e0b";
+        if (t === "furnace" || n.includes("furnace")) return "#fb923c";
+        if (t === "mining-drill" || n.includes("drill") || n.includes("pumpjack")) return "#60a5fa";
+        if (t === "assembling-machine" || n.includes("assembling") || n.includes("chemical") || n.includes("refinery") || n.includes("foundry")) return "#2dd4bf";
+        if (t === "lab" || t === "electric-pole" || t === "boiler" || t === "generator" || t === "solar-panel" || t === "accumulator" || t === "reactor") return "#a78bfa";
+        if (t.includes("pipe") || n.includes("pipe") || t === "offshore-pump" || t === "pump" || t === "storage-tank") return "#38bdf8";
+        if (t.includes("container") || n.includes("chest")) return "#b45309";
+        if (t.includes("turret") || t === "wall" || t === "gate") return "#f87171";
+        if (t.includes("rail")) return "#cbd5e1";
+        return "#94a3b8";
+      }
+
+      function statusPipColor(status) {
+        if (!status) return null;
+        if (status === "working") return "#22c55e";
+        if (status === "no_power" || status === "low_power" || status === "disabled") return "#ef4444";
+        if (status === "no_fuel" || status === "no_ingredients" || status === "no_minable_resources") return "#f97316";
+        if (status === "full_output") return "#eab308";
+        return null;
+      }
+
+      function worldToScreen(wx, wy, w, h) {
+        return [
+          w * 0.5 + (wx - vpState.cx) * vpState.scale,
+          h * 0.5 + (wy - vpState.cy) * vpState.scale,
+        ];
+      }
+
+      function screenToWorld(sx, sy, w, h) {
+        return [
+          vpState.cx + (sx - w * 0.5) / vpState.scale,
+          vpState.cy + (sy - h * 0.5) / vpState.scale,
+        ];
+      }
+
+      function drawViewport() {
+        const canvas = el("world-canvas");
+        const wrap = el("viewport-wrap");
+        if (!canvas || !wrap) return;
+        const rect = wrap.getBoundingClientRect();
+        const w = Math.max(200, Math.floor(rect.width));
+        const h = Math.max(200, Math.floor(rect.height));
+        const dpr = window.devicePixelRatio || 1;
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = "#080c11";
+        ctx.fillRect(0, 0, w, h);
+
+        const vp = vpState.lastVp;
+        const showGrid = el("chk-vp-grid").checked;
+        const showPatches = el("chk-vp-patches").checked;
+        const showGhosts = el("chk-vp-ghosts").checked;
+        const showTrail = el("chk-vp-trail").checked;
+
+        if (showGrid) {
+          const [minX, minY] = screenToWorld(0, 0, w, h);
+          const [maxX, maxY] = screenToWorld(w, h, w, h);
+          const step = vpState.scale >= 12 ? 1 : vpState.scale >= 5 ? 4 : 16;
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = "rgba(38, 50, 68, 0.45)";
+          ctx.beginPath();
+          for (let gx = Math.floor(minX / step) * step; gx <= maxX; gx += step) {
+            const [sx] = worldToScreen(gx, 0, w, h);
+            ctx.moveTo(sx, 0);
+            ctx.lineTo(sx, h);
+          }
+          for (let gy = Math.floor(minY / step) * step; gy <= maxY; gy += step) {
+            const [, sy] = worldToScreen(0, gy, w, h);
+            ctx.moveTo(0, sy);
+            ctx.lineTo(w, sy);
+          }
+          ctx.stroke();
+
+          // 32-tile Factorio chunk boundaries
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+          ctx.beginPath();
+          for (let cx = Math.floor(minX / 32) * 32; cx <= maxX; cx += 32) {
+            const [sx] = worldToScreen(cx, 0, w, h);
+            ctx.moveTo(sx, 0);
+            ctx.lineTo(sx, h);
+          }
+          for (let cy = Math.floor(minY / 32) * 32; cy <= maxY; cy += 32) {
+            const [, sy] = worldToScreen(0, cy, w, h);
+            ctx.moveTo(0, sy);
+            ctx.lineTo(w, sy);
+          }
+          ctx.stroke();
+
+          // World origin (0, 0) crosshair
+          const [ox, oy] = worldToScreen(0, 0, w, h);
+          ctx.strokeStyle = "rgba(245, 158, 11, 0.35)";
+          ctx.beginPath();
+          ctx.moveTo(ox - 8, oy);
+          ctx.lineTo(ox + 8, oy);
+          ctx.moveTo(ox, oy - 8);
+          ctx.lineTo(ox, oy + 8);
+          ctx.stroke();
+        }
+
+        if (!vp) return;
+
+        // 1. Patches (ores & water)
+        if (showPatches && Array.isArray(vp.patches)) {
+          for (const p of vp.patches) {
+            const st = PATCH_STYLE[p.name] || (p.kind === "water" ? PATCH_STYLE.water : { fill: "rgba(148,163,184,0.2)", stroke: "#94a3b8", label: p.name });
+            if (p.bbox) {
+              const [x1, y1] = worldToScreen(p.bbox.min_x, p.bbox.min_y, w, h);
+              const [x2, y2] = worldToScreen(p.bbox.max_x, p.bbox.max_y, w, h);
+              ctx.fillStyle = st.fill;
+              ctx.strokeStyle = st.stroke;
+              ctx.lineWidth = 1;
+              ctx.fillRect(x1, y1, Math.max(4, x2 - x1), Math.max(4, y2 - y1));
+              ctx.strokeRect(x1, y1, Math.max(4, x2 - x1), Math.max(4, y2 - y1));
+            } else {
+              const [px, py] = worldToScreen(p.x, p.y, w, h);
+              const rad = Math.max(4, Math.sqrt(Math.max(1, p.tile_count || 16)) * 0.5 * vpState.scale);
+              ctx.fillStyle = st.fill;
+              ctx.beginPath();
+              ctx.arc(px, py, rad, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (vpState.scale >= 3.5) {
+              const [lx, ly] = worldToScreen(p.x, p.y, w, h);
+              ctx.fillStyle = st.stroke;
+              ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+              ctx.textAlign = "center";
+              ctx.fillText(st.label, lx, ly + 3);
+            }
+          }
+        }
+
+        // 2. Clanker breadcrumb trail
+        if (showTrail && Array.isArray(vp.trail) && vp.trail.length > 1) {
+          ctx.lineWidth = 2;
+          for (let i = 1; i < vp.trail.length; i++) {
+            const alpha = 0.12 + 0.65 * (i / vp.trail.length);
+            ctx.strokeStyle = "rgba(56, 189, 248, " + alpha.toFixed(2) + ")";
+            const [x1, y1] = worldToScreen(vp.trail[i - 1].x, vp.trail[i - 1].y, w, h);
+            const [x2, y2] = worldToScreen(vp.trail[i].x, vp.trail[i].y, w, h);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+          }
+        }
+
+        // 3. Entities (real + optional ghosts)
+        if (Array.isArray(vp.entities)) {
+          for (const ent of vp.entities) {
+            if (ent.ghost && !showGhosts) continue;
+            const ew = Math.max(0.5, ent.w || 1) * vpState.scale;
+            const eh = Math.max(0.5, ent.h || 1) * vpState.scale;
+            const [cx, cy] = worldToScreen(ent.x, ent.y, w, h);
+            if (cx + ew < 0 || cx - ew > w || cy + eh < 0 || cy - eh > h) continue;
+            const x0 = cx - ew * 0.5;
+            const y0 = cy - eh * 0.5;
+            const col = entityColor(ent);
+
+            if (ent.ghost) {
+              ctx.save();
+              ctx.globalAlpha = 0.45;
+              ctx.fillStyle = col;
+              ctx.fillRect(x0, y0, Math.max(2, ew), Math.max(2, eh));
+              ctx.setLineDash([3, 2]);
+              ctx.strokeStyle = "#e2e8f0";
+              ctx.lineWidth = 1;
+              ctx.strokeRect(x0, y0, Math.max(2, ew), Math.max(2, eh));
+              ctx.restore();
+            } else {
+              ctx.fillStyle = col;
+              ctx.fillRect(x0, y0, Math.max(2, ew), Math.max(2, eh));
+              ctx.strokeStyle = "rgba(11, 15, 20, 0.75)";
+              ctx.lineWidth = 1;
+              ctx.strokeRect(x0, y0, Math.max(2, ew), Math.max(2, eh));
+            }
+
+            // Direction indicator on zoomed-in directional entities
+            if (typeof ent.dir === "number" && vpState.scale >= 7) {
+              const rad = ((ent.dir - 90) * Math.PI) / 180;
+              const len = Math.min(ew, eh) * 0.36;
+              ctx.strokeStyle = "#0b0f14";
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(cx + Math.cos(rad) * len, cy + Math.sin(rad) * len);
+              ctx.stroke();
+            }
+
+            // Status pip
+            const pip = statusPipColor(ent.status);
+            if (pip && vpState.scale >= 6 && !ent.ghost) {
+              ctx.fillStyle = pip;
+              ctx.beginPath();
+              ctx.arc(x0 + Math.max(2, ew) - 3, y0 + 3, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // 4. Clanker + active movement goal
+        if (vp.agent) {
+          const [ax, ay] = worldToScreen(vp.agent.x, vp.agent.y, w, h);
+          if (vp.agent.moving && vp.agent.goal) {
+            const [gx, gy] = worldToScreen(vp.agent.goal.x, vp.agent.goal.y, w, h);
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(gx, gy);
+            ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = "#f59e0b";
+            ctx.beginPath();
+            ctx.arc(gx, gy, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+          ctx.beginPath();
+          ctx.arc(ax, ay, Math.max(8, vpState.scale * 0.9), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#38bdf8";
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(ax, ay, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        const hudPos = vpState.hoverWorld || (vp.agent ? [vp.agent.x, vp.agent.y] : [vpState.cx, vpState.cy]);
+        el("viewport-hud").textContent =
+          "x: " + hudPos[0].toFixed(1) + ", y: " + hudPos[1].toFixed(1) + " · " + (vpState.scale / 10).toFixed(1) + "x";
+      }
+
+      function renderViewport(snap) {
+        const vp = snap && snap.viewport ? snap.viewport : null;
+        vpState.lastVp = vp;
+        const meta = el("viewport-meta");
+        if (!vp || !vp.agent) {
+          meta.textContent = "waiting for world…";
+        } else {
+          const entCount = Array.isArray(vp.entities) ? vp.entities.length : 0;
+          const patchCount = Array.isArray(vp.patches) ? vp.patches.length : 0;
+          meta.textContent =
+            (vp.surface || "nauvis") + " · " + entCount + " entities · " + patchCount + " patches";
+          if (el("chk-vp-follow").checked && !vpState.dragging) {
+            vpState.cx = vp.agent.x;
+            vpState.cy = vp.agent.y;
+          }
+        }
+        drawViewport();
+      }
+
+      function bindViewportEvents() {
+        const wrap = el("viewport-wrap");
+        const tooltip = el("viewport-tooltip");
+        if (!wrap) return;
+
+        wrap.addEventListener("mousedown", (ev) => {
+          vpState.dragging = true;
+          vpState.dragStartX = ev.clientX;
+          vpState.dragStartY = ev.clientY;
+          vpState.dragOrigCx = vpState.cx;
+          vpState.dragOrigCy = vpState.cy;
+          wrap.classList.add("is-dragging");
+          el("chk-vp-follow").checked = false;
+        });
+
+        window.addEventListener("mouseup", () => {
+          if (!vpState.dragging) return;
+          vpState.dragging = false;
+          wrap.classList.remove("is-dragging");
+        });
+
+        wrap.addEventListener("mousemove", (ev) => {
+          const rect = wrap.getBoundingClientRect();
+          const sx = ev.clientX - rect.left;
+          const sy = ev.clientY - rect.top;
+          if (vpState.dragging) {
+            vpState.cx = vpState.dragOrigCx - (ev.clientX - vpState.dragStartX) / vpState.scale;
+            vpState.cy = vpState.dragOrigCy - (ev.clientY - vpState.dragStartY) / vpState.scale;
+            tooltip.hidden = true;
+            drawViewport();
+            return;
+          }
+          const [wx, wy] = screenToWorld(sx, sy, rect.width, rect.height);
+          vpState.hoverWorld = [wx, wy];
+          const vp = vpState.lastVp;
+          let hitText = null;
+          if (vp && Array.isArray(vp.entities)) {
+            const showGhosts = el("chk-vp-ghosts").checked;
+            for (const ent of vp.entities) {
+              if (ent.ghost && !showGhosts) continue;
+              const hw = Math.max(0.5, ent.w || 1) * 0.5;
+              const hh = Math.max(0.5, ent.h || 1) * 0.5;
+              if (Math.abs(wx - ent.x) <= hw && Math.abs(wy - ent.y) <= hh) {
+                const lines = [(ent.ghost ? "[ghost] " : "") + ent.name + " (" + ent.x + ", " + ent.y + ")"];
+                if (ent.recipe) lines.push("recipe: " + ent.recipe);
+                if (ent.status) lines.push("status: " + ent.status);
+                if (ent.type) lines.push("type: " + ent.type);
+                hitText = lines.join("\n");
+                break;
+              }
+            }
+          }
+          if (!hitText && vp && el("chk-vp-patches").checked && Array.isArray(vp.patches)) {
+            for (const p of vp.patches) {
+              if (p.bbox && wx >= p.bbox.min_x && wx <= p.bbox.max_x && wy >= p.bbox.min_y && wy <= p.bbox.max_y) {
+                const amt = p.total_amount ? " · " + p.total_amount.toLocaleString() : "";
+                hitText = p.name + " (" + p.tile_count + " tiles" + amt + ")";
+                break;
+              }
+            }
+          }
+          if (hitText) {
+            tooltip.textContent = hitText;
+            tooltip.style.left = Math.min(rect.width - 180, sx + 12) + "px";
+            tooltip.style.top = Math.max(8, sy - 10) + "px";
+            tooltip.hidden = false;
+          } else {
+            tooltip.hidden = true;
+          }
+          drawViewport();
+        });
+
+        wrap.addEventListener("mouseleave", () => {
+          vpState.hoverWorld = null;
+          tooltip.hidden = true;
+          drawViewport();
+        });
+
+        wrap.addEventListener("wheel", (ev) => {
+          ev.preventDefault();
+          const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
+          vpState.scale = Math.max(2.5, Math.min(40, vpState.scale * factor));
+          drawViewport();
+        }, { passive: false });
+
+        el("btn-vp-reset").addEventListener("click", () => {
+          vpState.scale = 10;
+          el("chk-vp-follow").checked = true;
+          if (vpState.lastVp && vpState.lastVp.agent) {
+            vpState.cx = vpState.lastVp.agent.x;
+            vpState.cy = vpState.lastVp.agent.y;
+          } else {
+            vpState.cx = 0;
+            vpState.cy = 0;
+          }
+          drawViewport();
+        });
+
+        for (const id of ["chk-vp-follow", "chk-vp-patches", "chk-vp-ghosts", "chk-vp-trail", "chk-vp-grid"]) {
+          el(id).addEventListener("change", () => {
+            if (id === "chk-vp-follow" && el(id).checked && vpState.lastVp && vpState.lastVp.agent) {
+              vpState.cx = vpState.lastVp.agent.x;
+              vpState.cy = vpState.lastVp.agent.y;
+            }
+            drawViewport();
+          });
+        }
+        window.addEventListener("resize", drawViewport);
+      }
+
       function renderAll(snap) {
         latestSnapshot = snap;
         renderHeader(snap);
+        renderViewport(snap);
         renderLadder(snap);
         renderAgentFactory(snap);
         renderProduction(snap);
@@ -2246,6 +2780,7 @@
         }
       }
 
+      bindViewportEvents();
       el("btn-refresh").addEventListener("click", () => {
         fetchSnapshot();
         fetchHistory();

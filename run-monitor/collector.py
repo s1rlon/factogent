@@ -48,6 +48,8 @@ class PollResult:
     # None on the RCON-down path and for legacy fixtures).
     recommended: str | None = None
     production: dict[str, Any] | None = None
+    # #934: best-effort macro resource + water patches for the canvas viewport.
+    patches: list[dict[str, Any]] | None = None
 
 
 class _PollError(RuntimeError):
@@ -170,6 +172,64 @@ def evaluate_milestones(
     return results, recommended
 
 
+PATCHES_MAX_RADIUS = 128
+_PATCH_CACHE_TTL_S = 30.0
+_patch_cache: dict[str, Any] = {
+    "ts": 0.0,
+    "key": None,
+    "data": None,
+}
+
+
+def _collect_patches(
+    client: Any,
+    *,
+    x: float,
+    y: float,
+    use_cache: bool = False,
+    cache_key: Any = None,
+    now: float | None = None,
+) -> list[dict[str, Any]] | None:
+    """Best-effort macro resource + water patch read for the canvas viewport."""
+    import time as _time
+
+    ts_now = _time.monotonic() if now is None else now
+    if (
+        use_cache
+        and _patch_cache["data"] is not None
+        and _patch_cache["key"] == cache_key
+        and (ts_now - float(_patch_cache["ts"])) < _PATCH_CACHE_TTL_S
+    ):
+        return _patch_cache["data"]
+
+    collected: list[dict[str, Any]] = []
+    any_ok = False
+    for kind in ("resources", "water"):
+        try:
+            res = client.call_action_tool(
+                "find_patches",
+                {"kind": kind, "x": x, "y": y, "max_radius": PATCHES_MAX_RADIUS},
+            )
+            obj = _decode_tool_json(res, f"find_patches:{kind}")
+        except Exception:
+            continue
+        any_ok = True
+        rows = obj.get("clusters")
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if isinstance(row, dict):
+                entry = dict(row)
+                entry.setdefault("kind", kind)
+                collected.append(entry)
+    result = collected if any_ok else None
+    if use_cache and result is not None:
+        _patch_cache["ts"] = ts_now
+        _patch_cache["key"] = cache_key
+        _patch_cache["data"] = result
+    return result
+
+
 def collect_snapshot(
     *,
     target: str | None = None,
@@ -257,6 +317,13 @@ def collect_snapshot(
         checks, recommended = evaluate_milestones(
             milestone_snapshot, target=target
         )
+        patches = _collect_patches(
+            client,
+            x=x,
+            y=y,
+            use_cache=(actions is None),
+            cache_key=(seed, agent.get("surface")),
+        )
         return PollResult(
             connected=True,
             error=None,
@@ -272,6 +339,7 @@ def collect_snapshot(
             checks=checks,
             recommended=recommended,
             production=milestone_snapshot.get("production"),
+            patches=patches,
         )
     except _PollError as exc:
         return PollResult(

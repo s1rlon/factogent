@@ -10,6 +10,7 @@ from typing import Any
 from collector import PollResult, milestones_for_target
 from history import RunHistoryStore, format_timing_tsv
 from trace_tail import TraceSnapshot
+import viewport  # noqa: E402
 
 import mcp_milestones  # noqa: E402  (path set by collector import)
 
@@ -447,6 +448,9 @@ class RunState:
         }
         # #876: compact production summary from the latest connected poll.
         self._production_summary: list[dict[str, Any]] = []
+        # #934: 2D canvas viewport projection + bounded agent breadcrumb trail.
+        self._trail: list[dict[str, float]] = []
+        self._viewport: dict[str, Any] = viewport.empty_viewport()
         self._trace = TraceSnapshot(
             available=False,
             events=[],
@@ -486,6 +490,7 @@ class RunState:
         self._last_fingerprint = None
         self._max_tick = tick
         self._researched_all = []
+        self._trail = []
         self._run_id = self._history.allocate_run_id(_iso_utc(ts_now))
 
     def _should_rollover_persisted_locked(
@@ -706,6 +711,13 @@ class RunState:
             elif self._max_tick is None or tick > self._max_tick:
                 self._max_tick = tick
                 max_tick_changed = True
+
+        # #934: update breadcrumb trail & viewport projection (after any world
+        # reset above so a fresh world starts with a clean trail).
+        viewport.update_trail(self._trail, agent_info.get("position"))
+        self._viewport = viewport.build_viewport(
+            state, agent_info, poll.observe, poll.patches, self._trail
+        )
 
         newly_reached = False
         split_base = self._last_reach_at
@@ -967,6 +979,7 @@ class RunState:
             "research": dict(self._research),
             "inventory": dict(self._inventory),
             "factory": dict(self._factory),
+            "viewport": dict(self._viewport),
             "thrash": thrash,
             "trace": {
                 "available": self._trace.available,
