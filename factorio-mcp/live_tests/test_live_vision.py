@@ -18,7 +18,8 @@ import unittest
 
 from live_tests.support import (
     LiveTestCase, _destroy_nearby, _discover_cliff_area,
-    _force_recreate_agent_character, _insert_main_items, _insert_main_items_batch,
+    _ensure_agent_visible, _force_recreate_agent_character,
+    _insert_main_items, _insert_main_items_batch,
     _nearest_placeable_ore, _poll, _rcon_exec, _set_recipe_enabled,
     _teleport_agent_near, _teleport_agent_to_spawn, _wait_ticks,
 )
@@ -3215,6 +3216,13 @@ class TestVision(LiveTestCase):
             if not _fixture("iron-chest", sx, sy):
                 self.skipTest("could not place standalone chest fixture")
 
+            # Visible-tier establishment (fixture fix, first live run):
+            # the agent body was destroyed by _force_recreate_agent_character
+            # and read tools never spawn it (#105/#225), so the charted tier
+            # never carries connections (role 'in' never wired: None). One
+            # write `move` recreates the body in vision of the cluster.
+            _ensure_agent_visible(session, cx, cy, "iron-chest")
+
             # (a) feeders: poll for both roles (lazy wiring #732 —
             # drop_target wires ~1s after a target-first inserter;
             # pickup_target can lag minutes). ~3-minute window (180 × 1 s)
@@ -3249,7 +3257,9 @@ class TestVision(LiveTestCase):
             # (b) fluid_connections on the first pipe: the adjacent pipe
             # neighbour with a fluidbox_index (get_fluid_box_neighbours
             # shape; fluids_count = count of fluid storages, so empty
-            # adjacent pipes still report their connection).
+            # adjacent pipes still report their connection). Visible tier
+            # first — the agent moved for (a) is out of vision here.
+            _ensure_agent_visible(session, fx, fy, "pipe")
             res = _get(fx, fy, name="pipe")
             self.assertFalse(res.get("isError", False), res)
             body = json.loads(res["content"][0]["text"])
@@ -3264,7 +3274,10 @@ class TestVision(LiveTestCase):
                 self.assertIsInstance(row.get("fluidbox_index"), int, row)
                 self.assertIsInstance(row.get("position"), dict, row)
 
-            # (c) standalone chest: connections omitted entirely.
+            # (c) standalone chest: connections omitted entirely — under
+            # the VISIBLE tier only (charted fog also omits connections;
+            # the omission is meaningful here, vacuous without).
+            _ensure_agent_visible(session, sx, sy, "iron-chest")
             res = _get(sx, sy, name="iron-chest")
             self.assertFalse(res.get("isError", False), res)
             body = json.loads(res["content"][0]["text"])
