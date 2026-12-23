@@ -22,6 +22,7 @@ ANNOUNCE_TOOLS = frozenset(
         "mine",
         "pickup_items",
         "place",
+        "place_line",
         "craft",
         "insert",
         "take",

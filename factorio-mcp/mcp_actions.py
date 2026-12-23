@@ -340,6 +340,9 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     _contents = obj.get("contents")
     if isinstance(_contents, dict):
         _normalize_empty_list_field(_contents, "total")
+    # place_line placed rows (#910; no-op when absent — an empty Lua
+    # placed encodes as {}).
+    _normalize_empty_list_field(obj, "placed")
     # get_factory_overview zones / tags (#822) and map_tag list tags
     # (#823; no-op when absent — Lua omits empty lists, but top-level
     # zones/tags keys are always present on the respective payloads).

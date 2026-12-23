@@ -28,6 +28,9 @@ local function place_item_for_entity(ename)
   return nil
 end
 
+-- Exported for place_line.lua (#910): the line walk spends the same item.
+place.place_item_for_entity = place_item_for_entity
+
 function place.run(args)
   local ename = args.name
   local x = args.x

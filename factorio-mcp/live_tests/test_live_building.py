@@ -223,6 +223,215 @@ class TestBuilding(LiveTestCase):
                     print(f"[live] place-direction teardown warn: {exc}")
             session.close()
 
+    def test_place_line(self) -> None:
+        """place_line axis-aligned drag placement (#910): belt inference +
+        skip_existing overlap + partial stop + diagonal/range rejects + rails.
+
+        Live gate deferred until the LAN world is back (plan #910); the
+        straight-rail step-2 claim (tile dims vs build_grid_size) is gated
+        here per the plan's nit disclosure.
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            # Order-independent start: teleport home so the fixed
+            # spawn-relative placements below are in reach (#767 pattern).
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            # (a) Belt line with direction omitted -> east inference, 5 sites.
+            self.assertGreaterEqual(
+                _insert_main_items("transport-belt", 10), 10
+            )
+            before = _rcon_main_item_counts(["transport-belt"])["transport-belt"]
+            line = session.request(
+                "tools/call",
+                {
+                    "name": "place_line",
+                    "arguments": {
+                        "name": "transport-belt",
+                        "x1": 1.5,
+                        "y1": 0.5,
+                        "x2": 5.5,
+                        "y2": 0.5,
+                    },
+                },
+            )["result"]
+            self.assertFalse(line.get("isError", False), line)
+            obj = json.loads(line["content"][0]["text"])
+            self.assertTrue(obj["ok"], obj)
+            self.assertEqual(obj["placed_count"], 5, obj)
+            self.assertEqual(obj["direction"], "east", obj)
+            for row in obj.get("placed") or []:
+                placed.append(("transport-belt", row["x"], row["y"]))
+            after = _rcon_main_item_counts(["transport-belt"])["transport-belt"]
+            self.assertEqual(before - after, 5, "5 belts spent")
+            # All 5 concrete belts present, facing east (defines.direction 4).
+            for row in obj.get("placed") or []:
+                x, y = row["x"], row["y"]
+                raw = _rcon_exec(
+                    "/silent-command "
+                    "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local ents=surf.find_entities_filtered{"
+                    "name='transport-belt',"
+                    "position={x=" + str(x) + ",y=" + str(y) + "},"
+                    "radius=0.6};"
+                    "local n=0;"
+                    "for _,e in pairs(ents) do if e.valid and e.direction==4 "
+                    "then n=n+1 end end;"
+                    "rcon.print(tostring(n))"
+                )
+                self.assertEqual(
+                    int(raw.strip()), 1, f"east belt at {x},{y}: {raw!r}"
+                )
+
+            # (b) Overlapping re-run with skip_existing -> 3 skipped, 2 placed.
+            overlap = session.request(
+                "tools/call",
+                {
+                    "name": "place_line",
+                    "arguments": {
+                        "name": "transport-belt",
+                        "x1": 3.5,
+                        "y1": 0.5,
+                        "x2": 7.5,
+                        "y2": 0.5,
+                        "skip_existing": True,
+                    },
+                },
+            )["result"]
+            self.assertFalse(overlap.get("isError", False), overlap)
+            obj2 = json.loads(overlap["content"][0]["text"])
+            self.assertEqual(obj2["skipped_count"], 3, obj2)
+            self.assertEqual(obj2["placed_count"], 2, obj2)
+            for row in obj2.get("placed") or []:
+                placed.append(("transport-belt", row["x"], row["y"]))
+
+            # (c) Missing items -> partial progress: 2 seeded, 5 requested.
+            for name, x, y in placed:
+                _destroy_nearby(name, x, y)
+            placed.clear()
+            self.assertGreaterEqual(_insert_main_items("transport-belt", 2), 2)
+            partial = session.request(
+                "tools/call",
+                {
+                    "name": "place_line",
+                    "arguments": {
+                        "name": "transport-belt",
+                        "x1": 1.5,
+                        "y1": 0.5,
+                        "x2": 5.5,
+                        "y2": 0.5,
+                    },
+                },
+            )["result"]
+            self.assertFalse(partial.get("isError", False), partial)
+            obj3 = json.loads(partial["content"][0]["text"])
+            self.assertEqual(obj3["placed_count"], 2, obj3)
+            self.assertEqual(obj3["remaining_count"], 3, obj3)
+            self.assertEqual(
+                (obj3.get("stopped_at") or {}).get("reason"),
+                "missing items",
+                obj3,
+            )
+            for row in obj3.get("placed") or []:
+                placed.append(("transport-belt", row["x"], row["y"]))
+
+            # (d) Diagonal line rejected before any placement.
+            diag = session.request(
+                "tools/call",
+                {
+                    "name": "place_line",
+                    "arguments": {
+                        "name": "transport-belt",
+                        "x1": 1.5,
+                        "y1": 0.5,
+                        "x2": 3.5,
+                        "y2": 2.5,
+                    },
+                },
+            )["result"]
+            self.assertTrue(diag.get("isError", False), diag)
+            self.assertIn("axis-aligned", diag["content"][0]["text"])
+
+            # (e) First site beyond build_distance -> out of range, no spend.
+            before_far = _rcon_main_item_counts(["transport-belt"])[
+                "transport-belt"
+            ]
+            far = session.request(
+                "tools/call",
+                {
+                    "name": "place_line",
+                    "arguments": {
+                        "name": "transport-belt",
+                        "x1": 100.5,
+                        "y1": 100.5,
+                        "x2": 104.5,
+                        "y2": 100.5,
+                    },
+                },
+            )["result"]
+            self.assertTrue(far.get("isError", False), far)
+            self.assertEqual(far["content"][0]["text"], "out of range")
+            after_far = _rcon_main_item_counts(["transport-belt"])[
+                "transport-belt"
+            ]
+            self.assertEqual(before_far, after_far, "no spend on out-of-range")
+
+            # (f) Straight rails: horizontal run, direction omitted -> east,
+            # step 2 (plan #910; tile-dims claim gated here).
+            self.assertGreaterEqual(_insert_main_items("rail", 4), 4)
+            rails_before = _rcon_main_item_counts(["rail"])["rail"]
+            rail_line = session.request(
+                "tools/call",
+                {
+                    "name": "place_line",
+                    "arguments": {
+                        "name": "straight-rail",
+                        "x1": 2,
+                        "y1": 0,
+                        "x2": 8,
+                        "y2": 0,
+                    },
+                },
+            )["result"]
+            self.assertFalse(rail_line.get("isError", False), rail_line)
+            obj4 = json.loads(rail_line["content"][0]["text"])
+            self.assertEqual(obj4["direction"], "east", obj4)
+            self.assertGreaterEqual(obj4["placed_count"], 2, obj4)
+            for row in obj4.get("placed") or []:
+                placed.append(("straight-rail", row["x"], row["y"]))
+            rails_after = _rcon_main_item_counts(["rail"])["rail"]
+            self.assertEqual(
+                rails_before - rails_after, obj4["placed_count"], "rail spend"
+            )
+            print(f"[live] place_line ok (placed={obj4['placed_count']} rails)")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place_line teardown warn: {exc}")
+            session.close()
+
     def test_rotate_flip_orientation(self) -> None:
         """Live rotate absolute/relative + flip; silent no-op → cannot rotate (#501)."""
         import time
