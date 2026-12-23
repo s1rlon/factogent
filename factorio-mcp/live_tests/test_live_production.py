@@ -30,6 +30,54 @@ from mcp_constants import CHARACTER_RESOURCE_REACH_DISTANCE
 from mcp_test_support import McpSession, ROOT
 
 
+def _place_machine(name: str, x: float, y: float) -> bool:
+    """Console fixture (#844): generate chunks, clear a small pad, create entity."""
+    lua = (
+        "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+        "local f=game.forces['player'];"
+        "s.request_to_generate_chunks({x=%s,y=%s}, 1);"
+        "s.force_generate_chunk_requests();"
+        "for _,e in pairs(s.find_entities_filtered{position={x=%s,y=%s},"
+        "radius=3}) do "
+        "if e.valid and e.name~='character' and e.type~='tree' "
+        "and e.type~='resource' then e.destroy() end end;"
+        "local e=s.create_entity{name='%s',position={x=%s,y=%s},"
+        "force=f,raise_built=false};"
+        "rcon.print(e and e.valid and 'ok' or 'fail')"
+    ) % (x, y, x, y, name, x, y)
+    out = _rcon_exec("/silent-command " + lua)
+    return "ok" in out
+
+
+def _set_recipe_on(name: str, x: float, y: float, recipe: str) -> bool:
+    """Console fixture (#844): set_recipe on the entity at (x, y)."""
+    lua = (
+        "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+        "for _,e in pairs(s.find_entities_filtered{name='%s',"
+        "position={x=%s,y=%s},radius=1}) do "
+        "if e.set_recipe('%s') then rcon.print('ok'); break end end"
+        % (name, x, y, recipe)
+    )
+    return "ok" in _rcon_exec("/silent-command " + lua)
+
+
+def _get_entity_at(session: McpSession, x: float, y: float, name: str) -> dict:
+    """One get_entity tools/call (#844); returns the raw result envelope."""
+    return session.request(
+        "tools/call",
+        {"name": "get_entity", "arguments": {"x": x, "y": y, "name": name}},
+    )["result"]
+
+
+def _teardown_placed(placed: list[tuple[str, float, float]]) -> None:
+    """Best-effort teardown of #844 fixture machines."""
+    for name, x, y in placed:
+        try:
+            _destroy_nearby(name, x, y)
+        except Exception as exc:  # noqa: BLE001 — teardown best-effort
+            print(f"[live] entity teardown warn {name}: {exc}")
+
+
 @unittest.skipUnless(os.environ.get("FACTOGENT_LIVE") == "1", "set FACTOGENT_LIVE=1 for live RCON")
 class TestProduction(LiveTestCase):
     def test_tree_mine_default_duration(self) -> None:
@@ -1923,7 +1971,9 @@ class TestProduction(LiveTestCase):
                     asm = (ax, ay)
                     break
             if asm is None:
-                self.skipTest("could not place assembling-machine-1 fixture (terrain)")
+                self.skipTest(
+                    "could not place assembling-machine-1 fixture (terrain)"
+                )
             placed.append(("assembling-machine-1", asm[0], asm[1]))
             rec = _rcon_exec(
                 "/silent-command local s=game.surfaces['nauvis'] or game.surfaces[1];"
@@ -2110,6 +2160,221 @@ class TestProduction(LiveTestCase):
                         _destroy_nearby(name, x, y)
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
+    def test_get_entity_recipe_rates_gear_arithmetic(self) -> None:
+        """#844: AM-1 + iron-gear-wheel → exact 2 iron-plate/s in, 1 gear/s out.
+
+        AM-1 crafting_speed 0.5, gear energy 0.5 (craft seconds at speed 1)
+        → 1 cycle/s. The exact arithmetic only holds if vanilla products
+        carry independent_probability == 1.0 + a trivial shared_probability
+        range — the gate implicitly confirms both real field shapes.
+        """
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            asm = None
+            for ax, ay in ((8.5, 8.5), (-8.5, 8.5), (8.5, -8.5), (12.5, 0.5)):
+                if _place_machine("assembling-machine-1", ax, ay):
+                    asm = (ax, ay)
+                    break
+            if asm is None:
+                self.skipTest(
+                    "could not place assembling-machine-1 fixture (terrain)"
+                )
+            placed.append(("assembling-machine-1", asm[0], asm[1]))
+            self.assertTrue(
+                _set_recipe_on(
+                    "assembling-machine-1", asm[0], asm[1], "iron-gear-wheel"
+                )
+            )
+            res = _get_entity_at(
+                session, asm[0], asm[1], "assembling-machine-1"
+            )
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            self.assertEqual(body.get("recipe"), "iron-gear-wheel", body)
+            self.assertEqual(float(body.get("crafting_speed", 0)), 0.5, body)
+            rates = body.get("recipe_rates")
+            self.assertIsInstance(rates, dict, body)
+            self.assertEqual(
+                rates.get("inputs"),
+                [{"name": "iron-plate", "per_sec": 2.0}],
+                body,
+            )
+            self.assertEqual(
+                rates.get("outputs"),
+                [{"name": "iron-gear-wheel", "per_sec": 1.0}],
+                body,
+            )
+            print(f"[live] recipe_rates gear arithmetic at {asm} ok")
+        finally:
+            _teardown_placed(placed)
+            session.close()
+
+    def test_get_entity_recipe_rates_productivity_module(self) -> None:
+        """#844: AM-2 + productivity-module → outputs reflect −5% speed AND
+        +4% productivity; inputs reflect reduced speed only (no productivity).
+        """
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            asm = None
+            for ax, ay in ((8.5, 8.5), (-8.5, 8.5), (8.5, -8.5), (12.5, 0.5)):
+                if _place_machine("assembling-machine-2", ax, ay):
+                    asm = (ax, ay)
+                    break
+            if asm is None:
+                self.skipTest(
+                    "could not place assembling-machine-2 fixture (terrain)"
+                )
+            placed.append(("assembling-machine-2", asm[0], asm[1]))
+            self.assertTrue(
+                _set_recipe_on(
+                    "assembling-machine-2", asm[0], asm[1], "iron-gear-wheel"
+                )
+            )
+            # Test-only fixture: unlock the module tech if this world gates
+            # it, then insert one productivity-module via the module
+            # inventory (machine-module writes stay out of MCP scope, #163).
+            _set_technologies_researched(["productivity-module"])
+            mod_out = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] "
+                "or game.surfaces[1];"
+                "local found;"
+                "for _,e in pairs(s.find_entities_filtered{"
+                "name='assembling-machine-2',"
+                "position={x=%s,y=%s},radius=1}) do found=e break end;"
+                "if not found then rcon.print('nofound') "
+                "elseif not found.get_module_inventory() "
+                "then rcon.print('no-inv') "
+                "else local inv=found.get_module_inventory();"
+                "local okk,n=pcall(function() return inv.insert"
+                "({name='productivity-module',count=1}) end);"
+                "if not okk or not n or n<1 then rcon.print('reject') "
+                "else rcon.print('ok') end end" % (asm[0], asm[1])
+            )
+            if "ok" not in mod_out:
+                self.skipTest(
+                    f"productivity module not insertable: {mod_out!r}"
+                )
+            res = _get_entity_at(
+                session, asm[0], asm[1], "assembling-machine-2"
+            )
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            rates = body.get("recipe_rates") or {}
+            ins = rates.get("inputs") or []
+            outs = rates.get("outputs") or []
+            self.assertEqual([r["name"] for r in ins], ["iron-plate"], body)
+            self.assertEqual(
+                [r["name"] for r in outs], ["iron-gear-wheel"], body
+            )
+            eff_speed = float(body.get("crafting_speed", 0))
+            eff_prod = float((body.get("effects") or {}).get("productivity", 0))
+            # Vanilla productivity-module: -5% speed, +4% productivity on
+            # the effective entity values (force+beacon+module included).
+            self.assertLess(eff_speed, 0.75, body)
+            self.assertAlmostEqual(eff_speed, 0.75 * 0.95, places=6)
+            self.assertAlmostEqual(eff_prod, 0.04, places=9)
+            cycles = eff_speed / 0.5  # iron-gear-wheel energy 0.5
+            # Inputs: reduced crafting_speed only — no productivity.
+            self.assertAlmostEqual(ins[0]["per_sec"], 2.0 * cycles, places=4)
+            # Outputs: reduced speed AND +4% productivity.
+            self.assertAlmostEqual(
+                outs[0]["per_sec"], 1.0 * (1 + eff_prod) * cycles, places=4
+            )
+            print(f"[live] recipe_rates productivity module at {asm} ok")
+        finally:
+            _teardown_placed(placed)
+            session.close()
+
+    def test_get_entity_recipe_rates_omitted_when_idle(self) -> None:
+        """#844: unconfigured assembler / chest → recipe_rates omitted."""
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            targets: list[tuple[str, float, float]] = []
+            spots = ((8.5, 8.5), (-8.5, 8.5), (8.5, -8.5), (12.5, 0.5))
+            for name in ("assembling-machine-1", "iron-chest"):
+                spot = None
+                for ax, ay in spots:
+                    if _place_machine(name, ax, ay):
+                        spot = (ax, ay)
+                        break
+                if spot is None:
+                    self.skipTest(f"could not place {name} fixture (terrain)")
+                placed.append((name, spot[0], spot[1]))
+                targets.append((name, spot[0], spot[1]))
+            for name, x, y in targets:
+                res = _get_entity_at(session, x, y, name)
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                self.assertNotIn("recipe_rates", body, body)
+            print("[live] recipe_rates idle omission ok")
+        finally:
+            _teardown_placed(placed)
+            session.close()
+
+    def test_get_entity_recipe_rates_absent_under_fog(self) -> None:
+        """#844: charted (fog) get_entity → recipe_rates strictly absent."""
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        fog_x, fog_y = 2832.5, 2800.5
+        fog_cx, fog_cy = int(fog_x // 32), int(fog_y // 32)
+        try:
+            session.initialize()
+            self.assertTrue(
+                _place_machine("assembling-machine-1", fog_x, fog_y),
+                "fog fixture failed",
+            )
+            placed.append(("assembling-machine-1", fog_x, fog_y))
+            self.assertTrue(
+                _set_recipe_on(
+                    "assembling-machine-1", fog_x, fog_y, "iron-gear-wheel"
+                )
+            )
+            # Charted-but-not-visible: mark the chunk explored only.
+            key = f"nauvis:{fog_cx}:{fog_cy}"
+            mark = _rcon_exec(
+                "/silent-command __factogent-api__ "
+                "storage.agent_explored_chunks=storage.agent_explored_chunks "
+                "or {};"
+                f"storage.agent_explored_chunks['{key}']=true;"
+                "rcon.print('marked')"
+            )
+            self.assertIn("marked", mark, mark)
+            try:
+                res = _get_entity_at(
+                    session, fog_x, fog_y, "assembling-machine-1"
+                )
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                self.assertEqual(body.get("visibility"), "charted", body)
+                self.assertNotIn("recipe_rates", body, body)
+                print("[live] recipe_rates charted-fog absence ok")
+            finally:
+                _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['{key}']=nil "
+                    "end; rcon.print('cleared')"
+                )
+        finally:
+            _teardown_placed(placed)
             session.close()
 
     def test_partial_insert_take_rolls_back(self) -> None:

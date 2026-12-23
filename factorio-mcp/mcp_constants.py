@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.106"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.107"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -444,6 +444,11 @@ TOOLS: list[dict[str, Any]] = [
             "targets) + live runtime (recipe, crafting_progress, effective "
             "crafting_speed, effects bonuses, mining_progress/mining_target, "
             "burner, energy, connected_to_electric_network, module_slots) + "
+            "sparse recipe_rates (#844: effective inputs/outputs per sec "
+            "{name, per_sec} from the active recipe — crafting_speed, "
+            "recipe energy and productivity factored in, catalyst-aware; "
+            "products with a non-trivial shared_probability roll range are "
+            "excluded; omitted when idle/unconfigured) + "
             "machine inventories (fuel/input/output/module — player-force "
             "entities only). 3-tier FoW (agent.chunk_visibility, find-only, "
             "never spawns): uncharted -> error 'uncharted' (fail closed, "
