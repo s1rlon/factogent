@@ -3096,8 +3096,8 @@ class TestVision(LiveTestCase):
             connections.feeders role "in"; a second inserter picking up from
             the chest → role "out" once the engine wires pickup_target
             (lazy — bounded poll, #732 evidence);
-        (b) boiler + adjacent pipe → connections.fluid_connections naming
-            the pipe with a fluidbox_index (real 2.1
+        (b) two adjacent 1×1 pipes → connections.fluid_connections naming
+            the neighbour pipe with a fluidbox_index (real 2.1
             get_fluid_box_neighbours, not the removed 1.x shape);
         (c) standalone unconnected chest → connections omitted entirely;
         (d) charted-fog (explored-bookkeeping) get_entity → connections
@@ -3108,6 +3108,10 @@ class TestVision(LiveTestCase):
         _force_recreate_agent_character()
         session = self._shared
         placed: list[tuple[str, float, float]] = []
+        # Charted-fog fixture chunk (d): hoisted above the try so the
+        # finally's storage clear is safe even on early failure.
+        gx, gy = 2800.5, 2800.5
+        fcx, fcy = int(gx // 32), int(gy // 32)
         try:
             session.initialize()
 
@@ -3194,12 +3198,17 @@ class TestVision(LiveTestCase):
                 _fixture("inserter", cx - 1.0, cy, direction="east"),
                 "out feeder fixture failed",
             )
-            # (b) Fluid cluster: boiler + one adjacent pipe.
+            # (b) Fluid cluster: two adjacent 1×1 pipes (plan: "Connected
+            # boiler + pipe (or two adjacent pipes)"). The 3×2 north-facing
+            # boiler would snap Y to an integer — defeating the protect
+            # list's strict <0.5 match — and (21.5, 4.5) lies inside its
+            # own footprint (consultant review, both blockers).
             fx, fy = 20.5, 4.5
-            if not _fixture("boiler", fx, fy):
-                self.skipTest("could not place boiler fixture (terrain)")
+            if not _fixture("pipe", fx, fy):
+                self.skipTest("could not place pipe fixture (terrain)")
             self.assertTrue(
-                _fixture("pipe", fx + 1.0, fy), "pipe fixture failed"
+                _fixture("pipe", fx + 1.0, fy),
+                "adjacent pipe fixture failed",
             )
             # (c) Standalone chest, far from every other fixture.
             sx, sy = 16.5, 12.5
@@ -3237,9 +3246,11 @@ class TestVision(LiveTestCase):
                 self.assertIsInstance(row.get("position"), dict, row)
                 self.assertIn(row.get("role"), ("in", "out"), row)
 
-            # (b) fluid_connections on the boiler: the pipe neighbour with a
-            # fluidbox_index (get_fluid_box_neighbours shape).
-            res = _get(fx, fy, name="boiler")
+            # (b) fluid_connections on the first pipe: the adjacent pipe
+            # neighbour with a fluidbox_index (get_fluid_box_neighbours
+            # shape; fluids_count = count of fluid storages, so empty
+            # adjacent pipes still report their connection).
+            res = _get(fx, fy, name="pipe")
             self.assertFalse(res.get("isError", False), res)
             body = json.loads(res["content"][0]["text"])
             fluid_rows = (
@@ -3262,8 +3273,6 @@ class TestVision(LiveTestCase):
             # (d) charted fog: mark a far chunk explored (never engine-chart
             # it), fixture a chest + feeder there, and require connections
             # strictly absent on the charted static row.
-            gx, gy = 2800.5, 2800.5
-            fcx, fcy = int(gx // 32), int(gy // 32)
             if _fixture("iron-chest", gx, gy):
                 _fixture("inserter", gx, gy + 1.0, direction="south")
                 mark = _rcon_exec(
@@ -3280,6 +3289,17 @@ class TestVision(LiveTestCase):
                 self.assertEqual(body.get("visibility"), "charted", body)
                 self.assertNotIn("connections", body, body)
         finally:
+            # Nit (consultant): clear the charted-fog bookkeeping key —
+            # same shape as the existing 3-tier test's cleanup.
+            try:
+                _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['nauvis:{fcx}:{fcy}']=nil "
+                    "end; rcon.print('ok')"
+                )
+            except Exception:  # noqa: BLE001
+                pass
             for name, px, py in placed:
                 try:
                     _destroy_nearby(name, px, py)
