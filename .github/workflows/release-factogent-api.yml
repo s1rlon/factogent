@@ -119,4 +119,4 @@ jobs:
           body: |
             Factorio desktop mod zip for LAN join-and-watch (not on the mod portal).
 
-            **Install:** download `factogent-api_${{ steps.gate.outputs.version }}.zip` → drop into Factorio `mods/` → enable. Desktop Factorio must match the demo host `FACTORIO_VERSION` (default **2.1.25**) with Space Age expansion mods enabled. See [operations.md](https://github.com/s1rlon/factogent/blob/main/docs/operations.md#join-and-watch-demos-capability-gates) / #132.
+            **Install:** download `factogent-api_${{ steps.gate.outputs.version }}.zip` → drop into Factorio `mods/` → enable. Desktop Factorio must match the demo host `FACTORIO_VERSION` (default **2.1.28**) with Space Age expansion mods enabled. See [operations.md](https://github.com/s1rlon/factogent/blob/main/docs/operations.md#join-and-watch-demos-capability-gates) / #132.

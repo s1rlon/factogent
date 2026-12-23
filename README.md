@@ -34,7 +34,7 @@ The RCON bridge mod is **not** on the Factorio mod portal — “sync mods with 
 
 1. Download the latest `factogent-api_*.zip` from [Releases](https://github.com/s1rlon/factogent/releases).
 2. Unzip / drop the `factogent-api_<version>/` folder into your desktop Factorio `mods/` directory and enable the mod.
-3. Desktop Factorio must match the demo host `FACTORIO_VERSION` (default **2.1.25**) and Space Age expansion mods (`elevated-rails`, `quality`, `recycler`, `space-age`).
+3. Desktop Factorio must match the demo host `FACTORIO_VERSION` (default **2.1.28**) and Space Age expansion mods (`elevated-rails`, `quality`, `recycler`, `space-age`).
 
 **Windows one-shot for steps 1–2:** [`factorio-api/scripts/install-factogent-api-mod.cmd`](factorio-api/scripts/install-factogent-api-mod.cmd) — double-click it or run it from cmd; it wraps [`install-factogent-api-mod.ps1`](factorio-api/scripts/install-factogent-api-mod.ps1) and handles the execution-policy flag for you. It resolves the latest release (highest version, sha256-verified) and installs it into `%APPDATA%\Factorio\mods`; pass `-Version` to pin, `-Force` to reinstall, `-ModsDir` to override the target:
 

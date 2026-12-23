@@ -9,7 +9,7 @@ Paths below are relative to the repo root. Do not put personal home directories 
 
    `.cache/factorio/bin/x64/factorio`
 
-3. Current verified build: **2.1.25** headless with official expansion data.
+3. Current verified build: **2.1.28** headless with official expansion data.
 
 ## Dependencies (host)
 
@@ -95,7 +95,7 @@ For each gate:
 4. **Observer client prep** (consultant desktop) before Direct-connect (human watcher):
    - **Primary:** download `factogent-api_<version>.zip` from [GitHub Releases](https://github.com/s1rlon/factogent/releases) (tag `factogent-api-v*`) and drop the inner `factogent-api_<version>/` folder into desktop Factorio `mods/`. **Windows one-shot:** [`factorio-api/scripts/install-factogent-api-mod.cmd`](../factorio-api/scripts/install-factogent-api-mod.cmd) (double-click or cmd; wraps [`install-factogent-api-mod.ps1`](../factorio-api/scripts/install-factogent-api-mod.ps1) and passes `-ExecutionPolicy Bypass` so the default policy doesn't block it) resolves the latest release by version, verifies sha256, and installs into `%APPDATA%\Factorio\mods`; `-Version` to pin, `-Force` to reinstall, `-ModsDir` to override. The mod is **not** on the Factorio mod portal — “sync mods with server” cannot fetch it. Match the version on the demo host (Compose bind-mount / that tree’s `info.json`), not a hard-coded patch. See root [`README.md`](../README.md#install-factogent-api-desktop). Release CI (`.github/workflows/release-factogent-api.yml`, [#132](https://github.com/s1rlon/factogent/issues/132)) publishes a new zip when `info.json` version bumps on `main`, or when the version is unchanged but tag `factogent-api-v<version>` is still missing (failed-build recovery / workflow fix). Existing tags stay idempotent (skip). Manual fallback: Actions → **Release factogent-api** → **Run workflow** (`workflow_dispatch`) while the tag is absent — same gate, no version bump required.
    - **Fallback** (operators with a full checkout): copy `factorio-api/mod/factogent-api` into `mods/` instead of the Release zip. The **server/Compose** source of truth remains the checkout bind-mount under `factorio-api/mod/`.
-   - Desktop Factorio version must **equal** `FACTORIO_VERSION` in the host `.env` (default **2.1.25**). Pin the desktop or bump/rebuild the server image together.
+   - Desktop Factorio version must **equal** `FACTORIO_VERSION` in the host `.env` (default **2.1.28**). Pin the desktop or bump/rebuild the server image together.
    - Own **Space Age**; enable `elevated-rails`, `quality`, `recycler`, and `space-age` (same set as `factorio-api/mod/mod-list.json`).
 5. On the consultant’s desktop, open Factorio → Multiplayer → Direct connect → `<demo-host>:34197` (or the published game port; hostname from local ops knowledge, not from git). You watch on your **own** character; the AI body is visible in-world and may appear on the map as a **Clanker** chart tag (not a vanilla player circle).
 6. From a machine that can reach `RCON_BIND:RCON_PORT` (operator laptop — not the LXC-only loopback), run:

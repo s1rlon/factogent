@@ -151,7 +151,7 @@ docker compose up -d --build
 
 ### 2. Confirm desktop observer client prep
 Remind the consultant if anything changed since last session:
-- Desktop Factorio version matches server `FACTORIO_VERSION` (default `2.1.25`) with Space Age DLC mods enabled (`elevated-rails`, `quality`, `recycler`, `space-age`).
+- Desktop Factorio version matches server `FACTORIO_VERSION` (default `2.1.28`) with Space Age DLC mods enabled (`elevated-rails`, `quality`, `recycler`, `space-age`).
 - Desktop `factogent-api` mod matches server `info.json` version (GitHub Releases zip or Windows `factorio-api/scripts/install-factogent-api-mod.cmd`).
 - Direct-connect to `<demo-host>:34197` on the consultant's own character (AI controls the orphan **Clanker** character; map chart tag `Clanker`).
 

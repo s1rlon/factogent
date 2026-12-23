@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CACHE="$ROOT/.cache"
 FACTORIO_BIN="$CACHE/factorio/bin/x64/factorio"
 # Keep in sync with docs/operations.md (verified build).
-FACTORIO_VERSION="${FACTORIO_VERSION:-2.1.25}"
+FACTORIO_VERSION="${FACTORIO_VERSION:-2.1.28}"
 DOWNLOAD_URL="https://factorio.com/get-download/${FACTORIO_VERSION}/headless/linux64"
 
 log() {

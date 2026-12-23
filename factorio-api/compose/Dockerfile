@@ -1,7 +1,7 @@
 # Headless Factorio for the LAN join-and-watch demo host.
 # Downloads the public headless tarball at build time (same contract as .cursor/install.sh).
 # Never COPY/commit the Factorio binary.
-ARG FACTORIO_VERSION=2.1.25
+ARG FACTORIO_VERSION=2.1.28
 
 FROM debian:bookworm-slim
 

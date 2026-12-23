@@ -17,6 +17,10 @@ docker compose up -d --build
 
 Run **every** `docker compose` command (`up`, `down`, `logs`, `ps`, …) from this directory so `.env` is loaded. `RCON_BIND` is required (`:?`); unset or empty fails fast.
 
+### Rebuild caveat ([#799](https://github.com/s1rlon/factogent/issues/799))
+
+Host image rebuilds work: `docker compose build` (buildx issue fixed on the host 2026-12-23) and the classic builder (`DOCKER_BUILDKIT=0 docker build --build-arg FACTORIO_VERSION=<ver> -t factogent-factorio:<ver> .`; prefix `sudo env` where docker needs sudo). Any non-mount change under `factorio-api/compose/` (Dockerfile / entrypoint / compose) requires a rebuild; mod bind-mount changes do not. Refs #799 (fixed 2026-12-23; closing with this PR's live-gate evidence).
+
 ### Volumes
 
 | Mount | Purpose |
@@ -27,7 +31,7 @@ Run **every** `docker compose` command (`up`, `down`, `logs`, `ps`, …) from th
 | `../mod` → `/factorio/mods` (read-only) | `mod-list.json` + `factogent-api`; DLC mods come from the headless image |
 | `../map-gen-settings.dev.json` (read-only) | Peaceful map-gen + default **`seed` `1111111111`** (all-1s — the single QA baseline; scripted runs are seed-agnostic against it, #767); used only when creating the save |
 
-Image build downloads the **public** headless tarball for `FACTORIO_VERSION` (default `2.1.25`, same URL as `.cursor/install.sh`). The binary is never committed.
+Image build downloads the **public** headless tarball for `FACTORIO_VERSION` (default `2.1.28`, same URL as `.cursor/install.sh`). The binary is never committed.
 
 ### Co-located `run-monitor` dashboard (#752)
 
@@ -97,7 +101,7 @@ Before Direct-connect as the **human watcher** (see [operations.md](../../docs/o
 
 1. **Primary:** download `factogent-api_*.zip` from [Releases](https://github.com/s1rlon/factogent/releases) and drop the inner folder into desktop Factorio `mods/` (**not** on the mod portal). Match the version the Compose host is running.
 2. **Fallback:** copy `factorio-api/mod/factogent-api` from a checkout into `mods/` (server still uses this tree via the Compose bind-mount).
-3. Desktop Factorio version must equal `FACTORIO_VERSION` in `.env` (default **2.1.25**).
+3. Desktop Factorio version must equal `FACTORIO_VERSION` in `.env` (default **2.1.28**).
 4. Own **Space Age**; enable `elevated-rails`, `quality`, `recycler`, `space-age` (same set as `mod-list.json`).
 5. Join with your own username — tools never hijack the observer; the AI body is visible in-world and may show a **Clanker** chart tag on the map.
 
