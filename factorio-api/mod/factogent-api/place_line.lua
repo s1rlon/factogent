@@ -272,7 +272,9 @@ function place_line.run(args)
     else
       local reason = place_site(pos)
       if reason then
-        stopped_at = { reason = reason }
+        -- x/y = the site coordinate that blocked the line (Issue #910
+        -- review nit): agents see the blocker without recomputing.
+        stopped_at = { reason = reason, x = pos.x, y = pos.y }
         remaining_count = #sites - i + 1
       end
     end

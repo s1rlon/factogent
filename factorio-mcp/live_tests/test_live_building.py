@@ -16,7 +16,8 @@ import time
 import unittest
 
 from live_tests.support import (
-    LiveTestCase, _count_named_nearby, _destroy_nearby, _fixture_belt_line_items,
+    LiveTestCase, _clear_character_main, _count_named_nearby,
+    _destroy_nearby, _fixture_belt_line_items,
     _fixture_item_on_ground, _force_recreate_agent_character, _insert_main_items,
     _insert_main_items_batch, _nearest_placeable_ore, _poll, _rcon_exec,
     _rcon_main_item_counts, _teleport_agent_near, _teleport_agent_to_spawn,
@@ -261,7 +262,9 @@ class TestBuilding(LiveTestCase):
             self.assertGreaterEqual(
                 _insert_main_items("transport-belt", 10), 10
             )
-            before = _rcon_main_item_counts(["transport-belt"])["transport-belt"]
+            before = _rcon_main_item_counts(["transport-belt"])["per"][
+                "transport-belt"
+            ]
             line = session.request(
                 "tools/call",
                 {
@@ -282,7 +285,9 @@ class TestBuilding(LiveTestCase):
             self.assertEqual(obj["direction"], "east", obj)
             for row in obj.get("placed") or []:
                 placed.append(("transport-belt", row["x"], row["y"]))
-            after = _rcon_main_item_counts(["transport-belt"])["transport-belt"]
+            after = _rcon_main_item_counts(["transport-belt"])["per"][
+                "transport-belt"
+            ]
             self.assertEqual(before - after, 5, "5 belts spent")
             # All 5 concrete belts present, facing east (defines.direction 4).
             for row in obj.get("placed") or []:
@@ -326,9 +331,12 @@ class TestBuilding(LiveTestCase):
                 placed.append(("transport-belt", row["x"], row["y"]))
 
             # (c) Missing items -> partial progress: 2 seeded, 5 requested.
+            # Clear main first: cases (a)+(b) leave 3 belts in inventory
+            # (_destroy_nearby does not clear inventory — consultant review).
             for name, x, y in placed:
                 _destroy_nearby(name, x, y)
             placed.clear()
+            _clear_character_main()
             self.assertGreaterEqual(_insert_main_items("transport-belt", 2), 2)
             partial = session.request(
                 "tools/call",
@@ -354,6 +362,11 @@ class TestBuilding(LiveTestCase):
             )
             for row in obj3.get("placed") or []:
                 placed.append(("transport-belt", row["x"], row["y"]))
+            # (f) needs a clear row: drop case (c)'s belts (they sit at
+            # (1.5, 0.5)/(2.5, 0.5) until finally: — consultant review).
+            for name, x, y in placed:
+                _destroy_nearby(name, x, y)
+            placed.clear()
 
             # (d) Diagonal line rejected before any placement.
             diag = session.request(
@@ -373,7 +386,7 @@ class TestBuilding(LiveTestCase):
             self.assertIn("axis-aligned", diag["content"][0]["text"])
 
             # (e) First site beyond build_distance -> out of range, no spend.
-            before_far = _rcon_main_item_counts(["transport-belt"])[
+            before_far = _rcon_main_item_counts(["transport-belt"])["per"][
                 "transport-belt"
             ]
             far = session.request(
@@ -391,25 +404,27 @@ class TestBuilding(LiveTestCase):
             )["result"]
             self.assertTrue(far.get("isError", False), far)
             self.assertEqual(far["content"][0]["text"], "out of range")
-            after_far = _rcon_main_item_counts(["transport-belt"])[
+            after_far = _rcon_main_item_counts(["transport-belt"])["per"][
                 "transport-belt"
             ]
             self.assertEqual(before_far, after_far, "no spend on out-of-range")
 
             # (f) Straight rails: horizontal run, direction omitted -> east,
-            # step 2 (plan #910; tile-dims claim gated here).
+            # step 2 (plan #910; tile-dims claim gated here). Odd 2x2 rail
+            # grid coords — Factorio 2.x rail centers sit on odd coordinates
+            # (consultant review); row y=3 clear of the belt row.
             self.assertGreaterEqual(_insert_main_items("rail", 4), 4)
-            rails_before = _rcon_main_item_counts(["rail"])["rail"]
+            rails_before = _rcon_main_item_counts(["rail"])["per"]["rail"]
             rail_line = session.request(
                 "tools/call",
                 {
                     "name": "place_line",
                     "arguments": {
                         "name": "straight-rail",
-                        "x1": 2,
-                        "y1": 0,
-                        "x2": 8,
-                        "y2": 0,
+                        "x1": 1,
+                        "y1": 3,
+                        "x2": 7,
+                        "y2": 3,
                     },
                 },
             )["result"]
@@ -419,7 +434,7 @@ class TestBuilding(LiveTestCase):
             self.assertGreaterEqual(obj4["placed_count"], 2, obj4)
             for row in obj4.get("placed") or []:
                 placed.append(("straight-rail", row["x"], row["y"]))
-            rails_after = _rcon_main_item_counts(["rail"])["rail"]
+            rails_after = _rcon_main_item_counts(["rail"])["per"]["rail"]
             self.assertEqual(
                 rails_before - rails_after, obj4["placed_count"], "rail spend"
             )

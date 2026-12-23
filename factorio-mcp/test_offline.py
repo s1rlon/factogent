@@ -4353,6 +4353,10 @@ class TestServer(unittest.TestCase):
         self.assertIn("skipped_count", line_lua)
         # Fail-closed parity: nothing placed + nothing skipped + stop reason.
         self.assertIn("util.err_result(stopped_at.reason)", line_lua)
+        # stopped_at carries the blocking site coordinate (review nit).
+        self.assertIn(
+            "stopped_at = { reason = reason, x = pos.x, y = pos.y }", line_lua
+        )
 
         # Decoder: empty Lua placed {} normalizes to [] (#910).
         raw = json.dumps({"ok": True, "placed": {}})
