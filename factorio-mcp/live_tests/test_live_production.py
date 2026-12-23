@@ -18,7 +18,8 @@ import unittest
 
 from live_tests.support import (
     LiveTestCase, _agent_unit_still_nil, _cancel_all_crafting, _clear_character_main,
-    _count_named_nearby, _destroy_nearby, _fill_main_leave_room, _fixture_entity_fuel,
+    _ensure_agent_visible, _count_named_nearby, _destroy_nearby,
+    _fill_main_leave_room, _fixture_entity_fuel,
     _fixture_entity_output, _fixture_item_on_ground, _force_recreate_agent_character,
     _insert_iron_plates, _insert_items, _insert_main_items, _inv_count,
     _item_production_input_count, _main_item_count, _nearest_placeable_ore, _poll,
@@ -2192,6 +2193,15 @@ class TestProduction(LiveTestCase):
                     "assembling-machine-1", asm[0], asm[1], "iron-gear-wheel"
                 )
             )
+            # Visible-tier establishment (fixture fix, first live run):
+            # _force_recreate_agent_character() destroyed the agent body and
+            # read tools never spawn it (#105/#225), so the charted static
+            # row carries no crafting_speed / recipe_rates. One write `move`
+            # recreates the body in vision of the fixture (place_line #910
+            # precedent); the helper polls until the visible row lands.
+            _ensure_agent_visible(
+                session, asm[0], asm[1], "assembling-machine-1"
+            )
             res = _get_entity_at(
                 session, asm[0], asm[1], "assembling-machine-1"
             )
@@ -2266,6 +2276,12 @@ class TestProduction(LiveTestCase):
                 self.skipTest(
                     f"productivity module not insertable: {mod_out!r}"
                 )
+            # Visible-tier establishment — same fixture fix as the gear
+            # arithmetic test above (charted row has no crafting_speed /
+            # recipe_rates / effects).
+            _ensure_agent_visible(
+                session, asm[0], asm[1], "assembling-machine-2"
+            )
             res = _get_entity_at(
                 session, asm[0], asm[1], "assembling-machine-2"
             )
@@ -2308,17 +2324,28 @@ class TestProduction(LiveTestCase):
             time.sleep(_poll(0.3))
             targets: list[tuple[str, float, float]] = []
             spots = ((8.5, 8.5), (-8.5, 8.5), (8.5, -8.5), (12.5, 0.5))
+            used: list[tuple[float, float]] = []
             for name in ("assembling-machine-1", "iron-chest"):
                 spot = None
                 for ax, ay in spots:
+                    # Skip spots a prior fixture already holds: _place_machine's
+                    # radius-3 pad clear would destroy it (both machines would
+                    # end up stacked on one spot, the first silently gone).
+                    if (ax, ay) in used:
+                        continue
                     if _place_machine(name, ax, ay):
                         spot = (ax, ay)
                         break
                 if spot is None:
                     self.skipTest(f"could not place {name} fixture (terrain)")
+                used.append(spot)
                 placed.append((name, spot[0], spot[1]))
                 targets.append((name, spot[0], spot[1]))
             for name, x, y in targets:
+                # Visible-tier establishment (fixture fix): the charted tier
+                # also omits recipe_rates — the idle omission is only
+                # meaningful under the visible tier (see the gear test).
+                _ensure_agent_visible(session, x, y, name)
                 res = _get_entity_at(session, x, y, name)
                 self.assertFalse(res.get("isError", False), res)
                 body = json.loads(res["content"][0]["text"])

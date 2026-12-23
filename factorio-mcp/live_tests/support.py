@@ -865,6 +865,65 @@ def _teleport_agent_to_spawn() -> None:
     _rcon_exec(f"/silent-command {lua}")
 
 
+def _ensure_agent_visible(session: McpSession, fx: float, fy: float,
+                          name: str) -> None:
+    """Establish the visible tier for fixture-level get_entity assertions.
+
+    Root cause of the first live run of the deferred gates (#844
+    recipe_rates, #829 connections): ``_force_recreate_agent_character()``
+    destroys the agent body and read tools never spawn it (#105/#225), so a
+    console-placed fixture stays **charted tier** — no ``crafting_speed`` /
+    ``recipe_rates`` / ``connections`` — and the visible-tier assertions
+    fail (or pass vacuously).
+
+    Fix (place_line #910 precedent): one **write** MCP call — ``move`` —
+    both recreates the body and positions it within vision of the fixture
+    (2 tiles out; four candidate offsets so a leftover tree/resource on one
+    side cannot block). Bounded polls then wait for (a) ``get_state`` agent
+    not moving and (b) ``get_entity`` returning the visible-tier shape
+    (``health_ratio`` — emitted on every real entity's visible row, never
+    on the charted static row).
+    """
+    for dx, dy in ((2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0)):
+        move = session.request(
+            "tools/call",
+            {"name": "move", "arguments": {"x": fx + dx, "y": fy + dy}},
+        )["result"]
+        if not move.get("isError", False):
+            break
+    else:
+        raise AssertionError(
+            f"move near fixture ({fx}, {fy}) failed at all candidate offsets"
+        )
+    for _ in range(60):
+        time.sleep(_poll(0.3))
+        state = session.request(
+            "tools/call", {"name": "get_state", "arguments": {}}
+        )
+        agent = json.loads(
+            state["result"]["content"][0]["text"]
+        ).get("agent") or {}
+        if not agent.get("moving"):
+            break
+    for _ in range(100):
+        res = session.request(
+            "tools/call",
+            {
+                "name": "get_entity",
+                "arguments": {"x": fx, "y": fy, "name": name},
+            },
+        )["result"]
+        if not res.get("isError", False):
+            body = json.loads(res["content"][0]["text"])
+            if "health_ratio" in body:
+                return
+        time.sleep(_poll(0.5))
+    raise AssertionError(
+        f"visible tier never established at ({fx}, {fy}) name={name!r} "
+        "(agent body missing or fixture not in vision)"
+    )
+
+
 def _clear_near_spawn_pad(radius: float = 8.0) -> None:
     """Test-only teardown hygiene (#767): destroy fixture leftovers near spawn.
 
