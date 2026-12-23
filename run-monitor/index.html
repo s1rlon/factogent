@@ -617,6 +617,108 @@
       color: #fca5a5;
     }
 
+    /* #876: DAG metadata badges, locked-quest needs chips, mini bars */
+    .ms-title-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .ms-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-dim);
+    }
+
+    .ms-badge.ms-tier { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    .ms-badge.ms-optional {
+      color: #ddd6fe;
+      border-color: rgba(167, 139, 250, 0.4);
+      background: var(--purple-soft);
+    }
+    .ms-badge.ms-surface { color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+
+    .ms-row.ms-available { opacity: 0.94; }
+    .ms-row.ms-available .ms-icon { color: var(--text-muted); background: var(--bg-subtle); }
+
+    .ladder-group-label.ladder-group-locked { color: var(--text-dim); }
+
+    .ms-need-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+
+    .ms-links .craft-chip.req-unmet {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .ms-hint {
+      font-size: 12px;
+      font-style: italic;
+      color: var(--text-dim);
+    }
+
+    .ms-detail-bar { max-width: 320px; }
+
+    .ms-progress-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .ms-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .ms-links-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .ms-mini-bar { width: 72px; margin-top: 0; }
+
+    /* #876: production & science rates card */
+    .production-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .prod-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(38, 50, 68, 0.5);
+    }
+
+    .prod-row:last-child { border-bottom: none; }
+
+    .prod-item { color: var(--text); font-weight: 600; min-width: 170px; }
+    .prod-rate { color: #86efac; }
+    .prod-consumed { color: #fcd34d; }
+    .prod-total { color: var(--text-dim); }
+    .prod-peak { color: #7dd3fc; }
+
     /* Agent & Factory */
     .stat-grid {
       display: grid;
@@ -1014,6 +1116,16 @@
           </div>
         </section>
 
+        <section class="card" aria-label="Production and Science Rates">
+          <div class="card-header">
+            <h2 class="card-title">Production &amp; Science Rates</h2>
+            <span id="production-summary" class="meta-badge">—</span>
+          </div>
+          <div class="card-body">
+            <div id="production-list" class="production-list"></div>
+          </div>
+        </section>
+
         <section class="card" aria-label="Live MCP Tool Feed">
           <div class="card-header">
             <h2 class="card-title">Live MCP Tool Feed</h2>
@@ -1136,23 +1248,47 @@
         }
       }
 
-      function fmtSignalValue(val) {
-        if (val === null || val === undefined) return "null";
-        if (typeof val === "boolean" || typeof val === "number") return String(val);
-        if (typeof val === "string") return val;
-        try {
-          const s = JSON.stringify(val);
-          return s.length > 90 ? s.slice(0, 90) + "…" : s;
-        } catch (_err) {
-          return String(val);
+      function prerequisiteClosure(snap, focusId) {
+        // #876: exact transitive prerequisite closure via the prerequisites
+        // graph (replaces the retired linear slice(0, focusIdx + 1) scoping).
+        const byId = new Map();
+        const list = Array.isArray(snap && snap.milestones) ? snap.milestones : [];
+        for (const m of list) {
+          if (m && m.id) byId.set(m.id, m);
         }
+        const closure = new Set();
+        const stack = [focusId];
+        while (stack.length > 0) {
+          const cur = stack.pop();
+          if (!cur || closure.has(cur)) continue;
+          closure.add(cur);
+          const ms = byId.get(cur);
+          const preqs = ms && Array.isArray(ms.prerequisites) ? ms.prerequisites : [];
+          for (const p of preqs) {
+            if (byId.has(p) && !closure.has(p)) stack.push(p);
+          }
+        }
+        return closure;
       }
 
-      function classifySignal(val) {
-        if (val === true) return "signal-pass";
-        if (val === false || val === null || val === 0) return "signal-miss";
-        if (typeof val === "number" && val > 0) return "signal-pass";
-        return "";
+      function fmtPct(progress) {
+        const pct = typeof progress === "number" && Number.isFinite(progress)
+          ? Math.round(progress * 100)
+          : 0;
+        return Math.max(0, Math.min(100, pct));
+      }
+
+      function fmtRate(value) {
+        if (typeof value !== "number" || !Number.isFinite(value)) return "0";
+        return value >= 10 ? value.toFixed(1) : value.toFixed(2);
+      }
+
+      function makeProgressBar(pct) {
+        const bar = makeEl("div", "mini-bar");
+        const fill = makeEl("div", "mini-bar-fill");
+        fill.style.width = pct + "%";
+        bar.appendChild(fill);
+        return bar;
       }
 
       function getEffectiveVisualTarget(snap) {
@@ -1208,7 +1344,9 @@
         let total = 0;
         let percent = 0;
         if (focus && Array.isArray(snap.milestones)) {
-          const scoped = snap.milestones.slice(0, focus.idx + 1);
+          // #876: scope to the exact prerequisite closure, not a linear prefix.
+          const closure = prerequisiteClosure(snap, focus.id);
+          const scoped = snap.milestones.filter((m) => m && closure.has(m.id));
           total = scoped.length;
           reached = scoped.filter((m) => m && m.reached).length;
           percent = total > 0 ? (reached / total) * 100 : 0;
@@ -1308,7 +1446,7 @@
         });
       }
 
-      function buildMilestoneRow(ms, focusId, beyondFocus) {
+      function buildMilestoneRow(ms, focusId, beyondFocus, index) {
         const isFocused = focusId === ms.id;
         const rowCls =
           "ms-row ms-" + (ms.status || "pending")
@@ -1332,14 +1470,56 @@
 
         const names = makeEl("div", "ms-names");
         names.appendChild(makeEl("span", "ms-id", ms.id));
-        names.appendChild(makeEl("span", "ms-title", ms.title));
+        const titleLine = makeEl("span", "ms-title-line");
+        titleLine.appendChild(makeEl("span", "ms-title", ms.title));
+        // #876: compact DAG metadata badges (tier / optional / surface).
+        if (typeof ms.tier === "number") {
+          titleLine.appendChild(makeEl("span", "ms-badge ms-tier", "T" + ms.tier));
+        }
+        if (ms.optional) {
+          titleLine.appendChild(makeEl("span", "ms-badge ms-optional", "optional"));
+        }
+        if (typeof ms.surface === "string" && ms.surface && ms.surface !== "nauvis") {
+          titleLine.appendChild(makeEl("span", "ms-badge ms-surface", ms.surface));
+        }
+        names.appendChild(titleLine);
+
+        // #876: locked quests show their unmet prerequisite chips inline
+        // (collapsed/dimmed group still readable without expanding).
+        const prereqs = Array.isArray(ms.prerequisites) ? ms.prerequisites : [];
+        if (ms.dag_status === "locked" && prereqs.length > 0) {
+          const unmet = prereqs.filter((p) => {
+            const pm = index ? index.get(p) : null;
+            return !(pm && pm.reached);
+          });
+          if (unmet.length > 0) {
+            const needRow = makeEl("span", "ms-need-line");
+            needRow.appendChild(makeEl("span", "ms-links-label", "needs:"));
+            const shown = unmet.slice(0, 3);
+            for (const p of shown) {
+              needRow.appendChild(makeEl("span", "craft-chip req-unmet", p));
+            }
+            if (unmet.length > shown.length) {
+              needRow.appendChild(
+                makeEl(
+                  "span",
+                  "craft-chip craft-chip-more",
+                  "+" + (unmet.length - shown.length) + " more"
+                )
+              );
+            }
+            names.appendChild(needRow);
+          }
+        }
         left.appendChild(names);
         head.appendChild(left);
 
         const right = makeEl("div", "ms-right");
         if (ms.reached) {
           if (!ms.currently_ok) {
-            right.appendChild(makeEl("span", "not-held-chip", "consumed"));
+            // #876: the retired held-item "consumed" chip becomes "below
+            // target" (rate/total quests can regress without being consumed).
+            right.appendChild(makeEl("span", "not-held-chip", "below target"));
           }
           if (ms.reached_at) {
             right.appendChild(makeEl("span", "", fmtShortUtc(ms.reached_at)));
@@ -1355,8 +1535,13 @@
             }
             right.appendChild(gameChip);
           }
-        } else if (ms.status === "active") {
-          right.appendChild(makeEl("span", "", "in progress"));
+        } else {
+          // #876: inline mini progress bar for every incomplete quest.
+          const pct = fmtPct(ms.progress);
+          const bar = makeProgressBar(pct);
+          bar.className = "mini-bar ms-mini-bar";
+          right.appendChild(bar);
+          right.appendChild(makeEl("span", "", pct + "%"));
         }
 
         const focusBtn = makeEl(
@@ -1367,7 +1552,7 @@
         focusBtn.type = "button";
         focusBtn.title = isFocused
           ? "Clear visual target focus (return to Auto)"
-          : "Focus visual target up to " + ms.id;
+          : "Focus the prerequisite chain up to " + ms.id;
         focusBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
           toggleVisualTarget(ms.id);
@@ -1377,23 +1562,56 @@
         head.appendChild(right);
         row.appendChild(head);
 
-        const showDetail = ms.status === "active" || expandedMilestones.has(ms.id);
+        // #876: the sticky recommended quest auto-expands.
+        const showDetail = ms.recommended === true || expandedMilestones.has(ms.id);
         if (showDetail) {
           const detailBox = makeEl("div", "ms-detail");
           if (ms.summary) {
             detailBox.appendChild(makeEl("div", "ms-summary", ms.summary));
           }
-          if (ms.detail && typeof ms.detail === "object") {
+          if (typeof ms.hint === "string" && ms.hint) {
+            detailBox.appendChild(makeEl("div", "ms-hint", ms.hint));
+          }
+          if (!ms.reached) {
+            const pct = fmtPct(ms.progress);
+            detailBox.appendChild(makeProgressBar(pct));
+            detailBox.appendChild(
+              makeEl("div", "ms-progress-label", pct + "% complete")
+            );
+          }
+          // #876: structured missing[] gap chips (replaces the raw
+          // detail key/value signal-chip blob); legacy detail fallback kept.
+          let missing = Array.isArray(ms.missing) ? ms.missing : null;
+          if (missing === null && ms.detail && Array.isArray(ms.detail.missing)) {
+            missing = ms.detail.missing;
+          }
+          if (missing && missing.length > 0) {
             const signals = makeEl("div", "signal-list");
-            for (const [k, v] of Object.entries(ms.detail)) {
-              const cls = classifySignal(v);
-              signals.appendChild(
-                makeEl("span", "signal-chip " + cls, k + ": " + fmtSignalValue(v))
-              );
+            for (const line of missing) {
+              signals.appendChild(makeEl("span", "signal-chip signal-miss", line));
             }
             detailBox.appendChild(signals);
-          } else {
-            detailBox.appendChild(makeEl("div", "ms-summary muted", "No milestone detail yet."));
+          }
+          if (prereqs.length > 0) {
+            const reqRow = makeEl("div", "ms-links");
+            reqRow.appendChild(makeEl("span", "ms-links-label", "Requires:"));
+            const isLocked = ms.dag_status === "locked";
+            for (const p of prereqs) {
+              const pm = index ? index.get(p) : null;
+              const met = pm ? Boolean(pm.reached) : false;
+              const cls = "craft-chip" + (isLocked && !met ? " req-unmet" : "");
+              reqRow.appendChild(makeEl("span", cls, p));
+            }
+            detailBox.appendChild(reqRow);
+          }
+          const unlocks = Array.isArray(ms.unlocks) ? ms.unlocks : [];
+          if (unlocks.length > 0) {
+            const unlRow = makeEl("div", "ms-links");
+            unlRow.appendChild(makeEl("span", "ms-links-label", "Unlocks:"));
+            for (const u of unlocks) {
+              unlRow.appendChild(makeEl("span", "craft-chip", u));
+            }
+            detailBox.appendChild(unlRow);
           }
           row.appendChild(detailBox);
         }
@@ -1407,11 +1625,14 @@
         const prog = snap.progress || {};
         const focus = getEffectiveVisualTarget(snap);
         const focusId = focus ? focus.id : null;
-        const focusIdx = focus ? focus.idx : -1;
 
         if (focus) {
-          const scoped = milestones.slice(0, focusIdx + 1);
-          const nextInFocus = scoped.find((m) => m && !m.reached);
+          // #876: the focus summary walks the prerequisite closure, not the
+          // retired linear prefix (focus.idx no longer truncates the ladder).
+          const closure = prerequisiteClosure(snap, focus.id);
+          const nextInFocus = milestones.find(
+            (m) => m && closure.has(m.id) && !m.reached
+          );
           el("ladder-summary").textContent = nextInFocus
             ? "Focus next: " + nextInFocus.id
             : "Focus reached: " + focus.id;
@@ -1421,37 +1642,115 @@
             : (prog.active_milestone_id ? "Next: " + prog.active_milestone_id : "—");
         }
 
-        const active = [];
+        const byId = new Map();
+        for (const ms of milestones) {
+          if (ms && ms.id) byId.set(ms.id, ms);
+        }
+        // #876: quest DAG buckets — the sticky recommendation first, then
+        // what is open, the latched achievement history, then locked depth.
+        const recommended = [];
+        const available = [];
         const achieved = [];
-        const upcoming = [];
+        const locked = [];
         milestones.forEach((ms, idx) => {
-          if (ms && ms.reached) {
-            achieved.push({ ms, idx });
-          } else if (ms && ms.status === "active") {
-            active.push({ ms, idx });
-          } else if (ms) {
-            upcoming.push({ ms, idx });
+          if (!ms) return;
+          const entry = { ms, idx };
+          if (ms.reached) {
+            achieved.push(entry);
+          } else if (ms.recommended === true) {
+            recommended.push(entry);
+          } else if (ms.status === "active" || ms.status === "available") {
+            available.push(entry);
+          } else {
+            locked.push(entry);
           }
         });
 
+        const focusClosure = focus ? prerequisiteClosure(snap, focus.id) : null;
         const frag = document.createDocumentFragment();
-        const appendGroup = (label, entries) => {
+        const appendGroup = (label, entries, groupCls) => {
           if (entries.length === 0) return;
-          frag.appendChild(makeEl("div", "ladder-group-label", label));
+          frag.appendChild(
+            makeEl(
+              "div",
+              "ladder-group-label" + (groupCls ? " " + groupCls : ""),
+              label
+            )
+          );
           for (const entry of entries) {
-            const beyond = focusIdx >= 0 && entry.idx > focusIdx;
-            frag.appendChild(buildMilestoneRow(entry.ms, focusId, beyond));
+            const beyond = focusClosure !== null && !focusClosure.has(entry.ms.id);
+            frag.appendChild(buildMilestoneRow(entry.ms, focusId, beyond, byId));
           }
         };
 
-        appendGroup("In progress", active);
+        appendGroup("Recommended", recommended);
+        appendGroup("Available (" + available.length + ")", available);
         appendGroup(
           "Achieved (" + achieved.length + " · latest first)",
           sortAchievedLatestFirst(achieved)
         );
-        appendGroup("Upcoming (" + upcoming.length + ")", upcoming);
+        appendGroup("Locked (" + locked.length + ")", locked, "ladder-group-locked");
 
         list.replaceChildren(frag);
+      }
+
+      function renderProduction(snap) {
+        const list = el("production-list");
+        const summary = el("production-summary");
+        list.replaceChildren();
+        const rows = Array.isArray(snap.production) ? snap.production : [];
+        if (rows.length === 0) {
+          list.appendChild(makeEl("div", "muted", "No production flow yet."));
+          summary.textContent = "—";
+          return;
+        }
+        for (const row of rows) {
+          if (!row || !row.item) continue;
+          const line = makeEl("div", "prod-row");
+          line.appendChild(makeEl("span", "prod-item", row.item));
+          const produced = Number(row.produced_per_sec) || 0;
+          const consumed = Number(row.consumed_per_sec) || 0;
+          if (produced > 0) {
+            line.appendChild(
+              makeEl("span", "prod-rate", "+" + fmtRate(produced) + "/s")
+            );
+          }
+          if (consumed > 0) {
+            line.appendChild(
+              makeEl("span", "prod-consumed", "\u2212" + fmtRate(consumed) + "/s")
+            );
+          }
+          line.appendChild(
+            makeEl(
+              "span",
+              "prod-total",
+              "\u03a3" + (Number(row.produced_total) || 0) + "/"
+                + (Number(row.consumed_total) || 0)
+            )
+          );
+          // #873 peak latch fields are optional (older mod builds omit them).
+          if (typeof row.peak_produced_per_sec === "number") {
+            line.appendChild(
+              makeEl(
+                "span",
+                "prod-peak",
+                "pk +" + fmtRate(row.peak_produced_per_sec) + "/s"
+              )
+            );
+          }
+          if (typeof row.peak_consumed_per_sec === "number") {
+            line.appendChild(
+              makeEl(
+                "span",
+                "prod-peak",
+                "pk \u2212" + fmtRate(row.peak_consumed_per_sec) + "/s"
+              )
+            );
+          }
+          list.appendChild(line);
+        }
+        summary.textContent =
+          rows.length + " item" + (rows.length === 1 ? "" : "s");
       }
 
       function renderAgentFactory(snap) {
@@ -1919,6 +2218,7 @@
         renderHeader(snap);
         renderLadder(snap);
         renderAgentFactory(snap);
+        renderProduction(snap);
         renderFeed(snap);
 
         const reached = snap.progress ? snap.progress.reached : 0;

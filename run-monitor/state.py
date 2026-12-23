@@ -11,6 +11,8 @@ from collector import PollResult, milestones_for_target
 from history import RunHistoryStore, format_timing_tsv
 from trace_tail import TraceSnapshot
 
+import mcp_milestones  # noqa: E402  (path set by collector import)
+
 STATUS_DISCONNECTED = "DISCONNECTED"
 STATUS_REACHED = "REACHED"
 STATUS_THRASHING = "THRASHING"
@@ -44,6 +46,20 @@ MAX_TOP_INVENTORY = 12
 MAX_FACTORY_ENTITIES = 16
 MAX_RESEARCHED_LIST = 50
 MAX_CRAFTING_ITEMS = 10
+# #876: cap on the compact production summary surfaced in the snapshot.
+MAX_PRODUCTION_ROWS = 20
+
+# #876: item names the quest DAG tracks (plates/circuits/science packs and
+# other production conjuncts) — derived from mcp_milestones, never hardcoded.
+_TRACKED_PRODUCTION_ITEMS = frozenset(
+    req.item
+    for ms in mcp_milestones.MILESTONES
+    for req in (
+        *ms.check.produced_all,
+        *ms.check.produced_any,
+        *ms.check.consumed_all,
+    )
+)
 
 
 def _iso_utc(epoch: float) -> str:
@@ -78,6 +94,60 @@ def _is_ambient_entity(name: str) -> bool:
     if name.startswith(_AMBIENT_PREFIXES) or name.endswith(_AMBIENT_SUFFIXES):
         return True
     return False
+
+
+def _production_entry(item: str, row: dict[str, Any]) -> dict[str, Any] | None:
+    """One compact production row, or None when the item has no flow/total."""
+    entry = {
+        "item": item,
+        "produced_per_sec": round(_safe_float(row.get("produced_per_sec")), 3),
+        "consumed_per_sec": round(_safe_float(row.get("consumed_per_sec")), 3),
+        "produced_total": _safe_int(row.get("produced_total")),
+        "consumed_total": _safe_int(row.get("consumed_total")),
+    }
+    if (
+        entry["produced_per_sec"] <= 0.0
+        and entry["consumed_per_sec"] <= 0.0
+        and entry["produced_total"] <= 0
+        and entry["consumed_total"] <= 0
+    ):
+        return None
+    # #873 peak latch fields are optional (absent on older mod builds).
+    for key in ("peak_produced_per_sec", "peak_consumed_per_sec"):
+        value = row.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            entry[key] = round(float(value), 3)
+    return entry
+
+
+def _production_summary(production: Any) -> list[dict[str, Any]]:
+    """Compact sorted top flow rows from one milestone_snapshot payload (#876).
+
+    Reads the summed ``production.all`` section: rows with non-zero live
+    flow or lifetime total only, DAG-tracked items first (plates, circuits,
+    science packs), deterministic sort, capped at ``MAX_PRODUCTION_ROWS``.
+    """
+    if not isinstance(production, dict):
+        return []
+    rows = production.get("all")
+    if not isinstance(rows, dict):
+        return []
+    entries: list[dict[str, Any]] = []
+    for item, row in rows.items():
+        if not isinstance(item, str) or not isinstance(row, dict):
+            continue
+        entry = _production_entry(item, row)
+        if entry is not None:
+            entries.append(entry)
+    entries.sort(
+        key=lambda e: (
+            0 if e["item"] in _TRACKED_PRODUCTION_ITEMS else 1,
+            -(e["produced_per_sec"] + e["consumed_per_sec"]),
+            -(e["produced_total"] + e["consumed_total"]),
+            e["item"],
+        )
+    )
+    return entries[:MAX_PRODUCTION_ROWS]
 
 
 def _extract_inventory(inventory: dict[str, Any] | None, state: dict[str, Any] | None) -> dict[str, Any]:
@@ -375,6 +445,8 @@ class RunState:
             "status_counts": {},
             "total_entities": 0,
         }
+        # #876: compact production summary from the latest connected poll.
+        self._production_summary: list[dict[str, Any]] = []
         self._trace = TraceSnapshot(
             available=False,
             events=[],
@@ -398,6 +470,10 @@ class RunState:
                 "tick": None,
                 "game_time_s": None,
                 "detail": None,
+                # #876: latest poll's DAG evaluation per milestone (internal;
+                # never persisted into history records).
+                "progress": 0.0,
+                "missing": [],
             }
             for m in self._milestones
         }
@@ -593,6 +669,9 @@ class RunState:
             "status_counts": fac_info["status_counts"],
             "total_entities": fac_info["total_entities"],
         }
+        # #876: surface the production stats the milestone_snapshot round-trip
+        # already fetched (zero extra RCON calls); RCON-down keeps last-known.
+        self._production_summary = _production_summary(poll.production)
 
         checks_by_id = {
             str(chk.get("check")): chk for chk in poll.checks if isinstance(chk, dict)
@@ -637,6 +716,19 @@ class RunState:
             ok = bool(chk.get("ok")) if chk is not None else False
             rec["currently_ok"] = ok
             rec["detail"] = chk.get("detail") if chk is not None else None
+            if chk is not None:
+                # #876: keep the latest DAG progress/missing for snapshot rows.
+                rec["progress"] = _safe_float(chk.get("progress"), 0.0)
+                missing = chk.get("missing")
+                if not isinstance(missing, list):
+                    detail = chk.get("detail")
+                    if isinstance(detail, dict):
+                        missing = detail.get("missing")
+                rec["missing"] = (
+                    [str(x) for x in missing]
+                    if isinstance(missing, list)
+                    else []
+                )
             if ok and not rec["reached"]:
                 rec["reached"] = True
                 rec["reached_at"] = _iso_utc(ts_now)
@@ -746,22 +838,55 @@ class RunState:
         status, status_reason, thrash, last_event_age_s = self._classify_health_locked(ts_now)
         target_reached = self._connected and self._target_currently_passing_locked()
 
+        # #876: DAG status/recommendation over the tracked window — a reached
+        # milestone stays "done" (run-tracker latch); unreached ones reflect
+        # the live prerequisite graph ("available" vs "locked").
+        reached_ids = {
+            m.id for m in self._milestones if self._records[m.id]["reached"]
+        }
+        dag_status_by_id: dict[str, str] = {}
+        available_ids: list[str] = []
+        for milestone in self._milestones:
+            if milestone.id in reached_ids:
+                dag_status_by_id[milestone.id] = "done"
+            elif all(p in reached_ids for p in milestone.prerequisites):
+                dag_status_by_id[milestone.id] = "available"
+                available_ids.append(milestone.id)
+            else:
+                dag_status_by_id[milestone.id] = "locked"
+        progress_map = {
+            m.id: self._records[m.id]["progress"] for m in self._milestones
+        }
+        recommended_id = mcp_milestones.recommended_milestone(
+            set(available_ids), progress_map
+        )
+        available_count = len(available_ids)
+        locked_count = sum(
+            1 for s in dag_status_by_id.values() if s == "locked"
+        )
+
         active_id: str | None = None
         if not target_reached:
-            for milestone in self._milestones:
-                if not self._records[milestone.id]["reached"]:
-                    active_id = milestone.id
-                    break
+            # #876: active tracks the sticky recommendation; falls back to
+            # the first unreached milestone in declaration order.
+            active_id = recommended_id
+            if active_id is None:
+                for milestone in self._milestones:
+                    if milestone.id not in reached_ids:
+                        active_id = milestone.id
+                        break
 
         milestones_out: list[dict[str, Any]] = []
-        reached_count = 0
+        reached_count = len(reached_ids)
         for milestone in self._milestones:
             rec = self._records[milestone.id]
+            dag_status = dag_status_by_id[milestone.id]
             if rec["reached"]:
-                reached_count += 1
                 m_status = "reached"
-            elif milestone.id == active_id:
+            elif milestone.id == recommended_id:
                 m_status = "active"
+            elif dag_status == "available":
+                m_status = "available"
             else:
                 m_status = "pending"
             milestones_out.append(
@@ -778,6 +903,22 @@ class RunState:
                     "tick": rec["tick"],
                     "game_time_s": rec["game_time_s"],
                     "detail": rec["detail"],
+                    # #876 additive DAG metadata — new keys only; existing
+                    # consumers and the persisted history shape are intact.
+                    "tier": milestone.tier,
+                    "optional": milestone.optional,
+                    "surface": milestone.surface,
+                    "hint": milestone.hint,
+                    "prerequisites": list(milestone.prerequisites),
+                    "unlocks": mcp_milestones.unlocks_of(milestone.id),
+                    "dag_status": dag_status,
+                    "recommended": milestone.id == recommended_id,
+                    "progress": (
+                        1.0
+                        if rec["reached"]
+                        else round(_safe_float(rec["progress"]), 3)
+                    ),
+                    "missing": [] if rec["reached"] else list(rec["missing"]),
                 }
             )
 
@@ -813,9 +954,14 @@ class RunState:
                 "total": total,
                 "percent": percent,
                 "active_milestone_id": active_id,
+                # #876: DAG-aware focus summary (additive keys).
+                "recommended_id": recommended_id,
+                "available_count": available_count,
+                "locked_count": locked_count,
                 "target_reached": target_reached,
             },
             "milestones": milestones_out,
+            "production": list(self._production_summary),
             "world": dict(self._world),
             "agent": dict(self._agent),
             "research": dict(self._research),
