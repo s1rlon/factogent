@@ -17,7 +17,7 @@ Official docs entry point: <https://lua-api.factorio.com/latest/> — the source
 
 ## Model / harness (preference)
 
-Implementation may use a **lighter / faster model** than planning. Prefer following the signed plan faithfully over re-architecting. If the plan is wrong or incomplete, stop and send it back through the planner + auditor — do not silently expand scope.
+The OpenCode implementor wrapper pins `model: local/qwen4#xhigh`; a `subagent()` dispatch without `model` inherits the parent session's model, so always pass `model` explicitly. Prefer following the signed plan faithfully over re-architecting. If the plan is wrong or incomplete, stop and send it back through the planner + auditor — do not silently expand scope.
 
 ## Where the repo is
 

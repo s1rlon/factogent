@@ -14,7 +14,7 @@ Every agent session for a named role **must load that role’s contract first** 
 |---|---|---|---|---|
 | **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | `pm` (also coordinator / primary session) | Keep docs current; sequence small PRs; **launch registered role subagents** (incl. **`qa`**); triage audit Issues; own GitHub Issues board; keep the pinned `current-target.md` short-term target page truthful; status reports on request | Merge; default implement/review/audit of a slice; not the human play agent |
 | **Consultant** | (human; this doc + root `AGENTS.md`) | — | Merge PRs; veto; environment/secrets; judgment | Default implementer |
-| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | `planner` | Write `docs/plans/<n>-<slug>.md` after merge (stronger model); **Player skills** (or N/A) when slice touches play | Implement the slice; self-signoff |
+| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | `planner` | Write `docs/plans/<n>-<slug>.md` after merge (pinned OpenCode wrapper model); **Player skills** (or N/A) when slice touches play | Implement the slice; self-signoff |
 | **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | `auditor` | Post-merge: tree + plan + skill gate; full-project skills coherence when assigned; GitHub Issues + `Plan signoff` | PR review; merge; implement |
 | **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | `implementor` | Code a **SIGNOFF**’d plan; keep PR small; update docs + planned skills with behavior | Write the plan; review own PR; merge |
 | **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | `reviewer` | Pre-merge PR diff + Verdict; play-touching PRs check **Player skills** landed (or N/A / plan follow-up) | Merge; implement fixes in-session |

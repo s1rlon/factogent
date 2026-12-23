@@ -75,14 +75,15 @@ factorio-api/scripts/start-server.sh
 python3 factorio-api/rcon_client.py --ping
 python3 factorio-api/rcon_client.py --state
 
-# Live cases (skipped unless FACTOGENT_LIVE=1)
-FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
+# Live full suite (skipped unless FACTOGENT_LIVE=1; only live_tests/,
+# excludes colliding test_smoke_*.py scripts)
+FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -p 'test_live_*.py' -v
 
 # Stop Factorio (no stop script)
 kill -TERM "$(pgrep -f '/.cache/factorio/bin/x64/factorio')"
 ```
 
-Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still passes; live cases skip. Details: [`factorio-mcp/README.md`](../factorio-mcp/README.md). Issue tracker: [#80](https://github.com/s1rlon/factogent/issues/80).
+Offline (no server): `python3 -m unittest discover -s factorio-mcp -v` still passes; live cases skip. Run `test_smoke_*.py` standalone on a fresh world — they share fixture geometry and collide if run beside the live suite ([details](../factorio-mcp/README.md#tests)). Issue tracker: [#80](https://github.com/s1rlon/factogent/issues/80).
 
 ## qa (Cloud)
 
