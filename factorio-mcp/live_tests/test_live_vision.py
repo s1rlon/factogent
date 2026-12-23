@@ -3174,22 +3174,25 @@ class TestVision(LiveTestCase):
                 time.sleep(_poll(0.3))
 
             # (a) Feeder cluster — target-first (#732): chest first, then
-            # the inserters. Inserter geometry (official wiki + 2.1
-            # prototype dump: pickup = 1 tile BEHIND, drop = in FRONT):
-            # the south-facing inserter at (cx, cy+1) has the chest
-            # behind it → picks up from it → role "out"; the east-facing
-            # inserter at (cx-1, cy) drops onto the chest (its front)
-            # → role "in".
+            # the inserters. Engine-verified 2.1 inserter geometry:
+            # pickup = the tile FACED, drop = the tile BEHIND (prototype
+            # pickup {0,-1} / insert {0,1.2}, north=identity; pinned live
+            # by #733 test_place_preview_enrichment(c) + probed in #732,
+            # staging-732-script-path-links.md; the wiki intro prose is
+            # the 2.1 outlier). So the south-facing inserter at
+            # (cx, cy+1) has the chest BEHIND → drop → role "in"; the
+            # east-facing one at (cx-1, cy) has the chest FACED →
+            # pickup → role "out".
             cx, cy = 16.5, 4.5
             if not _fixture("iron-chest", cx, cy):
                 self.skipTest("could not place chest fixture (terrain)")
             self.assertTrue(
                 _fixture("inserter", cx, cy + 1.0, direction="south"),
-                "out feeder fixture failed",
+                "in feeder fixture failed",
             )
             self.assertTrue(
                 _fixture("inserter", cx - 1.0, cy, direction="east"),
-                "in feeder fixture failed",
+                "out feeder fixture failed",
             )
             # (b) Fluid cluster: boiler + one adjacent pipe.
             fx, fy = 20.5, 4.5
