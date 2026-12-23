@@ -1,21 +1,28 @@
 -- Persistent in-save chart tags (#823): set / delete / list player chart
 -- tags through the native Factorio chart-tag API (force.add_chart_tag /
 -- force.find_chart_tags / tag.destroy). Stored in the save itself — never
--- drifts across saves/resets, works identically in Cloud and local harnesses.
--- FoW-honest: `set` requires an explored chunk (agent.is_chunk_explored,
--- mirroring the in-game rule) and never charts fog. The mod-managed agent
--- position pin (storage.agent_chart_tag_number) is protected: filtered from
--- `list`, refused by `delete`. Never spawns the agent character.
+-- drifts across saves/resets; `list`/`delete` are save reads (find_chart_tags
+-- has no charted requirement per the official docs — they work headless);
+-- `set` requires an engine-charted chunk.
+-- FoW-honest: `set` gates on the engine charted predicate
+-- (force.is_chunk_charted — official add_chart_tag rule: "The chunk must be
+-- charted for a tag to be valid at that location") and never charts fog.
+-- Headless forces with zero players never complete the engine chart scan
+-- (#468 / Rseding), so headless `set` fails closed `uncharted` — set needs
+-- a connected client (join-and-watch) or a verified engine-charted path.
+-- The mod-managed agent position pin (storage.agent_chart_tag_number) is
+-- protected: filtered from `list`, refused by `delete`. Never spawns the
+-- agent character.
 
 local util = require("util")
-local agent = require("agent")
 
 local map_tag = {}
 
 -- Returned tag rows cap (list); truncated=true when the cap is reached
 -- (#904 / observe-pagination precedent — truncation never hidden).
 local TAGS_CAP = 100
--- Tag text max length (characters; trimmed before the check).
+-- Tag text max length in UTF-8 bytes (#text; trimmed before the check;
+-- chat #293 "≤120 UTF-8 bytes" precedent — fail-closed superset of chars).
 local TEXT_MAX = 80
 -- Factorio chunks are 32x32 tiles (FoW gate chunk math).
 local CHUNK_SIZE = 32
@@ -79,8 +86,9 @@ local function resolve_icon(name)
 end
 
 -- Compact SignalID copy {type?, name?, quality?} for a tag row icon — same
--- shape as #904 get_factory_overview tag rows (LuaCustomChartTag.icon reads
--- nil for item signals; copy present fields only). Omitted when unreadable.
+-- shape as #904 get_factory_overview tag rows (per the official SignalID
+-- docs `icon.type` reads nil for item signals — the icon itself is a
+-- table; copy present fields only). Omitted when unreadable.
 local function icon_copy(tag)
   local icon_ok, icon = pcall(function()
     return tag.icon
@@ -122,19 +130,25 @@ local function tag_row(tag, agent_tag)
   local position_ok, position = pcall(function()
     return tag.position
   end)
-  if not number_ok or not position_ok then
-    return nil
-  end
   local text_ok, text = pcall(function()
     return tag.text
   end)
+  -- Row shape {tag_number, position, text, icon?} agrees with #904
+  -- factory_overview: a tag whose text is unreadable is skipped (text is
+  -- non-optional in the engine, so this stays defensive).
+  if
+    not number_ok
+    or not position_ok
+    or not text_ok
+    or type(text) ~= "string"
+  then
+    return nil
+  end
   local row = {
     tag_number = tag_number,
     position = { x = position.x, y = position.y },
+    text = text,
   }
-  if text_ok and type(text) == "string" then
-    row.text = text
-  end
   local icon = icon_copy(tag)
   if icon ~= nil then
     row.icon = icon
@@ -210,13 +224,21 @@ local function set_action(force, surface, args)
       return util.err_result("unknown icon")
     end
   end
-  -- FoW gate: the tag position must sit on an explored chunk (engine chart
-  -- or mod vision bookkeeping); never charts fog (#823).
+  -- FoW gate (engine SoT): add_chart_tag succeeds only on a truly
+  -- engine-charted chunk (official 2.1.28: "The chunk must be charted for
+  -- a tag to be valid at that location"). Deliberate divergence from the
+  -- read-tool convention (agent.is_chunk_explored = engine OR vision
+  -- bookkeeping): bookkeeping can never make the engine accept a tag, so
+  -- gating on it would convert the engine nil into a misleading pass and
+  -- a confusing `tag not created`. Headless zero-player forces never
+  -- complete the chart scan (#468 / Rseding) → headless `set` fails
+  -- closed `uncharted` here (the honest error); reads stay alive headless
+  -- via bookkeeping (#468 decision). Never charts fog.
   local chunk = {
     x = math.floor(args.x / CHUNK_SIZE),
     y = math.floor(args.y / CHUNK_SIZE),
   }
-  if not agent.is_chunk_explored(force, surface, chunk) then
+  if not force.is_chunk_charted(surface, chunk) then
     return util.err_result("uncharted")
   end
   local spec = {

@@ -15,15 +15,28 @@
    unknown → `bad arguments`; no default action, no accidental writes.
    Unknown keys rejected (`ALLOWED_KEYS`: `action`, `surface`, `x`, `y`,
    `text`, `icon`, `tag_number`).
-3. **`set` is FoW-gated and always-create.** Requires finite numeric `x`/`y`
-   + non-empty trimmed `text` (≤ `TEXT_MAX = 80`); the tag chunk must pass
-   `agent.is_chunk_explored(force, surface, {x=floor(x/32), y=floor(y/32)})`
-   (engine chart **or** mod vision bookkeeping — mirrors Factorio's in-game
-   rule); uncharted → `uncharted` and **fog is never charted**. The engine's
-   `add_chart_tag` always creates a new tag (no upsert API exists): repeated
-   `set` yields duplicates; **move/rename = `delete` then `set`**. Upsert via
-   position match was rejected: ambiguous (several tags can share a position)
-   and would silently destroy an unrelated tag.
+3. **`set` is engine-chart-gated and always-create.** Requires finite
+   numeric `x`/`y` + non-empty trimmed `text` (≤ `TEXT_MAX = 80` **UTF-8
+   bytes**, `#text`; chat #293 precedent — fail-closed superset of chars);
+   the tag chunk must pass the **engine** charted predicate
+   `force.is_chunk_charted(surface, {x=floor(x/32), y=floor(y/32)})`
+   (official 2.1.28 `add_chart_tag`: "The chunk must be charted for a tag
+   to be valid at that location"); uncharted → `uncharted` and **fog is
+   never charted**. **Headless consequence:** zero-player forces never
+   complete the engine chart scan (#468 / Rseding — `is_chunk_charted`
+   stays false even after `force.chart`), so headless `set` fails closed
+   `uncharted` — `set` needs a connected client (join-and-watch) or a
+   verified engine-charted path. **Convention divergence (justified):**
+   the read tools gate on `agent.is_chunk_explored` (engine OR vision
+   bookkeeping) so reads stay alive headless (#468 decision); bookkeeping
+   can never make the engine accept a tag, so gating `set` on it would
+   only convert the engine nil into a misleading pass and a confusing
+   `tag not created`. The honest write gate surfaces the engine
+   requirement instead. The engine's `add_chart_tag` always creates a new
+   tag (no upsert API exists): repeated `set` yields duplicates;
+   **move/rename = `delete` then `set`**. Upsert via position match was
+   rejected: ambiguous (several tags can share a position) and would
+   silently destroy an unrelated tag.
 4. **Optional `icon` resolves against prototypes.** String item/fluid/
    virtual-signal prototype name → `ChartTagSpec.icon` = `SignalID
    {type, name}` checked against `prototypes.item` → `prototypes.fluid` →
@@ -36,12 +49,20 @@
    `list` and refused by `delete` (`cannot delete agent tag`); `agent.sync_chart_tag`
    stays untouched. Row shape `{tag_number, position, text, icon?}` matches
    #904's `get_factory_overview` tag rows (compact SignalID copy
-   `{type?, name?, quality?}`).
-6. **Bounded, honest `list`.** `force.find_chart_tags(surface)` under `pcall`;
-   rows sorted `tag_number` ascending; `TAGS_CAP = 100` with observable
-   `truncated = true` when reached (`count` = returned rows; `truncated`
-   omitted when false — #904 / observe-pagination precedent). Invalid/
-   unreadable tags skipped, never fatal.
+   `{type?, name?, quality?}`); tags with unreadable `text` are **skipped**
+   (aligned with `factory_overview.lua`, review nit 5 — `text` is
+   non-optional in the engine, so this stays defensive). Headless the blip
+   cannot exist (`sync_chart_tag` soft-fails identically), so the exclusion
+   paths are join-and-watch observable only.
+6. **Bounded, honest `list`.** `force.find_chart_tags(surface)` under `pcall`
+   — the official docs give it **no charted requirement** ("Finds all custom
+   chart tags within a given area on the given surface"), so `list`/`delete`
+   are save reads that work headless (an earlier "charted-gated" claim was
+   unsourced and is removed, review nit 8); rows sorted `tag_number`
+   ascending; `TAGS_CAP = 100` with observable `truncated = true` when
+   reached (`count` = returned rows; `truncated` omitted when false — #904 /
+   observe-pagination precedent). Invalid/unreadable tags skipped, never
+   fatal.
 7. **`delete` is exact and protective.** Positive integer `tag_number`;
    agent pin refused; absent number → `unknown tag`; else `tag.destroy()` →
    `{deleted}`.
@@ -58,10 +79,26 @@
   tags are native, persistent, and map-visible. This is the bookmark layer
   above the read tools (`observe_map` / `find_patches` answer "what is
   here"; `map_tag` answers "remember this place").
-- **FoW gate mirrors the in-game rule:** the engine itself refuses tags on
-  uncharted chunks; gating via `agent.is_chunk_explored` keeps the tool
-  honest headless (vision bookkeeping) and with a connected client (engine
-  chart) — and never charts fog as a side effect.
+- **FoW gate = the engine's own rule (fix round):** the engine refuses
+  tags on uncharted chunks (`add_chart_tag` → nil), and zero-player forces
+  never complete the chart scan (#468 / Rseding) — so the gate is
+  `force.is_chunk_charted` (engine alone): headless `set` fails honestly
+  `uncharted`, a connected client's charted areas work, and fog is never
+  charted. The read tools keep `agent.is_chunk_explored` (engine OR
+  bookkeeping) so they stay alive headless; the write gate deliberately
+  diverges because bookkeeping cannot make the engine accept a tag.
+- **Plan correction (review finding 1):** the plan's "works identically in
+  Cloud and local harnesses" goal is **false for `set`** — headless forces
+  can never create a chart tag. The plan doc is merged/read-only; this
+  staging note + the PR fix-round comment carry the correction, and the PM
+  must backport only this corrected version into
+  `decisions/map-tag-persistent-chart-tags.md`.
+- **Radar question (open — do not assert):** whether radar charting
+  completes with zero players is not covered by the official docs or repo
+  evidence (Rseding's quote was about `force.chart` scan requests; radar is
+  entity behavior). If radar charting does complete headless, `set` would
+  work in radar-covered base areas — **unverifiable offline; open question
+  for world-restart QA.**
 - **Always-create is engine reality, not a shortcut:** there is no upsert
   API; documenting delete-then-set keeps agents from expecting duplicate
   suppression and from position-matching destroys.
@@ -80,10 +117,17 @@
 - `mcp_actions.py` needed **no decoder change**: the `tags` key normalization
   added for #904 already covers `map_tag` `list` payloads.
 - Pins bumped sequential from main at implement time: mod `0.3.98 → 0.3.99`,
-  MCP `0.3.103 → 0.3.104` (tag-absence re-verified at implement time).
-- Live round-trip test lands in `live_tests/test_live_vision.py`
-  (FACTOGENT_LIVE-gated, self-cleaning); **LAN world stopped at implement
-  time — live gate deferred to world restart** (disclosed in the PR).
+  MCP `0.3.103 → 0.3.104` (tag-absence re-verified at implement time; the
+  fix round does **not** renumber).
+- Live test lands in `live_tests/test_live_vision.py` as the
+  **headless-observable contract** (far/near uncharted `set` → `uncharted`;
+  `list` count == raw RCON count — headless pin is nil so the blip filter
+  excludes nothing; `delete` unknown-tag + bad-args; bad-arg sets; unknown
+  icon precedes the gate); the **full round-trip** (`set` → `list` incl.
+  icon variants → `delete` → pin refusal) is a documented **join-and-watch
+  QA step** (needs connected client + engine-charted area — headless can
+  never create a tag). **LAN world stopped at implement time — live gate
+  deferred to world restart** (disclosed in the PR).
 
 ## Files
 
@@ -92,8 +136,10 @@
 - `factorio-mcp/mcp_constants.py` (pin, `ACTION_TOOLS`, `TOOLS` schema,
   `SERVER_INSTRUCTIONS`) / `mcp_actions.py` (comment scope) / `server.py`
   (docstring tool list) / `README.md` (count + table row)
-- `factorio-mcp/test_offline.py` (schema + tool-order + Lua static guards +
+- `factorio-mcp/test_offline.py` (schema + tool-order + Lua static guards —
+  engine-gate pin + icon table-check pin + no-spawn + ANNOUNCE exclusion —
   decoder normalization + docs-sync + `LIVE_TEST_COUNT` 67 → 68) +
-  `live_tests/test_live_vision.py` (live round-trip — pending world restart)
+  `live_tests/test_live_vision.py` (headless contract — pending world
+  restart; full round-trip = join-and-watch QA step)
 - `docs/factorio-api.md` + `player/instructions.md` +
   `skill-library/coordinates-and-terrain/SKILL.md` + this staging note

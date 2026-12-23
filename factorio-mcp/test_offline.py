@@ -2338,10 +2338,16 @@ class TestServer(unittest.TestCase):
         # action REQUIRED — explicit set/delete/list, no default action.
         self.assertIn('ACTIONS = { set = true, delete = true, list = true }', tag_lua)
         self.assertIn('util.err_result("bad arguments")', tag_lua)
-        # FoW gate: agent.is_chunk_explored on the tag chunk before add;
-        # never charts fog (no force.chart anywhere in the module).
-        self.assertIn("agent.is_chunk_explored", tag_lua)
-        self.assertIn('require("agent")', tag_lua)
+        # FoW gate: ENGINE charted predicate before add (official
+        # add_chart_tag rule: "The chunk must be charted") — headless
+        # zero-player forces never complete the chart scan (#468 / Rseding),
+        # so headless `set` fails `uncharted` honestly (never the confusing
+        # `tag not created`); never charts fog (no force.chart anywhere in
+        # the module). The read-tool convention (agent.is_chunk_explored =
+        # engine OR bookkeeping) is deliberately NOT used: bookkeeping can
+        # never make the engine accept a tag (review finding 1).
+        self.assertIn("force.is_chunk_charted(surface, chunk)", tag_lua)
+        self.assertNotIn("agent.is_chunk_explored(force", tag_lua)
         self.assertIn('util.err_result("uncharted")', tag_lua)
         self.assertNotIn("force.chart(", tag_lua)
         self.assertNotIn(".chart(", tag_lua.replace("find_chart_tags", ""))
@@ -2350,11 +2356,18 @@ class TestServer(unittest.TestCase):
         self.assertIn('util.err_result("cannot delete agent tag")', tag_lua)
         self.assertIn('util.err_result("unknown tag")', tag_lua)
         self.assertIn('util.err_result("unknown icon")', tag_lua)
-        # Caps: TAGS_CAP=100 with observable truncated; TEXT_MAX=80.
+        # Caps: TAGS_CAP=100 with observable truncated; TEXT_MAX=80 in
+        # UTF-8 bytes (nit 7 — documented as bytes, chat #293 precedent).
         self.assertIn("TAGS_CAP = 100", tag_lua)
         self.assertIn("TEXT_MAX = 80", tag_lua)
+        self.assertIn("UTF-8 bytes", tag_lua)
         self.assertIn("truncated = true", tag_lua)
         self.assertIn("count = #rows", tag_lua)
+        # Row shape agrees with #904 (nit 5): unreadable text skips row.
+        self.assertIn('type(text) ~= "string"', tag_lua)
+        # icon_copy table check (nit 6 — #904 dead-code lesson: a number
+        # check silently dropped every tagged icon).
+        self.assertIn('type(icon) ~= "table"', tag_lua)
         # Native chart-tag API only (dot-called), under pcall; never spawns.
         self.assertIn("force.find_chart_tags(surface)", tag_lua)
         self.assertIn("force.add_chart_tag(surface, spec)", tag_lua)
@@ -2399,6 +2412,23 @@ class TestServer(unittest.TestCase):
         ):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("map_tag", text, rel)
+        # Fix round (review finding 1): the headless story stays corrected —
+        # README row + tool description + skill name the engine-charted gate
+        # (never regress to "works headless via bookkeeping").
+        self.assertIn(
+            "engine-charted",
+            (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "ENGINE-charted",
+            (ROOT / "factorio-mcp" / "mcp_constants.py").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "engine-charted",
+            (
+                ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+            ).read_text(encoding="utf-8"),
+        )
 
     def test_ore_patch_details_lua_contract(self) -> None:
         """Static guard: ore_patch_details charted single-patch flood-fill (#737)."""
