@@ -1958,6 +1958,92 @@ class TestServer(unittest.TestCase):
         self.assertIn("connections", ge_desc)
         self.assertIn("fluid_connections", ge_desc)
 
+    def test_get_entity_recipe_rates_contract(self) -> None:
+        """Static guard (#844): sparse effective recipe_rates in live_state.
+
+        entity_runtime.lua: real 2.1 product fields only (independent_
+        probability read + non-trivial shared_probability exclusion — no
+        bare probability field, no silent 1.0 default, #806 trap), LuaRecipe
+        type discipline (no force-level productivity_bonus double-count;
+        prototype-side maximum_productivity clamp), previous_recipe furnace
+        fallback, visible-tier-only attach, empty-sub-list omission +
+        emitted increment. Docs/description/skills stay in sync.
+        """
+        import re
+
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        er_lua = (mod_dir / "entity_runtime.lua").read_text(encoding="utf-8")
+        ge_lua = (mod_dir / "get_entity.lua").read_text(encoding="utf-8")
+        # Real-field iteration (#806 trap: no fabricated fields).
+        for field in (
+            "independent_probability",
+            "shared_probability",
+            "amount_min",
+            "amount_max",
+            "ignored_by_productivity",
+            "maximum_productivity",
+            "previous_recipe",
+        ):
+            self.assertIn(field, er_lua)
+        # Bare `probability` banned (word boundary — the independent_/
+        # shared_-prefixed names are the real 2.1 fields and stay allowed).
+        self.assertIsNone(re.search(r"(?<!\w)probability\b", er_lua))
+        # Skip-path pin: the trivial {0,1} shared-range gate must exist —
+        # non-trivial ranges exclude the product; a missing read must never
+        # default to 1.0.
+        self.assertIn("smin <= 0", er_lua)
+        self.assertIn("smax >= 1", er_lua)
+        # Banned helper name (#904): recipe_of does not exist.
+        self.assertNotIn("recipe_of", er_lua)
+        # LuaRecipe type discipline: never add the force-level recipe
+        # productivity_bonus on top of ent.productivity_bonus.
+        self.assertNotIn("rec.productivity_bonus", er_lua)
+        self.assertNotIn("recipe.productivity_bonus", er_lua)
+        # Dot-call get_recipe() inside pcall (#505/#728 discipline).
+        self.assertIn("ent.get_recipe()", er_lua)
+        # Sparse attach: recipe_rates set + emitted increment together.
+        attach = er_lua.find("state.recipe_rates")
+        self.assertGreater(attach, 0)
+        self.assertIn("emitted = emitted + 1", er_lua[attach:attach + 300])
+        # Empty sub-lists omitted (a recipe with one empty list must not
+        # ship [] — whole rates key omitted when both lists are empty).
+        self.assertIn("#inputs > 0", er_lua)
+        # Visible-tier-only: get_entity composes live_state AFTER the
+        # charted early return; recipe_rates never appears in get_entity.
+        self.assertNotIn("recipe_rates", ge_lua)
+        run_fn = ge_lua.find("function get_entity.run")
+        self.assertGreater(run_fn, 0)
+        run_body = ge_lua[run_fn:]
+        charted_idx = run_body.find('if vis == "charted" then')
+        live_idx = run_body.find("entity_runtime.live_state")
+        self.assertGreater(charted_idx, 0)
+        self.assertGreater(live_idx, charted_idx)
+        # Doc sync: docs row + README + tool description + skills.
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("recipe_rates", docs_api)
+        self.assertIn("shared_probability", docs_api)
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("recipe_rates", readme)
+        import mcp_constants as consts
+
+        ge_desc = next(
+            t["description"] for t in consts.TOOLS if t["name"] == "get_entity"
+        )
+        self.assertIn("recipe_rates", ge_desc)
+        self.assertIn("shared_probability", ge_desc)
+        skill_craft = (
+            ROOT / "skill-library" / "craft-place-crafting-machine" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        skill_packs = (
+            ROOT / "skill-library" / "science-pack-crafting" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("recipe_rates", skill_craft)
+        self.assertIn("recipe_rates", skill_packs)
+
     def test_get_entity_decoder_normalizes_empty_items(self) -> None:
         """decode_action_result normalizes inventories.*.items {} → [] (#771)."""
         mod = load_server()
@@ -6976,8 +7062,8 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    # update on add/drop (#731, #807, #822, #823, #829, #842)
-    LIVE_TEST_COUNT = 70
+    # update on add/drop (#731, #807, #822, #823, #829, #842, #844)
+    LIVE_TEST_COUNT = 74
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

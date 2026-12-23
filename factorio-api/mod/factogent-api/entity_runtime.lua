@@ -36,15 +36,250 @@ function entity_runtime.recipe_name(ent)
   return name
 end
 
+--- Round to 4 decimals — exact for standard Factorio rates (0.3125,
+--- 0.625, 1.5, 3.75) while avoiding IEEE-754 tails (#844).
+local function round4(v)
+  return math.floor(v * 10000 + 0.5) / 10000
+end
+
+--- Name string from an ItemID/RecipeID-style union: plain string, or a
+--- prototype table carrying .name (dual-shape discipline, pcall per hop).
+local function union_name(value)
+  if type(value) == "string" then
+    return value
+  end
+  if value == nil then
+    return nil
+  end
+  local nested = pcall_read(function()
+    return value.name
+  end)
+  if type(nested) == "string" then
+    return nested
+  end
+  return nil
+end
+
+--- Effective per-second recipe rates for get_entity (#844): mirrors the
+--- 2.1 crafting-machine hover tooltip — input consumption / output
+--- production per second from the ACTIVE recipe, factoring in effective
+--- crafting_speed (force+beacon+module), recipe energy (craft seconds at
+--- speed 1), and productivity (catalyst-aware). Attached via live_state,
+--- which get_entity composes on the visible tier only. Sparse: nil when
+--- no active recipe or both lists empty; empty sub-lists omitted.
+---
+--- Type discipline (audited): ent.get_recipe() returns a force-scoped
+--- LuaRecipe (energy/ingredients/products/prototype → LuaRecipePrototype,
+--- not a LuaRecipePrototype itself). Its force-level productivity_bonus
+--- is NEVER added on top of ent.productivity_bonus — the entity value
+--- already includes force+beacon+module bonuses (double-count trap).
+--- Furnaces auto-pick the smelting recipe from solid input, so
+--- get_recipe() is non-nil whenever input is valid; when input runs out
+--- the previous_recipe fallback (RecipeIDAndQualityIDPair, RecipeID =
+--- LuaRecipePrototype | LuaRecipe | string) keeps the expected rates.
+--- The maximum_productivity clamp reads the prototype side (LuaRecipe
+--- lacks the attribute; LuaRecipePrototype has it).
+local function compute_recipe_rates(ent, speed, prod_bonus)
+  if type(speed) ~= "number" or speed <= 0 then
+    return nil
+  end
+  -- Resolve to a LuaRecipePrototype so field reads are uniform.
+  local rproto
+  local rec = pcall_read(function()
+    return ent.get_recipe()
+  end)
+  if rec ~= nil then
+    rproto = pcall_read(function()
+      return rec.prototype
+    end)
+  else
+    local prev = pcall_read(function()
+      return ent.previous_recipe
+    end)
+    local rname = nil
+    if prev ~= nil then
+      rname = pcall_read(function()
+        return prev.name
+      end)
+    end
+    if type(rname) == "string" then
+      rproto = prototypes.recipe[rname]
+    elseif type(rname) == "table" then
+      -- LuaRecipe (.prototype) or LuaRecipePrototype (no .prototype).
+      local nested = pcall_read(function()
+        return rname.prototype
+      end)
+      if type(nested) == "table" then
+        rproto = nested
+      else
+        rproto = rname
+      end
+    end
+  end
+  if type(rproto) ~= "table" then
+    return nil
+  end
+  local energy = pcall_read(function()
+    return rproto.energy
+  end)
+  if type(energy) ~= "number" or energy <= 0 then
+    return nil
+  end
+  -- Recipe energy = craft seconds at speed 1 → cycles per second.
+  local cycles_per_sec = speed / energy
+  -- prod_bonus comes from ent.productivity_bonus (already effective);
+  -- clamp at the recipe maximum (prototype side).
+  prod_bonus = math.max(0, prod_bonus or 0)
+  local max_prod = pcall_read(function()
+    return rproto.maximum_productivity
+  end)
+  if type(max_prod) == "number" then
+    prod_bonus = math.min(prod_bonus, max_prod)
+  end
+
+  local inputs = {}
+  local ings = pcall_read(function()
+    return rproto.ingredients
+  end)
+  if type(ings) == "table" then
+    for _, ing in ipairs(ings) do
+      local iname = union_name(
+        pcall_read(function()
+          return ing.name
+        end)
+      )
+      local iamount = pcall_read(function()
+        return ing.amount
+      end)
+      -- Inputs are unaffected by productivity.
+      if
+        type(iname) == "string"
+        and iname ~= ""
+        and type(iamount) == "number"
+        and iamount > 0
+      then
+        table.insert(inputs, {
+          name = iname,
+          per_sec = round4(iamount * cycles_per_sec),
+        })
+      end
+    end
+  end
+
+  local outputs = {}
+  local prods = pcall_read(function()
+    return rproto.products
+  end)
+  if type(prods) == "table" then
+    for _, prod in ipairs(prods) do
+      local pname = union_name(
+        pcall_read(function()
+          return prod.name
+        end)
+      )
+      -- Base amount per cycle: numeric amount, else (min+max)/2 midpoint.
+      local base = pcall_read(function()
+        return prod.amount
+      end)
+      if type(base) ~= "number" then
+        local amin = pcall_read(function()
+          return prod.amount_min
+        end)
+        local amax = pcall_read(function()
+          return prod.amount_max
+        end)
+        if type(amin) == "number" and type(amax) == "number" then
+          base = (amin + amax) / 2
+        end
+      end
+      if
+        type(pname) == "string"
+        and pname ~= ""
+        and type(base) == "number"
+        and base > 0
+      then
+        -- independent_probability (required, [0,1]; vanilla 1.0): a
+        -- non-numeric read means the field is absent → exclude honestly
+        -- (never default a missing read to 1.0 — #806 trap).
+        local indep = pcall_read(function()
+          return prod.independent_probability
+        end)
+        local emit = type(indep) == "number"
+        -- shared_probability {min,max}: a per-craft shared roll range.
+        -- Trivial {0,1} always passes; a non-trivial (or unreadable)
+        -- range cannot be approximated without inventing a roll
+        -- distribution → EXCLUDE the product (disclosed gap in
+        -- docs/factorio-api.md + the staging page).
+        if emit then
+          local shared = pcall_read(function()
+            return prod.shared_probability
+          end)
+          if type(shared) == "table" then
+            local smin = pcall_read(function()
+              return shared.min
+            end)
+            local smax = pcall_read(function()
+              return shared.max
+            end)
+            emit = type(smin) == "number"
+              and smin <= 0
+              and type(smax) == "number"
+              and smax >= 1
+          end
+        end
+        if emit then
+          -- Catalyst-aware productivity: the ignored_by_productivity
+          -- amount is excluded from the bonus.
+          local ign = pcall_read(function()
+            return prod.ignored_by_productivity
+          end)
+          if type(ign) ~= "number" or ign < 0 then
+            ign = 0
+          end
+          local catalyst = math.min(base, math.max(0, ign))
+          local effective =
+            catalyst + (base - catalyst) * (1 + prod_bonus)
+          table.insert(outputs, {
+            name = pname,
+            per_sec = round4(effective * cycles_per_sec * indep),
+          })
+        end
+      end
+    end
+  end
+
+  table.sort(inputs, function(a, b)
+    return a.name < b.name
+  end)
+  table.sort(outputs, function(a, b)
+    return a.name < b.name
+  end)
+  if #inputs == 0 and #outputs == 0 then
+    return nil
+  end
+  -- Sparse convention: omit empty sub-lists (a recipe with one empty
+  -- list must not ship []).
+  local rates = {}
+  if #inputs > 0 then
+    rates.inputs = inputs
+  end
+  if #outputs > 0 then
+    rates.outputs = outputs
+  end
+  return rates
+end
+
 --- Sparse live machine runtime for get_entity (#771). Every field omitted
 --- when N/A (unsupported entity types raise inside pcall → nil). Covers:
 --- crafting_progress / crafting_speed / effects (combined module+beacon
 --- bonuses; whole table omitted when nil-or-all-zero) / mining_progress /
 --- mining_target {name, amount?, position?} / burner {currently_burning?,
 --- remaining_burning_fuel?} / energy / electric_buffer_size /
---- connected_to_electric_network. Static module_slots stays in get_entity
---- (prototype-sourced, needed under charted fog too). Returns nil when
---- nothing applies. Never spawns; read-only.
+--- connected_to_electric_network / recipe_rates {inputs?, outputs?}
+--- (#844 — effective per-second rates, see compute_recipe_rates). Static
+--- module_slots stays in get_entity (prototype-sourced, needed under
+--- charted fog too). Returns nil when nothing applies. Never spawns;
+--- read-only.
 function entity_runtime.live_state(ent)
   if not ent or not ent.valid then
     return nil
@@ -189,6 +424,15 @@ function entity_runtime.live_state(ent)
   end)
   if type(connected) == "boolean" then
     state.connected_to_electric_network = connected
+    emitted = emitted + 1
+  end
+
+  -- Effective per-second recipe rates (#844): visible tier only (the
+  -- charted branch of get_entity returns before live_state is composed).
+  -- Sparse: omitted when no active recipe / both lists empty.
+  local rates = compute_recipe_rates(ent, speed, effects.productivity)
+  if rates then
+    state.recipe_rates = rates
     emitted = emitted + 1
   end
 
