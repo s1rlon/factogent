@@ -3113,6 +3113,26 @@ class TestServer(unittest.TestCase):
         self.assertIn("head = head + 1", belt_lua)
         self.assertNotIn("table.remove(queue", belt_lua)
 
+    def test_fixture_belt_line_items_validates_capacity_and_uses_insert_at(
+        self,
+    ) -> None:
+        """#942: _fixture_belt_line_items caps 1..4/lane and uses insert_at."""
+        from live_tests import support as lt_support
+
+        for bad in (0, -1, 5, 30):
+            with self.assertRaises(ValueError):
+                lt_support._fixture_belt_line_items(0.0, 0.0, 1, "iron-ore", bad)
+
+        sent: list[str] = []
+        with mock.patch.object(
+            lt_support, "_rcon_exec", side_effect=lambda cmd: (sent.append(cmd), "ok:3")[1]
+        ):
+            lt_support._fixture_belt_line_items(1.5, 2.5, 1, "iron-ore", 3)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("line.insert_at(", sent[0])
+        self.assertIn("line.get_item_count('iron-ore')", sent[0])
+        self.assertNotIn("insert_at_back", sent[0])
+
     def test_trace_network_belt_decoder_normalizes_empty_lists(self) -> None:
         """#786: empty Lua {} belt arrays decode to []; contents.total too."""
         mod = load_server()
