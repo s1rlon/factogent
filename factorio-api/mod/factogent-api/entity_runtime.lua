@@ -104,19 +104,23 @@ local function compute_recipe_rates(ent, speed, prod_bonus)
     end
     if type(rname) == "string" then
       rproto = prototypes.recipe[rname]
-    elseif type(rname) == "table" then
-      -- LuaRecipe (.prototype) or LuaRecipePrototype (no .prototype).
+    elseif rname ~= nil then
+      -- RecipeID union: a LuaRecipe carries .prototype; a bare
+      -- LuaRecipePrototype has no such attribute — strict userdata
+      -- raises on the absent field, and pcall_read normalizes the
+      -- raise to nil, so `nested or rname` resolves both shapes.
+      -- (LuaObjects are userdata — never type-check them as tables;
+      -- trace_network.lua discipline.)
       local nested = pcall_read(function()
         return rname.prototype
       end)
-      if type(nested) == "table" then
-        rproto = nested
-      else
-        rproto = rname
-      end
+      rproto = nested or rname
     end
   end
-  if type(rproto) ~= "table" then
+  -- rproto is a LuaRecipePrototype — a Factorio 2.x LuaObject
+  -- (userdata), never a plain table: gate on nil, not type()
+  -- (pcall_read already normalizes raises to nil).
+  if rproto == nil then
     return nil
   end
   local energy = pcall_read(function()

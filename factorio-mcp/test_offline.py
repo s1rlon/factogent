@@ -1999,6 +1999,14 @@ class TestServer(unittest.TestCase):
         # productivity_bonus on top of ent.productivity_bonus.
         self.assertNotIn("rec.productivity_bonus", er_lua)
         self.assertNotIn("recipe.productivity_bonus", er_lua)
+        # Userdata discipline (review finding #1, PR #918): rproto is a
+        # LuaRecipePrototype LuaObject (userdata), never a plain table —
+        # the nil-gate must stay and the table-type shapes must never
+        # re-enter (they would silently kill every rate).
+        self.assertIn("if rproto == nil then", er_lua)
+        self.assertNotIn('type(rproto) ~= "table"', er_lua)
+        self.assertNotIn('type(rname) == "table"', er_lua)
+        self.assertNotIn('type(nested) == "table"', er_lua)
         # Dot-call get_recipe() inside pcall (#505/#728 discipline).
         self.assertIn("ent.get_recipe()", er_lua)
         # Sparse attach: recipe_rates set + emitted increment together.
