@@ -136,14 +136,17 @@ def extract_viewport_patches(
         if not isinstance(row, dict):
             continue
         kind = row.get("kind")
+        kind_str = kind if isinstance(kind, str) and kind else "resources"
         name = row.get("name")
+        if (not isinstance(name, str) or not name) and kind_str == "water":
+            name = "water"
         if not isinstance(name, str) or not name:
             continue
         pos = row.get("centroid") or row.get("position")
         if not isinstance(pos, dict) or "x" not in pos or "y" not in pos:
             continue
         entry: dict[str, Any] = {
-            "kind": kind if isinstance(kind, str) else "resources",
+            "kind": kind_str,
             "name": name,
             "x": round(_fnum(pos.get("x")), 1),
             "y": round(_fnum(pos.get("y")), 1),

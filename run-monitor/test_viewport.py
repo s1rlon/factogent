@@ -96,9 +96,9 @@ class TestViewportProjection(unittest.TestCase):
                     "right_bottom": {"x": -14.0, "y": 17.0},
                 },
             },
+            # Live find_patches(kind="water") omits "name" (find_patches.lua).
             {
                 "kind": "water",
-                "name": "water",
                 "centroid": {"x": 30.0, "y": -15.0},
                 "tile_count": 200,
             },
@@ -109,6 +109,7 @@ class TestViewportProjection(unittest.TestCase):
         self.assertEqual(out[0]["total_amount"], 180000)
         self.assertIn("bbox", out[0])
         self.assertEqual(out[1]["kind"], "water")
+        self.assertEqual(out[1]["name"], "water")
 
     def test_trail_appends_dedupes_and_caps(self) -> None:
         trail: list[dict[str, float]] = []
@@ -202,29 +203,20 @@ class TestViewportIntegration(unittest.TestCase):
                     return {"content": [{"text": json.dumps({"production": {"all": {}}, "entities": {}, "researched": []})}]}
                 if name == "find_patches":
                     kind = args["kind"]
-                    return {
-                        "content": [
-                            {
-                                "text": json.dumps(
-                                    {
-                                        "patches": [
-                                            {
-                                                "name": "iron-ore" if kind == "resources" else "water",
-                                                "centroid": {"x": 10, "y": 10},
-                                                "tile_count": 40,
-                                            }
-                                        ]
-                                    }
-                                )
-                            }
-                        ]
-                    }
+                    cluster = (
+                        {"name": "iron-ore", "centroid": {"x": 10, "y": 10}, "tile_count": 40}
+                        if kind == "resources"
+                        else {"centroid": {"x": -12, "y": 8}, "tile_count": 60}
+                    )
+                    return {"content": [{"text": json.dumps({"clusters": [cluster]})}]}
                 return {"isError": True, "content": [{"text": "unknown"}]}
 
         res = collect_snapshot(actions=_Actions())
         self.assertTrue(res.connected)
         self.assertIsNotNone(res.patches)
         self.assertEqual(len(res.patches or []), 2)
+        normalized = viewport.extract_viewport_patches(res.patches)
+        self.assertEqual({p["name"] for p in normalized}, {"iron-ore", "water"})
 
     def test_index_html_has_world_canvas_and_controls(self) -> None:
         html = (_HERE / "index.html").read_text(encoding="utf-8")
@@ -232,6 +224,7 @@ class TestViewportIntegration(unittest.TestCase):
         self.assertIn('id="chk-vp-follow"', html)
         self.assertIn('id="viewport-tooltip"', html)
         self.assertIn("renderViewport(snap)", html)
+        self.assertNotIn("var(--mono)", html.split("function drawViewport")[1].split("function renderViewport")[0])
 
 
 if __name__ == "__main__":
