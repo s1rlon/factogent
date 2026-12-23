@@ -230,6 +230,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Optional target milestone id from factorio-mcp/mcp_milestones.py (default: full ladder).",
     )
     parser.add_argument(
+        "--mode",
+        choices=("auto", "victory", "milestone"),
+        default="auto",
+        help="Run type tag: auto (milestone if --target set, else victory), victory, or milestone.",
+    )
+    parser.add_argument(
         "--host",
         default="127.0.0.1",
         help="Bind host address (default: 127.0.0.1).",
@@ -311,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
     history_store = RunHistoryStore(None if args.no_store else args.store)
     state = RunState(
         target=target,
+        mode=args.mode,
         stall_seconds=args.stall_seconds,
         thinking_seconds=args.thinking_seconds,
         thrash_streak=args.thrash_streak,
@@ -332,7 +339,7 @@ def main(argv: list[str] | None = None) -> int:
     store_label = "off" if args.no_store else "on"
     print(
         f"run-monitor listening on http://{bound_host}:{bound_port} "
-        f"(target={target_label}, interval={args.interval:g}s, store={store_label})",
+        f"(mode={state.run_type}, target={target_label}, interval={args.interval:g}s, store={store_label})",
         flush=True,
     )
     try:

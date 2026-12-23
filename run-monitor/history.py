@@ -19,6 +19,16 @@ MAX_HISTORY_RUNS = 50
 SCHEMA_VERSION = 1
 
 TIMING_TSV_HEADER = "milestone_id\treached_at_iso\tduration_s_from_prior\tnote"
+RUN_TYPE_VICTORY = "victory"
+RUN_TYPE_MILESTONE = "milestone"
+VALID_RUN_TYPES = frozenset({RUN_TYPE_VICTORY, RUN_TYPE_MILESTONE})
+
+
+def resolve_run_type(raw_type: Any, target: str | None) -> str:
+    """Resolve run_type ('victory' | 'milestone'); legacy rows infer from target."""
+    if isinstance(raw_type, str) and raw_type in VALID_RUN_TYPES:
+        return raw_type
+    return RUN_TYPE_MILESTONE if target else RUN_TYPE_VICTORY
 
 
 def _warn(message: str) -> None:
@@ -132,13 +142,16 @@ def _sanitize_run(raw: Any) -> dict[str, Any] | None:
                 if sanitized is not None:
                     milestones_clean[sanitized["id"]] = sanitized
 
+    target = _clean_str(raw.get("target"))
     return {
         "run_id": run_id,
         "started_at": started_at,
         "started_epoch": round(started_epoch, 3),
         "updated_at": updated_at,
         "ended_at": ended_at,
-        "target": _clean_str(raw.get("target")),
+        "target": target,
+        # Additive optional field (#938): pre-change rows infer from target.
+        "run_type": resolve_run_type(raw.get("run_type"), target),
         "mcp_version": _clean_str(raw.get("mcp_version")),
         "mod_version": _clean_str(raw.get("mod_version")),
         # Additive optional field (#705): no SCHEMA_VERSION bump — pre-change rows

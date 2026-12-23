@@ -11,10 +11,10 @@ Coordinator-only runbook for bringing up the right services, env flags, and moni
 
 | Session type | Factorio server | World baseline | Human monitor (`run-monitor/`) | MCP env | Who plays |
 |---|---|---|---|---|---|
-| **A. QA `milestone-run`** (**LAN host only — never Cloud**) | LAN host Factorio (`factorio-api/scripts/start-server.sh`) | **Fresh wipe mandatory** at run start (default seed `1111111111`) unless mission explicitly reuses a save; subsequent steps in the same run pass `resume_world: true` | **Start `run-monitor/serve.py`** (`--target <macro_target>` or no flag for full ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | **Coordinator-led loop** dispatching a fresh LAN `qa` worker per milestone (OpenCode `qa` / Local Grok CLI / Local Codex) |
+| **A. QA `milestone-run`** (**LAN host only — never Cloud**) | LAN host Factorio (`factorio-api/scripts/start-server.sh`) | **Fresh wipe mandatory** at run start (default seed `1111111111`) unless mission explicitly reuses a save; subsequent steps in the same run pass `resume_world: true` | **Start `run-monitor/serve.py --mode milestone --target <macro_target>`** | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | **Coordinator-led loop** dispatching a fresh LAN `qa` worker per milestone (OpenCode `qa` / Local Grok CLI / Local Codex) |
 | **B. Live observe / join-and-watch** | **Dedicated LAN Linux host via Docker Compose only** (`factorio-api/compose/`) — *never* LXC `start-server.sh` | Fresh volume wipe if clean baseline needed; else resume | **Co-located Compose `run-monitor`** (SSH tunnel or `RUN_MONITOR_BIND`; dev-box fallback uses `FACTOGENT_DISABLE_LOCAL_SEED=1`) | **`FACTOGENT_ANNOUNCE=1`** + **`FACTOGENT_TRACE_LOG=1`** | No-LLM demo script, local `qa`, or human-launched `player/` |
 | **C. QA `per-feature`** *(contrast)* | Local `start-server.sh` or in-VM Cloud | Fresh wipe unless mission opts into fixture save (fixture RCON OK) | Optional | `FACTOGENT_TRACE_LOG=1` optional | `qa` worker (mode `per-feature`; local or Cloud) |
-| **D. Player `victory-run` + RSI loop** (**LAN host only — never Cloud**) | LAN host Factorio (`start-server.sh` or LAN Compose) | **Fresh wipe + random seed** per run (`FACTOGENT_PLAY=1` on `start-server.sh`, or random `FACTOGENT_MAP_GEN_SEED` on Compose) unless resuming a prior run | **Start `run-monitor/serve.py`** (no `--target`, full victory ladder) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | **Coordinator-dispatched `player` subagent** (`.opencode/agents/player.md`) running continuously toward `victory` inside the two-tier RSI loop |
+| **D. Player `victory-run` + RSI loop** (**LAN host only — never Cloud**) | LAN host Factorio (`start-server.sh` or LAN Compose) | **Fresh wipe + random seed** per run (`FACTOGENT_PLAY=1` on `start-server.sh`, or random `FACTOGENT_MAP_GEN_SEED` on Compose) unless resuming a prior run | **Start `run-monitor/serve.py --mode victory`** (full victory ladder, 40h pacing, World Viewport, Diff Runs) | **`FACTOGENT_TRACE_LOG=1`** (`FACTOGENT_ANNOUNCE=1` optional) | **Coordinator-dispatched `player` subagent** (`.opencode/agents/player.md`) running continuously toward `victory` inside the two-tier RSI loop |
 
 ## Common preflight (both modes)
 
@@ -54,11 +54,11 @@ python3 factorio-api/rcon_client.py --ping   # expect pong, exit 0
 ```
 
 ### 3. Start human run monitor (`run-monitor/`)
-Launch in a background terminal/pane so the consultant can watch progress, timings, world state, and live MCP calls in a browser tab (read-only, zero agent visibility, never pollutes `.cache/mcp-events.jsonl`):
+Launch in a background terminal/pane so the consultant can watch progress, timings, world state, the 2D World Viewport, and live MCP calls in a browser tab (read-only, zero agent visibility, never pollutes `.cache/mcp-events.jsonl`):
 
 ```bash
-# Scoped to the macro target milestone (or omit --target for the full ladder)
-python3 run-monitor/serve.py --target <macro_target>
+# Scoped to the macro target milestone and tagged as a milestone run
+python3 run-monitor/serve.py --mode milestone --target <macro_target>
 ```
 
 Give the consultant the dashboard URL (`http://127.0.0.1:8765`, or `http://<host>:<port>` if `--host` / `--port` was overridden on trusted LAN).
@@ -210,7 +210,7 @@ Use this when the consultant asks to start a **`victory-run`** — an autonomous
      ```bash
      FACTOGENT_MAP_GEN_SEED="$(shuf -i 2-2147483647 -n 1)" docker compose up -d
      ```
-   - Verify RCON (`python3 factorio-api/rcon_client.py --ping`), start `run-monitor/serve.py` (no `--target`, full victory ladder), and verify `factorio_ping` `mcp_version`, `mod_version`, and recorded random `seed`.
+   - Verify RCON (`python3 factorio-api/rcon_client.py --ping`), start `python3 run-monitor/serve.py --mode victory` (full victory ladder, `VICTORY RUN` badge, live 40h pacing indicator, 2D World Viewport, and `run_type: "victory"` history tagging), and verify `factorio_ping` `mcp_version`, `mod_version`, and recorded random `seed`.
 2. **Dispatch `player` subagent** (`.opencode/agents/player.md`, **LAN host only — never Cloud**):
    - Mission (`mode: victory-run`, include the recorded `seed` and `git_sha`): play continuously toward `victory` via Factorio MCP (`player/instructions.md`), pinning all `ai-memory_*` calls to `workspace: "player"`, `project: "session1"`.
    - Include the **session budget** (wall time; a per-run variable, default **1h**) — the player knows it so plans respect it and checkpoints get written before cutoff. The budget is **not** a milestone target: the ladder is a ruler (highest milestone + progress + layout ratings are the comparable metrics; run 1 = calibration floor).
@@ -218,9 +218,9 @@ Use this when the consultant asks to start a **`victory-run`** — an autonomous
    - File `player-feedback` Issues only on real tool/skill bugs; return a concise run summary on `victory`, hard blocker, or coordinator budget stop.
    - **Hard-stop injection (coordinator):** schedule a one-shot timer at T0+budget and inject "time's up — finalize the run page (seed, tick-at-stop, highest milestone, plans/layouts ratings) and return the summary" through the follow-up channel into the child session. Wall clock is authoritative; the player does not reliably count it itself.
 3. **Outer RSI loop (coordinator-led, between runs):**
-   - **Measure:** inspect `get_milestones`, `run-monitor` timings/traces, newly filed `player-feedback` Issues, and `player`'s rated `plans/`/`layouts/` in `player` / `session1`.
+   - **Measure:** inspect `get_milestones`, `run-monitor` timings/traces (**History → Victory runs → Diff Runs** to compare Baseline (A) vs Candidate (B) milestone deltas and 40h pacing), newly filed `player-feedback` Issues, and `player`'s rated `plans/`/`layouts/` in `player` / `session1`.
    - **Improve:** triage real bugs/gaps into GitHub Issues and drive the standard delivery loop (`planner` → `auditor` → `implementor` → `reviewer` → consultant merge); sweep stale/retired `player` / `session1` pages.
-   - **Replay:** after fixes land (respawn MCP / restart Factorio if mod changed), wipe cleanly with a **new random seed** and dispatch the next `victory-run`, comparing milestone times and layout ratings against prior runs.
+   - **Replay:** after fixes land (respawn MCP / restart Factorio if mod changed), wipe cleanly with a **new random seed** and dispatch the next `victory-run`, comparing milestone times and layout ratings against prior runs via `run-monitor` **Diff Runs**.
 
 ---
 
