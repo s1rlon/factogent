@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.103"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.104"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -55,10 +55,18 @@ SERVER_INSTRUCTIONS = (
     "Other reads: ping, get_state, get_inventory, get_craft_queue, "
     "get_research, get_item, get_production_stats, get_milestones. "
     "Writes: place, insert, take, mine, pickup_items, craft, set_research, "
-    "set_recipe, rotate, flip, move, chat. "
+    "set_recipe, rotate, flip, move, map_tag, chat. "
     "Every ok tool reply includes tick (60 ticks = 1s). "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
     "(status/answers for co-present humans; never secrets/PII/RCON). "
+    "Use map_tag for persistent named map bookmarks stored in the save "
+    "(action set/delete/list; set requires an engine-charted chunk — "
+    "headless zero-player forces never complete the chart scan (#468), "
+    "so headless set fails uncharted and needs a connected client; "
+    "list/delete are save reads and work headless; the agent blip is "
+    "protected from list/delete; always-create — move/rename = delete "
+    "then set; not auto-announced: a chart tag is already human-visible "
+    "on the map). "
     "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
     "optional nested mine.move still walks then mines if in range; never teleport. "
     f"Vanilla run ≈{CHARACTER_RUNNING_SPEED_TILES_PER_TICK} tiles/tick "
@@ -245,6 +253,7 @@ ACTION_TOOLS = frozenset(
         "rotate",
         "flip",
         "move",
+        "map_tag",
     }
 )
 
@@ -1971,6 +1980,71 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["message"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "map_tag",
+        "description": (
+            "Persistent in-save Factorio chart tags — named map bookmarks "
+            "stored in the save itself (set/delete/list; #823). set: finite "
+            "x/y + non-empty text (trimmed, ≤80 UTF-8 bytes) on an "
+            "ENGINE-charted chunk (official add_chart_tag rule; uncharted → "
+            "error, never charts fog). Headless zero-player forces never "
+            "complete the engine chart scan (#468), so set needs a connected "
+            "client (join-and-watch); list/delete are save reads and work "
+            "headless. Optional icon = item/fluid/virtual-signal prototype "
+            "name (unknown → error). Always-create: repeated set yields "
+            "duplicate tags — move/rename = delete then set. list: "
+            "tag_number-ascending rows {tag_number, position, text, icon?}, "
+            "agent blip excluded, TAGS_CAP=100 → truncated. delete: "
+            "positive-integer tag_number (agent blip refused; absent → "
+            "unknown tag). Never spawns the character; force player."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["set", "delete", "list"],
+                    "description": (
+                        "Required: set (create tag), delete (by tag_number), "
+                        "list (surface tags, agent blip excluded)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "x": {
+                    "type": "number",
+                    "description": "Tag x (set; finite).",
+                },
+                "y": {
+                    "type": "number",
+                    "description": "Tag y (set; finite; must pair with x).",
+                },
+                "text": {
+                    "type": "string",
+                    "description": (
+                        "Tag text (set; required, trimmed, ≤80 chars)."
+                    ),
+                },
+                "icon": {
+                    "type": "string",
+                    "description": (
+                        "Optional icon prototype name (set; resolved "
+                        "against item/fluid/virtual_signal)."
+                    ),
+                },
+                "tag_number": {
+                    "type": "number",
+                    "description": (
+                        "Tag id (delete; required, positive integer)."
+                    ),
+                },
+            },
+            "required": ["action"],
             "additionalProperties": False,
         },
     },

@@ -24,6 +24,7 @@ local inspect_terrain = require("inspect_terrain")
 local find_nearest = require("find_nearest")
 local find_patches = require("find_patches")
 local factory_overview = require("factory_overview")
+local map_tag = require("map_tag")
 local ore_patch_details = require("ore_patch_details")
 local trace_network = require("trace_network")
 local place_preview = require("place_preview")
@@ -358,6 +359,15 @@ local function register_interface()
       local ok, result = pcall(factory_overview.run, args or {})
       if not ok then
         util.flog("get_factory_overview pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    map_tag = function(args)
+      local ok, result = pcall(map_tag.run, args or {})
+      if not ok then
+        util.flog("map_tag pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result
