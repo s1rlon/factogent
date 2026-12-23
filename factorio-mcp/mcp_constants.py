@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.109"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.110"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -93,8 +93,9 @@ SERVER_INSTRUCTIONS = (
     "cross-surface OK when visible; uncharted -> uncharted, charted fog -> not visible; "
     "burner drill fuel only; stone furnace fuel+input+output; lab input via lab_input; "
     "chests as output). "
-    "omit insert count to dump all held of that item into the machine; omit take "
-    "count to empty that item from the inventory (both capped at 1000). "
+    "omit insert count to fill the machine to capacity from hand (remainder "
+    "stays in hand); omit take count to empty that item from the inventory "
+    "(capped at 1000). "
     "Configure assembling-machine recipes with set_recipe (omit/empty recipe clears); "
     "smelt furnaces with insert (auto-recipe); compose move when out of range for writes "
     f"(vanilla character: place build_distance={CHARACTER_BUILD_DISTANCE}, "
@@ -313,8 +314,8 @@ _ENTITY_INV_INSERT_PROPERTIES: dict[str, Any] = {
         "minimum": 1,
         "maximum": 1000,
         "description": (
-            "Items to move (max 1000). Omit to insert all available of that item "
-            "from character main (capped at 1000)."
+            "Items to move (max 1000). Omit to fill the machine to capacity "
+            "from character main; the remainder stays in hand."
         ),
     },
 }
@@ -771,8 +772,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Move items from the agent character main inventory into a reachable "
             "player-force machine inventory (fuel / input / output). "
-            "Optional count: omit to insert all available of that item from "
-            "character main (capped at 1000); explicit count is all-or-nothing. "
+            "Optional count: omit to fill the machine to capacity from "
+            "character main (remainder stays in hand); explicit count is "
+            "all-or-nothing (max 1000). "
             f"Compose move first when out of range "
             f"(vanilla reach_distance {CHARACTER_REACH_DISTANCE}). "
             "No teleport; no free items."

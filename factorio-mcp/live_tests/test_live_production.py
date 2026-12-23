@@ -2555,6 +2555,144 @@ class TestProduction(LiveTestCase):
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
 
+    def test_insert_no_count_partial_fill(self) -> None:
+        """No-count insert fills to capacity, keeps the partial, remainder in hand (#880)."""
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            # Order-independent start (#767): teleport home, then a
+            # spawn-relative console fixture (_place_machine) — no place-item
+            # dependency, so the test runs on fresh AND reused saves.
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+
+            # MCP write call: recreates the agent body destroyed above
+            # (read/console calls never spawn — #105/#225) and parks it at
+            # spawn so the offsets below are in reach.
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(state["result"]["content"][0]["text"]).get(
+                    "agent"
+                ) or {}
+                if not agent.get("moving"):
+                    break
+
+            furnace_pos = None
+            for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
+                if _place_machine("stone-furnace", float(ox), float(oy)):
+                    furnace_pos = (float(ox), float(oy))
+                    placed.append(("stone-furnace", float(ox), float(oy)))
+                    break
+
+            if furnace_pos is None:
+                self.skipTest(
+                    "could not place stone-furnace fixture (map-tolerant)"
+                )
+
+            fx, fy = furnace_pos
+            # No move onto the machine tile (#321 rejects unwalkable goals);
+            # the spawn-relative offsets are ≤4 tiles — well inside the
+            # vanilla interact reach, so insert works from the agent's spot.
+
+            # --- no-count insert: held > free capacity → partial kept ---
+            fueled = _fixture_entity_fuel("stone-furnace", fx, fy, "coal", 30)
+            self.assertGreater(fueled, 0, "need some coal already in fuel")
+            self.assertLess(fueled, 50, "need free fuel capacity > 0")
+            self.assertGreaterEqual(
+                _insert_main_items("coal", 120), 60,
+                "need coal in character main",
+            )
+            main_before = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            fuel_before = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "fuel", "coal"
+            )
+            free_fuel = 50 - fuel_before
+            self.assertGreater(free_fuel, 0)
+            self.assertLess(free_fuel, main_before)
+
+            ins = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                    },
+                },
+            )["result"]
+            self.assertFalse(ins.get("isError", False), ins)
+            obj = json.loads(ins["content"][0]["text"])
+            self.assertEqual(obj["item"], "coal")
+            self.assertEqual(obj["inventory"], "fuel")
+            # Payload reports the ACTUAL moved count (= free capacity),
+            # not the held amount (#880 truthful count).
+            self.assertEqual(obj["count"], free_fuel)
+            fuel_after = _rcon_entity_inv_count(
+                "stone-furnace", fx, fy, "fuel", "coal"
+            )
+            main_after = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            self.assertEqual(fuel_after, 50, "fuel slot must be full")
+            self.assertEqual(
+                main_after,
+                main_before - free_fuel,
+                "remainder must stay in character main",
+            )
+
+            # --- inserted == 0: machine full → cannot insert, no net transfer
+            main_before_zero = _rcon_main_item_counts(["coal"])["per"]["coal"]
+            ins_zero = session.request(
+                "tools/call",
+                {
+                    "name": "insert",
+                    "arguments": {
+                        "x": fx,
+                        "y": fy,
+                        "name": "stone-furnace",
+                        "item": "coal",
+                        "inventory": "fuel",
+                    },
+                },
+            )["result"]
+            self.assertTrue(ins_zero.get("isError", False), ins_zero)
+            self.assertEqual(ins_zero["content"][0]["text"], "cannot insert")
+            self.assertEqual(
+                _rcon_main_item_counts(["coal"])["per"]["coal"],
+                main_before_zero,
+                "zero-fill insert must not net-move coal from main",
+            )
+            self.assertEqual(
+                _rcon_entity_inv_count(
+                    "stone-furnace", fx, fy, "fuel", "coal"
+                ),
+                50,
+                "zero-fill insert must not net-move coal into fuel",
+            )
+            print(
+                f"[live] no-count partial fill furnace={furnace_pos} "
+                f"free={free_fuel} held={main_before} ok"
+            )
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+
     def test_crafter_output_insert_rejected(self) -> None:
         """Coal→furnace output returns cannot insert with no inventory mutation (#208)."""
         import time
