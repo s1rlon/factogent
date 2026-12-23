@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import mcp_milestones
+import mcp_schematic
 
 from mcp_constants import (
     ACTION_TOOLS,
@@ -23,6 +24,7 @@ from mcp_constants import (
     ERR_INVENTORY_INCOMPLETE,
     ERR_NOT_JSON,
     ERR_QUEUE_INCOMPLETE,
+    ERR_SCHEMATIC,
     RCON_NOT_CONNECTED,
     SERVER_INFO,
     err_mod_too_old,
@@ -56,6 +58,8 @@ __all__ = [
     "call_inventory_tool",
     "call_entity_inventory_tool",
     "call_milestones_tool",
+    "image_tool_result",
+    "call_schematic_tool",
 ]
 
 _INVENTORY_KEYS = ("main", "guns", "ammo", "armor", "trash")
@@ -92,6 +96,22 @@ def _validate_blueprint_args(
 
 def tool_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def image_tool_result(text: str, image_b64: str) -> dict[str, Any]:
+    """MCP tools/call result: image/png block first, text legend second (#736).
+
+    Shape per the MCP spec image content block (``2024-11-05`` /
+    ``2025-03-26`` in SUPPORTED_PROTOCOL_VERSIONS). The companion text block
+    degrades gracefully when a client drops image blocks.
+    """
+    return {
+        "content": [
+            {"type": "image", "data": image_b64, "mimeType": "image/png"},
+            {"type": "text", "text": text},
+        ],
+        "isError": False,
+    }
 
 
 _LOOPBACK_HOSTS = frozenset({"", "127.0.0.1", "localhost", "::1"})
@@ -470,6 +490,54 @@ def call_action_tool(fn: str, arguments: dict[str, Any]) -> dict[str, Any]:
     except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
         return tool_result(map_exception(exc), is_error=True)
     return decode_action_result(out, fn=fn)
+
+
+def call_schematic_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+    """observe_schematic (#736): observe_map over RCON -> PNG + text legend.
+
+    Reuses the #734 FoW-gated observe_map payload (no duplicate Lua terrain
+    scanner; inherits #66 3-tier visibility — charted-only) and rasterizes it
+    with the stdlib PNG renderer. Read-only: silent (no announce), same
+    argument validation/defaults as observe_map (Lua-side). Fails closed to
+    text isError on RCON / mod / render errors — never a broken image block.
+    """
+    if not isinstance(arguments, dict):
+        return tool_result(ERR_ARGS, is_error=True)
+    try:
+        args_json = json.dumps(arguments, separators=(",", ":"))
+    except (TypeError, ValueError):
+        return tool_result(ERR_ARGS, is_error=True)
+    err = validate_args_json(args_json)
+    if err:
+        return tool_result(err, is_error=True)
+    try:
+        out = remote_call_with_args("observe_map", args_json)
+    except (SystemExit, OSError, socket.timeout, RconError, ConnectionError, TimeoutError) as exc:
+        return tool_result(map_exception(exc), is_error=True)
+    obj, dec_err = _parse_ok_envelope(out, fn="observe_map")
+    if dec_err is not None:
+        return dec_err
+    assert obj is not None
+    # Lua table_to_json encodes empty arrays as {}; normalize for the
+    # renderer (no-op when absent / already lists).
+    _normalize_empty_list_field(obj, "grid")
+    _normalize_empty_list_field(obj, "legend")
+    try:
+        png = mcp_schematic.render_schematic_png(obj)
+    except Exception:  # noqa: BLE001 — malformed payload fails closed
+        return tool_result(ERR_SCHEMATIC, is_error=True)
+    text_obj: dict[str, Any] = {
+        "center": obj.get("center"),
+        "radius": obj.get("radius"),
+        "bounds": obj.get("bounds"),
+        "legend": obj.get("legend", []),
+    }
+    if "agent_tile" in obj:
+        text_obj["agent_tile"] = obj["agent_tile"]
+    return image_tool_result(
+        json.dumps(text_obj, separators=(",", ":")),
+        mcp_schematic.encode_png_base64(png),
+    )
 
 
 _MILESTONE_FILTERS = ("available", "done", "locked", "all")

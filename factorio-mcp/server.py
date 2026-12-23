@@ -2,11 +2,11 @@
 """Local-only Factorio MCP server (stdio, stdlib).
 
 Tools: ping, get_state, get_inventory, get_entity, get_entity_inventory,
-observe_counts, observe, observe_map, inspect_terrain, find_nearest,
-find_patches, get_factory_overview, ore_patch_details, trace_network,
-place_preview, place, insert, take, mine, craft, get_research, get_item,
-get_production_stats, get_milestones, set_research, set_recipe, rotate,
-flip, move, map_tag, get_craft_queue, chat.
+observe_counts, observe, observe_map, observe_schematic, inspect_terrain,
+find_nearest, find_patches, get_factory_overview, ore_patch_details,
+trace_network, place_preview, place, insert, take, mine, craft,
+get_research, get_item, get_production_stats, get_milestones, set_research,
+set_recipe, rotate, flip, move, map_tag, get_craft_queue, chat.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from mcp_actions import (  # noqa: E402
     call_entity_inventory_tool,
     call_inventory_tool,
     call_milestones_tool,
+    call_schematic_tool,
     call_tool,
     decode_action_result,
     decode_craft_queue_result,
@@ -93,6 +94,7 @@ _call_craft_queue_tool = call_craft_queue_tool
 _call_inventory_tool = call_inventory_tool
 _call_entity_inventory_tool = call_entity_inventory_tool
 _call_milestones_tool = call_milestones_tool
+_call_schematic_tool = call_schematic_tool
 
 
 def _configure_logging() -> None:
@@ -127,6 +129,8 @@ def _dispatch_tool_call(name: Any, arguments: Any) -> dict[str, Any]:
         return call_milestones_tool(arguments)
     if name == "chat":
         return call_chat_tool(arguments)
+    if name == "observe_schematic":
+        return call_schematic_tool(arguments)
     if name in ACTION_TOOLS:
         return call_action_tool(name, arguments)
     return tool_result(f"unknown tool: {name}", is_error=True)

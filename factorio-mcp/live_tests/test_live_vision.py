@@ -9,6 +9,7 @@ monolith: assertions and fixtures unchanged; shared fixtures +
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 import os
@@ -3088,6 +3089,45 @@ class TestVision(LiveTestCase):
                     _destroy_nearby(name, px, py)
                 except Exception:  # noqa: BLE001
                     pass
+            session.close()
+
+    @unittest.skipUnless(
+        os.environ.get("FACTOGENT_LIVE") == "1",
+        "set FACTOGENT_LIVE=1 for live RCON",
+    )
+    def test_observe_schematic_live(self) -> None:
+        """Live #736: observe_schematic returns a valid base64 PNG + legend.
+
+        Read-only smoke over the shared session: image/png content block
+        decodes from base64 with the PNG signature, the companion text block
+        carries center/radius/bounds, and bad arguments fail closed exactly
+        like observe_map. No world mutation.
+        """
+        session = self._shared
+        try:
+            session.initialize()
+            r = session.request(
+                "tools/call",
+                {"name": "observe_schematic", "arguments": {"radius": 4}},
+            )["result"]
+            self.assertFalse(r.get("isError", False), r)
+            self.assertEqual([c.get("type") for c in r["content"]],
+                             ["image", "text"])
+            image, text = r["content"]
+            self.assertEqual(image.get("mimeType"), "image/png")
+            png = base64.b64decode(image.get("data", ""))
+            self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+            legend = json.loads(text["text"])
+            self.assertEqual(legend["radius"], 4)
+            self.assertIn("center", legend)
+            self.assertIn("bounds", legend)
+            # Bad args (x without y) fail closed like observe_map.
+            r_bad = session.request(
+                "tools/call",
+                {"name": "observe_schematic", "arguments": {"x": 0}},
+            )["result"]
+            self.assertTrue(r_bad.get("isError"), r_bad)
+        finally:
             session.close()
 
     def test_get_entity_connections(self) -> None:

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.112"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.113"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -215,6 +215,9 @@ SERVER_INSTRUCTIONS = (
     "max 16) with aligned x/y rulers, tile_counts (top-24 charted tile "
     "names), footprints, directional arrows, @@ agent, oo uncovered drill "
     "drops, ?? fog, and capped legend. "
+    "observe_schematic renders the same window as an opt-in image/png "
+    "content block + compact text legend for vision-capable models "
+    "(text-only models: stay on observe_map — zero image-token overhead). "
     "Read live production/consumption throughput (science/sec, item rates + "
     "totals) with get_production_stats (window 5s/1m/10m/1h; surface 'all' "
     "default; name/type/prefix filters; explicit name always returns the "
@@ -237,6 +240,9 @@ ERR_ACTION = "action error"
 ERR_ACTION_NOT_JSON = "action reply was not JSON"
 ERR_QUEUE_INCOMPLETE = "craft queue incomplete"
 ERR_INVENTORY_INCOMPLETE = "inventory incomplete"
+# observe_schematic render failure fails closed as text (no broken image
+# block, #736).
+ERR_SCHEMATIC = "schematic render error"
 
 
 def err_mod_too_old(fn: str) -> str:
@@ -1551,6 +1557,54 @@ TOOLS: list[dict[str, Any]] = [
             "status/drop_target; marks visibility='charted'); visible -> full "
             "live detail. Omit both x and y to center on the agent character. "
             "Default radius 10 (21x21), min 1, clamped max 16 (33x33)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {
+                    "type": "number",
+                    "description": (
+                        "Optional center x coordinate (provide both x and y, or omit "
+                        "both to center on the agent character)."
+                    ),
+                },
+                "y": {
+                    "type": "number",
+                    "description": (
+                        "Optional center y coordinate (provide both x and y, or omit "
+                        "both to center on the agent character)."
+                    ),
+                },
+                "radius": {
+                    "type": "number",
+                    "description": (
+                        "Half-width in tiles (default 10 -> 21x21, min 1, max 16 -> "
+                        "33x33)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "observe_schematic",
+        "description": (
+            "Opt-in top-down schematic PNG (observe_schematic) of the charted "
+            "observe_map window for vision-capable models (e.g. Grok / "
+            "Qwen-VL): returns an MCP "
+            "image/png content block (base64) plus a compact text legend "
+            "(center, radius, bounds, agent_tile, legend rows with "
+            "unit_numbers) so a VLM has exact coordinates alongside the "
+            "image. Same arguments, defaults, and validation as observe_map; "
+            "inherits its 3-tier FoW (charted-only — no god-view) and is "
+            "rendered by a 100% stdlib PNG rasterizer (zlib+struct, headless-"
+            "safe, deterministic). Text-only models: prefer observe_map (zero "
+            "image-token overhead)."
         ),
         "inputSchema": {
             "type": "object",
