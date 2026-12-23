@@ -1,6 +1,7 @@
 ---
 description: Pre-merge PR-diff review with Verdict on GitHub; read-only for the tree; never merges
 mode: subagent
+model: local/qwen4#xhigh
 permissions:
   - action: subagent
     resource: "*"
