@@ -26,10 +26,11 @@ Keep `place.lua` focused on single-entity placement; extract any shared tiny hel
   - When provided: resolve via `util.resolve_direction(args.direction)` (invalid -> error).
   - When omitted:
     - If `proto.type == "transport-belt"` and the line has non-zero length: auto-infer travel direction (`x2 > x1` -> `"east"`, `x2 < x1` -> `"west"`, `y2 > y1` -> `"south"`, `y2 < y1` -> `"north"`), matching Factorio belt drag!
+    - If `proto.type == "straight-rail"` and the line has non-zero length: auto-infer track orientation (`y1 == y2` horizontal -> `"east"`, `x1 == x2` vertical -> `"north"`) so straight rail runs connect cleanly instead of placing sideways pieces.
     - Otherwise default to `"north"` (via `util.resolve_direction(nil)`).
 - `step` (optional positive number):
   - Must be `> 0` when provided (else `bad arguments`).
-  - When omitted: default to the entity's oriented footprint span along the travel axis — `proto.tile_width` along X or `proto.tile_height` along Y (accounting for East/West 90-degree rotation swapping width/height, fallback `1`). Examples: `transport-belt` / `pipe` / `stone-wall` / `inserter` -> `1`; `stone-furnace` -> `2`; `electric-mining-drill` / `assembling-machine-1` -> `3`.
+  - When omitted: default to the entity's oriented footprint span along the travel axis — `proto.tile_width` along X or `proto.tile_height` along Y (accounting for East/West 90-degree rotation swapping width/height, fallback `1`). Examples: `transport-belt` / `pipe` / `stone-wall` / `inserter` -> `1`; `stone-furnace` / `straight-rail` (`build_grid_size = 2`) -> `2`; `electric-mining-drill` / `assembling-machine-1` -> `3`.
   - Explicit `step` supports spaced layouts in one call (e.g., `small-electric-pole` with `step=7`, `inserter` along 2-wide furnaces with `step=2`, `electric-mining-drill` with `step=3`).
 - `skip_existing` (optional boolean, default `false`): if `true`, when a concrete `place_force` entity of the exact same `name` already exists at `pos` (`surface.count_entities_filtered({ force = place_force, name = ename, position = pos }) > 0`), increment `skipped_count` and continue without spending an item.
 - `surface` (optional string, default `"nauvis"`), `force` (optional string, default `"player"`).
@@ -115,10 +116,12 @@ Update the relevant how-skills in the **same PR** (staying how-only and surface-
    - Test partial stop on `missing items` (seed 2 belts, request 5) -> assert `ok=True`, `placed_count == 2`, `remaining_count == 3`, `stopped_at.reason == "missing items"`.
    - Test diagonal line rejection (`x1 != x2` and `y1 != y2`) -> `isError=True`.
    - Test `out of range` on first tile (> `build_distance`) -> `isError=True`, 0 items spent.
+   - Seed `straight-rail` x4 (via `rail` item), call `place_line` horizontally on odd 2×2 rail grid coords with `direction` omitted -> assert `ok=True`, `direction == "east"`, `placed_count >= 2` (step 2).
    - Clean up test entities.
 
 ## Out of scope
 
 - Auto-walking along lines longer than `build_distance` (character movement stays explicit via `move`; no silent teleport or async job queueing in `place_line`).
-- Blueprint stamping, L-shaped auto-turns, or automatic underground-belt weaving over obstacles.
+- Blueprint stamping, L-shaped auto-turns, curved/diagonal rails, or automatic underground-belt weaving over obstacles.
+- Tile placement (stone-brick / concrete pathways, landfill, ice-platform, foundation — handled by a dedicated `place_tiles` slice using `place_as_tile_result` + `surface.set_tiles`).
 - Ghost placement (`#560` remote ghost place is separate).
