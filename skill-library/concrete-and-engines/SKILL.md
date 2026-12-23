@@ -38,7 +38,7 @@ Need concrete tiles/items or engine intermediates already chosen by the caller (
 
 Do **not** mint per-item tip skills (`concrete-*`, `engine-unit-*`, `electric-engine-*`) or planet-prefixed twins. Hazard / refined concrete variants use the same `recipe=` parameter pattern when unlocked — do not spawn sibling skill IDs.
 
-**Walk speed (when path tiles exist):** placed **concrete** / hazard ≈ **+40%** walk; **refined** variants ≈ **+50%**; stone brick ≈ **+30%** — confirm live via **`get_item` → `move_speed.walking_speed_modifier`**; see **`coordinates-and-terrain`**. This skill crafts the **item**; do not invent a tile-paint MCP.
+**Walk speed (when path tiles exist):** placed **concrete** / hazard ≈ **+40%** walk; **refined** variants ≈ **+50%**; stone brick ≈ **+30%** — confirm live via **`get_item` → `move_speed.walking_speed_modifier`**; see **`coordinates-and-terrain`**. This skill crafts the **item**; lay walkways with **`place_tiles`** (`name=stone-brick` / `concrete` / `refined-concrete`, integer rectangle ≤100 tiles within build reach; replaced minable tiles refund — stone-path → stone-brick).
 
 ## Errors
 
@@ -61,4 +61,4 @@ Optional: note a failed fluid port or wrong assembler tier in player ai-memory (
 
 ## Out of scope
 
-Rocket-silo place/feed/launch (`rocket-silo-and-launch`). Oil/chem production details beyond consuming lubricant (`oil-processing-basics`). Pipe graph construction details (`fluid-pipe-networks`). Steam/pole construction (`power-poles-and-steam`). Furnace steel/brick loops (`smelting-and-furnaces`). Assembler craft+place alone (`craft-place-crafting-machine`). Tile-painting GUI (placing concrete as floor) if MCP has no tile-write — craft the **item**; do not invent tile tools. Goals / when to unlock silo tech.
+Rocket-silo place/feed/launch (`rocket-silo-and-launch`). Oil/chem production details beyond consuming lubricant (`oil-processing-basics`). Pipe graph construction details (`fluid-pipe-networks`). Steam/pole construction (`power-poles-and-steam`). Furnace steel/brick loops (`smelting-and-furnaces`). Assembler craft+place alone (`craft-place-crafting-machine`). Tile paving beyond `place_tiles` rectangles (hazard-concrete left/right orientation variants; tile removal) — craft the **item**; lay with `place_tiles`. Goals / when to unlock silo tech.

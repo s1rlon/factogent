@@ -10,6 +10,7 @@ local observe_counts = require("observe_counts")
 local observe_map = require("observe_map")
 local place = require("place")
 local place_line = require("place_line")
+local place_tiles = require("place_tiles")
 local move = require("move")
 local mine = require("mine")
 local pickup_items = require("pickup_items")
@@ -171,6 +172,15 @@ local function register_interface()
       local ok, result = pcall(place_line.run, args or {})
       if not ok then
         util.flog("place_line pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    place_tiles = function(args)
+      local ok, result = pcall(place_tiles.run, args or {})
+      if not ok then
+        util.flog("place_tiles pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result
