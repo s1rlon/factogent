@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.111"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.112"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -480,6 +480,8 @@ TOOLS: list[dict[str, Any]] = [
             "recipe energy and productivity factored in, catalyst-aware; "
             "products with a non-trivial shared_probability roll range are "
             "excluded; omitted when idle/unconfigured) + "
+            "sparse own quality (#906: the entity's tier name only "
+            "when non-normal; omitted for normal/unsupported) + "
             "machine inventories (fuel/input/output/module — player-force "
             "entities only). 3-tier FoW (agent.chunk_visibility, find-only, "
             "never spawns): uncharted -> error 'uncharted' (fail closed, "
