@@ -14,7 +14,7 @@ Committed Cloud Agent config lives under [`.cursor/`](../.cursor/):
 |---|---|
 | `environment.json` | Names the Dockerfile + idempotent `install` hook |
 | `Dockerfile` | Base image tools (`python3`, `openssl`, `curl`, …). **Does not `COPY` app source** — the agent clones the repo |
-| `install.sh` | Idempotent prep: verify tools; download Factorio headless **2.1.25** into `.cache/factorio/` when missing |
+| `install.sh` | Idempotent prep: verify tools; download Factorio headless **2.1.28** into `.cache/factorio/` when missing |
 
 `install` runs during each **Build** (disk snapshot). It does **not** start the headless server — start on demand (below).
 
@@ -39,7 +39,7 @@ Binary contract (same as local ops):
 
 `.cache/factorio/bin/x64/factorio`
 
-Verified build: **2.1.25** (override with `FACTORIO_VERSION` only if ops docs change).
+Verified build: **2.1.28** (override with `FACTORIO_VERSION` only if ops docs change).
 
 Build `install.sh` downloads the public **headless** tarball when the binary is missing. Set `FACTORIO_SKIP_DOWNLOAD=1` to skip. If factorio.com is unreachable during Build, bake the extract into a snapshot manually — still **never** commit the binary.
 

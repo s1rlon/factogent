@@ -21,7 +21,7 @@
 
     After installing, enable the mod in Factorio and restart Factorio -- mods
     are not hot-reloaded. The desktop Factorio version must match the demo
-    host FACTORIO_VERSION (default 2.1.25) with the Space Age expansion mods
+    host FACTORIO_VERSION (default 2.1.28) with the Space Age expansion mods
     enabled (elevated-rails, quality, recycler, space-age).
 
 .PARAMETER ModsDir
@@ -210,7 +210,7 @@ try {
     Write-Host "  1. Enable the '$modFolder' mod in Factorio (mods -> Manage mods)."
     Write-Host '  2. Restart Factorio if it is running -- mods are not hot-reloaded.'
     Write-Host '  3. Desktop Factorio must match the demo host FACTORIO_VERSION'
-    Write-Host '     (default 2.1.25) with Space Age expansion mods enabled.'
+    Write-Host '     (default 2.1.28) with Space Age expansion mods enabled.'
     Write-Host '  4. Multiplayer -> Direct connect -> <demo-host> game port.'
 }
 catch {

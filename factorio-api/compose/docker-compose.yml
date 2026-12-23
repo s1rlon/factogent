@@ -6,8 +6,8 @@ services:
     build:
       context: .
       args:
-        FACTORIO_VERSION: ${FACTORIO_VERSION:-2.1.25}
-    image: factogent-factorio:${FACTORIO_VERSION:-2.1.25}
+        FACTORIO_VERSION: ${FACTORIO_VERSION:-2.1.28}
+    image: factogent-factorio:${FACTORIO_VERSION:-2.1.28}
     stop_grace_period: 30s
     ports:
       - "${GAME_BIND:-0.0.0.0}:${GAME_PORT:-34197}:34197/udp"
