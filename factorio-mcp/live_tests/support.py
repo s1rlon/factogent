@@ -1067,7 +1067,18 @@ def _fixture_item_on_ground(x: float, y: float, item: str, count: int) -> None:
 def _fixture_belt_line_items(
     x: float, y: float, line_index: int, item: str, count: int
 ) -> None:
-    """Test-only: put items onto one transport line of a nearby belt (#583)."""
+    """Test-only: put `count` (1..4) unstacked items onto one belt lane (#583/#942).
+
+    Factorio 2.1 ``LuaTransportLine::insert_at_back(items, belt_stack_size?)``
+    inserts a single stack (default ``belt_stack_size=1``), silently ignoring
+    larger ``count`` values (e.g. 30 → 1). Place individual items along
+    ``[0, line_length]`` via ``insert_at`` and assert ``get_item_count``.
+    """
+    n = int(count)
+    if n < 1 or n > 4:
+        raise ValueError(
+            f"single transport-belt lane holds 1..4 unstacked items (got {n})"
+        )
     lua = (
         f"local surf=game.surfaces['nauvis'] or game.surfaces[1];"
         f"local e=surf.find_entities_filtered{{name='transport-belt',"
@@ -1076,11 +1087,17 @@ def _fixture_belt_line_items(
         f"local line=e.get_transport_line({int(line_index)});"
         f"if not line then rcon.print('no-line'); return end;"
         f"line.clear();"
-        f"local ok=line.insert_at_back({{name='{item}',count={int(count)}}});"
-        f"rcon.print(ok and 'ok' or 'fail')"
+        f"local len=line.line_length or 1.0;"
+        f"local n={n};"
+        f"for i=1,n do "
+        f"local pos=((i-1)+0.5)/n*len;"
+        f"if not line.insert_at(pos,{{name='{item}',count=1}}) then "
+        f"rcon.print('insert-fail:'..i); return end end;"
+        f"local got=line.get_item_count('{item}');"
+        f"rcon.print(got==n and ('ok:'..got) or ('count-mismatch:'..got))"
     )
     out = _rcon_exec(f"/silent-command {lua}")
-    assert "ok" in out, f"fixture belt line failed: {out!r}"
+    assert f"ok:{n}" in out, f"fixture belt line failed: {out!r}"
 
 
 def _count_named_nearby(name: str, x: float, y: float, radius: float = 1.5) -> int:

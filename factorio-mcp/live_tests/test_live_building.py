@@ -2422,6 +2422,7 @@ class TestBuilding(LiveTestCase):
                 "splitter", float(b2["position"]["x"]) + 1.0, cy
             )
             self.assertTrue(sp, "splitter fixture")
+            b0x, b0y = float(b0["position"]["x"]), float(b0["position"]["y"])
             b1x, b1y = float(b1["position"]["x"]), float(b1["position"]["y"])
             b2x, b2y = float(b2["position"]["x"]), float(b2["position"]["y"])
             fe = _place("inserter", b1x, b1y - 1.0, "north")
@@ -2429,8 +2430,13 @@ class TestBuilding(LiveTestCase):
             ce = _place("inserter", b2x, b2y + 1.0, "north")
             self.assertTrue(ce, "consumer inserter fixture")
 
-            # Wet the middle belt deterministically (30 iron-ore on line 1).
-            _fixture_belt_line_items(b1x, b1y, 1, "iron-ore", 30)
+            # Wet two belts + both lanes deterministically within 4/lane cap
+            # (#942: seed downstream b1 before upstream b0 so b0.clear never
+            # touches b1's items; dead-end splitter + unpowered ce keep all 8
+            # items inside the 4-belt section).
+            _fixture_belt_line_items(b1x, b1y, 1, "iron-ore", 3)
+            _fixture_belt_line_items(b0x, b0y, 1, "iron-ore", 3)
+            _fixture_belt_line_items(b1x, b1y, 2, "copper-ore", 2)
 
             res_a = _trace(b1x, b1y)
             self.assertFalse(res_a.get("isError", False), res_a)
@@ -2461,7 +2467,8 @@ class TestBuilding(LiveTestCase):
                 t.get("name"): t.get("count")
                 for t in (obj_a.get("contents") or {}).get("total") or []
             }
-            self.assertEqual(totals.get("iron-ore"), 30, obj_a)
+            self.assertEqual(totals.get("iron-ore"), 6, obj_a)
+            self.assertEqual(totals.get("copper-ore"), 2, obj_a)
             # (b) Dead-ended splitter tail (no consumer on its tiles).
             self.assertEqual(
                 [o.get("name") for o in obj_a.get("open_ends") or []],
