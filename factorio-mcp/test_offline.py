@@ -1993,6 +1993,10 @@ class TestServer(unittest.TestCase):
         # default to 1.0.
         self.assertIn("smin <= 0", er_lua)
         self.assertIn("smax >= 1", er_lua)
+        # Consultant-review nit: an unreadable shared_probability must
+        # exclude (comment says "non-trivial (or unreadable) → EXCLUDE") —
+        # pin the else branch against comment/code drift.
+        self.assertIn("emit = false", er_lua)
         # Banned helper name (#904): recipe_of does not exist.
         self.assertNotIn("recipe_of", er_lua)
         # LuaRecipe type discipline: never add the force-level recipe

@@ -72,13 +72,14 @@
    cleanup, its own slice — NOT fixed here). The dropped doc bullet is not
    re-added.
 
-7. **Pins:** mod **0.3.100 → 0.3.102**, MCP **0.3.105 → 0.3.107** (tags
-   `factogent-api-v0.3.102` / `v0.3.107` re-verified absent pre-push and
-   post-commit; open PR #917 (#842) claims 0.3.101/0.3.106 — distinct
-   numbers, no collision; #911/#915 are docs-only plans, #916 run-monitor
-   only). The plan's pin text is stale (written at 0.3.99/0.3.104) — the
+7. **Pins:** mod **0.3.101 → 0.3.102**, MCP **0.3.106 → 0.3.107** (tags
+   `factogent-api-v0.3.102` / `v0.3.107` verified unused; #917 (#842)
+   **merged** with 0.3.101/0.3.106 — pins exactly sequential after it, no
+   collision; #915/#911 docs-only plans, #916 run-monitor only — no file
+   overlap). The plan's pin text is stale (written at 0.3.99/0.3.104) — the
    mechanism (claim sequentially from `main` at implement time) self-heals;
-   `main` had moved to `2ea790c` @ 0.3.100/0.3.105 (#907 merged). README
+   `main` moved to `275213a` @ 0.3.101/0.3.106 (#917 merged) and the branch
+   was rebased onto it. README
    tool count unchanged ("Thirty-three" — no new tool); `get_entity`
    description + row updated in `mcp_constants.py`, `factorio-mcp/README.md`,
    `docs/factorio-api.md` (incl. the `shared_probability` exclusion note;
@@ -113,7 +114,7 @@
   `probability` word-boundary ban, skip-path pin, `recipe_of` ban,
   prototype-side clamp, visible-tier-only attach ordering, empty-sub-list
   omission + `emitted` increment, doc/description/skill sync);
-  `LIVE_TEST_COUNT` 69 → 73 for the four new live gates
+  `LIVE_TEST_COUNT` 70 → 74 for the four new live gates
   (`live_tests/test_live_production.py`: vanilla gear arithmetic,
   productivity-module composition, idle omission, charted absence —
   **deferred, LAN world stopped at implement time**; a non-trivial

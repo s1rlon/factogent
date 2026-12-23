@@ -229,6 +229,13 @@ local function compute_recipe_rates(ent, speed, prod_bonus)
               and smin <= 0
               and type(smax) == "number"
               and smax >= 1
+          else
+            -- nil/unreadable shared_probability: EXCLUDE — matches the
+            -- comment above strictly ("non-trivial (or unreadable) →
+            -- EXCLUDE"). 2.1.28 requires the table on both ItemProduct
+            -- and FluidProduct, so this never fires for real products;
+            -- a comment/code mismatch would be #806-class drift.
+            emit = false
           end
         end
         if emit then
