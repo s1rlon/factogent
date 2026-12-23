@@ -17,6 +17,10 @@ docker compose up -d --build
 
 Run **every** `docker compose` command (`up`, `down`, `logs`, `ps`, …) from this directory so `.env` is loaded. `RCON_BIND` is required (`:?`); unset or empty fails fast.
 
+### Rebuild caveat ([#799](https://github.com/s1rlon/factogent/issues/799))
+
+Host image rebuilds work: `docker compose build` (buildx issue fixed on the host 2026-12-23) and the classic builder (`DOCKER_BUILDKIT=0 docker build --build-arg FACTORIO_VERSION=<ver> -t factogent-factorio:<ver> .`; prefix `sudo env` where docker needs sudo). Any non-mount change under `factorio-api/compose/` (Dockerfile / entrypoint / compose) requires a rebuild; mod bind-mount changes do not. Refs #799 (fixed 2026-12-23; closing with this PR's live-gate evidence).
+
 ### Volumes
 
 | Mount | Purpose |
