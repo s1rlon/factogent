@@ -14,6 +14,7 @@ clock / randomness / dict-order dependence in the draw path).
 from __future__ import annotations
 
 import base64
+import math
 import struct
 import zlib
 
@@ -255,7 +256,7 @@ def _parse_grid(payload: dict) -> tuple[dict[tuple[int, int], str],
         raise ValueError("missing grid")
     n_x = x_max - x_min + 1
     cells: dict[tuple[int, int], str] = {}
-    seen_rows = 0
+    seen_ys: set[int] = set()
     for row in rows:
         if not isinstance(row, str) or "|" not in row:
             continue  # x-header row(s)
@@ -266,13 +267,15 @@ def _parse_grid(payload: dict) -> tuple[dict[tuple[int, int], str],
             raise ValueError("malformed row label") from exc
         if not y_min <= ty <= y_max:
             raise ValueError("row outside bounds")
+        if ty in seen_ys:
+            raise ValueError("duplicate row label")
+        seen_ys.add(ty)
         parts = rest.split()
         if len(parts) != n_x:
             raise ValueError("row width mismatch")
-        seen_rows += 1
         for i, code in enumerate(parts):
             cells[(x_min + i, ty)] = code[:2]
-    if seen_rows != y_max - y_min + 1:
+    if len(seen_ys) != y_max - y_min + 1:
         raise ValueError("row count mismatch")
     return cells, x_min, x_max, y_min, y_max
 
@@ -344,8 +347,14 @@ def _draw_terrain(buf: bytearray, w: int, h: int,
             color = ROCK
         elif code in ORE_COLORS:
             color = ORE_COLORS[code]
+        elif code in ("**", "oo", "@@", "Gh"):
+            # Marker/ghost tiles sit on walkable ground — observe_map never
+            # emits these codes on uncharted tiles, so paint WALKABLE
+            # underneath instead of leaving the FOG canvas showing (review
+            # #937 nit 2).
+            color = WALKABLE
         else:
-            color = None  # entities / markers / unknown: base + overlay
+            color = None  # entities / unknown: base + overlay
         if color is None:
             continue
         _fill_rect(buf, w, h, ox, oy, ox + TILE_PX - 1,
@@ -487,9 +496,15 @@ def _draw_port_dots(buf: bytearray, w: int, h: int, cells: dict,
             if drop != "ground" and not isinstance(drop, dict):
                 continue
             try:
-                tx = int(pos["x"])
-                ty = int(pos["y"])
-            except (KeyError, TypeError, ValueError):
+                px, py = pos["x"], pos["y"]
+                if isinstance(px, bool) or isinstance(py, bool):
+                    continue
+                # drop_position is a float MapPosition (tile + 0.5): floor
+                # exactly like observe_map.lua:544 — int() truncates toward
+                # zero and misplaces negative-fractional drops (review #937).
+                tx = math.floor(px)
+                ty = math.floor(py)
+            except (KeyError, TypeError, ValueError, OverflowError):
                 continue
             if not (x_min <= tx <= x_max and y_min <= ty <= y_max):
                 continue

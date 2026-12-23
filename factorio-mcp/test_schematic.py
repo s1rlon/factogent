@@ -119,7 +119,7 @@ def _decode_png(png: bytes) -> tuple[int, int, list[tuple[int, int, int]]]:
     return width, height, pixels
 
 
-def _grid_png(radius: int = 2) -> bytes:
+def _grid_png(radius: int = 2) -> dict:
     """Payload with an all-walkable radius-sized grid (canvas-size tests)."""
     x_min, x_max = -radius, radius
     rows = [" " * 4 + " ".join(f"{x:2d}" for x in range(x_min, x_max + 1))]
@@ -134,6 +134,19 @@ def _grid_png(radius: int = 2) -> bytes:
         "grid": rows,
         "legend": [],
     }
+
+
+def _tile_has(pixels: list[tuple[int, int, int]], width: int, tx: int,
+              ty: int, color: tuple[int, int, int],
+              x_min: int = -2) -> bool:
+    """True when `color` appears anywhere inside the (tx, ty) tile."""
+    ox = mcp_schematic.MARGIN_PX + (tx - x_min) * mcp_schematic.TILE_PX
+    oy = mcp_schematic.MARGIN_PX + (ty - x_min) * mcp_schematic.TILE_PX
+    return any(
+        pixels[(oy + dy) * width + ox + dx] == color
+        for dy in range(1, mcp_schematic.TILE_PX)
+        for dx in range(1, mcp_schematic.TILE_PX)
+    )
 
 
 class TestPngEncoder(unittest.TestCase):
@@ -179,6 +192,20 @@ class TestPngEncoder(unittest.TestCase):
                 mcp_schematic.render_schematic_png(payload)
         with self.assertRaises(ValueError):
             mcp_schematic.render_schematic_png("not a dict")  # type: ignore
+
+    def test_duplicate_row_labels_rejected(self) -> None:
+        # 4 data rows over a 3-row y-bounds: the distinct-set count passes,
+        # so the duplicate-label check must fire (review #937 nit 1).
+        payload = {
+            "center": {"x": 0, "y": 0},
+            "radius": 1,
+            "bounds": {"x_min": 0, "x_max": 1, "y_min": 0, "y_max": 2},
+            "grid": [" 0 1", " 0| .. ..", " 1| .. ..",
+                     " 1| .. ..", " 2| .. .."],
+            "legend": [],
+        }
+        with self.assertRaisesRegex(ValueError, "duplicate row label"):
+            mcp_schematic.render_schematic_png(payload)
 
 
 class TestSchematicPixels(unittest.TestCase):
@@ -256,6 +283,70 @@ class TestSchematicPixels(unittest.TestCase):
         cx = mcp_schematic.MARGIN_PX + mcp_schematic.TILE_PX + 8
         cy = cx
         self.assertEqual(pixels[cy * width + cx], mcp_schematic.FOG)
+
+    def test_negative_fractional_connected_drop_floors(self) -> None:
+        # drop_position is a float MapPosition (tile + 0.5): the renderer
+        # must floor it exactly like observe_map.lua:544. int() truncates
+        # toward zero: (-0.5, -1.5) -> (0, -1) instead of (-1, -2)
+        # (review #937 blocking).
+        payload = _grid_png(2)
+        payload["legend"] = [
+            {
+                "id": "M1",
+                "name": "burner-mining-drill",
+                "position": {"x": 0, "y": 0},
+                "unit_number": 11,
+                "drop_position": {"x": -0.5, "y": -1.5},
+                "drop_target": {"name": "wooden-chest", "unit_number": 22},
+            },
+        ]
+        _, _, pixels = _decode_png(mcp_schematic.render_schematic_png(payload))
+        width = mcp_schematic.MARGIN_PX + 5 * mcp_schematic.TILE_PX
+        self.assertTrue(_tile_has(pixels, width, -1, -2,
+                                  mcp_schematic.PORT_GREEN))
+        self.assertFalse(_tile_has(pixels, width, 0, -1,
+                                   mcp_schematic.PORT_GREEN))
+
+    def test_negative_fractional_ground_drop_no_phantom(self) -> None:
+        # "ground" drops paint ONE red dot on the floor tile — int() would
+        # add a phantom second dot at the truncated position (review #937).
+        payload = _grid_png(2)
+        payload["legend"] = [
+            {
+                "id": "M2",
+                "name": "burner-mining-drill",
+                "position": {"x": 1, "y": 0},
+                "unit_number": 12,
+                "drop_position": {"x": -0.5, "y": 0.5},
+                "drop_target": "ground",
+            },
+        ]
+        _, _, pixels = _decode_png(mcp_schematic.render_schematic_png(payload))
+        width = mcp_schematic.MARGIN_PX + 5 * mcp_schematic.TILE_PX
+        self.assertTrue(_tile_has(pixels, width, -1, 0,
+                                  mcp_schematic.PORT_RED))
+        self.assertFalse(_tile_has(pixels, width, 0, 0,
+                                   mcp_schematic.PORT_RED))
+
+    def test_marker_and_ghost_tiles_walkable_underneath(self) -> None:
+        # ** / oo / @@ / Gh never sit on uncharted tiles: WALKABLE ground
+        # must show under the markers/outlines, not FOG (review #937 nit 2).
+        payload = _grid_png(2)
+        payload["grid"] = [
+            "    -2 -1  0  1  2",
+            " -2| ?? ?? ?? ?? ??",
+            " -1| ?? @@ ** oo ??",
+            "  0| ?? Gh ?? ?? ??",
+            "  1| ?? ?? ?? ?? ??",
+            "  2| ?? ?? ?? ?? ??",
+        ]
+        _, _, pixels = _decode_png(mcp_schematic.render_schematic_png(payload))
+        width = mcp_schematic.MARGIN_PX + 5 * mcp_schematic.TILE_PX
+        for tx, ty in ((-1, -1), (0, -1), (1, -1), (-1, 0)):
+            self.assertTrue(
+                _tile_has(pixels, width, tx, ty, mcp_schematic.WALKABLE),
+                f"tile ({tx}, {ty}) missing WALKABLE under marker",
+            )
 
 
 class TestObserveSchematicTool(unittest.TestCase):
