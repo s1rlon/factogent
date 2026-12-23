@@ -921,10 +921,10 @@ class TestVision(LiveTestCase):
             ``uncharted`` (clean error; fog stays uncharted — never
             charted). The far probe walks integer ChunkPositions (the API
             shape) and sets at the probed chunk's center tile.
-        (b) ``list`` → ok, ascending, count == raw RCON ``find_chart_tags``
-            count — headless the agent pin cannot exist (``sync_chart_tag``
-            soft-fails), so ``storage.agent_chart_tag_number`` is nil and
-            the blip filter excludes nothing.
+        (b) ``list`` → ok, ascending, count == raw RCON non-blip
+            ``find_chart_tags`` count (excluding the agent's ``Clanker``
+            blip tag when present, per #823/#943; when the blip exists,
+            assert it is filtered out of ``tags``).
         (c) ``delete`` absent number → ``unknown tag``; bad deletes
             (missing / 0 / -1 / 1.5) → ``bad arguments``.
         (d) bad-arg sets (missing text / empty / >80 bytes / non-numeric x
@@ -1017,8 +1017,8 @@ class TestVision(LiveTestCase):
             ).strip()
             self.assertEqual(still, "uncharted")
 
-            # (b) list — save read, works headless; headless pin is nil so
-            # the blip filter must exclude nothing (count == raw count).
+            # (b) list — save read, works headless; excludes the agent's
+            # Clanker blip tag when present (#823/#943), never drops real tags.
             obj = call_tag_ok({"action": "list"})
             self.assertTrue(obj.get("ok"), obj)
             self.assertFalse(obj.get("truncated", False), obj)
@@ -1026,22 +1026,29 @@ class TestVision(LiveTestCase):
             numbers = [int(row["tag_number"]) for row in rows]
             self.assertEqual(numbers, sorted(numbers))
             self.assertEqual(int(obj["count"]), len(rows))
-            raw_count = int(
-                _rcon_exec(
-                    "/silent-command local s=game.surfaces['nauvis'] "
-                    "or game.surfaces[1];"
-                    "local f=game.forces['player'];"
-                    "local n=0;"
-                    "for _,t in pairs(f.find_chart_tags(s)) do "
-                    "if t.valid then n=n+1 end end;"
-                    "rcon.print(tostring(n))"
-                ).strip()
-            )
+            raw_counts = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] "
+                "or game.surfaces[1];"
+                "local f=game.forces['player'];"
+                "local non_blip,blip=0,0;"
+                "for _,t in pairs(f.find_chart_tags(s)) do "
+                "if t.valid then "
+                "if t.text=='Clanker' then blip=blip+1 "
+                "else non_blip=non_blip+1 end end end;"
+                "rcon.print(tostring(non_blip)..','..tostring(blip))"
+            ).strip()
+            raw_non_blip, raw_blip = (int(v) for v in raw_counts.split(","))
             self.assertEqual(
                 int(obj["count"]),
-                raw_count,
-                "headless pin is nil — blip filter must exclude nothing",
+                raw_non_blip,
+                f"map_tag list count must match non-blip tags "
+                f"(non_blip={raw_non_blip}, blip={raw_blip}): {obj}",
             )
+            if raw_blip > 0:
+                self.assertFalse(
+                    any(row.get("text") == "Clanker" for row in rows),
+                    f"agent Clanker blip tag must be excluded from list: {rows}",
+                )
             for row in rows:
                 # Row shape {tag_number, position, text, icon?} — text
                 # required (aligned with #904, review nit 5).
