@@ -1,6 +1,7 @@
 ---
 description: Implements a Plan-signoff SIGNOFF'd slice on a feature branch and opens a PR; never merges
 mode: subagent
+model: local/qwen4#xhigh
 permissions:
   - action: subagent
     resource: "*"

@@ -1,6 +1,7 @@
 ---
 description: Post-merge tree + next-plan audit; posts tree findings on GitHub Issues and Plan signoff on the plan PR
 mode: subagent
+model: local/qwen4#xhigh
 permissions:
   - action: subagent
     resource: "*"

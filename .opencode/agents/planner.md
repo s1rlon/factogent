@@ -1,6 +1,7 @@
 ---
 description: Writes the next docs/plans/<n>-<slug>.md after merge; no feature coding; smarter/higher-thinking tier when available
 mode: subagent
+model: local/qwen4#xhigh
 permissions:
   - action: subagent
     resource: "*"

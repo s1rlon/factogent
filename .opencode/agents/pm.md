@@ -1,6 +1,7 @@
 ---
 description: Project-manager subagent — keep docs current, sequence small PRs, triage Issues, dispatch role subagents; never merges
 mode: subagent
+model: local/qwen4#xhigh
 permissions:
   - action: subagent
     resource: "*"

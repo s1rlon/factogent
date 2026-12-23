@@ -10,6 +10,7 @@ description: Factorio player agent — human-launched completion play (`cd playe
 # permission rules across merge layers, and each list starts with a deny-*, so
 # identical lists make the merged result independent of layer order).
 mode: all
+model: local/qwen4#xhigh
 permissions:
   - action: "*"
     resource: "*"
