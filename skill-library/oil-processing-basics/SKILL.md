@@ -42,7 +42,7 @@ You already need oil extraction, refining, or solid-fuel from oil fractions (cal
    - **`place`** → **`set_recipe`** (assembling-machine; same MCP as refineries).
    - Pipe the matching oil fraction into live `fluidboxes`; **`take`** / **`get_entity_inventory`** `solid-fuel` from `output` (or compose inserters). Do **not** `insert` fluids; do **not** `insert` into crafter `output`.
    - Other chem/assembler intermediates → **`advanced-crafting-intermediates`** (do not expand this step into plastic/sulfur/acid/rocket-fuel how).
-6. **Verify** — poll **`observe`** fluidboxes + machine `status`, and **`get_entity_inventory`** for item products. Prefer **`observe_counts`** for tallies. Never treat stored coords or amounts as truth.
+6. **Verify** — poll **`observe`** fluidboxes + machine `status`, and **`get_entity_inventory`** for item products. Prefer **`observe_counts`** for tallies. Pumpjack/refinery port abutment is checkable via `connections.fluid_connections` on either machine (`get_entity`, #829). Never treat stored coords or amounts as truth.
 
 Do **not** mint per-recipe or per-entity sibling skills (`plastic-bar-*`, `sulfur-chem-*`, `nauvis-oil`, …).
 

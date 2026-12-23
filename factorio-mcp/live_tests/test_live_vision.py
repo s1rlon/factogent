@@ -3088,3 +3088,176 @@ class TestVision(LiveTestCase):
                 except Exception:  # noqa: BLE001
                     pass
             session.close()
+
+    def test_get_entity_connections(self) -> None:
+        """#829: get_entity reverse-topology connections, visible tier only.
+
+        (a) chest with a target-first (#732) inserter dropping into it →
+            connections.feeders role "in"; a second inserter picking up from
+            the chest → role "out" once the engine wires pickup_target
+            (lazy — bounded poll, #732 evidence);
+        (b) boiler + adjacent pipe → connections.fluid_connections naming
+            the pipe with a fluidbox_index (real 2.1
+            get_fluid_box_neighbours, not the removed 1.x shape);
+        (c) standalone unconnected chest → connections omitted entirely;
+        (d) charted-fog (explored-bookkeeping) get_entity → connections
+            strictly absent. Read path never spawns (#559/#66 invariant).
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+
+            def _get(x: float, y: float, **kw: object) -> dict:
+                args = {"x": x, "y": y, **kw}
+                return session.request(
+                    "tools/call", {"name": "get_entity", "arguments": args}
+                )["result"]
+
+            def _fixture(name: str, x: float, y: float,
+                         direction: str | None = None) -> bool:
+                """Console fixture: generate, clear a small pad, create."""
+                dir_arg = (
+                    f",direction=defines.direction.{direction}"
+                    if direction
+                    else ""
+                )
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    f"s.request_to_generate_chunks({{x={x},y={y}}}, 1);"
+                    "s.force_generate_chunk_requests();"
+                    f"for _,e in pairs(s.find_entities_filtered{{"
+                    f"position={{x={x},y={y}}},radius=3}}) do "
+                    "if e.valid and e.name~='character' and e.type~='tree' "
+                    "and e.type~='resource' then e.destroy() end end;"
+                    f"local e=s.create_entity{{name='{name}',"
+                    f"position={{x={x},y={y}}}{dir_arg},"
+                    "force=f,raise_built=false};"
+                    "rcon.print(e and e.valid and 'ok' or 'fail')"
+                )
+                out = _rcon_exec("/silent-command " + lua)
+                if "ok" in out:
+                    placed.append((name, x, y))
+                    return True
+                return False
+
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            for _ in range(10):
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+                time.sleep(_poll(0.3))
+
+            # (a) Feeder cluster — target-first (#732): chest, then the
+            # inserters. IN drops onto the chest from (cx, cy+1) facing
+            # south; OUT picks up from the chest at (cx-1, cy) facing east.
+            cx, cy = 16.5, 4.5
+            if not _fixture("iron-chest", cx, cy):
+                self.skipTest("could not place chest fixture (terrain)")
+            self.assertTrue(
+                _fixture("inserter", cx, cy + 1.0, direction="south"),
+                "in feeder fixture failed",
+            )
+            self.assertTrue(
+                _fixture("inserter", cx - 1.0, cy, direction="east"),
+                "out feeder fixture failed",
+            )
+            # (b) Fluid cluster: boiler + one adjacent pipe.
+            fx, fy = 20.5, 4.5
+            if not _fixture("boiler", fx, fy):
+                self.skipTest("could not place boiler fixture (terrain)")
+            self.assertTrue(
+                _fixture("pipe", fx + 1.0, fy), "pipe fixture failed"
+            )
+            # (c) Standalone chest, far from every other fixture.
+            sx, sy = 16.5, 12.5
+            if not _fixture("iron-chest", sx, sy):
+                self.skipTest("could not place standalone chest fixture")
+
+            # (a) feeders: poll for both roles (lazy wiring #732 — drop_target
+            # wires ~1s after a target-first inserter; pickup_target can lag).
+            roles: set[str] = set()
+            body: dict = {}
+            for _ in range(60):
+                res = _get(cx, cy, name="iron-chest")
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                feeders = (body.get("connections") or {}).get("feeders") or []
+                roles = {row.get("role") for row in feeders}
+                if "in" in roles and "out" in roles:
+                    break
+                time.sleep(_poll(0.5))
+            self.assertIn(
+                "in", roles,
+                f"role 'in' never wired (#732): {body.get('connections')}",
+            )
+            self.assertIn(
+                "out", roles,
+                "feeders role 'out' never wired within the poll window "
+                "(#732: pickup_target can lag minutes — extend the window "
+                "before calling this broken)",
+            )
+            for row in (body.get("connections") or {}).get("feeders") or []:
+                self.assertEqual(row.get("name"), "inserter", row)
+                self.assertIsInstance(row.get("position"), dict, row)
+                self.assertIn(row.get("role"), ("in", "out"), row)
+
+            # (b) fluid_connections on the boiler: the pipe neighbour with a
+            # fluidbox_index (get_fluid_box_neighbours shape).
+            res = _get(fx, fy, name="boiler")
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            fluid_rows = (
+                (body.get("connections") or {}).get("fluid_connections") or []
+            )
+            pipe_rows = [r for r in fluid_rows if r.get("name") == "pipe"]
+            self.assertTrue(
+                pipe_rows, f"no pipe in fluid_connections: {fluid_rows}"
+            )
+            for row in pipe_rows:
+                self.assertIsInstance(row.get("fluidbox_index"), int, row)
+                self.assertIsInstance(row.get("position"), dict, row)
+
+            # (c) standalone chest: connections omitted entirely.
+            res = _get(sx, sy, name="iron-chest")
+            self.assertFalse(res.get("isError", False), res)
+            body = json.loads(res["content"][0]["text"])
+            self.assertNotIn("connections", body, body)
+
+            # (d) charted fog: mark a far chunk explored (never engine-chart
+            # it), fixture a chest + feeder there, and require connections
+            # strictly absent on the charted static row.
+            gx, gy = 2800.5, 2800.5
+            fcx, fcy = int(gx // 32), int(gy // 32)
+            if _fixture("iron-chest", gx, gy):
+                _fixture("inserter", gx, gy + 1.0, direction="south")
+                mark = _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "storage.agent_explored_chunks="
+                    "storage.agent_explored_chunks or {};"
+                    f"storage.agent_explored_chunks['nauvis:{fcx}:{fcy}']=true;"
+                    "rcon.print('marked')"
+                )
+                self.assertIn("marked", mark, mark)
+                res = _get(gx, gy, name="iron-chest")
+                self.assertFalse(res.get("isError", False), res)
+                body = json.loads(res["content"][0]["text"])
+                self.assertEqual(body.get("visibility"), "charted", body)
+                self.assertNotIn("connections", body, body)
+        finally:
+            for name, px, py in placed:
+                try:
+                    _destroy_nearby(name, px, py)
+                except Exception:  # noqa: BLE001
+                    pass
+            session.close()
