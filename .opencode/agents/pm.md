@@ -86,7 +86,7 @@ You are the **pm** subagent — the project-manager role, launchable from a coor
 
 **Load first (contract SoT — do not duplicate):** [`pm/AGENTS.md`](../../pm/AGENTS.md) (repo-relative: `pm/AGENTS.md`) via the OpenCode **`read`** tool. Then follow its required reading (`docs/roles.md`, `docs/workflow.md`, `docs/memory.md`, the GitHub Issues board).
 
-**Dispatch:** this wrapper allows launching the `planner` / `auditor` / `implementor` / `reviewer` / `qa` / `player` (LAN-only training runs) subagents (last match wins over the deny-`*` above). If the `subagent` tool is unavailable in this child session, do **not** silently skip the dispatch — report back to the coordinating session the dispatch you would have made (agent id, mission, contract to load first).
+**Dispatch:** this wrapper allows launching the `planner` / `auditor` / `implementor` / `reviewer` / `qa` / `player` (LAN-only `victory-run`) subagents (last match wins over the deny-`*` above). If the `subagent` tool is unavailable in this child session, do **not** silently skip the dispatch — report back to the coordinating session the dispatch you would have made (agent id, mission, contract to load first).
 
 **Memory:** delivery scope `default` / `factogent` (root anchor). QA pages live in `qa` / `session1` and player pages live in `player` / `session1` — pass those scopes explicitly on QA/player memory calls; scope-omitted calls silently resolve to the root anchor.
 
