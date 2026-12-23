@@ -489,8 +489,11 @@ class TestBuilding(LiveTestCase):
             ay = float(pos.get("y") or 0.0)
 
             # Discover a 2-wide x 3-tall all-land, entity-free rectangle
-            # near the agent (seed-agnostic; #767). Original tile names
-            # are recorded for teardown restore.
+            # near the agent (seed-agnostic; #767). Reach-aware scan
+            # (#921 follow-up): window unchanged, but each candidate is
+            # filtered against the reach assert's 9.0 tile-center bound
+            # so a far-corner find cannot pass the scan yet fail the
+            # assert. Original tile names recorded for teardown restore.
             discover = (
                 "/silent-command local s=game.surfaces['nauvis'] or "
                 "game.surfaces[1];"
@@ -510,7 +513,13 @@ class TestBuilding(LiveTestCase):
                 "({position={x=x+0.5,y=y+0.5},radius=0.5})>0 "
                 "then ok=false end "
                 "end end "
-                "if ok then return {x=tx,y=ty,names=names} end "
+                "if ok then local near=true "
+                "for dy=0,2 do for dx=0,1 do "
+                "local rx,ry=tx+dx+0.5-(" + str(ax) + "),"
+                "ty+dy+0.5-(" + str(ay) + ") "
+                "if rx*rx+ry*ry>81.0 then near=false end "
+                "end end "
+                "if near then return {x=tx,y=ty,names=names} end end "
                 "end end return nil end "
                 "local out=scan() "
                 "if out then rcon.print(helpers.table_to_json(out)) "
