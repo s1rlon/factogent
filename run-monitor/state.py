@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from collector import PollResult, milestones_for_target
-from history import RunHistoryStore, format_timing_tsv
+from history import RunHistoryStore, format_timing_tsv, resolve_run_type
 from trace_tail import TraceSnapshot
 import viewport  # noqa: E402
 
@@ -392,6 +392,7 @@ class RunState:
         self,
         *,
         target: str | None = None,
+        mode: str = "auto",
         stall_seconds: float = 300.0,
         thinking_seconds: float = 30.0,
         thrash_streak: int = 3,
@@ -401,6 +402,7 @@ class RunState:
         self._lock = threading.RLock()
         self._milestones = milestones_for_target(target)
         self._target = target
+        self._run_type = resolve_run_type(None if mode == "auto" else mode, target)
         self._stall_seconds = max(1.0, float(stall_seconds))
         self._thinking_seconds = max(1.0, float(thinking_seconds))
         self._thrash_streak = max(1, int(thrash_streak))
@@ -573,6 +575,11 @@ class RunState:
                 rec["tick"] = mdata.get("tick")
                 rec["game_time_s"] = mdata.get("game_time_s")
 
+    @property
+    def run_type(self) -> str:
+        """Resolved run type ('victory' | 'milestone')."""
+        return self._run_type
+
     def _build_active_run_record_locked(self, ts_now: float) -> dict[str, Any]:
         milestones_map: dict[str, dict[str, Any]] = {}
         for milestone in self._milestones:
@@ -593,6 +600,7 @@ class RunState:
             "updated_at": _iso_utc(ts_now),
             "ended_at": None,
             "target": self._target,
+            "run_type": self._run_type,
             "mcp_version": self._mcp_version,
             "mod_version": self._mod_version,
             "seed": self._seed,
@@ -944,6 +952,7 @@ class RunState:
             "status": status,
             "status_reason": status_reason,
             "target": self._target,
+            "run_type": self._run_type,
             "run_id": self._run_id,
             "max_tick": self._max_tick,
             "history_count": len(self._history.list_runs()),

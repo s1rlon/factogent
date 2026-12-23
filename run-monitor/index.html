@@ -1086,6 +1086,74 @@
       border-radius: 2px;
       display: inline-block;
     }
+
+    /* Run type & Diff view (#938) */
+    .run-type-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .run-type-victory {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
+    .run-type-milestone {
+      color: var(--cyan);
+      background: var(--cyan-soft);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .diff-selectors {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .diff-selectors label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .diff-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .diff-faster { color: var(--green); font-weight: 700; }
+    .diff-slower { color: var(--red); font-weight: 700; }
+    .diff-same { color: var(--text-dim); }
+    .diff-badge-new {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #ddd6fe;
+      background: var(--purple-soft);
+    }
+    .diff-badge-missed {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fecaca;
+      background: var(--red-soft);
+    }
   </style>
 </head>
 <body>
@@ -1094,7 +1162,9 @@
       <div class="header-top">
         <div class="brand-group">
           <span class="brand"><span class="brand-accent">factogent</span> · run-monitor</span>
+          <span id="run-type-pill" class="run-type-pill run-type-victory">VICTORY RUN</span>
           <span id="target-pill" class="target-pill">target: Auto — full ladder</span>
+          <span id="pacing-pill" class="meta-badge" hidden>40h pace: —</span>
           <button id="btn-target-reset" class="target-reset-btn" type="button" hidden>Auto</button>
         </div>
         <div class="status-group">
@@ -1136,14 +1206,34 @@
       <div class="card-header">
         <h2 class="card-title">Run History</h2>
         <div class="history-controls">
+          <select id="history-type-filter" class="history-select" aria-label="Filter run type">
+            <option value="all">All runs</option>
+            <option value="victory">Victory runs</option>
+            <option value="milestone">Milestone runs</option>
+          </select>
           <select id="history-run-select" class="history-select" aria-label="Select run"></select>
+          <button id="btn-history-diff" class="btn" type="button" aria-pressed="false">Diff Runs</button>
           <button id="btn-copy-tsv" class="btn" type="button">Copy Timing TSV</button>
           <button id="btn-history-close" class="btn" type="button">Close</button>
         </div>
       </div>
       <div class="card-body">
-        <div id="history-meta" class="history-meta"></div>
-        <div id="history-table-wrap" class="history-table-wrap"></div>
+        <div id="history-single-view">
+          <div id="history-meta" class="history-meta"></div>
+          <div id="history-table-wrap" class="history-table-wrap"></div>
+        </div>
+        <div id="history-diff-view" hidden>
+          <div class="diff-selectors">
+            <label>Baseline (A)
+              <select id="diff-select-a" class="history-select" aria-label="Baseline run A"></select>
+            </label>
+            <label>Candidate (B)
+              <select id="diff-select-b" class="history-select" aria-label="Candidate run B"></select>
+            </label>
+          </div>
+          <div id="diff-summary" class="diff-summary"></div>
+          <div id="diff-table-wrap" class="history-table-wrap"></div>
+        </div>
       </div>
     </section>
 
@@ -1289,6 +1379,7 @@
       "use strict";
 
       const POLL_MS = 2000;
+      const VICTORY_PACING_S = 40 * 3600; // 40h Space Age Express delivery soft target
       const VISUAL_TARGET_KEY = "factogent.runMonitor.visualTarget";
       const expandedMilestones = new Set();
       let fetching = false;
@@ -1296,7 +1387,11 @@
       let latestSnapshot = null;
       let historyData = { active_run: null, runs: [], store_enabled: false };
       let historyOpen = false;
+      let historyTypeFilter = "all";
+      let historyDiffMode = false;
       let selectedHistoryKey = null;
+      let diffKeyA = null;
+      let diffKeyB = null;
       let lastHistorySignature = null;
       let copyResetTimer = null;
 
@@ -1454,6 +1549,28 @@
         const focus = getEffectiveVisualTarget(snap);
         const targetPill = el("target-pill");
         const resetBtn = el("btn-target-reset");
+        const runType = snap.run_type === "milestone"
+          ? "milestone"
+          : (snap.run_type === "victory" ? "victory" : (snap.target ? "milestone" : "victory"));
+
+        const typePill = el("run-type-pill");
+        if (typePill) {
+          typePill.textContent = runType === "victory" ? "VICTORY RUN" : "MILESTONE RUN";
+          typePill.className = "run-type-pill run-type-" + runType;
+        }
+
+        const pacingPill = el("pacing-pill");
+        if (pacingPill) {
+          const tickNum = snap.world && typeof snap.world.tick === "number" ? snap.world.tick : null;
+          if (runType === "victory" && tickNum !== null) {
+            const gameSec = tickNum / 60;
+            const pct = Math.min(999, (gameSec / VICTORY_PACING_S) * 100);
+            pacingPill.textContent = "40h pace: " + fmtDuration(gameSec) + " / 40h (" + pct.toFixed(1) + "%)";
+            pacingPill.hidden = false;
+          } else {
+            pacingPill.hidden = true;
+          }
+        }
 
         if (focus) {
           targetPill.textContent = "focus: " + focus.id;
@@ -2088,13 +2205,21 @@
         container.replaceChildren(frag);
       }
 
-      function runEntriesFromHistory() {
+      function runTypeOf(run) {
+        if (run && (run.run_type === "victory" || run.run_type === "milestone")) {
+          return run.run_type;
+        }
+        return run && run.target ? "milestone" : "victory";
+      }
+
+      function runEntriesFromHistory(filterType) {
         const list = [];
         if (historyData && historyData.active_run) {
           list.push({
             key: "active:" + historyData.active_run.run_id,
             isActive: true,
             run: historyData.active_run,
+            runType: runTypeOf(historyData.active_run),
           });
         }
         const archived = historyData && Array.isArray(historyData.runs) ? historyData.runs : [];
@@ -2104,10 +2229,190 @@
               key: "archived:" + run.run_id,
               isActive: false,
               run,
+              runType: runTypeOf(run),
             });
           }
         }
+        const activeFilter = filterType || historyTypeFilter || "all";
+        if (activeFilter === "victory" || activeFilter === "milestone") {
+          return list.filter((item) => item.runType === activeFilter);
+        }
         return list;
+      }
+
+      function formatRunOptionLabel(item) {
+        const msCount = item.run.milestones ? Object.keys(item.run.milestones).length : 0;
+        const dur = computeRunWallDuration(item.run);
+        const typeTag = item.runType === "victory" ? "[V] " : "[M] ";
+        const prefix = (item.isActive ? "[Active] " : "") + typeTag;
+        const durPart = dur !== null ? " · " + fmtDuration(dur) : "";
+        return prefix + item.run.run_id + " · " + msCount + " hit" + (msCount === 1 ? "" : "s") + durPart;
+      }
+
+      function formatSignedDelta(deltaSec) {
+        if (typeof deltaSec !== "number" || !Number.isFinite(deltaSec)) return "—";
+        const abs = Math.abs(deltaSec);
+        if (abs < 0.05) return "0s";
+        const sign = deltaSec < 0 ? "-" : "+";
+        return sign + (abs < 60 ? abs.toFixed(1) + "s" : fmtDuration(abs));
+      }
+
+      function formatGameTimeCell(ms) {
+        if (!ms) return "—";
+        const g = typeof ms.game_time_s === "number" && Number.isFinite(ms.game_time_s)
+          ? ms.game_time_s
+          : (typeof ms.tick === "number" ? ms.tick / 60 : null);
+        if (g === null) return "reached";
+        return g < 60 ? g.toFixed(1) + "s" : fmtDuration(g);
+      }
+
+      function milestoneGameSec(ms) {
+        if (!ms) return null;
+        if (typeof ms.game_time_s === "number" && Number.isFinite(ms.game_time_s)) return ms.game_time_s;
+        if (typeof ms.tick === "number" && Number.isFinite(ms.tick)) return ms.tick / 60;
+        return null;
+      }
+
+      function renderHistoryDiff(entries) {
+        const selA = el("diff-select-a");
+        const selB = el("diff-select-b");
+        const sumEl = el("diff-summary");
+        const wrapEl = el("diff-table-wrap");
+
+        if (entries.length < 2) {
+          selA.replaceChildren(makeEl("option", "", "Need 2+ runs"));
+          selB.replaceChildren(makeEl("option", "", "Need 2+ runs"));
+          selA.disabled = true;
+          selB.disabled = true;
+          sumEl.replaceChildren();
+          wrapEl.replaceChildren(
+            makeEl("div", "history-empty", "Need at least 2 runs matching the current filter to diff.")
+          );
+          return;
+        }
+
+        selA.disabled = false;
+        selB.disabled = false;
+        if (!entries.some((e) => e.key === diffKeyB)) diffKeyB = entries[0].key;
+        if (!entries.some((e) => e.key === diffKeyA) || diffKeyA === diffKeyB) {
+          const fallbackA = entries.find((e) => e.key !== diffKeyB) || entries[0];
+          diffKeyA = fallbackA.key;
+        }
+
+        const fillSelect = (sel, selectedKey) => {
+          const frag = document.createDocumentFragment();
+          for (const item of entries) {
+            const opt = makeEl("option", "", formatRunOptionLabel(item));
+            opt.value = item.key;
+            if (item.key === selectedKey) opt.selected = true;
+            frag.appendChild(opt);
+          }
+          sel.replaceChildren(frag);
+        };
+        fillSelect(selA, diffKeyA);
+        fillSelect(selB, diffKeyB);
+
+        const entryA = entries.find((e) => e.key === diffKeyA) || entries[1];
+        const entryB = entries.find((e) => e.key === diffKeyB) || entries[0];
+        const runA = entryA.run;
+        const runB = entryB.run;
+        const msA = runA.milestones && typeof runA.milestones === "object" ? runA.milestones : {};
+        const msB = runB.milestones && typeof runB.milestones === "object" ? runB.milestones : {};
+
+        const hitsA = Object.keys(msA).length;
+        const hitsB = Object.keys(msB).length;
+        const hitsDelta = hitsB - hitsA;
+        const gameA = typeof runA.max_tick === "number" ? runA.max_tick / 60 : null;
+        const gameB = typeof runB.max_tick === "number" ? runB.max_tick / 60 : null;
+
+        const sumFrag = document.createDocumentFragment();
+        const addBadge = (label, value, cls) => {
+          const b = makeEl("span", "meta-badge");
+          b.appendChild(document.createTextNode(label + " "));
+          b.appendChild(makeEl("strong", cls || "", value));
+          sumFrag.appendChild(b);
+        };
+        addBadge(
+          "Milestones",
+          hitsA + " → " + hitsB + " (" + (hitsDelta >= 0 ? "+" : "") + hitsDelta + ")",
+          hitsDelta > 0 ? "diff-faster" : (hitsDelta < 0 ? "diff-slower" : "")
+        );
+        if (gameA !== null && gameB !== null) {
+          const gDelta = gameB - gameA;
+          addBadge(
+            "Game Time",
+            fmtDuration(gameA) + " → " + fmtDuration(gameB) + " (" + formatSignedDelta(gDelta) + ")",
+            gDelta < -0.5 ? "diff-faster" : (gDelta > 0.5 ? "diff-slower" : "")
+          );
+        }
+        if (typeof runA.seed === "number" || typeof runB.seed === "number") {
+          addBadge("Seeds", (runA.seed ?? "?") + " vs " + (runB.seed ?? "?"));
+        }
+        if (runA.mod_version || runB.mod_version) {
+          addBadge("Mod", (runA.mod_version || "?") + " → " + (runB.mod_version || "?"));
+        }
+        sumEl.replaceChildren(sumFrag);
+
+        // Order milestones by live DAG order when available, then any extras.
+        const orderedIds = [];
+        const seen = new Set();
+        const liveMs = latestSnapshot && Array.isArray(latestSnapshot.milestones) ? latestSnapshot.milestones : [];
+        for (const m of liveMs) {
+          if (m && m.id && (m.id in msA || m.id in msB) && !seen.has(m.id)) {
+            seen.add(m.id);
+            orderedIds.push(m.id);
+          }
+        }
+        for (const id of [...Object.keys(msA), ...Object.keys(msB)]) {
+          if (!seen.has(id)) {
+            seen.add(id);
+            orderedIds.push(id);
+          }
+        }
+
+        if (orderedIds.length === 0) {
+          wrapEl.replaceChildren(makeEl("div", "history-empty", "Neither run has reached any milestones yet."));
+          return;
+        }
+
+        const table = makeEl("table", "history-table");
+        const thead = document.createElement("thead");
+        const htr = document.createElement("tr");
+        for (const col of ["Milestone", "Baseline (A)", "Candidate (B)", "Δ Game Time"]) {
+          htr.appendChild(makeEl("th", "", col));
+        }
+        thead.appendChild(htr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const id of orderedIds) {
+          const a = msA[id] || null;
+          const b = msB[id] || null;
+          const tr = document.createElement("tr");
+          tr.appendChild(makeEl("td", "", id));
+          tr.appendChild(makeEl("td", "", formatGameTimeCell(a)));
+          tr.appendChild(makeEl("td", "", formatGameTimeCell(b)));
+          const deltaTd = document.createElement("td");
+          if (!a && b) {
+            deltaTd.appendChild(makeEl("span", "diff-badge-new", "NEW"));
+          } else if (a && !b) {
+            deltaTd.appendChild(makeEl("span", "diff-badge-missed", "MISSED"));
+          } else {
+            const ga = milestoneGameSec(a);
+            const gb = milestoneGameSec(b);
+            if (ga !== null && gb !== null) {
+              const d = gb - ga;
+              const cls = d < -0.5 ? "diff-faster" : (d > 0.5 ? "diff-slower" : "diff-same");
+              deltaTd.appendChild(makeEl("span", cls, formatSignedDelta(d)));
+            } else {
+              deltaTd.textContent = "—";
+            }
+          }
+          tr.appendChild(deltaTd);
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        wrapEl.replaceChildren(table);
       }
 
       function computeRunWallDuration(run) {
@@ -2183,10 +2488,24 @@
         const metaEl = el("history-meta");
         const tableWrap = el("history-table-wrap");
         const copyBtn = el("btn-copy-tsv");
+        const diffBtn = el("btn-history-diff");
+        const singleView = el("history-single-view");
+        const diffView = el("history-diff-view");
+
+        diffBtn.className = "btn" + (historyDiffMode ? " btn-active" : "");
+        diffBtn.setAttribute("aria-pressed", historyDiffMode ? "true" : "false");
+        singleView.hidden = historyDiffMode;
+        diffView.hidden = !historyDiffMode;
+        select.hidden = historyDiffMode;
+        copyBtn.hidden = historyDiffMode;
 
         const entries = runEntriesFromHistory();
+        if (historyDiffMode) {
+          renderHistoryDiff(entries);
+          return;
+        }
         if (entries.length === 0) {
-          select.replaceChildren(makeEl("option", "", "No runs recorded yet"));
+          select.replaceChildren(makeEl("option", "", "No runs matching filter"));
           select.disabled = true;
           copyBtn.disabled = true;
           metaEl.replaceChildren(
@@ -2197,7 +2516,7 @@
             )
           );
           tableWrap.replaceChildren(
-            makeEl("div", "history-empty", "No active or archived runs recorded yet. Waiting for first connected Factorio tick.")
+            makeEl("div", "history-empty", "No runs recorded for this filter yet.")
           );
           return;
         }
@@ -2208,15 +2527,7 @@
 
         const optFrag = document.createDocumentFragment();
         for (const item of entries) {
-          const msCount = item.run.milestones ? Object.keys(item.run.milestones).length : 0;
-          const dur = computeRunWallDuration(item.run);
-          const prefix = item.isActive ? "[Active] " : "";
-          const durPart = dur !== null ? " · " + fmtDuration(dur) : "";
-          const opt = makeEl(
-            "option",
-            "",
-            prefix + item.run.run_id + " · " + msCount + " hit" + (msCount === 1 ? "" : "s") + durPart
-          );
+          const opt = makeEl("option", "", formatRunOptionLabel(item));
           opt.value = item.key;
           if (item.key === selectedHistoryKey) opt.selected = true;
           optFrag.appendChild(opt);
@@ -2241,6 +2552,7 @@
           metaFrag.appendChild(badge);
         };
         addMeta("Run", run.run_id);
+        addMeta("Type", currentEntry.runType === "victory" ? "Victory" : "Milestone");
         addMeta("Status", currentEntry.isActive ? "Active" : "Archived");
         addMeta("Hits", String(sortedLatestFirst.length));
         addMeta("Wall", fmtDuration(computeRunWallDuration(run)));
@@ -2793,6 +3105,22 @@
       });
       el("btn-history-close").addEventListener("click", () => {
         historyOpen = false;
+        renderHistory();
+      });
+      el("history-type-filter").addEventListener("change", (ev) => {
+        historyTypeFilter = ev.target.value;
+        renderHistory();
+      });
+      el("btn-history-diff").addEventListener("click", () => {
+        historyDiffMode = !historyDiffMode;
+        renderHistory();
+      });
+      el("diff-select-a").addEventListener("change", (ev) => {
+        diffKeyA = ev.target.value;
+        renderHistory();
+      });
+      el("diff-select-b").addEventListener("change", (ev) => {
+        diffKeyB = ev.target.value;
         renderHistory();
       });
       el("history-run-select").addEventListener("change", (ev) => {
