@@ -1,7 +1,10 @@
 # Plan: #910 Add `place_line` MCP tool for axis-aligned drag placement
 
 - **Issue:** #910
-- **Base:** `main` (`d9e77ce`, `factogent-api` `0.3.99`, `factorio-mcp` `0.3.104`)
+- **Base:** `main` (`2ea790c`, `factogent-api` `0.3.100`, `factorio-mcp` `0.3.105`)
+- **Commit type:** `feat(mcp):` — new MCP tool + mod module (Issue #910's title already carries `feat(mcp):`; 822/823-plan precedent; #913 amended the #876 plan for exactly this drift).
+
+> **Post-#907 rebase note (disclose, don't absorb):** #907 merged 2026-12-23T10:00:04Z and its merged territory overlaps this plan's touch list — `factorio-mcp/README.md`, `test_offline.py`, `mcp_constants.py`, `docs/factorio-api.md`, `docs/memory.md`, `info.json`, the `fluid-pipe-networks` / `inserter-mechanics` / `smelting-and-furnaces` `SKILL.md` files, and `player/instructions.md` + `qa/instructions.md` — rebase from the then-current `main` at implement time. #912/#909 were docs-only commits touching the same two instructions files (no write-list conflict).
 
 ## Problem
 
@@ -32,6 +35,7 @@ Keep `place.lua` focused on single-entity placement; extract any shared tiny hel
   - Must be `> 0` when provided (else `bad arguments`).
   - When omitted: default to the entity's oriented footprint span along the travel axis — `proto.tile_width` along X or `proto.tile_height` along Y (accounting for East/West 90-degree rotation swapping width/height, fallback `1`). Examples: `transport-belt` / `pipe` / `stone-wall` / `inserter` -> `1`; `stone-furnace` / `straight-rail` (`build_grid_size = 2`) -> `2`; `electric-mining-drill` / `assembling-machine-1` -> `3`.
   - Explicit `step` supports spaced layouts in one call (e.g., `small-electric-pole` with `step=7`, `inserter` along 2-wide furnaces with `step=2`, `electric-mining-drill` with `step=3`).
+  - Nit disclosure: the `straight-rail` → `2` example above is justified by `build_grid_size = 2`, but the mechanism reads `tile_width`/`tile_height` — consistent under 1×2 tiling + direction swap (either axis yields 2), and the new live test gates the data claim; the implementor confirms straight-rail tile dims at live time (or special-cases `build_grid_size` for rails) rather than assuming.
 - `skip_existing` (optional boolean, default `false`): if `true`, when a concrete `place_force` entity of the exact same `name` already exists at `pos` (`surface.count_entities_filtered({ force = place_force, name = ename, position = pos }) > 0`), increment `skipped_count` and continue without spending an item.
 - `surface` (optional string, default `"nauvis"`), `force` (optional string, default `"player"`).
 - **Hard cap:** `MAX_SITES = 50`. Compute candidate positions from `(x1, y1)` toward `(x2, y2)` in increments of `step` (inclusive of endpoint when within `1e-6` of a step multiple; stops once distance exceeds `len + 1e-6`). If `#sites > MAX_SITES`, reject with `bad arguments: line exceeds max 50 placements`.
@@ -68,6 +72,7 @@ Keep `place.lua` focused on single-entity placement; extract any shared tiny hel
 ### 4. Version bumps
 
 - Bump `factorio-api/mod/factogent-api/info.json` and `factorio-mcp/mcp_constants.py` (`SERVER_INFO["version"]`) sequentially from `main` at implementation time (one patch bump each).
+- **Pin-chain disclosure (disclose, don't absorb):** main @ `2ea790c` is mod **0.3.100** / MCP **0.3.105**; open PR **#917** claims **0.3.101/0.3.106**, open **#918** claims **0.3.102/0.3.107** (both verified in their diffs; #916 is run-monitor-only — no pin claim, no overlap). This plan's implementor takes **0.3.103/0.3.108 — or whatever is left at implement time**: read pins from `info.json` + `mcp_constants.py` at implement time (never the Base-line literals) and keep every open claim distinct (#901 silent-collapse lesson; `docs/memory.md` "re-sequenced from post-#NNN main" precedent, #807/#823 rows).
 
 ## Player skills
 
@@ -87,6 +92,7 @@ Update the relevant how-skills in the **same PR** (staying how-only and surface-
 - `factorio-mcp/mcp_constants.py`
 - `factorio-mcp/mcp_actions.py`
 - `factorio-mcp/server.py` (if tool dispatch table is there)
+- `factorio-mcp/mcp_announce.py` (add `place_line` to `ANNOUNCE_TOOLS` — write-tool announce parity with `place`)
 - `factorio-mcp/README.md`
 - `factorio-mcp/test_offline.py`
 - `factorio-mcp/live_tests/test_live_building.py`
@@ -109,6 +115,7 @@ Update the relevant how-skills in the **same PR** (staying how-only and surface-
    - Schema rejects missing required args / unknown args (`additionalProperties: False`).
    - Static Lua contract checks on `place_line.lua`: axis-aligned validation, `MAX_SITES = 50`, `build_distance` check, `inv.remove`, `can_place_entity`, `ground_items.collect_in_area`, `place_cannot_place.place_error`, and NO `update_connections` in code.
    - Registered in `control.lua` as `place_line = place_line.run`.
+   - `assertIn("place_line", mcp_announce.ANNOUNCE_TOOLS)` offline guard in `test_offline.py` (write-tool announce parity with `place`).
    - `TestLiveSplitDiscovery.LIVE_TEST_COUNT` bumped +1 for the new live test.
 2. **Live Factorio 2.1 test (`factorio-mcp/live_tests/test_live_building.py`):**
    - Seed `transport-belt` x10, call `place_line` from `(px+1.5, py+0.5)` to `(px+5.5, py+0.5)` with `direction` omitted -> assert `ok=True`, `placed_count == 5`, `direction == "east"`, 5 belts spent from inventory, all 5 concrete belts present facing east.
@@ -118,6 +125,8 @@ Update the relevant how-skills in the **same PR** (staying how-only and surface-
    - Test `out of range` on first tile (> `build_distance`) -> `isError=True`, 0 items spent.
    - Seed `straight-rail` x4 (via `rail` item), call `place_line` horizontally on odd 2×2 rail grid coords with `direction` omitted -> assert `ok=True`, `direction == "east"`, `placed_count >= 2` (step 2).
    - Clean up test entities.
+
+> **Live-gate deferral:** offline guards + static Lua checks land with the PR; the live Factorio gate above is **deferred until the LAN world is available** (LAN world currently stopped; precedent: #807/#823 "live gates pending world restart").
 
 ## Out of scope
 
