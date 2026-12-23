@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.107"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.108"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -54,8 +54,12 @@ SERVER_INSTRUCTIONS = (
     "Pre-build (place_preview). "
     "Other reads: ping, get_state, get_inventory, get_craft_queue, "
     "get_research, get_item, get_production_stats, get_milestones. "
-    "Writes: place, insert, take, mine, pickup_items, craft, set_research, "
-    "set_recipe, rotate, flip, move, map_tag, chat. "
+    "Writes: place, place_line, insert, take, mine, pickup_items, craft, "
+    "set_research, set_recipe, rotate, flip, move, map_tag, chat. "
+    "Use place_line for axis-aligned runs of belts, pipes, walls, poles, "
+    "or rows of machines/inserters within build reach (one call, max 50 "
+    "sites; belt travel / rail orientation auto-inferred when direction "
+    "is omitted; stops with partial progress on blockers). "
     "Every ok tool reply includes tick (60 ticks = 1s). "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
     "(status/answers for co-present humans; never secrets/PII/RCON). "
@@ -240,6 +244,7 @@ ACTION_TOOLS = frozenset(
         "place_preview",
         "get_entity",
         "place",
+        "place_line",
         "insert",
         "take",
         "mine",
@@ -637,6 +642,75 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["name", "x", "y"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "place_line",
+        "description": (
+            "Place an axis-aligned line of entities from (x1, y1) to "
+            "(x2, y2) in one call — drag-build mirror (max 50 sites). "
+            "Requires x1 == x2 or y1 == y2 (single point valid); diagonal "
+            "lines are rejected. Every site obeys the place invariants: "
+            "real build_distance (out of range stops the line), real "
+            "inventory spend (missing items stops with partial progress), "
+            "real can_place_entity(..., manual), footprint vacuum. "
+            "Omit direction: transport-belt lines auto-infer travel "
+            "(x2 > x1 -> east, x2 < x1 -> west, y2 > y1 -> south, "
+            "y2 < y1 -> north); straight-rail lines infer orientation "
+            "(horizontal -> east, vertical -> north); else north. "
+            "Omit step: default = oriented footprint span along the "
+            "travel axis (belt/pipe/wall/inserter 1, furnace/rail 2, "
+            "drill/assembler 3); explicit step (> 0) supports spaced "
+            "layouts (e.g. small-electric-pole step=7). "
+            "skip_existing=true skips sites already holding a same-name "
+            "entity (extend lines without re-spending). "
+            "Synchronous within build_distance — no walk/teleport; "
+            "compose move for lines longer than reach. "
+            "Returns placed_count / skipped_count / remaining_count / "
+            "placed[{x, y, unit_number?}] / stopped_at?."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Entity prototype name."},
+                "x1": {"type": "number", "description": "Start x."},
+                "y1": {"type": "number", "description": "Start y."},
+                "x2": {"type": "number", "description": "End x."},
+                "y2": {"type": "number", "description": "End y."},
+                "direction": {
+                    "type": "string",
+                    "description": (
+                        "Factorio 2.1 defines.direction name "
+                        "(omit to auto-infer belts/rails, else north). "
+                        "Numbers are rejected."
+                    ),
+                    "enum": list(PLACE_DIRECTION_NAMES),
+                },
+                "step": {
+                    "type": "number",
+                    "description": (
+                        "Spacing between sites (> 0; omit for the "
+                        "oriented footprint span along the travel axis)."
+                    ),
+                },
+                "skip_existing": {
+                    "type": "boolean",
+                    "description": (
+                        "Skip sites that already hold a same-name "
+                        "entity (default false)."
+                    ),
+                },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "force": {
+                    "type": "string",
+                    "description": "Force name (default player).",
+                },
+            },
+            "required": ["name", "x1", "y1", "x2", "y2"],
             "additionalProperties": False,
         },
     },

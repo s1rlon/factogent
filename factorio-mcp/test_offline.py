@@ -61,6 +61,7 @@ class TestServer(unittest.TestCase):
                     "observe_counts",
                     "observe",
                     "place",
+                    "place_line",
                     "insert",
                     "take",
                     "mine",
@@ -173,6 +174,7 @@ class TestServer(unittest.TestCase):
                 self.assertIn(key, obs_schema["properties"])
             for write_name in (
                 "place",
+                "place_line",
                 "insert",
                 "take",
                 "mine",
@@ -4271,6 +4273,102 @@ class TestServer(unittest.TestCase):
             "setup-mining-drill should note ore is not occupied",
         )
 
+    def test_place_line_lua_contract(self) -> None:
+        """Static guard (#910): axis-aligned line walk mirrors place invariants."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        line_lua = (mod_dir / "place_line.lua").read_text(encoding="utf-8")
+        place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        import mcp_announce
+
+        mod = load_server()
+
+        # Registration: control.lua + MCP constants + announce parity with place.
+        self.assertIn('require("place_line")', control_lua)
+        self.assertIn("place_line = function", control_lua)
+        self.assertIn("pcall(place_line.run", control_lua)
+        self.assertIn("place_line", mod.ACTION_TOOLS)
+        self.assertIn("place_line", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("place_line", mcp_announce.ANNOUNCE_TOOLS)
+        line_tool = next(t for t in mod.TOOLS if t["name"] == "place_line")
+        self.assertFalse(
+            line_tool.get("annotations", {}).get("readOnlyHint", False)
+        )
+
+        # Schema: requireds + closed properties per the plan.
+        schema = line_tool["inputSchema"]
+        self.assertEqual(
+            schema["required"], ["name", "x1", "y1", "x2", "y2"]
+        )
+        self.assertFalse(schema.get("additionalProperties", True))
+        self.assertEqual(
+            set(schema["properties"].keys()),
+            {
+                "name",
+                "x1",
+                "y1",
+                "x2",
+                "y2",
+                "direction",
+                "step",
+                "skip_existing",
+                "surface",
+                "force",
+            },
+        )
+
+        # Static Lua contract: axis-aligned gate + hard cap.
+        self.assertIn("requires an axis-aligned line", line_lua)
+        self.assertIn("place_line.MAX_SITES = 50", line_lua)
+        self.assertIn("line exceeds max 50 placements", line_lua)
+        # Per-site walk mirrors place.lua: reach -> inventory -> engine ->
+        # spend -> create -> vacuum; never update_connections (#732).
+        self.assertIn("build_distance", line_lua)
+        self.assertIn("util.dist2(character.position, pos)", line_lua)
+        self.assertIn("inv.remove", line_lua)
+        self.assertIn("can_place_entity", line_lua)
+        self.assertIn("defines.build_check_type.manual", line_lua)
+        self.assertIn("ground_items.collect_in_area", line_lua)
+        self.assertIn("place_cannot_place.place_error", line_lua)
+        # No update_connections (#732): strip -- comments first (the module
+        # documents the corruption guard in prose, like place.lua).
+        line_code = "\n".join(
+            line.split("--", 1)[0] for line in line_lua.splitlines()
+        )
+        self.assertNotIn("update_connections", line_code)
+        self.assertIn('require("place")', line_lua)
+        self.assertIn("place.place_item_for_entity", line_lua)
+        self.assertIn(
+            "place.place_item_for_entity = place_item_for_entity", place_lua
+        )
+        # Direction inference: belt travel + straight-rail orientation.
+        self.assertIn('"transport-belt"', line_lua)
+        self.assertIn('"straight-rail"', line_lua)
+        self.assertIn('return "east"', line_lua)
+        self.assertIn('return "north"', line_lua)
+        # skip_existing counts same-name place_force entities at the site.
+        self.assertIn("count_entities_filtered", line_lua)
+        self.assertIn("skipped_count", line_lua)
+        # Fail-closed parity: nothing placed + nothing skipped + stop reason.
+        self.assertIn("util.err_result(stopped_at.reason)", line_lua)
+        # stopped_at carries the blocking site coordinate (review nit).
+        self.assertIn(
+            "stopped_at = { reason = reason, x = pos.x, y = pos.y }", line_lua
+        )
+
+        # Decoder: empty Lua placed {} normalizes to [] (#910).
+        raw = json.dumps({"ok": True, "placed": {}})
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["placed"], [])
+
+        # Docs synced in-PR.
+        self.assertIn("place_line", docs_api)
+        self.assertIn("place_line", readme)
+
     def test_mine_cover_reject_and_observe_stack_contract(self) -> None:
         """Static guard (#575): cover-reject + observe pile stack + skills."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
@@ -5547,6 +5645,7 @@ class TestServer(unittest.TestCase):
                     "mine",
                     "pickup_items",
                     "place",
+                    "place_line",
                     "craft",
                     "insert",
                     "take",
@@ -7074,8 +7173,8 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    # update on add/drop (#731, #807, #822, #823, #829, #842, #844)
-    LIVE_TEST_COUNT = 74
+    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #910)
+    LIVE_TEST_COUNT = 75
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
