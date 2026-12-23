@@ -17,13 +17,9 @@ Official docs entry point: <https://lua-api.factorio.com/latest/> — the source
 
 ## Model / harness (binding preference)
 
-Planning is the high-leverage step. When the PM or harness spawns this role:
+Planning is the high-leverage step. The OpenCode planner wrapper pins `model: local/qwen4#xhigh`; a `subagent()` dispatch without `model` inherits the parent session's model, so always pass `model` explicitly.
 
-- Prefer a **smarter model** and **higher thinking / reasoning effort** than the implementing agent for the same slice.
-- Do **not** default the planner to the cheap/fast tier used for routine coding.
-- If the session is already on a weak model, say so and ask the PM/harness to re-run planning on a stronger tier before treating the plan as ready for audit.
-
-Implementors may use lighter models; planners should not.
+The Codex planner wrapper requests high reasoning effort; choose a session model suitable for planning before spawning it.
 
 ## Where the repo is
 

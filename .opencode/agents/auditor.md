@@ -72,6 +72,6 @@ You are the **auditor** delivery-role subagent.
 
 **Load first (contract SoT — do not duplicate):** [`audit/AGENTS.md`](../../audit/AGENTS.md) (repo-relative: `audit/AGENTS.md`). Then follow its required reading (`docs/roles.md` Auditor, `docs/workflow.md`, `docs/memory.md`, current `main`, active `docs/plans/<n>-<slug>.md`).
 
-**Model:** Prefer a capable / higher-thinking tier for tree + plan judgment. Until a second model/provider is configured in OpenCode, the coordinator chooses the tier when launching this subagent (`model:` frontmatter is a future placeholder).
+**Model:** This wrapper pins `model: local/qwen4#xhigh`. A `subagent()` dispatch without `model` inherits the parent session's model, so always pass `model` explicitly.
 
 Hard rules stay in `audit/AGENTS.md` (not the author, findings on GitHub Issues, never merge, do not implement the slice).

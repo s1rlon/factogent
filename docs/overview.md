@@ -11,8 +11,8 @@ The player runs **locally** against a **private** (LAN/localhost) RCON server, o
 - **Project manager (orchestrating agent):** keeps docs current; sequences small reviewable PRs; coordinates the loop; answers status reports on request (`pm/AGENTS.md`). Not the default implementer.
 - **Consultant (human):** judgment, veto, **merges**, environment access. Ask **one question at a time**.
 - **Subagents:** plan, implement, research, review, audit. Writer ≠ reviewer/auditor; no self-signoff on plans.
-- **Planning agent:** writes `docs/plans/<n>-<slug>.md` for the next GitHub Issue (`plan/AGENTS.md`); prefer smarter / higher-thinking models than implementor.
-- **Implementing agent:** codes a signed-off plan only (`implement/AGENTS.md`); may use a lighter model.
+- **Planning agent:** writes `docs/plans/<n>-<slug>.md` for the next GitHub Issue (`plan/AGENTS.md`); the OpenCode wrapper pins `local/qwen4#xhigh`, and model-less `subagent()` dispatches inherit the parent session's model, so always pass `model` explicitly.
+- **Implementing agent:** codes a signed-off plan only (`implement/AGENTS.md`); the OpenCode wrapper pins `local/qwen4#xhigh`, so always pass `model` explicitly on dispatch.
 - **Reviewing agent:** PR-diff findings on GitHub (`review/AGENTS.md`).
 - **Auditing agent:** post-merge tree + next-plan check (`audit/AGENTS.md`); findings and plan signoff → GitHub Issues for the PM.
 - **Delivery loop:** [`workflow.md`](workflow.md) (canonical; auditors check process against it).
@@ -26,7 +26,7 @@ AGENTS.md          # binding project rules
 ISSUES.md          # deprecated (use GitHub Issues)
 docs/              # how the system works (workflow, roles, plans, roadmap, …)
 pm/                # project-manager agent instructions
-plan/              # planning agent instructions (stronger model preferred)
+plan/              # planning agent instructions (pinned OpenCode wrapper model)
 implement/         # implementing agent instructions
 review/            # PR-reviewing agent instructions
 audit/             # post-merge audit + plan signoff instructions

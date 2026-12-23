@@ -25,7 +25,7 @@ Local-only **Factorio MCP server** over `factorio-api`/RCON. Stdlib Python, stdi
 | `smoke_move.py` | No-LLM standalone walk (#89): `move` → poll `get_state.agent.position` |
 | `demo_join_watch_move_mine.py` | Join-and-watch demo (#93): move + mine loop for a human observer |
 | `test_offline.py` / `test_live.py` | Unit tests (live gated on `FACTOGENT_LIVE=1`; `test_live.py` is a `load_tests` compat shim since #832) |
-| `live_tests/` | Live test suite (#832 split): `support.py` shared fixtures + 5 domain modules `test_live_{core,movement,vision,building,production}.py` (53 tests) |
+| `live_tests/` | Live test suite (#832 split): `support.py` shared fixtures + 5 domain modules `test_live_{core,movement,vision,building,production}.py`; total guarded by `test_offline.py::TestLiveSplitDiscovery.LIVE_TEST_COUNT` |
 | `test_mcp_trace.py` | Offline unit tests for `FACTOGENT_TRACE_LOG` / `mcp_trace.py` (#482) |
 | `test_schematic.py` | Offline PNG/pixel/protocol tests for `mcp_schematic.py` + `observe_schematic` (#736) |
 | `test_smoke_mine_iron.py` | Offline sequence/filter tests + live iron vertical |
@@ -230,8 +230,8 @@ python3 -m unittest discover -s factorio-mcp -v
 
 # live entrypoint (headless already up; same RCON env as the server)
 python3 factorio-mcp/smoke_mine_iron.py
-# or the live unittest (skips unless FACTOGENT_LIVE=1):
-FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
+# or the standalone mine-iron unittest (live case skips unless FACTOGENT_LIVE=1):
+FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -p 'test_smoke_mine_iron.py' -v
 # live suite runs at game.speed=12 by default (#831); FACTOGENT_LIVE_SPEED=1
 # forces real time. Speed is restored to 1.0 when the suite exits.
 ```
@@ -360,13 +360,16 @@ Exit `0` when move and mine both succeed. Exit `4` is the **barren-map fallback*
 # offline (no Factorio)
 python3 -m unittest discover -s factorio-mcp -v
 
-# live full suite — 53 tests across 5 domain modules (headless server up)
-FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -v
+# live full suite — LIVE_TEST_COUNT tests across the 5 live_tests/
+# domain modules, core-first (headless server up; excludes test_smoke_*.py)
+FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -p 'test_live_*.py' -v
 
 # live single domain module (core / movement / vision / building / production)
 FACTOGENT_LIVE=1 python3 -m unittest discover -s factorio-mcp -p 'test_live_vision.py' -v
 # or from factorio-mcp/: FACTOGENT_LIVE=1 python3 -m unittest live_tests.test_live_vision
 ```
+
+The broad live discover pattern also loads `test_smoke_*.py`, so do **not** use it for the live full suite. The smoke scripts share fixture geometry on one world (for example, `burner_plates` leaves a drill at `(12,30)` that blocks `mine_iron` / `red_science`); run each smoke **standalone on a fresh world** instead of beside the live suite.
 
 The live suite is split per domain (#832): `live_tests/test_live_{core,movement,vision,building,production}.py` subclass `live_tests/support.py::LiveTestCase` (shared session, `FACTOGENT_LIVE_SPEED` boost/restore, `_wait_ticks`, timing report). `live_tests/__init__.py::load_tests` discovers the domain modules in plan order (`core` first — TestCore's fresh-world bootstrap assertions must run before later domains recreate/consume starter state); `factorio-mcp/test_live.py` is a `load_tests` compat shim that stays silent under broad discover patterns and loads all 5 in the same order for narrow/direct forms (offline guard in `test_offline.py` proves each test loads exactly once and core-first). The dotted/path form `python3 -m unittest factorio-mcp/test_live.py` never worked (#202 family — hyphenated dir); use the discover forms above.
 

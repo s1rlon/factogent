@@ -13,14 +13,14 @@ Binding rules still live in root [`../AGENTS.md`](../AGENTS.md).
 
 ## Roles (who does what)
 
-| Role | Contract | Job in this loop | Model preference |
+| Role | Contract | Job in this loop | OpenCode model dispatch |
 |---|---|---|---|
-| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keeps docs current; sequences small reviewable PRs via **GitHub Issues**; orchestrates loop; triages audit/signoff Issues; answers **status reports** from live Issues/PRs/plans (see `pm/AGENTS.md`); does not merge | Strong enough to coordinate; not a substitute for planner tier |
+| **PM** | [`../pm/AGENTS.md`](../pm/AGENTS.md) | Keeps docs current; sequences small reviewable PRs via **GitHub Issues**; orchestrates loop; triages audit/signoff Issues; answers **status reports** from live Issues/PRs/plans (see `pm/AGENTS.md`); does not merge | Wrapper pins `local/qwen4#xhigh`; pass `model` explicitly |
 | **Consultant** | root `AGENTS.md` | Merges PRs; veto; environment access | — |
-| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | After merge, writes `docs/plans/<n>-<slug>.md` for the next Issue (no feature coding) | **Smarter model + higher thinking** than implementor |
-| **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Implements a plan only after auditor `SIGNOFF` | May use lighter / faster model |
-| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR-diff review on GitHub (incl. **Player skills** on play-touching PRs) | — |
-| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + next plan + skill gate; full-project skills coherence when assigned; GitHub Issues + plan signoff | Prefer capable model (tree + plan judgment) |
+| **Planner** | [`../plan/AGENTS.md`](../plan/AGENTS.md) | After merge, writes `docs/plans/<n>-<slug>.md` for the next Issue (no feature coding) | Wrapper pins `local/qwen4#xhigh`; pass `model` explicitly |
+| **Implementor** | [`../implement/AGENTS.md`](../implement/AGENTS.md) | Implements a plan only after auditor `SIGNOFF` | Wrapper pins `local/qwen4#xhigh`; pass `model` explicitly |
+| **Reviewer** | [`../review/AGENTS.md`](../review/AGENTS.md) | Pre-merge PR-diff review on GitHub (incl. **Player skills** on play-touching PRs) | Wrapper pins `local/qwen4#xhigh`; pass `model` explicitly |
+| **Auditor** | [`../audit/AGENTS.md`](../audit/AGENTS.md) | Post-merge: tree + next plan + skill gate; full-project skills coherence when assigned; GitHub Issues + plan signoff | Wrapper pins `local/qwen4#xhigh`; pass `model` explicitly |
 
 Separation: **PM ≠ default implementor** for a slice; **planner ≠ implementor**; **writer ≠ reviewer**; **planner ≠ auditor** (no self-signoff).
 
@@ -48,7 +48,7 @@ Root [`../opencode.jsonc`](../opencode.jsonc) **deny-by-default** for `subagent`
 
 **Victory-run series protocol (session budget is a variable):** a series of `victory-run` sessions launches with a **session-length budget** — a per-run variable, default **1h** (wall time ≈ ticks/216000 at ~60 UPS, so 1h ≈ 216k ticks) — passed in the dispatch mission. The budget is **not** a milestone target: the milestone ladder is a **ruler, not a goal**, because a concrete milestone target degenerates into bare-minimum gate play. Mission shape: "play continuously toward `victory`; stop at budget T or hard blocker; checkpoint the run page (seed, tick-at-stop, highest milestone, plans/layouts ratings) before cutoff." **Hybrid stop:** the player knows the budget (so plans respect it and checkpoints get written), and the coordinator **injects a hard stop at T0+budget** (one-shot timer → follow-up channel into the child session; wall clock is authoritative — the player does not reliably count it itself). Per run: fresh random-seed world (`FACTOGENT_PLAY=1`; series wipes consultant-approved) → dispatch → inner RSI → injected stop → run page → outer loop (measure by ladder position + production stats + layout ratings → improve → replay). **Run 1 is calibration:** its ladder position is the floor later runs must beat.
 
-**`qa`** remains a **coordinator-dispatched playtest subagent** (not a peer primary of `player`). Planner/auditor “smarter tier” stays coordinator discipline until a second OpenCode model is configured. Root-launched `qa` and `player` subagents must pass their explicit ai-memory scopes (`qa` / `session1` and `player` / `session1`) on every `ai-memory_*` call so writes do not land in delivery `default` / `factogent`.
+**`qa`** remains a **coordinator-dispatched playtest subagent** (not a peer primary of `player`). All seven wrappers pin `model: local/qwen4#xhigh`; a `subagent()` dispatch without `model` inherits the parent session's model, so always pass `model` explicitly. Root-launched `qa` and `player` subagents must pass their explicit ai-memory scopes (`qa` / `session1` and `player` / `session1`) on every `ai-memory_*` call so writes do not land in delivery `default` / `factogent`.
 
 ### Codex CLI
 
@@ -81,7 +81,7 @@ The root Codex Factorio MCP entry is disabled by default, keeping ordinary deliv
    - **Same-account fallback:** if App credentials are missing, author and reviewer/auditor share one GitHub account — use `gh pr review --comment`; the Verdict / `Plan signoff` line is authoritative for the consultant.
    - **Harness write-deny:** if the session forbids `gh` writes, draft the body and hand it to the PM/local session — do **not** bypass with the raw GitHub API.
 4. **Consultant merges.** Agents never merge (`gh pr merge`, push to `main`, etc.).
-5. **Next plan.** After merge, the **planner** opens a plan PR with `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). **Launch the registered `planner` subagent** on a **smarter model / higher thinking** tier than the implementor. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim under 2000 lines net, CI-enforced; **5000+ line dumps are unacceptable** — split). Plans should also respect **module shape** (no megafiles; domain modules — [`architecture.md`](architecture.md#code-structure-module-shape)), not only the line budget.
+5. **Next plan.** After merge, the **planner** opens a plan PR with `docs/plans/<issue-number>-<slug>.md` for the next open slice Issue (`plan/AGENTS.md`). **Launch the registered `planner` subagent**; its wrapper pins `local/qwen4#xhigh`, and a model-less dispatch inherits the parent session's model, so pass `model` explicitly. **No feature coding** in the planning session. The PM ensures the plan is a **reviewably small PR** (aim under 2000 lines net, CI-enforced; **5000+ line dumps are unacceptable** — split). Plans should also respect **module shape** (no megafiles; domain modules — [`architecture.md`](architecture.md#code-structure-module-shape)), not only the line budget.
 6. **Audit (post-merge).** A different harness/agent **launches the registered `auditor` subagent** (loads `audit/AGENTS.md`) and checks:
    - **Current step:** whole tree on `main` (incl. skill updates for play-touching merges).
    - **Next plan:** the active `docs/plans/<n>-<slug>.md` on the plan PR (concrete, one slice, feasible; tied to its GitHub Issue; **Player skills** or N/A when play-touching).
@@ -110,7 +110,7 @@ The root Codex Factorio MCP entry is disabled by default, keeping ordinary deliv
 - [ ] **Docs/process PRs** may land without an Issue; they still need different-agent Verdict + consultant merge.
 - [ ] Commits on feature work follow conventional commit types (`feat`, `fix`, `docs`, …).
 - [ ] Planner and implementor are separate roles.
-- [ ] Planner sessions use a stronger / higher-thinking model preference than implementor sessions.
+- [ ] OpenCode dispatches pass `model` explicitly; role wrappers pin `local/qwen4#xhigh`.
 - [ ] Docs match claimed behavior.
 - [ ] PM keeps the pinned ai-memory page `current-target.md` (current short-term target) truthful as the `docs/milestones.md` frontier moves; status reports quote it.
 - [ ] Planned/landed PRs stay **reviewably small** (no ~5000+ line dumps).

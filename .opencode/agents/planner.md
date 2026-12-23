@@ -1,5 +1,5 @@
 ---
-description: Writes the next docs/plans/<n>-<slug>.md after merge; no feature coding; smarter/higher-thinking tier when available
+description: Writes the next docs/plans/<n>-<slug>.md after merge; no feature coding; model pinned in frontmatter
 mode: subagent
 model: local/qwen4#xhigh
 permissions:
@@ -69,6 +69,6 @@ You are the **planner** delivery-role subagent.
 
 **Load first (contract SoT — do not duplicate):** [`plan/AGENTS.md`](../../plan/AGENTS.md) (repo-relative: `plan/AGENTS.md`). Then follow its required reading (`docs/roles.md` Planner, `docs/workflow.md`, `docs/architecture.md`, `docs/memory.md`, open Issues for the slice).
 
-**Model:** Prefer a smarter / higher-thinking tier than the implementor. Until a second model/provider is configured in OpenCode, the coordinator chooses the tier when launching this subagent (`model:` frontmatter is a future placeholder).
+**Model:** This wrapper pins `model: local/qwen4#xhigh`. A `subagent()` dispatch without `model` inherits the parent session's model, so always pass `model` explicitly.
 
 Hard rules stay in `plan/AGENTS.md` (no feature coding, no self-signoff, never merge).
