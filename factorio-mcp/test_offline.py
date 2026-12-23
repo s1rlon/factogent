@@ -2084,6 +2084,38 @@ class TestServer(unittest.TestCase):
         self.assertIn("recipe_rates", skill_craft)
         self.assertIn("recipe_rates", skill_packs)
 
+    def test_get_entity_own_quality_contract(self) -> None:
+        """Static guard (#906/#930): the dead effects.quality entry stays
+        removed; live_state exposes the entity's OWN quality sparsely
+        (item-row precedent: "normal" omitted as noise).
+        """
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        er_lua = (mod_dir / "entity_runtime.lua").read_text(encoding="utf-8")
+        # #806 trap: quality_bonus does not exist on LuaEntity in 2.1 —
+        # the fabricated effects.quality read must never come back.
+        self.assertNotIn("quality_bonus", er_lua)
+        # Own-quality read: pcall-guarded ent.quality + prototype .name
+        # hop (LuaPrototypeBase.name); non-normal tier names only.
+        self.assertIn("return ent.quality", er_lua)
+        self.assertIn("return quality.name", er_lua)
+        self.assertIn('qname ~= "normal"', er_lua)
+        # effects.quality had no consumer: only effects.productivity
+        # feeds compute_recipe_rates (#844).
+        self.assertIn(
+            "compute_recipe_rates(ent, speed, effects.productivity)", er_lua
+        )
+        # Doc + tool-description sync.
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("sparse own `quality`", docs_api)
+        import mcp_constants as consts
+
+        ge_desc = next(
+            t["description"] for t in consts.TOOLS if t["name"] == "get_entity"
+        )
+        self.assertIn("own quality", ge_desc)
+
     def test_get_entity_decoder_normalizes_empty_items(self) -> None:
         """decode_action_result normalizes inventories.*.items {} → [] (#771)."""
         mod = load_server()

@@ -283,11 +283,13 @@ end
 --- Sparse live machine runtime for get_entity (#771). Every field omitted
 --- when N/A (unsupported entity types raise inside pcall → nil). Covers:
 --- crafting_progress / crafting_speed / effects (combined module+beacon
---- bonuses; whole table omitted when nil-or-all-zero) / mining_progress /
---- mining_target {name, amount?, position?} / burner {currently_burning?,
---- remaining_burning_fuel?} / energy / electric_buffer_size /
---- connected_to_electric_network / recipe_rates {inputs?, outputs?}
---- (#844 — effective per-second rates, see compute_recipe_rates). Static
+--- bonuses; whole table omitted when nil-or-all-zero) / quality (the
+--- entity's OWN tier, #906 — emitted only when non-normal) /
+--- mining_progress / mining_target {name, amount?, position?} / burner
+--- {currently_burning?, remaining_burning_fuel?} / energy /
+--- electric_buffer_size / connected_to_electric_network / recipe_rates
+--- {inputs?, outputs?} (#844 — effective per-second rates, see
+--- compute_recipe_rates). Static
 --- module_slots stays in get_entity (prototype-sourced, needed under
 --- charted fog too). Returns nil when nothing applies. Never spawns;
 --- read-only.
@@ -315,13 +317,15 @@ function entity_runtime.live_state(ent)
   end
 
   -- Combined module + beacon bonuses: drop nil/zero entries; omit the
-  -- whole effects table when empty (sparse payload convention).
+  -- whole effects table when empty (sparse payload convention). No
+  -- quality entry: 2.1 LuaEntity has no quality-bonus attribute (the
+  -- fabricated read was dead — #906); machine quality chance is
+  -- module-aggregated, tracked in #930.
   local effects = {}
   local effect_keys = {
     { "speed", "speed_bonus" },
     { "productivity", "productivity_bonus" },
     { "consumption", "consumption_bonus" },
-    { "quality", "quality_bonus" },
   }
   for _, pair in ipairs(effect_keys) do
     local out_key, prop = pair[1], pair[2]
@@ -335,6 +339,31 @@ function entity_runtime.live_state(ent)
   if next(effects) ~= nil then
     state.effects = effects
     emitted = emitted + 1
+  end
+
+  -- The entity's OWN quality tier (#906): LuaEntity.quality is a
+  -- LuaQualityPrototype ("not all entities support quality and will give
+  -- the normal quality back" — 2.1 runtime API; .name inherited from
+  -- LuaPrototypeBase). Absent on non-quality entities → pcall nil →
+  -- omitted. Sparse item-row precedent (util.inventory_contents):
+  -- "normal" is noise — emit the tier name only when non-normal. The
+  -- machine's quality CHANCE (module-aggregated odds) is a different
+  -- fact, tracked in #930 — not an entity attribute.
+  local quality = pcall_read(function()
+    return ent.quality
+  end)
+  if quality ~= nil then
+    local qname = pcall_read(function()
+      return quality.name
+    end)
+    if
+      type(qname) == "string"
+      and qname ~= ""
+      and qname ~= "normal"
+    then
+      state.quality = qname
+      emitted = emitted + 1
+    end
   end
 
   local mining_progress = pcall_read(function()
