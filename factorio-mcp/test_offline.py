@@ -243,10 +243,14 @@ class TestServer(unittest.TestCase):
                 self.assertNotIn("count", schema["required"])
             insert_count = tool_map["insert"]["inputSchema"]["properties"]["count"]
             take_count = tool_map["take"]["inputSchema"]["properties"]["count"]
-            self.assertIn("Omit to insert all available", insert_count["description"])
+            # #880: insert omit = fill-to-capacity (remainder in hand); take
+            # omit keeps all-available semantics.
+            self.assertIn("Omit to fill the machine", insert_count["description"])
             self.assertIn("Omit to take all available", take_count["description"])
             self.assertIn("all available", tool_map["take"]["description"])
-            self.assertIn("all available", tool_map["insert"]["description"])
+            self.assertIn(
+                "fill the machine to capacity", tool_map["insert"]["description"]
+            )
             self.assertNotIn("defaults to 1", tool_map["insert"]["description"])
             set_recipe_schema = tool_map["set_recipe"]["inputSchema"]
             self.assertEqual(set_recipe_schema["required"], ["x", "y"])
@@ -1748,20 +1752,28 @@ class TestServer(unittest.TestCase):
         self.assertIn("get_entity_inventory", control_lua)
         self.assertIn('require("entity_inventory")', control_lua)
         self.assertIn("entity inventory error", control_lua)
-        # #196: partial capacity must undo destination then fully restore source.
+        # #196: explicit-count partial capacity must undo destination then
+        # fully restore source. #880 scoped this to explicit counts only:
+        # no-count insert keeps the partial fill and returns the remainder.
         insert_body = ei_lua[insert_fn:take_fn]
         take_body = ei_lua[take_fn:get_fn]
         self.assertIn("inserted < count", insert_body)
         self.assertIn("inv.remove", insert_body)
         self.assertIn("main.insert({ name = item, count = count })", insert_body)
         self.assertIn('util.err_result("cannot insert")', insert_body)
-        self.assertNotIn("remainder", insert_body)
+        # #880: no-count split-to-fit — remainder computed from the actual
+        # insert, payload reports the inserted count (truthful).
+        self.assertIn("count - inserted", insert_body)
+        self.assertIn(
+            "success_payload(ctx.entity, inv_key, item, inserted)", insert_body
+        )
         self.assertIn("inserted < count", take_body)
         self.assertIn("main.remove", take_body)
         self.assertIn("inv.insert({ name = item, count = count })", take_body)
         self.assertIn('util.err_result("cannot insert")', take_body)
         self.assertNotIn("remainder", take_body)
-        # #523 / #528: take/insert omit count → all available (capped).
+        # #523 take omit → all available (capped); #880 insert omit →
+        # fill-to-capacity with NO request cap (machine capacity is the limit).
         self.assertIn("parse_explicit_count", ei_lua)
         self.assertIn("parse_explicit_count(args)", take_body)
         self.assertIn("inv.get_item_count(item)", take_body)
@@ -1769,7 +1781,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("count == nil", take_body)
         self.assertIn("parse_explicit_count(args)", insert_body)
         self.assertIn("main.get_item_count(item)", insert_body)
-        self.assertIn("util.ENTITY_INV_COUNT_MAX", insert_body)
+        self.assertNotIn("ENTITY_INV_COUNT_MAX", insert_body)
         self.assertIn("count == nil", insert_body)
         self.assertNotIn("parse_count(args)", insert_body)
         self.assertNotIn("parse_count", ei_lua)
@@ -1781,10 +1793,14 @@ class TestServer(unittest.TestCase):
         self.assertIn("omit = all available", docs_api)
         self.assertIn("#523", docs_api)
         self.assertIn("#528", docs_api)
+        # #880: insert docs carry the new fill-to-capacity wording (take rows
+        # keep "omit = all available" above).
+        self.assertIn("fill the machine to capacity", docs_api)
         self.assertIn("omit = all available", readme)
         self.assertIn("#528", readme)
+        self.assertIn("fill the machine to capacity", readme)
         self.assertIn("omit `count` to take all available", skill_smelt)
-        self.assertIn("Omit `count` to dump all held", skill_smelt)
+        self.assertIn("Omit `count` fills the machine to capacity", skill_smelt)
         # #559 / #66: live-visible remote get vs hand-reach writes in docs/skills/MCP.
         self.assertIn("uncharted", docs_api)
         self.assertIn("not visible", docs_api)
@@ -7263,8 +7279,8 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #910, #914)
-    LIVE_TEST_COUNT = 76
+    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914)
+    LIVE_TEST_COUNT = 77
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

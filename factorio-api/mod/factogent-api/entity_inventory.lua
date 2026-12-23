@@ -301,8 +301,9 @@ function entity_inventory.insert(args)
     return util.err_result("bad arguments")
   end
 
-  -- Omit count → insert all available of item from character main (#528),
-  -- capped at ENTITY_INV_COUNT_MAX. Explicit count keeps all-or-nothing (#196).
+  -- Omit count → fill the machine to capacity from character main (#880,
+  -- vanilla quick-insert): partial fills are kept, remainder stays in hand.
+  -- Explicit count keeps all-or-nothing (#196).
   local count, cerr = parse_explicit_count(args)
   if cerr then
     return util.err_result(cerr)
@@ -330,14 +331,14 @@ function entity_inventory.insert(args)
   end
 
   local available = main.get_item_count(item)
-  if count == nil then
+  local no_count = count == nil
+  if no_count then
     if available < 1 then
       return util.err_result("missing items")
     end
+    -- No 1000 cap on the no-count request (#880): machine capacity is the
+    -- limit; whatever does not fit comes back to main below.
     count = available
-    if count > util.ENTITY_INV_COUNT_MAX then
-      count = util.ENTITY_INV_COUNT_MAX
-    end
   elseif available < count then
     return util.err_result("missing items")
   end
@@ -351,6 +352,34 @@ function entity_inventory.insert(args)
   end
 
   local inserted = inv.insert({ name = item, count = count })
+  if no_count then
+    -- No-count = fill-to-capacity (#880, vanilla quick-insert): keep the
+    -- partial fill, return the remainder to main. Zero free capacity →
+    -- full rollback + cannot insert (same error vocabulary as before).
+    if inserted == 0 then
+      main.insert({ name = item, count = count })
+      return util.err_result("cannot insert")
+    end
+    local remainder = count - inserted
+    if remainder > 0 then
+      main.insert({ name = item, count = remainder })
+    end
+    util.flog(
+      "insert name="
+        .. ctx.entity.name
+        .. " inv="
+        .. inv_key
+        .. " item="
+        .. item
+        .. " count="
+        .. tostring(inserted)
+        .. " remainder="
+        .. tostring(remainder)
+    )
+    return util.ok_result(
+      success_payload(ctx.entity, inv_key, item, inserted)
+    )
+  end
   if inserted < count then
     -- All-or-nothing (#196): undo any partial machine insert, then fully
     -- restore character main to the pre-transfer count.
