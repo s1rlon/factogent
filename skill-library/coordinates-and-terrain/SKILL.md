@@ -17,7 +17,7 @@ Shared **map geometry** how for Factorio MCP: coordinates, surfaces, tiles vs en
 
 ## When
 
-Need correct tile aim, clearance, port vs body position, **how far to stand** for `place` / `mine` / interact, **how fast walks take**, walkability, or charted-vs-fog honesty before **`place`**, **`move`**, **`observe`**, **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**, **`find_patches`**, **`mine`**, **`set_recipe`**, or machine inventory tools.
+Need correct tile aim, clearance, port vs body position, **how far to stand** for `place` / `mine` / interact, **how fast walks take**, walkability, or charted-vs-fog honesty before **`place`**, **`place_tiles`**, **`move`**, **`observe`**, **`inspect_terrain`**, **`place_preview`**, **`find_nearest`**, **`find_patches`**, **`mine`**, **`set_recipe`**, or machine inventory tools.
 
 ## Workflow
 
@@ -63,12 +63,12 @@ Notes:
 
 | Modifier | Effect |
 |---|---|
-| **Path tiles** (`walking_speed_modifier`) | **Stone brick +30%**; **concrete / hazard concrete +40%**; **refined concrete / refined hazard +50%**. Natural dirt/grass ≈ baseline (modifier 1). Live prototype SoT: **`get_item` → `move_speed.walking_speed_modifier`** (tile items) / **`observe` tile-ghost `move_speed`**; live floor names via **`inspect_terrain`** — do not invent planet tile speeds. |
+| **Path tiles** (`walking_speed_modifier`) | **Stone brick +30%**; **concrete / hazard concrete +40%**; **refined concrete / refined hazard +50%**. Natural dirt/grass ≈ baseline (modifier 1). Live prototype SoT: **`get_item` → `move_speed.walking_speed_modifier`** (tile items) / **`observe` tile-ghost `move_speed`**; live floor names via **`inspect_terrain`** — do not invent planet tile speeds. Lay walkways with **`place_tiles`** (tile rectangle ≤100 within build reach; #914). |
 | **Exoskeleton** equipment | Each powered **`exoskeleton-equipment`** in armor adds **+30% of base** (stackable). Needs armor equipment grid + electricity in that grid; unpowered / drained → no bonus. Catalog: **`get_item` → `move_speed.movement_bonus`** (vanilla `0.3`). |
 | Other engine effects | Force/character running-speed bonuses, combat/shooting slowdowns, stickers, vehicles (different entity) — do **not** invent MCP-only knobs. |
-| Not a speed tool | **`move`** has no speed arg; there is **no** MCP “equip armor / toggle exo” surface yet — craft/place path tiles via item skills when unlocked; do not invent equip/tile-paint tools. |
+| Not a speed tool | **`move`** has no speed arg; there is **no** MCP “equip armor / toggle exo” surface yet — craft path tiles via item skills and lay them with **`place_tiles`** (#914); do not invent equip tools. |
 
-Compose **`concrete-and-engines`** to craft `concrete` items; tile-as-floor paint stays MCP-honest (no invented tile-write). Prefer poll-until-arrived over forecasting exo/path combinations.
+Compose **`concrete-and-engines`** to craft `concrete` items; lay walkways and **`landfill`** water crossings with **`place_tiles`** (tile rectangle, ≤100 tiles, within build reach — #914). Prefer poll-until-arrived over forecasting exo/path combinations.
 
 ### Coordinates and `.5` centers
 

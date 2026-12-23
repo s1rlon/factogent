@@ -32,7 +32,7 @@ On Aquilo (or an Aquilo surface): machines show **`frozen`**, need heat adjacenc
 
 1. **Terrain** — **`inspect_terrain`** (charted-only) for tile name counts / walkability on iceberg vs ammoniacal ocean. Prefer this over blind **`move`** probes.
 2. **Ice platform craft** — ocean expansion uses item **`ice-platform`** (craft from ice + ammonia — confirm live **`get_item`** / recipe). Upstream fluids: **`offshore-pump`** on ammoniacal ocean yields **`ammoniacal-solution`** (not water); separate via recipe **`ammoniacal-solution-separation`** (ice + ammonia) in a chemistry/cryogenics machine — verify fluids only via observe **`fluidboxes`**.
-3. **Tile place gap** — MCP **`place`** creates **entities only** (`create_entity`). **`ice-platform`** and insulating **`concrete`** / **`refined-concrete`** are **`place_as_tile`** items — there is **no** MCP tile-place / pave tool yet. Document the gap; do not invent `place_tile`. Until a tile write exists, tile paving stays human/GUI (or a future Issue).
+3. **Tile place** — **`place_tiles`** lays tile items across an integer rectangle (≤100 tiles, within build reach): **`ice-platform`** for ocean expansion and insulating **`concrete`** / **`refined-concrete`** pads. Legality is engine data (source-tile list): `ice-platform` is accepted on its listed ocean/ice tiles only; real inventory spend; replaced minable tiles refund. Tile items are **not** entity-placeable via `place` (row below).
 4. **Entity place on ice** — most buildings need concrete (or refined) insulation on ice / ice-platform tiles before **`place_preview`** / **`place`** succeeds; snowy land may accept builds without that pave. Stone brick does **not** insulate ice. Always **`place_preview`** then **`place`**; `cannot place` → wrong tile / missing insulation / footprint — re-`inspect_terrain` / `observe`.
 5. **Resources** — Aquilo has **no** ore drills for iron/copper/coal/stone. Charted fluid resources: **`lithium-brine`**, **`fluorine-vent`**, crude oil — **`find_nearest`** / **`observe`** then **`pumpjack`** (compose shared pumpjack/oil how elsewhere). Lithium ice formations are limited scavenges — confirm live, never invent patches.
 
@@ -51,7 +51,7 @@ How notes only — recipe amounts and unlocks from live **`get_item`** / **`get_
 | MCP / mod / live fact | What to do |
 |---|---|
 | `status=frozen` persists | Extend **`heat-pipe`** adjacency, fuel **`heating-tower`** / reactor, check electric power; re-`observe` |
-| `cannot place` on ice | Need concrete/refined insulation or different tile; tile pave is MCP gap — do not invent tile place |
+| `cannot place` on ice | Need concrete/refined insulation or different tile; lay insulation/pads with **`place_tiles`** (source-tile legality enforced) |
 | `unknown entity` for `ice-platform` via **`place`** | Expected — tile item, not entity place |
 | empty / wrong `fluidboxes` `name` | Re-check pump, pipes (`fluid-pipe-networks`), recipe; never invent ammoniacal-solution / fluorine / fluoroketone |
 | `not assembling-machine` on **`set_recipe`** | Aim a real assembling-machine (e.g. `cryogenic-plant`); furnaces stay insert-only |
@@ -62,8 +62,8 @@ No Lua, shell, or raw RCON. No planet-prefixed clones of shared skills. No goals
 
 ## Memory
 
-Optional: note a failed heat-pipe adjacency or MCP tile-place gap in player ai-memory (`player` / `session1`). Always re-`observe` / `inspect_terrain` live — never trust stored freeze maps or fluid amounts. Never write into delivery `factogent`.
+Optional: note a failed heat-pipe adjacency or tile-legality reject in player ai-memory (`player` / `session1`). Always re-`observe` / `inspect_terrain` live — never trust stored freeze maps or fluid amounts. Never write into delivery `factogent`.
 
 ## Out of scope
 
-Shared belts/pipes/assemblers/steam (other skills). Other planets’ unique skills. Goals / next steps / strategy. Invented tile-place or heat-temperature MCP tools.
+Shared belts/pipes/assemblers/steam (other skills). Other planets’ unique skills. Goals / next steps / strategy. Invented heat-temperature MCP tools.

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.108"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.109"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -54,12 +54,17 @@ SERVER_INSTRUCTIONS = (
     "Pre-build (place_preview). "
     "Other reads: ping, get_state, get_inventory, get_craft_queue, "
     "get_research, get_item, get_production_stats, get_milestones. "
-    "Writes: place, place_line, insert, take, mine, pickup_items, craft, "
+    "Writes: place, place_line, place_tiles, insert, take, mine, "
+    "pickup_items, craft, "
     "set_research, set_recipe, rotate, flip, move, map_tag, chat. "
     "Use place_line for axis-aligned runs of belts, pipes, walls, poles, "
     "or rows of machines/inserters within build reach (one call, max 50 "
     "sites; belt travel / rail orientation auto-inferred when direction "
     "is omitted; stops with partial progress on blockers). "
+    "Use place_tiles for stone-brick/concrete run-speed walkways, "
+    "landfill, and Space Age ice-platform/foundation pads within build "
+    "reach (one call, max 100 tiles per rectangle; replaced minable "
+    "tiles refund). "
     "Every ok tool reply includes tick (60 ticks = 1s). "
     "Use chat to post a short intentional [Clanker] line into the in-game chat console "
     "(status/answers for co-present humans; never secrets/PII/RCON). "
@@ -245,6 +250,7 @@ ACTION_TOOLS = frozenset(
         "get_entity",
         "place",
         "place_line",
+        "place_tiles",
         "insert",
         "take",
         "mine",
@@ -701,6 +707,52 @@ TOOLS: list[dict[str, Any]] = [
                         "entity (default false)."
                     ),
                 },
+                "surface": {
+                    "type": "string",
+                    "description": "Surface name (default nauvis).",
+                },
+                "force": {
+                    "type": "string",
+                    "description": "Force name (default player).",
+                },
+            },
+            "required": ["name", "x1", "y1", "x2", "y2"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "place_tiles",
+        "description": (
+            "Place a tile item (walkways, landfill, Space Age platforms) "
+            "across an integer tile rectangle from (x1, y1) to (x2, y2) "
+            "(inclusive; max 100 tiles) — one call for 1-wide/2-wide/"
+            "3-wide walkways and rectangular pads. Real build_distance "
+            "per tile center (out-of-range tiles are blocked, the "
+            "rectangle still paves what is reachable), real inventory "
+            "spend (missing items stops with partial progress), Factorio "
+            "tile collision rules enforced here (forbidden collision mask "
+            "+ allowed source-tile list: e.g. concrete blocked on water, "
+            "landfill blocked on land), already-matching tiles skipped "
+            "without spend, and replaced minable tiles refund their "
+            "products (stone-path -> stone-brick). Synchronous within "
+            "build_distance — compose move first. Returns placed_count / "
+            "skipped_count / blocked_count / remaining_count / "
+            "refunded? / stopped_reason?."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": (
+                        "Tile-placing item prototype name "
+                        "(stone-brick, concrete, landfill, ice-platform)."
+                    ),
+                },
+                "x1": {"type": "number", "description": "Rectangle start x."},
+                "y1": {"type": "number", "description": "Rectangle start y."},
+                "x2": {"type": "number", "description": "Rectangle end x."},
+                "y2": {"type": "number", "description": "Rectangle end y."},
                 "surface": {
                     "type": "string",
                     "description": "Surface name (default nauvis).",

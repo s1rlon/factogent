@@ -447,6 +447,257 @@ class TestBuilding(LiveTestCase):
                     print(f"[live] place_line teardown warn: {exc}")
             session.close()
 
+    def test_place_tiles(self) -> None:
+        """place_tiles tile rectangle walk (#914): stone-path paving,
+        skip re-run, concrete upgrade refund, non-tile item reject, and
+        concrete-on-water legality reject.
+
+        Live gate deferred until the LAN world is back (plan #914): the
+        exact 2.1 calls (place_as_tile_result / collides_with / set_tiles)
+        were verified against the official lua-api docs at implementation
+        time; concrete-on-land-vs-water is pinned here (landfill
+        on-water-vs-land rides the same mask mechanism).
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        restore: list[tuple[str, int, int]] = []
+        try:
+            session.initialize()
+            # Order-independent start: teleport home so the fixed
+            # spawn-relative placements below are in reach (#767 pattern).
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 0, "y": 0}}
+            )["result"]
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+            pos = agent.get("position") or {}
+            ax = float(pos.get("x") or 0.0)
+            ay = float(pos.get("y") or 0.0)
+
+            # Discover a 2-wide x 3-tall all-land, entity-free rectangle
+            # near the agent (seed-agnostic; #767). Original tile names
+            # are recorded for teardown restore.
+            discover = (
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "local function scan() "
+                "for ty=" + str(math.floor(ay) - 8) + ","
+                + str(math.floor(ay) + 6) + " do "
+                "for tx=" + str(math.floor(ax) - 8) + ","
+                + str(math.floor(ax) + 6) + " do "
+                "local names={};local ok=true "
+                "for dy=0,2 do for dx=0,1 do "
+                "local x,y=tx+dx,ty+dy "
+                "local t=s.get_tile(x,y) "
+                "if not t or not t.valid "
+                "or t.collides_with('water_tile') then ok=false end "
+                "names[#names+1]=(t and t.name) or '?' "
+                "if ok and #s.find_entities_filtered"
+                "({position={x=x+0.5,y=y+0.5},radius=0.5})>0 "
+                "then ok=false end "
+                "end end "
+                "if ok then return {x=tx,y=ty,names=names} end "
+                "end end return nil end "
+                "local out=scan() "
+                "if out then rcon.print(helpers.table_to_json(out)) "
+                "else rcon.print('null') end"
+            )
+            raw = _rcon_exec(discover)
+            found = json.loads(raw) if raw.strip() not in ("", "null") else None
+            self.assertIsNotNone(found, "no 2x3 land rect near spawn")
+            x1 = int(found["x"])
+            y1 = int(found["y"])
+            names = list(found["names"])
+            # Reach safety: every tile center inside build_distance-1.
+            for dy in range(3):
+                for dx in range(2):
+                    cx = x1 + dx + 0.5
+                    cy = y1 + dy + 0.5
+                    self.assertLessEqual(
+                        math.hypot(cx - ax, cy - ay), 9.0, "rect in reach"
+                    )
+            restore = [
+                (names[dy * 2 + dx], x1 + dx, y1 + dy)
+                for dy in range(3)
+                for dx in range(2)
+            ]
+
+            # (a) Seed stone-brick x10; pave the 2x3 walkway.
+            _clear_character_main()
+            self.assertGreaterEqual(_insert_main_items("stone-brick", 10), 10)
+            before = _rcon_main_item_counts(["stone-brick"])["per"][
+                "stone-brick"
+            ]
+            pave = session.request(
+                "tools/call",
+                {
+                    "name": "place_tiles",
+                    "arguments": {
+                        "name": "stone-brick",
+                        "x1": x1,
+                        "y1": y1,
+                        "x2": x1 + 1,
+                        "y2": y1 + 2,
+                    },
+                },
+            )["result"]
+            self.assertFalse(pave.get("isError", False), pave)
+            obj = json.loads(pave["content"][0]["text"])
+            self.assertTrue(obj["ok"], obj)
+            self.assertEqual(obj["tile"], "stone-path", obj)
+            self.assertEqual(obj["placed_count"], 6, obj)
+            after = _rcon_main_item_counts(["stone-brick"])["per"][
+                "stone-brick"
+            ]
+            self.assertEqual(before - after, 6, "6 stone-brick spent")
+            check = (
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local n=0 "
+                + "".join(
+                    "if s.get_tile(" + str(x) + "," + str(y)
+                    + ").name=='stone-path' then n=n+1 end "
+                    for _, x, y in restore
+                )
+                + "rcon.print(tostring(n))"
+            )
+            self.assertEqual(int(_rcon_exec(check).strip()), 6, "stone-path")
+
+            # (b) Re-run the same rectangle -> all skipped, no spend.
+            rerun = session.request(
+                "tools/call",
+                {
+                    "name": "place_tiles",
+                    "arguments": {
+                        "name": "stone-brick",
+                        "x1": x1,
+                        "y1": y1,
+                        "x2": x1 + 1,
+                        "y2": y1 + 2,
+                    },
+                },
+            )["result"]
+            self.assertFalse(rerun.get("isError", False), rerun)
+            obj2 = json.loads(rerun["content"][0]["text"])
+            self.assertEqual(obj2["placed_count"], 0, obj2)
+            self.assertEqual(obj2["skipped_count"], 6, obj2)
+            after2 = _rcon_main_item_counts(["stone-brick"])["per"][
+                "stone-brick"
+            ]
+            self.assertEqual(after2, after, "no spend on skip")
+
+            # (c) Seed concrete x6; upgrade -> refund 6 stone-brick.
+            self.assertGreaterEqual(_insert_main_items("concrete", 6), 6)
+            upgrade = session.request(
+                "tools/call",
+                {
+                    "name": "place_tiles",
+                    "arguments": {
+                        "name": "concrete",
+                        "x1": x1,
+                        "y1": y1,
+                        "x2": x1 + 1,
+                        "y2": y1 + 2,
+                    },
+                },
+            )["result"]
+            self.assertFalse(upgrade.get("isError", False), upgrade)
+            obj3 = json.loads(upgrade["content"][0]["text"])
+            self.assertEqual(obj3["placed_count"], 6, obj3)
+            self.assertEqual(obj3["tile"], "concrete", obj3)
+            self.assertEqual(
+                (obj3.get("refunded") or {}).get("stone-brick"), 6, obj3
+            )
+
+            # (d) Non-tile item rejected before any spend.
+            bad = session.request(
+                "tools/call",
+                {
+                    "name": "place_tiles",
+                    "arguments": {
+                        "name": "iron-plate",
+                        "x1": x1,
+                        "y1": y1,
+                        "x2": x1,
+                        "y2": y1,
+                    },
+                },
+            )["result"]
+            self.assertTrue(bad.get("isError", False), bad)
+            self.assertEqual(
+                bad["content"][0]["text"], "item cannot be placed as tile"
+            )
+
+            # (e) Concrete on water -> legality reject, no spend.
+            water = (
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "local out=nil "
+                "for ty=" + str(math.floor(ay) - 8) + ","
+                + str(math.floor(ay) + 8) + " do "
+                "for tx=" + str(math.floor(ax) - 8) + ","
+                + str(math.floor(ax) + 8) + " do "
+                "local t=s.get_tile(tx,ty) "
+                "if t and t.valid and t.collides_with('water_tile') "
+                "then out={x=tx,y=ty} end "
+                "end end "
+                "if out then rcon.print(helpers.table_to_json(out)) "
+                "else rcon.print('null') end"
+            )
+            raw_w = _rcon_exec(water)
+            wpt = json.loads(raw_w) if raw_w.strip() not in ("", "null") else None
+            if wpt is None:
+                print("[live] place_tiles: no water tile in scan — case (e) skipped")
+            else:
+                self.assertGreaterEqual(_insert_main_items("concrete", 6), 6)
+                conc_before = _rcon_main_item_counts(["concrete"])["per"][
+                    "concrete"
+                ]
+                wet = session.request(
+                    "tools/call",
+                    {
+                        "name": "place_tiles",
+                        "arguments": {
+                            "name": "concrete",
+                            "x1": wpt["x"],
+                            "y1": wpt["y"],
+                            "x2": wpt["x"],
+                            "y2": wpt["y"],
+                        },
+                    },
+                )["result"]
+                self.assertTrue(wet.get("isError", False), wet)
+                self.assertEqual(wet["content"][0]["text"], "cannot place tile")
+                conc_after = _rcon_main_item_counts(["concrete"])["per"][
+                    "concrete"
+                ]
+                self.assertEqual(conc_after, conc_before, "no spend on water")
+            print("[live] place_tiles ok (rect " + str(x1) + "," + str(y1) + ")")
+        finally:
+            for name, x, y in restore:
+                try:
+                    _rcon_exec(
+                        "/silent-command local s=game.surfaces['nauvis'] "
+                        "or game.surfaces[1];s.set_tiles("
+                        "{{name='" + name + "',position={x=" + str(x)
+                        + ",y=" + str(y) + "}}}, true);rcon.print('ok')"
+                    )
+                except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                    print(f"[live] place_tiles restore warn: {exc}")
+            session.close()
+
     def test_rotate_flip_orientation(self) -> None:
         """Live rotate absolute/relative + flip; silent no-op → cannot rotate (#501)."""
         import time

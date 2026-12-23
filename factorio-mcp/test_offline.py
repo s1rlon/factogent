@@ -62,6 +62,7 @@ class TestServer(unittest.TestCase):
                     "observe",
                     "place",
                     "place_line",
+                    "place_tiles",
                     "insert",
                     "take",
                     "mine",
@@ -175,6 +176,7 @@ class TestServer(unittest.TestCase):
             for write_name in (
                 "place",
                 "place_line",
+                "place_tiles",
                 "insert",
                 "take",
                 "mine",
@@ -4369,6 +4371,72 @@ class TestServer(unittest.TestCase):
         self.assertIn("place_line", docs_api)
         self.assertIn("place_line", readme)
 
+    def test_place_tiles_lua_contract(self) -> None:
+        """Static guard (#914): tile rectangle walk + legality gate."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        tiles_lua = (mod_dir / "place_tiles.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(encoding="utf-8")
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
+        import mcp_announce
+
+        mod = load_server()
+
+        # Registration: control.lua + MCP constants + announce parity.
+        self.assertIn('require("place_tiles")', control_lua)
+        self.assertIn("place_tiles = function", control_lua)
+        self.assertIn("pcall(place_tiles.run", control_lua)
+        self.assertIn("place_tiles", mod.ACTION_TOOLS)
+        self.assertIn("place_tiles", mod.SERVER_INSTRUCTIONS)
+        self.assertIn("place_tiles", mcp_announce.ANNOUNCE_TOOLS)
+        tiles_tool = next(t for t in mod.TOOLS if t["name"] == "place_tiles")
+        self.assertFalse(
+            tiles_tool.get("annotations", {}).get("readOnlyHint", False)
+        )
+
+        # Schema: requireds + closed properties per the plan.
+        schema = tiles_tool["inputSchema"]
+        self.assertEqual(
+            schema["required"], ["name", "x1", "y1", "x2", "y2"]
+        )
+        self.assertFalse(schema.get("additionalProperties", True))
+        self.assertEqual(
+            set(schema["properties"].keys()),
+            {"name", "x1", "y1", "x2", "y2", "surface", "force"},
+        )
+
+        # Static Lua contract: item lookup + hard cap + honest mechanics.
+        self.assertIn("place_as_tile_result", tiles_lua)
+        self.assertIn("place_tiles.MAX_TILES = 100", tiles_lua)
+        self.assertIn("rectangle exceeds max 100 tiles", tiles_lua)
+        self.assertIn("unknown item", tiles_lua)
+        self.assertIn("item cannot be placed as tile", tiles_lua)
+        self.assertIn("build_distance", tiles_lua)
+        self.assertIn("util.dist2(character.position, center)", tiles_lua)
+        self.assertIn("inv.remove", tiles_lua)
+        self.assertIn("surface.set_tiles(to_place, true)", tiles_lua)
+        self.assertIn("mineable_properties", tiles_lua)
+        self.assertIn("skipped_count", tiles_lua)
+        self.assertIn("blocked_count", tiles_lua)
+        self.assertIn("remaining_count", tiles_lua)
+        self.assertIn("stopped_reason", tiles_lua)
+
+        # Legality is enforced here — set_tiles is a raw setter:
+        # forbidden mask (collides_with) + allowed-source (tile_condition)
+        # + invert reject, in that order.
+        self.assertIn("collides_with", tiles_lua)
+        self.assertIn("tile_condition", tiles_lua)
+        self.assertIn("unsupported tile condition", tiles_lua)
+        # No ghost-based tile validation path (#806 invented-field trap
+        # class): the module must not reference either token, even in
+        # comments (whole-file assert — no comment stripping).
+        self.assertNotIn("tile-ghost", tiles_lua)
+        self.assertNotIn("inner_name", tiles_lua)
+
+        # Docs synced in-PR.
+        self.assertIn("place_tiles", docs_api)
+        self.assertIn("place_tiles", readme)
+
     def test_mine_cover_reject_and_observe_stack_contract(self) -> None:
         """Static guard (#575): cover-reject + observe pile stack + skills."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
@@ -5646,6 +5714,7 @@ class TestServer(unittest.TestCase):
                     "pickup_items",
                     "place",
                     "place_line",
+                    "place_tiles",
                     "craft",
                     "insert",
                     "take",
@@ -7173,8 +7242,8 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #910)
-    LIVE_TEST_COUNT = 75
+    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #910, #914)
+    LIVE_TEST_COUNT = 76
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
