@@ -2595,3 +2595,439 @@ class TestBuilding(LiveTestCase):
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] belt-trace teardown warn: {exc}")
             session.close()
+
+    def test_blueprint_round_trip(self) -> None:
+        """Blueprint capture → ghost stamp → hand revival round trip (#96).
+
+        Plan #96 Step 4: capture a real 4-entity pattern (furnace +
+        inserter + belt + assembler with a recipe), stamp ghosts only,
+        collision rejection, partial then full ``build_ghosts`` revival
+        with recipe retention, malformed/empty/uncharted rejections,
+        and full teardown.
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+        items4 = [
+            "stone-furnace",
+            "transport-belt",
+            "inserter",
+            "assembling-machine-1",
+        ]
+
+        def _call(name: str, args: dict):
+            return session.request(
+                "tools/call", {"name": name, "arguments": args}
+            )["result"]
+
+        def _obj(res):
+            self.assertFalse(res.get("isError", False), res)
+            return json.loads(res["content"][0]["text"])
+
+        def _count_ghosts(x: float, y: float, radius: float) -> int:
+            out = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local n=0;"
+                "for _,e in pairs(s.find_entities_filtered{"
+                "type={'entity-ghost','tile-ghost'},"
+                f"position={{x={x},y={y}}},radius={radius}}}) do "
+                "if e.valid then n=n+1 end end;"
+                "rcon.print(tostring(n))"
+            )
+            return int(out.strip())
+
+        try:
+            session.initialize()
+            # Order-independent start: teleport home, then walk to the
+            # origin so the fixture pad is inside the agent's explored
+            # bookkeeping (#767 pattern; capture/place FoW gates #468).
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = _call("move", {"x": 0, "y": 0})
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            # Fixture hygiene: clear the pattern pad, the empty-capture
+            # box, AND the stamp target around (20,0) (teardown clears
+            # {{-3,-3},{24,10}}) so capture/place/stamp are deterministic
+            # on any seed (#96 review nit: seed-dependent tree/rock flakes).
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "for _,e in pairs(s.find_entities_filtered"
+                "{area={{-3,-3},{24,10}}}) do "
+                "if e.valid and e.type~='character' then e.destroy() end end;"
+                "rcon.print('ok')"
+            )
+
+            # Real 4-entity pattern: furnace + belt + inserter +
+            # assembler (recipe set below). Force player so the capture
+            # and the ghost force match.
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                "s.create_entity{name='stone-furnace',"
+                "position={x=0,y=0},force=f};"
+                "s.create_entity{name='transport-belt',"
+                "position={x=3,y=0},force=f};"
+                "s.create_entity{name='inserter',"
+                "position={x=3,y=2},force=f};"
+                "s.create_entity{name='assembling-machine-1',"
+                "position={x=0,y=4},force=f};"
+                "rcon.print('ok')"
+            )
+            sr = _call("set_recipe", {"x": 0, "y": 4, "recipe": "iron-gear-wheel"})
+            self.assertFalse(sr.get("isError", False), sr)
+
+            # 1) Capture: explored box → 0eNr... string + BOM summary.
+            cap = _obj(
+                _call(
+                    "capture_blueprint",
+                    {
+                        "x1": -2,
+                        "y1": -1,
+                        "x2": 4,
+                        "y2": 6,
+                        "label": "bp96 live",
+                    },
+                )
+            )
+            self.assertTrue(cap.get("ok"), cap)
+            self.assertEqual(cap.get("entity_count"), 4, cap)
+            self.assertEqual(cap.get("label"), "bp96 live", cap)
+            bp = cap.get("blueprint_string") or ""
+            self.assertTrue(bp.startswith("0"), bp[:8])
+            self.assertIn("iron-gear-wheel", cap.get("recipes") or [], cap)
+            cost = cap.get("cost_to_build") or {}
+            for item in items4:
+                self.assertEqual(cost.get(item), 1, (item, cost))
+
+            # 2) Stamp ghosts only at a clear offset (cardinal east).
+            before = _rcon_main_item_counts(items4)
+            stamp = _obj(
+                _call(
+                    "place_blueprint",
+                    {
+                        "blueprint_string": bp,
+                        "x": 20,
+                        "y": 0,
+                        "direction": "east",
+                    },
+                )
+            )
+            self.assertTrue(stamp.get("ok"), stamp)
+            self.assertEqual(stamp.get("entity_ghosts"), 4, stamp)
+            self.assertEqual(stamp.get("total_ghosts"), 4, stamp)
+            self.assertEqual(stamp.get("tile_ghosts"), 0, stamp)
+            self.assertEqual(_count_ghosts(17, 3, 9), 4)
+            # Zero real entities from the stamp; zero items spent.
+            self.assertEqual(_count_named_nearby("stone-furnace", 17, 3, 9), 0)
+            after = _rcon_main_item_counts(items4)
+            self.assertEqual(after.get("per"), before.get("per"), after)
+
+            # 3) Collision rejection: foreign blocker inside the stamp
+            #    area → re-stamp errors with the blocked contract.
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                "s.create_entity{name='wooden-chest',"
+                "position={x=16,y=2},force=f};"
+                "rcon.print('ok')"
+            )
+            blocked = _call(
+                "place_blueprint",
+                {"blueprint_string": bp, "x": 20, "y": 0, "direction": "east"},
+            )
+            self.assertTrue(blocked.get("isError", False), blocked)
+            self.assertIn(
+                "cannot place blueprint: blocked",
+                blocked["content"][0]["text"],
+                blocked,
+            )
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "for _,e in pairs(s.find_entities_filtered{name='wooden-chest',"
+                "position={x=16,y=2},radius=2}) do "
+                "if e.valid then e.destroy() end end;"
+                "rcon.print('ok')"
+            )
+
+            # 4) build_ghosts: partial revival (belt + furnace held),
+            #    then full revival; recipe must survive on the assembler.
+            self.assertTrue(_teleport_agent_near(17, 3, radius=6))
+            time.sleep(_poll(1.0))
+            _insert_main_items("transport-belt", 2)
+            _insert_main_items("stone-furnace", 2)
+            mid_before = _rcon_main_item_counts(items4)
+            part = _obj(_call("build_ghosts", {"radius": 10}))
+            self.assertEqual(part.get("built_entities"), 2, part)
+            self.assertEqual(part.get("built_tiles"), 0, part)
+            self.assertEqual(part.get("missing_items_count"), 2, part)
+            self.assertEqual(part.get("remaining_ghosts"), 2, part)
+            mid_after = _rcon_main_item_counts(items4)
+            per_b = mid_before.get("per") or {}
+            per_a = mid_after.get("per") or {}
+            self.assertEqual(
+                per_a.get("transport-belt", 0),
+                per_b.get("transport-belt", 0) - 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(
+                per_a.get("stone-furnace", 0),
+                per_b.get("stone-furnace", 0) - 1,
+                (per_b, per_a),
+            )
+            _insert_main_items("inserter", 2)
+            _insert_main_items("assembling-machine-1", 2)
+            full = _obj(_call("build_ghosts", {"radius": 10}))
+            self.assertEqual(full.get("built_entities"), 2, full)
+            self.assertEqual(full.get("remaining_ghosts"), 0, full)
+            recipe = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local r='nil';"
+                "for _,e in pairs(s.find_entities_filtered{"
+                "name='assembling-machine-1',position={x=17,y=3},"
+                "radius=8}) do if e.valid then "
+                "local rp=e.get_recipe(); r=(rp and rp.name) or 'nil' end end;"
+                "rcon.print(r)"
+            )
+            self.assertEqual(recipe.strip(), "iron-gear-wheel", recipe)
+
+            # 5) Rejections: malformed strings, non-cardinal direction,
+            #    empty capture box, unexplored capture box.
+            bad1 = _call(
+                "place_blueprint", {"blueprint_string": "not-a-bp", "x": 20, "y": 0}
+            )
+            self.assertTrue(bad1.get("isError", False), bad1)
+            self.assertEqual(bad1["content"][0]["text"], "invalid arguments")
+            bad2 = _call(
+                "place_blueprint", {"blueprint_string": "0'abc", "x": 20, "y": 0}
+            )
+            self.assertTrue(bad2.get("isError", False), bad2)
+            diag = _call(
+                "place_blueprint",
+                {"blueprint_string": bp, "x": 20, "y": 0, "direction": "northeast"},
+            )
+            self.assertTrue(diag.get("isError", False), diag)
+            empty = _call("capture_blueprint", {"x1": 5, "y1": 5, "x2": 8, "y2": 8})
+            self.assertTrue(empty.get("isError", False), empty)
+            self.assertEqual(empty["content"][0]["text"], "empty blueprint")
+            far = _call(
+                "capture_blueprint", {"x1": 500, "y1": 500, "x2": 502, "y2": 502}
+            )
+            self.assertTrue(far.get("isError", False), far)
+            self.assertEqual(far["content"][0]["text"], "uncharted")
+            print("[live] blueprint round-trip ok")
+        finally:
+            try:
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or "
+                    "game.surfaces[1];"
+                    "for _,e in pairs(s.find_entities_filtered"
+                    "{area={{-3,-3},{24,10}}}) do "
+                    "if e.valid and e.type~='character' then e.destroy() end end;"
+                    "rcon.print('ok')"
+                )
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] blueprint teardown warn: {exc}")
+            try:
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or "
+                    "game.surfaces[1];local f=game.forces['player'];"
+                    "for _,e in pairs(s.find_entities_filtered"
+                    "{name='character',force=f}) do "
+                    "if e.valid and (e.player==nil or not e.player.valid) then "
+                    "local inv=e.get_main_inventory();"
+                    "if inv then "
+                    "for _,n in ipairs({'stone-furnace','transport-belt',"
+                    "'inserter','assembling-machine-1'}) do "
+                    "inv.remove({name=n, count=10}) end end; break end end;"
+                    "rcon.print('ok')"
+                )
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] blueprint inv teardown warn: {exc}")
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] blueprint teleport teardown warn: {exc}")
+            session.close()
+
+    def test_blueprint_multitile_footprint(self) -> None:
+        """Multi-tile footprint math: center extents, not left-top (#96).
+
+        Consultant REQUEST-CHANGES finding 1: ``row.position`` /
+        ``g.position`` are entity CENTERS. The old ``floor(position)..
+        +size-1`` form shifted every multi-tile footprint right/down by
+        ``floor(size/2)``, leaking ghosts into uncharted chunks and
+        mis-reporting ``bbox``. The capture box {{-2,-2},{2,2}} is
+        origin-centered and the furnace sits at the origin, so the
+        blueprint-internal position is (0,0); stamping east at the chunk
+        corner (0,0) lands the ghost center at (0,0), so its bbox must
+        span the x=0 / y=0 chunk boundary and equal the ghost's true
+        ``bounding_box`` tile extents.
+        """
+        import time
+
+        _force_recreate_agent_character()
+        session = self._shared
+
+        def _call(name: str, args: dict):
+            return session.request(
+                "tools/call", {"name": name, "arguments": args}
+            )["result"]
+
+        def _obj(res):
+            self.assertFalse(res.get("isError", False), res)
+            return json.loads(res["content"][0]["text"])
+
+        def _ghost_bbox(x: float, y: float, radius: float) -> str:
+            # Ground truth: the stamped ghost's real bounding_box tile
+            # extents (floor(left)..ceil(right)-1), read straight off the
+            # entity — independent of the tool's own extent math.
+            out = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local g=nil;"
+                "for _,e in pairs(s.find_entities_filtered{"
+                "type='entity-ghost',"
+                f"position={{x={x},y={y}}},radius={radius}}}) do "
+                "if e.valid then g=e; break end end;"
+                "if g then local bb=g.bounding_box;"
+                "rcon.print(math.floor(bb.left_top.x)..' '.."
+                "math.floor(bb.left_top.y)..' '.."
+                "(math.ceil(bb.right_bottom.x)-1)..' '.."
+                "(math.ceil(bb.right_bottom.y)-1))"
+                "else rcon.print('noghost') end"
+            )
+            return out.strip()
+
+        def _count_ghosts(x: float, y: float, radius: float) -> int:
+            out = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local n=0;"
+                "for _,e in pairs(s.find_entities_filtered{"
+                "type={'entity-ghost','tile-ghost'},"
+                f"position={{x={x},y={y}}},radius={radius}}}) do "
+                "if e.valid then n=n+1 end end;"
+                "rcon.print(tostring(n))"
+            )
+            return int(out.strip())
+
+        try:
+            session.initialize()
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            move = _call("move", {"x": 0, "y": 0})
+            self.assertFalse(move.get("isError", False), move)
+            for _ in range(10):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not agent.get("moving"):
+                    break
+
+            # Clear capture + stamp area (seed-proof trees/rocks).
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "for _,e in pairs(s.find_entities_filtered"
+                "{area={{-3,-3},{4,4}}}) do "
+                "if e.valid and e.type~='character' then e.destroy() end end;"
+                "rcon.print('ok')"
+            )
+
+            # A single 2×2 stone-furnace (multi-tile) at the origin.
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                "s.create_entity{name='stone-furnace',"
+                "position={x=0,y=0},force=f};rcon.print('ok')"
+            )
+
+            # 1) Capture the 2×2 → blueprint string (internal (2,2)).
+            cap = _obj(
+                _call(
+                    "capture_blueprint",
+                    {"x1": -2, "y1": -2, "x2": 2, "y2": 2},
+                )
+            )
+            self.assertTrue(cap.get("ok"), cap)
+            self.assertEqual(cap.get("entity_count"), 1, cap)
+            self.assertEqual(cap.get("width"), 2, cap)
+            self.assertEqual(cap.get("height"), 2, cap)
+            bp = cap.get("blueprint_string") or ""
+            self.assertTrue(bp.startswith("0"), bp[:8])
+
+            # Clear the fixture so the stamp is not already_present.
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];"
+                "for _,e in pairs(s.find_entities_filtered"
+                "{name='stone-furnace',position={x=0,y=0},radius=3}) do "
+                "if e.valid then e.destroy() end end;rcon.print('ok')"
+            )
+
+            # 2) Stamp ghosts at the chunk corner (0,0), east → ghost center
+            #    lands (0,0), so the bbox spans the x=0 / y=0 boundary.
+            stamp = _obj(
+                _call(
+                    "place_blueprint",
+                    {"blueprint_string": bp, "x": 0, "y": 0,
+                     "direction": "east"},
+                )
+            )
+            self.assertTrue(stamp.get("ok"), stamp)
+            self.assertEqual(stamp.get("entity_ghosts"), 1, stamp)
+            self.assertEqual(stamp.get("total_ghosts"), 1, stamp)
+            self.assertEqual(_count_ghosts(0, 0, 3), 1, stamp)
+
+            # 3) The returned bbox must equal the ghost's TRUE bounding_box
+            #    tile extents (center-based). The shifted formula would be
+            #    off by floor(size/2)=1 tile (min 0,0 / max 1,1).
+            expected = _ghost_bbox(0, 0, 4)
+            self.assertNotEqual(expected, "noghost", expected)
+            ex, ey, Ex, Ey = (int(v) for v in expected.split())
+            bbox = stamp.get("bbox") or {}
+            self.assertEqual(bbox.get("min_x"), ex, (bbox, expected))
+            self.assertEqual(bbox.get("min_y"), ey, (bbox, expected))
+            self.assertEqual(bbox.get("max_x"), Ex, (bbox, expected))
+            self.assertEqual(bbox.get("max_y"), Ey, (bbox, expected))
+
+            # 4) The 2×2 footprint around the chunk corner spans a chunk
+            #    boundary (the rotation crosses x=0 / y=0).
+            self.assertTrue(
+                (ex < 0 <= Ex) or (ey < 0 <= Ey),
+                f"bbox does not cross a chunk boundary: {ex},{ey},{Ex},{Ey}",
+            )
+            print("[live] blueprint multitile footprint ok")
+        finally:
+            try:
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or "
+                    "game.surfaces[1];"
+                    "for _,e in pairs(s.find_entities_filtered"
+                    "{area={{-3,-3},{4,4}}}) do "
+                    "if e.valid and e.type~='character' then e.destroy() end end;"
+                    "rcon.print('ok')"
+                )
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] multitile teardown warn: {exc}")
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001 — teardown best-effort
+                print(f"[live] multitile teleport teardown warn: {exc}")
+            session.close()

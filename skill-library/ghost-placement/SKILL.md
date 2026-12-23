@@ -1,6 +1,6 @@
 ---
 name: ghost-placement
-description: How to reason about Factorio ghosts for place / build / reach / collision via Factorio MCP — construction ghosts vs place_preview greens; get_item/observe boxes; no blueprint stamp.
+description: How to reason about Factorio ghosts for place / build / reach / collision via Factorio MCP — construction ghosts vs place_preview greens; get_item/observe boxes; blueprint capture → ghost-only stamp → pre-bot hand revival.
 ---
 
 # Ghost placement
@@ -17,7 +17,7 @@ How **ghosts** relate to **`place`**, build reach, and collision on Factorio MCP
 
 ## When
 
-Need to know whether a construction ghost blocks place, how far you must stand, what collision extent to clear, or how to read ghost rows vs green preview sites — without inventing blueprint/bot tools.
+Need to know whether a construction ghost blocks place, how far you must stand, what collision extent to clear, how to read ghost rows vs green preview sites, or how to run the blueprint capture → ghost-stamp → revival loop — without inventing bot-construction verbs.
 
 ## Workflow
 
@@ -31,7 +31,7 @@ Need to know whether a construction ghost blocks place, how far you must stand, 
 1. **`place`** spends the place-result item from character **main** and **`create_entity`s a real building** — it does **not** stamp construction ghosts.
 2. Success → re-**`observe`** with **`ghost: false`** (or match the real `name`); `ghost: true` / `ghost_name` alone is **not** place verify.
 3. Loose **item-on-ground** piles on the footprint are usually non-blockers. On **successful** **`place`**, piles inside the new footprint vacuum into character **main** (inventory-full leaves remainder). **`place_preview`** is placeability-only (product SoT — retired MCP name `can_place` is migration-only); green ≠ vacuum. Use **`pickup_items`** for intentional F-collect / leftovers outside the stamp (geometry SoT → **`coordinates-and-terrain`**).
-4. Blueprint / bot ghost-build / import strings are **not** MCP yet ([#96](https://github.com/s1rlon/factogent/issues/96)) — do **not** invent ghost-place verbs. Hand path: craft/hold items → **`place_preview`** → **`move`** → **`place`**.
+4. **Blueprint loop (#96).** **`capture_blueprint`** (read-only explored-box capture → native `0eNr...` string + compact BOM summary; **store captured strings in player / `session1` ai-memory `layouts/<slug>.md`**, never the character backpack — no blueprint books in v0) → **`place_blueprint`** (stamp **ghosts only**: `build_mode.normal`, cardinal `direction`, charted-only FoW on the rotated bbox, **no** reach / items / character presence needed — cross-surface map-view stamping OK) → **`build_ghosts`** (pre-bot hand revival within `build_distance`, spending real character-main items; once construction robots unlock, bots build stamped ghosts automatically). Ghosts are still **not** finished buildings — `observe` keeps `ghost=true` / `get_milestones` still needs real entities. Hand path without blueprints stays: craft/hold items → **`place_preview`** → **`move`** → **`place`**.
 
 ### Read boxes before place (collision)
 
@@ -57,7 +57,7 @@ Compose: **`get_item`** (dims + boxes + orientation) → **`inspect_terrain`** /
 1. Tallies: **`observe_counts`** → optional **`ghost_counts`** keyed by inner name; `counts` may still show `entity-ghost` / `tile-ghost`.
 2. Detail: **`observe`** `ghost=true` pages only ghosts; each row has **`ghost_name`**, position, force, and when available the same footprint/boxes/orientation as the inner placeable.
 3. Filter **`ghost=false`** (or omit ghosts) when verifying a finished building. Critic / milestone proofs reject ghosts — a ghost of a lab is not a lab.
-4. Do **not** treat a construction ghost as proof that **`place`** already succeeded. Do **not** invent bot construction to “finish” it via MCP.
+4. Do **not** treat a construction ghost as proof that **`place`** already succeeded. Finish ghosts with **`build_ghosts`** (pre-bot, items in hand, within `build_distance`) or let construction robots build once unlocked — never invent other bot-build verbs.
 5. Clearance planning: prefer **`ghost=false`** / real entity names when hunting blockers; a lone `ghost=true` + **`ghost_name`** row is unfinished intent, not a finished pad.
 
 ## Errors
@@ -73,13 +73,20 @@ Compose: **`get_item`** (dims + boxes + orientation) → **`inspect_terrain`** /
 | `place_preview` green but `place` fails | Preview ignores inventory, reach, and character body — gather, move in range off pad, retry |
 | only `entity-ghost` / `ghost_name` after “place” | Stamp did not land a real entity — re-`place` or re-`observe` with `ghost=false`; do not invent bot build |
 | empty `place_preview` / fogged inspect | Uncharted — **`move`** to chart; not an invented green box |
+| `empty blueprint` | Capture box held nothing capturable (or an import had empty setup) — widen / re-`capture_blueprint` a real box |
+| `invalid blueprint string` | Not a Factorio `0eNr...` payload (import failed) — re-`capture_blueprint`; never hand-edit strings |
+| `not a blueprint` | v0 accepts blueprint strings only — no blueprint books / deconstruction / upgrade planners |
+| `blueprint too large` | Capture export exceeded 15872 bytes — capture a smaller box |
+| `cannot place blueprint: blocked by <name> at (<x>,<y>)` / `cannot place blueprint: blocked` | Foreign entity (or unbuildable terrain) in the stamp area — re-`observe`, clear / move, or re-anchor |
+| `uncharted` (capture / stamp) | FoW gate: the box or the **rotated** stamp bbox touches unexplored chunks — explore / **`move`** closer first |
+| `character on different surface` (build_ghosts) | Revival needs the agent body on the ghost surface — **`move`** there first |
 
 No Lua, shell, or raw RCON. No goals / “what to build next.”
 
 ## Memory
 
-Optional: note a repeated bad pad or fog edge in player ai-memory (`player` / `session1`). Always re-read live **`get_item` / `observe` / `place_preview`**. Never write into delivery `factogent`.
+Optional: note a repeated bad pad or fog edge in player ai-memory (`player` / `session1`). Captured blueprint strings belong in player ai-memory `layouts/<slug>.md` (never the character backpack). Always re-read live **`get_item` / `observe` / `place_preview`**. Never write into delivery `factogent`.
 
 ## Out of scope
 
-Blueprint import / book / bot ghost stamp (#96). Fast-replace (`fast-replace` stub). Center-aim / odd-even snap detail (**`coordinates-and-terrain`**). Machine-specific place loops (steam, inserters, …). Strategy / milestones.
+Blueprint **books** / in-game library GUI / deconstruction & upgrade planners / `forced` / `superforced` modes / bot-construction verbs beyond `build_ghosts` (#96 v0 scope). Fast-replace (`fast-replace` stub). Center-aim / odd-even snap detail (**`coordinates-and-terrain`**). Machine-specific place loops (steam, inserters, …). Strategy / milestones.

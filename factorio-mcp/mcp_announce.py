@@ -16,6 +16,7 @@ from typing import Any
 from mcp_rcon import LOG, remote_call_with_args, validate_args_json
 
 # Write / rare action tools only. High-frequency and heavy reads stay silent.
+# capture_blueprint is read-only → stays silent (#96).
 ANNOUNCE_TOOLS = frozenset(
     {
         "move",
@@ -24,6 +25,8 @@ ANNOUNCE_TOOLS = frozenset(
         "place",
         "place_line",
         "place_tiles",
+        "place_blueprint",
+        "build_ghosts",
         "craft",
         "insert",
         "take",
@@ -94,6 +97,11 @@ def scrub_message_secrets(message: str) -> str:
 def format_announce_message(tool: str, arguments: dict[str, Any] | None = None) -> str:
     """Build `[factogent] <tool> <compact-args>` truncated to MESSAGE_MAX."""
     safe_args = redact_args(arguments or {})
+    # place_blueprint carries a long 0eNr... string (#96): abbreviate so
+    # x / y / direction stay visible within MESSAGE_MAX.
+    bp = safe_args.get("blueprint_string")
+    if isinstance(bp, str):
+        safe_args["blueprint_string"] = f"<bp:{len(bp)} chars>"
     if safe_args:
         try:
             args_text = json.dumps(safe_args, separators=(",", ":"), sort_keys=True)
