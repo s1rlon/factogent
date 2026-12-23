@@ -10,13 +10,15 @@ Start the monitor in a separate terminal alongside your local Factorio + `qa/` o
 # Automatic full-ladder mode (zero flags — all milestones, auto-advancing, persistent history)
 python3 run-monitor/serve.py
 
-# Optional: pin the server ladder up to a specific target milestone
+# Optional: pin the tracked window to a target milestone's DAG prerequisite
+# closure (#876 — transitive prereqs only, not a linear array prefix)
 python3 run-monitor/serve.py --target red-science-start
 ```
 
 Open `http://127.0.0.1:8765` in your browser. The UI auto-refreshes every `2s`.
 
-- **Automatic milestone selection & visual focus:** without `--target`, `run-monitor` evaluates the full shipped square-1 quest DAG from `factorio-mcp/mcp_milestones.py` via one read-only `milestone_snapshot` RCON round-trip (#813/#814), automatically tracks the next unreached milestone, and advances as gates pass. In the browser, click **Focus** on any milestone row to scope the header progress bar and target highlight locally (`localStorage`, strictly read-only — zero write HTTP endpoints), or click **Auto** to return to the full ladder. Clicking a row header still expands/collapses milestone details independently.
+- **Automatic milestone selection & visual focus:** without `--target`, `run-monitor` evaluates the full shipped square-1 quest DAG from `factorio-mcp/mcp_milestones.py` via one read-only `milestone_snapshot` RCON round-trip (#813/#814), automatically tracks the next unreached milestone, and advances as gates pass. The ladder renders as quest-DAG groups (#876): **Recommended** (the sticky `recommended_milestone` pin), **Available**, **Achieved** (latest first), and **Locked** — each row carries tier / optional / surface badges, a prerequisite-closure progress bar, missing-item chips, and Requires/Unlocks links. In the browser, click **Focus** on any milestone row to scope the header progress bar and target highlight locally (`localStorage`, strictly read-only — zero write HTTP endpoints), or click **Auto** to return to the full ladder. Clicking a row header still expands/collapses milestone details independently.
+- **Production & science rates:** the right column shows a compact production summary (#876) — top flowing items (DAG-tracked first, deterministic sort, capped at 20 rows) with produced/consumed rates, lifetime totals, and optional `#873` peak-latch rates — sourced from the same single `milestone_snapshot` read (zero extra RCON calls).
 - **Persistent timing history & world-reset rollover:** every milestone hit is persisted atomically (`os.replace`) to `.cache/run-monitor-history.json` with both wall-clock (`reached_at`, `duration_s`, `elapsed_s`) and Factorio game time (`tick`, `game_time_s`). Up to `50` archived runs are retained newest-first.
   - **Live world reset:** when live Factorio `tick` drops below the run's observed `max_tick` (for example after `reset-qa-world.sh`), `run-monitor` automatically archives the completed run and starts a clean new run without restarting `serve.py`.
   - **Restart resume:** restarting `serve.py` against the same live world resumes the active run and preserves original milestone hit timestamps, splits, and game ticks (even if a transient held-item milestone like `iron-plates-held` was later consumed). Continuity is checked on the first connected poll with an integer `tick` (`tick >= max_tick`, persisted researched technologies still present, and — when milestones beyond `agent-alive` were reached — at least one still passing or non-empty research); if continuity fails, the prior run is archived and a fresh run starts.
@@ -30,7 +32,7 @@ Open `http://127.0.0.1:8765` in your browser. The UI auto-refreshes every `2s`.
 
 | Flag | Default | Description |
 |---|---|---|
-| `--target <id>` | *(all milestones)* | Optional target milestone ID from `factorio-mcp/mcp_milestones.py` (validated at startup) |
+| `--target <id>` | *(all milestones)* | Optional target milestone ID from `factorio-mcp/mcp_milestones.py` (validated at startup); the tracked window is the target's transitive prerequisite closure (#876), not a linear prefix |
 | `--host <addr>` | `127.0.0.1` | Bind address (localhost default) |
 | `--port <port>` | `8765` | Bind TCP port |
 | `--trace <path>` | `<repo>/.cache/mcp-events.jsonl` | Path to `#482` JSONL tool trace file |
@@ -44,7 +46,7 @@ Open `http://127.0.0.1:8765` in your browser. The UI auto-refreshes every `2s`.
 ## HTTP API (read-only)
 
 - `GET` / `HEAD /` — self-contained dashboard UI (`run-monitor/index.html`).
-- `GET` / `HEAD /api/snapshot` — live sanitized run state, health status, `run_id`, `max_tick`, `history_count`, `store_enabled`, milestone rows (with `tick` and `game_time_s`), agent/crafting queue, inventory, factory, MCP trace tail, and `connection.seed` / `connection.seed_source` (map seed from the launcher-recorded sidecar via `ping`; `null` when unknown — never invented).
+- `GET` / `HEAD /api/snapshot` — live sanitized run state, health status, `run_id`, `max_tick`, `history_count`, `store_enabled`, milestone rows (with `tick`, `game_time_s`, and additive #876 DAG metadata: `tier`/`optional`/`surface`/`hint`/`prerequisites`/`unlocks`/`dag_status`/`recommended`/`progress`/`missing`), a compact `production` summary (#876), `progress.recommended_id`/`available_count`/`locked_count`, agent/crafting queue, inventory, factory, MCP trace tail, and `connection.seed` / `connection.seed_source` (map seed from the launcher-recorded sidecar via `ping`; `null` when unknown — never invented).
 - `GET` / `HEAD /api/history` — sanitized `{active_run, runs, store_enabled}` JSON including preformatted `timing_tsv` per run and per-run `seed` (`int | null`; pre-#705 rows load as `null`).
 - All mutating HTTP methods (`POST`, `PUT`, `DELETE`, `PATCH`, …) return `405 Method Not Allowed` (`Allow: GET, HEAD`).
 

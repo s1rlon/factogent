@@ -217,6 +217,8 @@ def _connected_poll(
     counts: dict[str, int] | None = None,
     seed: int | None = None,
     seed_source: str | None = None,
+    recommended: str | None = None,
+    production: dict[str, Any] | None = None,
 ) -> PollResult:
     agent: dict[str, Any] = {
         "position": {"x": x, "y": y},
@@ -249,6 +251,8 @@ def _connected_poll(
         observe={"ok": True, "entities": [], "resources": []},
         observe_counts={"ok": True, "counts": counts or {}, "status_counts": {}},
         checks=checks or [],
+        recommended=recommended,
+        production=production,
     )
 
 
@@ -271,6 +275,71 @@ class TestCollector(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             validate_target("does-not-exist")
         self.assertIn("red-science-start", str(ctx.exception))
+
+    def test_milestones_for_target_dag_closure(self) -> None:
+        # #876: the target window is the exact transitive prerequisite
+        # closure (path_to), never a linear array prefix — regression guard
+        # for the retired ladder's parallel/optional drags.
+        red = [m.id for m in milestones_for_target("red-science-scaled")]
+        self.assertEqual(red[0], "spawn")
+        self.assertEqual(red[-1], "red-science-scaled")
+        self.assertNotIn("defense", red)  # optional child quest, not a prereq
+        self.assertNotIn("green-science-scaled", red)  # parallel branch
+        self.assertIn("steam-power", red)  # genuine prereq chain
+        self.assertIn("belt-mall", red)  # via circuit-mall
+        self.assertIn("iron-smelt-line", red)
+        # Topological order: prerequisites precede dependents.
+        self.assertLess(
+            red.index("red-science-start"), red.index("electric-mining")
+        )
+        self.assertLess(
+            red.index("electric-mining"), red.index("red-science-scaled")
+        )
+        self.assertLess(red.index("belt-mall"), red.index("red-science-scaled"))
+
+        met = [m.id for m in milestones_for_target("metallurgic-science")]
+        self.assertEqual(met[-1], "metallurgic-science")
+        self.assertNotIn("fulgora-em-plant", met)  # parallel Space Age branch
+        self.assertNotIn("gleba-biochamber", met)
+        self.assertNotIn("agricultural-science", met)
+        self.assertIn("vulcanus-tungsten", met)  # the only direct prereq
+        self.assertIn("vulcanus-foundry", met)
+        self.assertIn("space-science", met)  # via the rocket-silo chain
+
+    def test_evaluate_milestones_rich_rows(self) -> None:
+        # #876: rich rows carry dag_status/progress/missing next to the
+        # legacy detail shape; recommended is the sticky full-DAG pin.
+        from collector import evaluate_milestones
+
+        dead = _milestone_snapshot_payload(agent_alive=False, produced={})
+        rows, recommended = evaluate_milestones(dead, target="spawn")
+        self.assertEqual(recommended, "spawn")
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["check"], "spawn")
+        self.assertFalse(row["ok"])
+        self.assertEqual(row["dag_status"], "available")
+        self.assertEqual(row["progress"], 0.0)
+        self.assertEqual(row["missing"], ["agent: no agent character alive"])
+        # Legacy detail shape kept for backward compatibility.
+        self.assertEqual(
+            row["detail"], {"missing": row["missing"], "progress": 0.0}
+        )
+
+        # Locked row: mine-iron is prereq-blocked while spawn is incomplete.
+        full_rows, _ = evaluate_milestones(dead)
+        by_id = {r["check"]: r for r in full_rows}
+        self.assertEqual(by_id["mine-iron"]["dag_status"], "locked")
+        self.assertEqual(by_id["spawn"]["dag_status"], "available")
+
+        # collect_snapshot threads recommended + production onto the result.
+        result = collect_snapshot(
+            target="spawn",
+            actions=FakeActions(milestone_snapshot=_tool_ok(dead)),
+        )
+        self.assertTrue(result.connected)
+        self.assertEqual(result.recommended, "spawn")
+        self.assertEqual(result.production, dead["production"])
 
     def test_ping_rcon_not_connected_marks_disconnected(self) -> None:
         # Signoff #490: call_tool("ping") returns isError=False with rcon="not connected" (#335).
@@ -322,9 +391,25 @@ class TestCollector(unittest.TestCase):
         result = collect_snapshot(target="smelt-iron", actions=actions)
         self.assertTrue(result.connected)
         self.assertEqual(result.mod_version, "0.3.37")
-        # #814: ladder = spawn..smelt-iron (6), one snapshot eval, all pass.
-        self.assertEqual(len(result.checks), 6)
+        # #876: window = the DAG prerequisite closure of smelt-iron
+        # (spawn -> mine-iron -> smelt-iron), not the linear prefix; the
+        # default fixture production passes all three.
+        self.assertEqual(
+            [chk["check"] for chk in result.checks],
+            ["spawn", "mine-iron", "smelt-iron"],
+        )
         self.assertTrue(all(chk["ok"] for chk in result.checks))
+        self.assertTrue(
+            all(chk["dag_status"] == "done" for chk in result.checks)
+        )
+        # #876: sticky recommendation is evaluated over the FULL DAG (not the
+        # window): with the defaults, completed = spawn + all Tier-0 mines +
+        # smelt-iron, so the lowest-tier available quest is smelt-copper.
+        self.assertEqual(result.recommended, "smelt-copper")
+        # #876: the production section the snapshot already fetched flows
+        # through untouched (zero extra RCON calls).
+        self.assertIsInstance(result.production, dict)
+        self.assertIn("all", result.production)
 
         call_map = {name: args for name, args in actions.calls}
         self.assertEqual(call_map["get_research"], {"filter": ["researched", "current"]})
@@ -512,52 +597,177 @@ class TestTraceTailer(unittest.TestCase):
 
 class TestRunState(unittest.TestCase):
     def test_milestone_timings_splits_and_latch(self) -> None:
+        # #876: target="mine-coal" tracks the DAG closure {spawn, mine-coal}
+        # — the retired linear prefix's parallel mine-iron/mine-copper quests
+        # are no longer dragged into the window.
         st = RunState(target="mine-coal", started_at=1000.0)
         empty_trace = TraceSnapshot(False, [], 0, 0, None, None)
 
-        # Poll 1 at t=1010: first 2 milestones reached
+        # Poll 1 at t=1010: spawn reached; mine-coal not yet.
         s1 = st.update(
             _connected_poll(
                 tick=600,
                 checks=[
-                    {"ok": True, "check": "spawn", "detail": {"missing": [], "progress": 1.0}},
-                    {"ok": True, "check": "mine-iron", "detail": {"missing": [], "progress": 1.0}},
-                    {"ok": False, "check": "mine-copper", "detail": {"missing": ["produced:copper-ore total 0/10"], "progress": 0.0}},
-                    {"ok": False, "check": "mine-coal", "detail": {"missing": ["produced:coal total 0/10"], "progress": 0.0}},
+                    {
+                        "ok": True,
+                        "check": "spawn",
+                        "detail": {"missing": [], "progress": 1.0},
+                    },
+                    {
+                        "ok": False,
+                        "check": "mine-coal",
+                        "detail": {
+                            "missing": ["produced:coal total 0/10"],
+                            "progress": 0.0,
+                        },
+                    },
                 ],
             ),
             empty_trace,
             now=1010.0,
         )
         self.assertEqual(s1["status"], STATUS_ACTIVE)
-        self.assertEqual(s1["progress"]["reached"], 2)
-        self.assertEqual(s1["progress"]["total"], 4)
-        self.assertEqual(s1["progress"]["active_milestone_id"], "mine-copper")
+        self.assertEqual(s1["progress"]["reached"], 1)
+        self.assertEqual(s1["progress"]["total"], 2)
+        self.assertEqual(s1["progress"]["active_milestone_id"], "mine-coal")
+        self.assertEqual(s1["progress"]["recommended_id"], "mine-coal")
         ms = {m["id"]: m for m in s1["milestones"]}
         self.assertEqual(ms["spawn"]["duration_s"], 10.0)
-        self.assertEqual(ms["mine-iron"]["duration_s"], 0.0)
-        self.assertEqual(ms["mine-copper"]["status"], "active")
+        self.assertEqual(ms["spawn"]["dag_status"], "done")
+        self.assertEqual(ms["mine-coal"]["status"], "active")
+        self.assertEqual(ms["mine-coal"]["dag_status"], "available")
+        self.assertTrue(ms["mine-coal"]["recommended"])
 
-        # Poll 2 at t=1045: mine-copper reached; mine-iron total regressed -> stays latched
+        # Poll 2 at t=1045: mine-coal reached (split from the spawn hit);
+        # spawn regressed (agent gone) but stays latched reached + done.
         s2 = st.update(
             _connected_poll(
                 tick=2700,
                 checks=[
-                    {"ok": True, "check": "spawn", "detail": {"missing": [], "progress": 1.0}},
-                    {"ok": False, "check": "mine-iron", "detail": {"missing": ["produced:iron-ore total 5/10"], "progress": 0.5}},
-                    {"ok": True, "check": "mine-copper", "detail": {"missing": [], "progress": 1.0}},
-                    {"ok": False, "check": "mine-coal", "detail": {"missing": ["produced:coal total 0/10"], "progress": 0.0}},
+                    {
+                        "ok": False,
+                        "check": "spawn",
+                        "detail": {
+                            "missing": ["agent: no agent character alive"],
+                            "progress": 0.0,
+                        },
+                    },
+                    {
+                        "ok": True,
+                        "check": "mine-coal",
+                        "detail": {"missing": [], "progress": 1.0},
+                    },
                 ],
             ),
             empty_trace,
             now=1045.0,
         )
         ms2 = {m["id"]: m for m in s2["milestones"]}
-        self.assertTrue(ms2["mine-iron"]["reached"])
-        self.assertFalse(ms2["mine-iron"]["currently_ok"])
-        self.assertEqual(ms2["mine-copper"]["duration_s"], 35.0)
-        self.assertEqual(ms2["mine-copper"]["elapsed_s"], 45.0)
-        self.assertEqual(s2["progress"]["active_milestone_id"], "mine-coal")
+        self.assertTrue(ms2["spawn"]["reached"])
+        self.assertFalse(ms2["spawn"]["currently_ok"])
+        self.assertEqual(ms2["spawn"]["dag_status"], "done")
+        self.assertEqual(ms2["mine-coal"]["duration_s"], 35.0)
+        self.assertEqual(ms2["mine-coal"]["elapsed_s"], 45.0)
+        self.assertEqual(ms2["mine-coal"]["status"], "reached")
+        self.assertEqual(s2["status"], STATUS_REACHED)
+        self.assertIsNone(s2["progress"]["active_milestone_id"])
+
+    def test_snapshot_dag_metadata_rows(self) -> None:
+        # #876: every row carries the additive DAG metadata; with no checks
+        # only spawn is available (and therefore recommended); the rest lock.
+        import mcp_milestones
+
+        st = RunState(target=None, started_at=1000.0)
+        no_trace = TraceSnapshot(False, [], 0, 0, None, None)
+        snap = st.update(_connected_poll(tick=10), no_trace, now=1001.0)
+        rows = {m["id"]: m for m in snap["milestones"]}
+        self.assertEqual(len(rows), len(mcp_milestones.MILESTONES))
+
+        spawn = rows["spawn"]
+        self.assertEqual(spawn["tier"], 0)
+        self.assertFalse(spawn["optional"])
+        self.assertEqual(spawn["surface"], "nauvis")
+        self.assertTrue(spawn["hint"])
+        self.assertEqual(spawn["prerequisites"], [])
+        self.assertEqual(spawn["unlocks"], mcp_milestones.unlocks_of("spawn"))
+        self.assertEqual(spawn["dag_status"], "available")
+        self.assertTrue(spawn["recommended"])
+        self.assertEqual(spawn["status"], "active")
+        self.assertEqual(spawn["progress"], 0.0)
+        self.assertEqual(spawn["missing"], [])
+
+        defense = rows["defense"]
+        self.assertTrue(defense["optional"])
+        self.assertEqual(defense["prerequisites"], ["red-science-scaled"])
+        self.assertEqual(defense["dag_status"], "locked")
+        self.assertEqual(defense["status"], "pending")
+        self.assertFalse(defense["recommended"])
+
+        self.assertEqual(rows["aquilo-cryo-plant"]["surface"], "aquilo")
+        self.assertEqual(rows["vulcanus-foundry"]["tier"], 5)
+
+        prog = snap["progress"]
+        self.assertEqual(prog["recommended_id"], "spawn")
+        self.assertEqual(prog["active_milestone_id"], "spawn")
+        self.assertEqual(prog["available_count"], 1)
+        self.assertEqual(
+            prog["locked_count"], len(mcp_milestones.MILESTONES) - 1
+        )
+        self.assertFalse(prog["target_reached"])
+        self.assertEqual(snap["production"], [])
+
+    def test_production_summary_rows_with_and_without_peaks(self) -> None:
+        # #876: production.all rows surface compactly and deterministically;
+        # peak_* keys are optional (#873 latch) and only echoed when present.
+        st = RunState(target=None, started_at=1000.0)
+        no_trace = TraceSnapshot(False, [], 0, 0, None, None)
+        production = {
+            "all": {
+                "iron-plate": {
+                    "produced_per_sec": 2.5,
+                    "consumed_per_sec": 0.0,
+                    "produced_total": 150,
+                    "consumed_total": 0,
+                },
+                "automation-science-pack": {
+                    "produced_per_sec": 0.4,
+                    "consumed_per_sec": 0.35,
+                    "produced_total": 24,
+                    "consumed_total": 21,
+                    "peak_produced_per_sec": 0.6,
+                    "peak_consumed_per_sec": 0.5,
+                },
+                "not-a-dag-item": {
+                    "produced_per_sec": 0.0,
+                    "consumed_per_sec": 0.0,
+                    "produced_total": 0,
+                    "consumed_total": 0,
+                },
+            }
+        }
+        snap = st.update(
+            _connected_poll(tick=10, production=production),
+            no_trace,
+            now=1001.0,
+        )
+        prod_rows = snap["production"]
+        # Zero-flow rows are dropped; both survivors are DAG-tracked items,
+        # ordered by live flow (iron-plate 2.5/s before science 0.75/s).
+        self.assertEqual(
+            [r["item"] for r in prod_rows],
+            ["iron-plate", "automation-science-pack"],
+        )
+        self.assertNotIn("peak_produced_per_sec", prod_rows[0])
+        self.assertEqual(prod_rows[1]["peak_produced_per_sec"], 0.6)
+        self.assertEqual(prod_rows[1]["peak_consumed_per_sec"], 0.5)
+        self.assertEqual(prod_rows[1]["produced_total"], 24)
+        self.assertEqual(prod_rows[1]["consumed_total"], 21)
+
+        # RCON-down poll keeps the last-known summary (honest staleness).
+        snap2 = st.update(
+            PollResult(connected=False, error="rcon down"), no_trace, now=1002.0
+        )
+        self.assertEqual(snap2["production"], prod_rows)
 
     def test_all_six_health_states_and_priority(self) -> None:
         st = RunState(

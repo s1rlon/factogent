@@ -44,6 +44,10 @@ class PollResult:
     observe: dict[str, Any] | None = None
     observe_counts: dict[str, Any] | None = None
     checks: list[dict[str, Any]] = field(default_factory=list)
+    # #876: sticky DAG recommendation + raw production stats (additive;
+    # None on the RCON-down path and for legacy fixtures).
+    recommended: str | None = None
+    production: dict[str, Any] | None = None
 
 
 class _PollError(RuntimeError):
@@ -61,16 +65,19 @@ def validate_target(target: str | None) -> str | None:
 
 
 def milestones_for_target(target: str | None = None) -> tuple[Milestone, ...]:
-    """Return ordered milestones up to and including target (or all shipped)."""
+    """Return the tracked milestone window (#876: DAG-accurate).
+
+    ``None`` → the full DAG in declaration/topo order. Otherwise the exact
+    transitive prerequisite closure of ``target`` plus ``target`` itself in
+    topological order (``mcp_milestones.path_to``) — never a linear array
+    prefix, so parallel/optional branches stay out of the window.
+    """
     validate_target(target)
     if target is None:
         return mcp_milestones.MILESTONES
-    selected: list[Milestone] = []
-    for milestone in mcp_milestones.MILESTONES:
-        selected.append(milestone)
-        if milestone.id == target:
-            break
-    return tuple(selected)
+    return tuple(
+        MILESTONE_BY_ID[mid] for mid in mcp_milestones.path_to(target, set())
+    )
 
 
 def _tool_text(result: Any) -> str:
@@ -123,30 +130,44 @@ def evaluate_milestones(
     snapshot: dict[str, Any],
     *,
     target: str | None = None,
-) -> list[dict[str, Any]]:
-    """Evaluate the quest DAG once (#814) and project onto the selected ladder.
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Evaluate the quest DAG once (#814) and project onto the target window.
 
     ``snapshot`` is one read-only ``milestone_snapshot`` payload (#813); the
     whole square-1 DAG is evaluated in-process by
     ``mcp_milestones.evaluate_snapshot`` — no per-milestone critic predicates.
+
+    Returns ``(rows, recommended)`` (#876). Each row carries ``check`` /
+    ``ok`` plus the DAG metadata ``dag_status`` (done/available/locked),
+    ``progress`` (0.0..1.0), and ``missing[]``; ``detail`` keeps the legacy
+    ``{"missing": ..., "progress": ...}`` shape for backward compatibility.
+    ``recommended`` is the sticky quest pin over all available milestones
+    (None when nothing is available).
     """
     completed, missing_by_id, progress_by_id = mcp_milestones.evaluate_snapshot(
         snapshot
     )
+    available = set(mcp_milestones.available_milestones(completed))
+    recommended = mcp_milestones.recommended_milestone(
+        available, progress_by_id
+    )
     results: list[dict[str, Any]] = []
     for milestone in milestones_for_target(target):
-        ok = milestone.id in completed
+        mid = milestone.id
+        ok = mid in completed
+        missing = list(missing_by_id.get(mid, []))
+        progress = round(progress_by_id.get(mid, 0.0), 3)
         results.append(
             {
-                "check": milestone.id,
+                "check": mid,
                 "ok": ok,
-                "detail": {
-                    "missing": missing_by_id.get(milestone.id, []),
-                    "progress": round(progress_by_id.get(milestone.id, 0.0), 3),
-                },
+                "dag_status": mcp_milestones.status_of(mid, completed),
+                "progress": progress,
+                "missing": missing,
+                "detail": {"missing": missing, "progress": progress},
             }
         )
-    return results
+    return results, recommended
 
 
 def collect_snapshot(
@@ -233,7 +254,9 @@ def collect_snapshot(
             ),
             "milestone_snapshot",
         )
-        checks = evaluate_milestones(milestone_snapshot, target=target)
+        checks, recommended = evaluate_milestones(
+            milestone_snapshot, target=target
+        )
         return PollResult(
             connected=True,
             error=None,
@@ -247,6 +270,8 @@ def collect_snapshot(
             observe=observe,
             observe_counts=observe_counts,
             checks=checks,
+            recommended=recommended,
+            production=milestone_snapshot.get("production"),
         )
     except _PollError as exc:
         return PollResult(

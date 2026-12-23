@@ -279,7 +279,7 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             store_path = Path(tmp) / "history.json"
 
             # Session 1 reaches spawn, mine-copper, and mine-coal.
-            st1 = RunState(target="mine-coal", started_at=1000.0, history=RunHistoryStore(store_path))
+            st1 = RunState(target="steam-power", started_at=1000.0, history=RunHistoryStore(store_path))
             st1.update(
                 _poll(
                     tick=180,
@@ -311,7 +311,7 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
 
             # Session 2 restarts on the SAME world (tick=1500 >= 900); mine-coal was consumed
             # (currently_ok=False) while mine-copper remains passing.
-            st2 = RunState(target="mine-coal", started_at=5000.0, history=RunHistoryStore(store_path))
+            st2 = RunState(target="steam-power", started_at=5000.0, history=RunHistoryStore(store_path))
             resumed = st2.update(
                 _poll(
                     tick=1500,
@@ -435,7 +435,7 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
 
             # Case B: zero persisted post-spawn milestones still passing + empty research -> rollover
             store_b = Path(tmp) / "history_b.json"
-            stb1 = RunState(target="mine-coal", started_at=1000.0, history=RunHistoryStore(store_b))
+            stb1 = RunState(target="steam-power", started_at=1000.0, history=RunHistoryStore(store_b))
             stb1.update(
                 _poll(
                     tick=600,
@@ -450,7 +450,7 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
             )
             orig_id_b = stb1.snapshot(now=1010.0)["run_id"]
 
-            stb2 = RunState(target="mine-coal", started_at=2000.0, history=RunHistoryStore(store_b))
+            stb2 = RunState(target="steam-power", started_at=2000.0, history=RunHistoryStore(store_b))
             snap_b2 = stb2.update(
                 _poll(
                     tick=900,  # >= 600, but mine-copper is False and research is empty
@@ -472,7 +472,7 @@ class TestRunStatePersistenceAndRollover(unittest.TestCase):
     def test_live_world_reset_rollover_same_second_collision_and_null_tick_ignored(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store_path = Path(tmp) / "history.json"
-            st = RunState(target="mine-coal", started_at=1000.0, history=RunHistoryStore(store_path))
+            st = RunState(target="steam-power", started_at=1000.0, history=RunHistoryStore(store_path))
 
             # Poll 1 at tick 600 hits spawn + mine-copper
             s1 = st.update(
