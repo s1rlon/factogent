@@ -25,6 +25,7 @@ from live_tests.support import (
     _restore_baseline_starters, _seed_production_input_count,
     _set_technologies_researched, _teleport_agent_to_spawn,
 )
+from mcp_milestones import MILESTONES
 from mcp_test_support import ROOT, version_pins
 
 
@@ -793,11 +794,20 @@ class TestCore(LiveTestCase):
             px, py = float(pos.get("x") or 0), float(pos.get("y") or 0)
 
             # --- structural: browse default + summary + recommended --------
+            # #885: derive expected counts from the Python DAG definition
+            # (mcp_milestones.MILESTONES — single source of truth) so the
+            # test cannot drift on DAG additions; comparing against the live
+            # server response keeps cross-side (checkout vs running process)
+            # agreement — a literal pin would re-create the drift trap.
+            expected_total = len(MILESTONES)
+            expected_non_optional = sum(
+                1 for ms in MILESTONES if not ms.optional
+            )
             body = call("get_milestones", {})
             self.assertTrue(body["ok"])
             self.assertIsInstance(body["tick"], int)
             summary = body["summary"]
-            self.assertEqual(summary["total"], 48)
+            self.assertEqual(summary["total"], expected_total)
             self.assertEqual(
                 summary["done"] + summary["available"] + summary["locked"],
                 summary["total"],
@@ -811,7 +821,7 @@ class TestCore(LiveTestCase):
                 self.assertIn("missing", row)
             all_body = call("get_milestones", {"filter": "all"})
             all_rows = {row["id"]: row for row in all_body["milestones"]}
-            self.assertEqual(len(all_rows), 48)
+            self.assertEqual(len(all_rows), expected_total)
             # Parallel mining branches: present as available-or-done (the
             # core production-stats test seeds no ore, so available).
             for qid in ("mine-iron", "mine-copper", "mine-coal", "mine-stone"):
@@ -821,7 +831,7 @@ class TestCore(LiveTestCase):
             opt_ids = {row["id"] for row in nopt["milestones"]}
             self.assertNotIn("defense", opt_ids)
             self.assertNotIn("robotics", opt_ids)
-            self.assertEqual(len(opt_ids), 46)
+            self.assertEqual(len(opt_ids), expected_non_optional)
 
             # --- path_to + id modes + error paths --------------------------
             path = call("get_milestones", {"path_to": "blue-science-scaled"})
