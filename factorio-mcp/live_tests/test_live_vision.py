@@ -902,6 +902,195 @@ class TestVision(LiveTestCase):
                     pass
             session.close()
 
+    def test_map_tag_round_trip(self) -> None:
+        """#823: set → list (includes it, excludes the agent blip) → delete
+        removes it; icon variants resolve; far uncharted set fails closed
+        ``uncharted`` (never charts fog).
+
+        Self-cleaning: every created tag number is destroyed in ``finally``
+        via RCON (fallback for tags the tool created). The agent position
+        pin is located through RCON (text ``Clanker``) — it must be refused
+        by delete and absent from list. The icon-variant assertions
+        (item/fluid/virtual SignalID shapes) exercise what the offline
+        suite cannot verify: 2.1.28 ``add_chart_tag`` icon acceptance.
+        Pending world restart: run with FACTOGENT_LIVE=1 against the QA
+        world after the mod/MCP restart (#823 live-deferred note in the
+        PR body).
+        """
+        session = self._shared
+        created_tags: list[int] = []
+        try:
+            session.initialize()
+
+            def call_tag(arguments: dict[str, Any]) -> dict[str, Any]:
+                return session.request(
+                    "tools/call",
+                    {"name": "map_tag", "arguments": arguments},
+                )["result"]
+
+            def call_tag_ok(arguments: dict[str, Any]) -> dict[str, Any]:
+                res = call_tag(arguments)
+                self.assertFalse(res.get("isError", False), res)
+                return json.loads(res["content"][0]["text"])
+
+            def list_rows() -> list[dict[str, Any]]:
+                obj = call_tag_ok({"action": "list"})
+                self.assertTrue(obj.get("ok"), obj)
+                self.assertFalse(obj.get("truncated", False), obj)
+                return obj["tags"]
+
+            def find_pin() -> int | None:
+                """The mod-managed agent blip (text "Clanker"), via RCON."""
+                out = _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] "
+                    "or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    "local found='nil';"
+                    "for _,t in pairs(f.find_chart_tags(s)) do "
+                    "if t.valid and t.text=='Clanker' then "
+                    "found=tostring(t.tag_number) break end end;"
+                    "rcon.print(found)"
+                ).strip()
+                return None if out == "nil" else int(out)
+
+            state = session.request(
+                "tools/call", {"name": "get_state", "arguments": {}}
+            )["result"]
+            self.assertFalse(state.get("isError", False), state)
+            pos = json.loads(state["content"][0]["text"])["agent"]["position"]
+            ax, ay = float(pos["x"]), float(pos["y"])
+
+            # (a) set near the agent (charted by construction) → row back.
+            obj = call_tag_ok(
+                {
+                    "action": "set",
+                    "x": ax + 2,
+                    "y": ay + 2,
+                    "text": "factogent-823-a",
+                }
+            )
+            self.assertTrue(obj.get("ok"), obj)
+            tag_a = obj["tag"]
+            self.assertEqual(tag_a["text"], "factogent-823-a")
+            self.assertEqual(float(tag_a["position"]["x"]), ax + 2)
+            self.assertEqual(float(tag_a["position"]["y"]), ay + 2)
+            tag_a_num = int(tag_a["tag_number"])
+            created_tags.append(tag_a_num)
+
+            # (b) list: includes the new tag, ascending, excludes the pin.
+            rows = list_rows()
+            numbers = [int(row["tag_number"]) for row in rows]
+            self.assertEqual(numbers, sorted(numbers))
+            self.assertIn(tag_a_num, numbers)
+            pin = find_pin()
+            self.assertIsNotNone(pin, "agent blip pin missing from world")
+            self.assertNotIn(pin, numbers)
+            for row in rows:
+                self.assertNotEqual(row.get("text"), "Clanker")
+
+            # (c) icon variants: item / fluid / virtual-signal names all
+            # resolve; fluid+virtual rows echo the icon name on list.
+            icon_tags: dict[str, int] = {}
+            for icon_name in ("iron-plate", "water", "signal-A"):
+                obj = call_tag_ok(
+                    {
+                        "action": "set",
+                        "x": ax - 3,
+                        "y": ay + 3,
+                        "text": f"factogent-823-{icon_name}",
+                        "icon": icon_name,
+                    }
+                )
+                self.assertTrue(obj.get("ok"), obj)
+                icon_tags[icon_name] = int(obj["tag"]["tag_number"])
+                created_tags.append(icon_tags[icon_name])
+            rows_by_num = {int(r["tag_number"]): r for r in list_rows()}
+            fluid_row = rows_by_num.get(icon_tags["water"])
+            self.assertIsNotNone(fluid_row)
+            self.assertEqual(
+                (fluid_row.get("icon") or {}).get("name"), "water"
+            )
+            virtual_row = rows_by_num.get(icon_tags["signal-A"])
+            self.assertIsNotNone(virtual_row)
+            self.assertEqual(
+                (virtual_row.get("icon") or {}).get("name"), "signal-A"
+            )
+            # Delete one icon tag; list drops it.
+            obj = call_tag_ok(
+                {"action": "delete", "tag_number": icon_tags["water"]}
+            )
+            self.assertTrue(obj.get("ok"), obj)
+            self.assertEqual(int(obj["deleted"]), icon_tags["water"])
+            created_tags.remove(icon_tags["water"])
+            rows = list_rows()
+            self.assertNotIn(icon_tags["water"], [int(r["tag_number"]) for r in rows])
+
+            # (d) delete the plain tag → gone from list.
+            obj = call_tag_ok({"action": "delete", "tag_number": tag_a_num})
+            self.assertTrue(obj.get("ok"), obj)
+            self.assertEqual(int(obj["deleted"]), tag_a_num)
+            created_tags.remove(tag_a_num)
+            rows = list_rows()
+            self.assertNotIn(tag_a_num, [int(r["tag_number"]) for r in rows])
+
+            # (e) delete refuses the agent blip.
+            res = call_tag({"action": "delete", "tag_number": pin})
+            self.assertTrue(res.get("isError", False), res)
+            self.assertIn("cannot delete agent tag", res["content"][0]["text"])
+
+            # (f) delete on an absent number → unknown tag.
+            res = call_tag({"action": "delete", "tag_number": 999999})
+            self.assertTrue(res.get("isError", False), res)
+            self.assertIn("unknown tag", res["content"][0]["text"])
+
+            # (g) far uncharted coords → fail closed `uncharted`, fog stays.
+            far = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] "
+                "or game.surfaces[1];"
+                "local f=game.forces['player'];"
+                f"local x,y={ax + 4000},{ay};"
+                "local guard=0;"
+                "while f.is_chunk_charted(s,{x=x,y=y}) and guard<200 do "
+                "x=x+256 guard=guard+1 end;"
+                "rcon.print(tostring(x)..','..tostring(y))"
+            ).strip()
+            fx, fy = (float(v) for v in far.split(","))
+            res = call_tag({"action": "set", "x": fx, "y": fy, "text": "823-far"})
+            self.assertTrue(res.get("isError", False), res)
+            self.assertIn("uncharted", res["content"][0]["text"])
+            still = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] "
+                "or game.surfaces[1];"
+                "local f=game.forces['player'];"
+                f"rcon.print(f.is_chunk_charted(s,{{x={fx},y={fy}}}) "
+                "and 'charted' or 'uncharted')"
+            ).strip()
+            self.assertEqual(still, "uncharted")
+            print(f"[live] map_tag round-trip OK (far={fx},{fy})")
+        finally:
+            # Self-clean: destroy any tags this test still owns; the pin
+            # must survive (protection regression guard).
+            if created_tags:
+                nums = ",".join(str(n) for n in created_tags)
+                try:
+                    _rcon_exec(
+                        "/silent-command local s=game.surfaces['nauvis'] "
+                        "or game.surfaces[1];"
+                        "local f=game.forces['player'];"
+                        f"local keep={{{nums}}};"
+                        "for _,t in pairs(f.find_chart_tags(s)) do "
+                        "if t.valid and keep[t.tag_number] then "
+                        "t.destroy() end end;"
+                        "rcon.print('ok')"
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                self.assertIsNotNone(find_pin(), "agent pin destroyed by test")
+            except Exception:  # noqa: BLE001
+                pass
+            session.close()
+
     def test_ore_patch_details_charted_patch(self) -> None:
         """#737: single charted patch deep readout — exact sum, isolation, FoW.
 

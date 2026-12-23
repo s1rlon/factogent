@@ -6,7 +6,7 @@ observe_counts, observe, observe_map, inspect_terrain, find_nearest,
 find_patches, get_factory_overview, ore_patch_details, trace_network,
 place_preview, place, insert, take, mine, craft, get_research, get_item,
 get_production_stats, get_milestones, set_research, set_recipe, rotate,
-flip, move, get_craft_queue, chat.
+flip, move, map_tag, get_craft_queue, chat.
 """
 
 from __future__ import annotations

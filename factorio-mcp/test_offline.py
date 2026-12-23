@@ -85,6 +85,7 @@ class TestServer(unittest.TestCase):
                     "move",
                     "get_craft_queue",
                     "chat",
+                    "map_tag",
                 ],
             )
             # readOnly: ping/get_state/get_inventory/get_entity/
@@ -183,6 +184,7 @@ class TestServer(unittest.TestCase):
                 "flip",
                 "move",
                 "chat",
+                "map_tag",
             ):
                 self.assertFalse(
                     tool_map[write_name].get("annotations", {}).get("readOnlyHint", False)
@@ -215,6 +217,20 @@ class TestServer(unittest.TestCase):
                 set(opatch_schema["properties"].keys()),
                 {"x", "y", "include_coords", "surface"},
             )
+            # #823: map_tag action required (set/delete/list); closed schema;
+            # write tool → no annotations (mine/place precedent).
+            map_tag_schema = tool_map["map_tag"]["inputSchema"]
+            self.assertEqual(map_tag_schema["required"], ["action"])
+            self.assertFalse(map_tag_schema.get("additionalProperties", True))
+            self.assertEqual(
+                set(map_tag_schema["properties"].keys()),
+                {"action", "surface", "x", "y", "text", "icon", "tag_number"},
+            )
+            self.assertEqual(
+                map_tag_schema["properties"]["action"]["enum"],
+                ["set", "delete", "list"],
+            )
+            self.assertNotIn("annotations", tool_map["map_tag"])
             # #523: take/insert share required keys; count optional with distinct omit semantics.
             for write_name in ("insert", "take"):
                 schema = tool_map[write_name]["inputSchema"]
@@ -2309,6 +2325,80 @@ class TestServer(unittest.TestCase):
         ):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("get_factory_overview", text, rel)
+
+    def test_map_tag_lua_contract(self) -> None:
+        """Static guard: map_tag persistent chart tags (#823)."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        tag_lua = (mod_dir / "map_tag.lua").read_text(encoding="utf-8")
+        control_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        import mcp_announce
+        import mcp_constants as mod
+
+        self.assertIn("function map_tag.run", tag_lua)
+        # action REQUIRED — explicit set/delete/list, no default action.
+        self.assertIn('ACTIONS = { set = true, delete = true, list = true }', tag_lua)
+        self.assertIn('util.err_result("bad arguments")', tag_lua)
+        # FoW gate: agent.is_chunk_explored on the tag chunk before add;
+        # never charts fog (no force.chart anywhere in the module).
+        self.assertIn("agent.is_chunk_explored", tag_lua)
+        self.assertIn('require("agent")', tag_lua)
+        self.assertIn('util.err_result("uncharted")', tag_lua)
+        self.assertNotIn("force.chart(", tag_lua)
+        self.assertNotIn(".chart(", tag_lua.replace("find_chart_tags", ""))
+        # Agent blip protection: list filters + delete refuses the pin.
+        self.assertIn("storage.agent_chart_tag_number", tag_lua)
+        self.assertIn('util.err_result("cannot delete agent tag")', tag_lua)
+        self.assertIn('util.err_result("unknown tag")', tag_lua)
+        self.assertIn('util.err_result("unknown icon")', tag_lua)
+        # Caps: TAGS_CAP=100 with observable truncated; TEXT_MAX=80.
+        self.assertIn("TAGS_CAP = 100", tag_lua)
+        self.assertIn("TEXT_MAX = 80", tag_lua)
+        self.assertIn("truncated = true", tag_lua)
+        self.assertIn("count = #rows", tag_lua)
+        # Native chart-tag API only (dot-called), under pcall; never spawns.
+        self.assertIn("force.find_chart_tags(surface)", tag_lua)
+        self.assertIn("force.add_chart_tag(surface, spec)", tag_lua)
+        self.assertIn("tag.destroy()", tag_lua)
+        self.assertNotIn("create_entity", tag_lua)
+        self.assertNotIn("agent.ensure", tag_lua)
+        self.assertNotIn("sync_chart_tag", tag_lua)
+        # Icon resolution against item/fluid/virtual_signal prototypes.
+        self.assertIn("prototypes.item", tag_lua)
+        self.assertIn("prototypes.fluid", tag_lua)
+        self.assertIn("prototypes.virtual_signal", tag_lua)
+        # control.lua wiring: remote + require.
+        self.assertIn('require("map_tag")', control_lua)
+        self.assertIn("map_tag = function", control_lua)
+        # MCP registration per the plan (mcp_constants.py site).
+        self.assertIn("map_tag", mod.ACTION_TOOLS)
+        self.assertIn("map_tag", mod.SERVER_INSTRUCTIONS)
+        # Excluded from ANNOUNCE_TOOLS: a chart tag is already human-visible
+        # on the map (same rationale as chat; README announce list unchanged).
+        self.assertNotIn("map_tag", mcp_announce.ANNOUNCE_TOOLS)
+
+    def test_map_tag_decoder_normalizes_empty_tags(self) -> None:
+        """#823: empty Lua {} tags decode to [] on list payloads."""
+        mod = load_server()
+        raw = json.dumps({"ok": True, "count": 0, "tags": {}})
+        result = mod._decode_action_result(raw)
+        self.assertFalse(result.get("isError", False))
+        parsed = json.loads(result["content"][0]["text"])
+        self.assertEqual(parsed["tags"], [])
+        self.assertEqual(int(parsed["count"]), 0)
+
+    def test_map_tag_docs_synced(self) -> None:
+        """#823: tool docs/instructions/skills/staging synced in-PR."""
+        for rel in (
+            "factorio-mcp/server.py",
+            "factorio-mcp/README.md",
+            "docs/factorio-api.md",
+            "docs/staging-map-tag-tool.md",
+            "docs/memory.md",
+            "player/instructions.md",
+            "skill-library/coordinates-and-terrain/SKILL.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("map_tag", text, rel)
 
     def test_ore_patch_details_lua_contract(self) -> None:
         """Static guard: ore_patch_details charted single-patch flood-fill (#737)."""
@@ -6734,7 +6824,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    LIVE_TEST_COUNT = 67  # update on add/drop (#731, #807, #822)
+    LIVE_TEST_COUNT = 68  # update on add/drop (#731, #807, #822, #823)
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
@@ -6779,12 +6869,12 @@ class TestLiveSplitDiscovery(unittest.TestCase):
             f"expected core-first plan order, got {first.id()}",
         )
 
-    def test_vision_narrow_pattern_discovers_exactly_fourteen(self):
+    def test_vision_narrow_pattern_discovers_exactly_fifteen(self):
         loader = unittest.TestLoader()
         suite = loader.discover(
             str(ROOT / "factorio-mcp"), pattern="test_live_vision.py"
         )
-        self.assertEqual(suite.countTestCases(), 14)
+        self.assertEqual(suite.countTestCases(), 15)
 
 
 if __name__ == "__main__":
