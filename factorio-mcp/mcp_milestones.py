@@ -127,6 +127,7 @@ FURNACE_NAMES = (
     "foundry",
 )
 ELECTRIC_DRILL_NAMES = ("electric-mining-drill", "big-mining-drill")
+ALL_DRILL_NAMES = ("burner-mining-drill", *ELECTRIC_DRILL_NAMES)
 ASSEMBLER_NAMES = (
     "assembling-machine-1",
     "assembling-machine-2",
@@ -219,10 +220,15 @@ MILESTONES: tuple[Milestone, ...] = (
         prerequisites=("spawn",), skills=(),
         check=MilestoneCheck(produced_all=(_prod("stone", total=10),))),
     Milestone(id="smelt-iron", title="Smelt iron plates", tier=0,
-        summary="Produce 50+ iron plates.",
-        hint="Set up 4 burner mining drills direct-inserting into 4 stone furnaces on iron (fueled by your automated coal gathering) so iron plates smelt passively.",
+        summary="Place 4+ mining drills and 4+ furnaces, and produce 50+ iron plates.",
+        hint="Set up 4+ burner mining drills direct-inserting into 4+ stone furnaces on iron (fueled by your automated coal gathering) so iron plates smelt passively.",
         prerequisites=("mine-iron",),
-        skills=(), check=MilestoneCheck(produced_all=(_prod("iron-plate", total=50),))),
+        skills=(), check=MilestoneCheck(
+            placed_all=(
+                _placed(ALL_DRILL_NAMES, 4, "mining drills"),
+                _placed(FURNACE_NAMES, 4, "furnaces"),
+            ),
+            produced_all=(_prod("iron-plate", total=50),))),
     Milestone(id="smelt-copper", title="Smelt copper plates", tier=0,
         summary="Produce 10+ copper plates.",
         hint="Direct-insert burner drill(s) into coal-fueled stone furnace(s) on copper for starter copper plates.",
