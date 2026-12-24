@@ -7055,6 +7055,26 @@ class TestMilestoneQuestDag(unittest.TestCase):
             "placed": {"nauvis": {"burner-mining-drill": 4, "stone-furnace": 4}},
         })
         self.assertIn("smelt-iron", scaled_burner_done)
+        # Partial shortfall (4 drills, only 3 furnaces) must NOT pass.
+        partial_done, _, _ = ms.evaluate_snapshot({
+            "agent_alive": True,
+            "production": {"nauvis": {
+                "iron-ore": {"produced_total": 60},
+                "iron-plate": {"produced_total": 50},
+            }},
+            "placed": {"nauvis": {"burner-mining-drill": 4, "stone-furnace": 3}},
+        })
+        self.assertNotIn("smelt-iron", partial_done)
+        # Upgraded tiers (electric drills + steel furnaces) keep smelt-iron satisfied.
+        upgraded_done, _, _ = ms.evaluate_snapshot({
+            "agent_alive": True,
+            "production": {"nauvis": {
+                "iron-ore": {"produced_total": 60},
+                "iron-plate": {"produced_total": 50},
+            }},
+            "placed": {"nauvis": {"electric-mining-drill": 4, "steel-furnace": 4}},
+        })
+        self.assertIn("smelt-iron", upgraded_done)
         self.assertNotIn("first-assemblers", ms.MILESTONE_BY_ID)
         self.assertIn("belt-mall", ms.MILESTONE_BY_ID)
         self.assertIn("circuit-mall", ms.MILESTONE_BY_ID)
