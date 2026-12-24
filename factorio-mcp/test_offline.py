@@ -6665,12 +6665,44 @@ class TestMilestoneQuestDag(unittest.TestCase):
                     "produced_per_sec": 0, "consumed_per_sec": 0,
                 },
             }, "all": {}},
+            placed_connected={"nauvis": {"assembling-machine-1": 2}},
         )
         completed, _missing, _progress = ms.evaluate_snapshot(bootstrap)
         for qid in ("smelt-iron", "belt-mall", "red-science-start"):
             self.assertIn(qid, completed, qid)
         # circuit-mall: island short + zero circuit flow → NOT done.
         self.assertNotIn("circuit-mall", completed)
+
+    def test_mall_milestones_require_wired_assemblers(self) -> None:
+        """Unpowered dry-grid rows must not complete belt-mall or circuit-mall."""
+        ms = self.ms
+        dry_grid = self._snap(
+            placed={"nauvis": {
+                "assembling-machine-1": 4, "wooden-chest": 4,
+                "burner-inserter": 6,
+            }},
+            placed_connected={"nauvis": {}},
+            production={"nauvis": {
+                "transport-belt": {"produced_total": 50},
+                "electronic-circuit": {"produced_total": 50},
+            }, "all": {}},
+        )
+        done_dry, missing_dry, _ = ms.evaluate_snapshot(dry_grid)
+        self.assertNotIn("belt-mall", done_dry)
+        self.assertNotIn("circuit-mall", done_dry)
+        self.assertTrue(
+            any("wired assemblers" in m for m in missing_dry["belt-mall"]),
+            missing_dry["belt-mall"],
+        )
+        self.assertTrue(
+            any("wired assemblers" in m for m in missing_dry["circuit-mall"]),
+            missing_dry["circuit-mall"],
+        )
+        wired = dict(dry_grid)
+        wired["placed_connected"] = {"nauvis": {"assembling-machine-1": 4}}
+        done_wired, _, _ = ms.evaluate_snapshot(wired)
+        self.assertIn("belt-mall", done_wired)
+        self.assertIn("circuit-mall", done_wired)
 
     def test_882_working_setup_tightening(self) -> None:
         """#882: 9 tightened gates need a working setup, not bare placement.
