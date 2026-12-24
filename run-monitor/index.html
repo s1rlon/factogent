@@ -1165,6 +1165,7 @@
           <span id="run-type-pill" class="run-type-pill run-type-victory">VICTORY RUN</span>
           <span id="target-pill" class="target-pill">target: Auto — full ladder</span>
           <span id="pacing-pill" class="meta-badge" hidden>40h pace: —</span>
+          <span id="spm-pill" class="meta-badge" hidden>SPM: —</span>
           <button id="btn-target-reset" class="target-reset-btn" type="button" hidden>Auto</button>
         </div>
         <div class="status-group">
@@ -1569,6 +1570,21 @@
             pacingPill.hidden = false;
           } else {
             pacingPill.hidden = true;
+          }
+        }
+
+        const spmPill = el("spm-pill");
+        if (spmPill) {
+          const sci = snap.science || {};
+          const spm = typeof sci.total_consumed_spm === "number" ? sci.total_consumed_spm : 0;
+          const up = typeof sci.research_uptime_pct === "number" ? sci.research_uptime_pct : null;
+          if (runType === "victory" || spm > 0 || up !== null) {
+            const tier = sci.highest_tier ? " (" + sci.highest_tier + ")" : "";
+            const upTxt = up !== null ? " · uptime " + up.toFixed(0) + "%" : "";
+            spmPill.textContent = "SPM: " + spm.toFixed(1) + tier + upTxt;
+            spmPill.hidden = false;
+          } else {
+            spmPill.hidden = true;
           }
         }
 
@@ -2075,10 +2091,18 @@
         actEl.replaceChildren(...pills);
 
         const res = snap.research || {};
+        const sci = snap.science || {};
         const resPct = Math.round((res.progress || 0) * 100);
         el("research-current").textContent = res.current ? res.current + " (" + resPct + "%)" : "None active";
         el("research-bar").style.width = (res.current ? resPct : 0) + "%";
-        el("research-meta").textContent = (res.researched_count || 0) + " technologies researched";
+        let resMeta = (res.researched_count || 0) + " technologies researched";
+        if (typeof sci.total_consumed_spm === "number") {
+          resMeta += " · " + sci.total_consumed_spm.toFixed(1) + " SPM";
+        }
+        if (typeof sci.research_uptime_pct === "number") {
+          resMeta += " · " + sci.research_uptime_pct.toFixed(0) + "% uptime";
+        }
+        el("research-meta").textContent = resMeta;
 
         const errEl = el("agent-error");
         if (agent.last_error) {
