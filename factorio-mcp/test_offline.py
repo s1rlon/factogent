@@ -6629,6 +6629,7 @@ class TestMilestoneQuestDag(unittest.TestCase):
         # --- total-only bootstrap quests unchanged (pass on totals) ---
         bootstrap = self._snap(
             placed={"nauvis": {
+                "burner-mining-drill": 4, "stone-furnace": 4,
                 "assembling-machine-1": 2, "iron-chest": 2, "inserter": 3,
             }},
             production={"nauvis": {
@@ -7026,10 +7027,34 @@ class TestMilestoneQuestDag(unittest.TestCase):
             set(ms.unlocks_of("spawn")),
             {"mine-iron", "mine-copper", "mine-coal", "mine-stone"},
         )
+        smelt_iron = ms.MILESTONE_BY_ID["smelt-iron"]
         self.assertEqual(
-            ms.MILESTONE_BY_ID["smelt-iron"].check.produced_all[0].min_total,
+            smelt_iron.check.produced_all[0].min_total,
             50,
         )
+        self.assertEqual(
+            [(r.entities, r.min_count) for r in smelt_iron.check.placed_all],
+            [(ms.ALL_DRILL_NAMES, 4), (ms.FURNACE_NAMES, 4)],
+        )
+        # 50 plates alone (without 4+ drills and 4+ furnaces) must NOT pass smelt-iron.
+        only_plates_done, _, _ = ms.evaluate_snapshot({
+            "agent_alive": True,
+            "production": {"nauvis": {
+                "iron-ore": {"produced_total": 60},
+                "iron-plate": {"produced_total": 50},
+            }},
+            "placed": {"nauvis": {"burner-mining-drill": 1, "stone-furnace": 1}},
+        })
+        self.assertNotIn("smelt-iron", only_plates_done)
+        scaled_burner_done, _, _ = ms.evaluate_snapshot({
+            "agent_alive": True,
+            "production": {"nauvis": {
+                "iron-ore": {"produced_total": 60},
+                "iron-plate": {"produced_total": 50},
+            }},
+            "placed": {"nauvis": {"burner-mining-drill": 4, "stone-furnace": 4}},
+        })
+        self.assertIn("smelt-iron", scaled_burner_done)
         self.assertNotIn("first-assemblers", ms.MILESTONE_BY_ID)
         self.assertIn("belt-mall", ms.MILESTONE_BY_ID)
         self.assertIn("circuit-mall", ms.MILESTONE_BY_ID)

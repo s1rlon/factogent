@@ -46,7 +46,7 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 | `mine-copper` | `spawn` | produced copper-ore ≥10 |
 | `mine-coal` | `spawn` | produced coal ≥10 |
 | `mine-stone` | `spawn` | produced stone ≥10 |
-| `smelt-iron` | `mine-iron` | produced iron-plate ≥50 |
+| `smelt-iron` | `mine-iron` | placed ≥4 mining drills (burner/electric/big) + ≥4 furnaces; produced iron-plate ≥50 |
 | `smelt-copper` | `mine-copper` | produced copper-plate ≥10 |
 
 ### Tier 1 — first automation

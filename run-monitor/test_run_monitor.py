@@ -57,6 +57,10 @@ _DEFAULT_MILESTONE_PRODUCTION = {
     "stone": 100,
     "iron-plate": 100,
 }
+_DEFAULT_MILESTONE_PLACED = {
+    "burner-mining-drill": 4,
+    "stone-furnace": 4,
+}
 
 
 def _milestone_snapshot_payload(
@@ -67,6 +71,7 @@ def _milestone_snapshot_payload(
 ) -> dict[str, Any]:
     """One milestone_snapshot-shaped payload (#813) for FakeActions."""
     prod = _DEFAULT_MILESTONE_PRODUCTION if produced is None else produced
+    plc = _DEFAULT_MILESTONE_PLACED if placed is None else placed
     rows = {item: _flow_row(total) for item, total in prod.items()}
     return {
         "ok": True,
@@ -75,7 +80,7 @@ def _milestone_snapshot_payload(
         "victory": False,
         "surfaces": ["nauvis"],
         "production": {"nauvis": rows, "all": dict(rows)},
-        "placed": {"nauvis": placed or {}},
+        "placed": {"nauvis": plc},
     }
 
 
