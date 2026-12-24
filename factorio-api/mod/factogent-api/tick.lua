@@ -99,6 +99,7 @@ function tick.register()
       -- to a clearer stand and retry the original goal before giving up.
       if (
         not cliffs_near
+        and not storage.agent_cliff_escape_attempted
         and character
         and character.valid
         and storage.agent_pending_move
