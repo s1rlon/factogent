@@ -94,15 +94,53 @@ function tick.register()
           return
         end
       end
+      -- Wedged between nearby buildings/blockers (#949): when path_start_is_clear
+      -- passed in a narrow gap but request_path failed, try one ≤2-tile micro-unstick
+      -- to a clearer stand and retry the original goal before giving up.
+      if (
+        not cliffs_near
+        and not storage.agent_cliff_escape_attempted
+        and character
+        and character.valid
+        and storage.agent_pending_move
+        and not storage.agent_wedged_unstick_attempted
+      ) then
+        if move.ensure_pathable_start(character, surface, true) then
+          storage.agent_wedged_unstick_attempted = true
+          storage.agent_path_try_again = 0
+          local retry_goal = storage.agent_pending_move
+          storage.agent_path_request_id = move.request_walk(
+            character,
+            surface,
+            force,
+            retry_goal
+          )
+          util.flog(
+            "wedged unstick repath id="
+              .. tostring(storage.agent_path_request_id)
+              .. " goal="
+              .. tostring(retry_goal.x)
+              .. ","
+              .. tostring(retry_goal.y)
+          )
+          return
+        end
+      end
       local named_cliffs = cliffs_near or storage.agent_cliff_escape_attempted
       storage.agent_pending_mine = nil
       storage.agent_pending_move = nil
       storage.agent_path_try_again = 0
       storage.agent_cliff_escape_attempted = nil
+      storage.agent_wedged_unstick_attempted = nil
       if named_cliffs then
         storage.agent_last_error = move.UNREACHABLE_CLIFFS
       else
-        storage.agent_last_error = "unreachable"
+        local wedged_err = move.wedged_unreachable_error(character, surface)
+        if wedged_err then
+          storage.agent_last_error = wedged_err
+        else
+          storage.agent_last_error = "unreachable"
+        end
       end
       return
     end
@@ -110,6 +148,7 @@ function tick.register()
     storage.agent_pending_move = nil
     storage.agent_path_try_again = 0
     storage.agent_cliff_escape_attempted = nil
+    storage.agent_wedged_unstick_attempted = nil
     storage.agent_walk = {
       path = event.path,
       index = 1,

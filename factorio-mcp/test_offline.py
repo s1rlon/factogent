@@ -4932,6 +4932,25 @@ class TestServer(unittest.TestCase):
         self.assertIn("walk escape", move_tool["description"])
         self.assertIn("#630", move_tool["description"])
 
+    def test_move_wedged_unreachable_unstick_contract(self) -> None:
+        """Static guard (#949): wedged unreachable unstick uses single ≤2-tile gate + one repath."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        move_lua = (mod_dir / "move.lua").read_text(encoding="utf-8")
+        tick_lua = (mod_dir / "tick.lua").read_text(encoding="utf-8")
+
+        self.assertIn("function move.find_nearby_blocker", move_lua)
+        self.assertIn("function move.wedged_unreachable_error", move_lua)
+        self.assertIn("function move.find_wedged_unstick_stand", move_lua)
+        self.assertIn("function move.ensure_pathable_start(character, surface, force_unstick)", move_lua)
+        self.assertIn("storage.agent_wedged_unstick_attempted = nil", move_lua)
+        # Still a single bounded character.teleport(stand) inside ensure_pathable_start.
+        self.assertEqual(move_lua.count("character.teleport("), 1)
+        # tick: one bounded wedged unstick + repath, then named wedged or bare unreachable.
+        self.assertIn("move.ensure_pathable_start(character, surface, true)", tick_lua)
+        self.assertIn("storage.agent_wedged_unstick_attempted = true", tick_lua)
+        self.assertIn("move.wedged_unreachable_error(character, surface)", tick_lua)
+        self.assertIn('storage.agent_last_error = "unreachable"', tick_lua)
+
     def test_move_stuck_stop_reasons_contract(self) -> None:
         """Static guard (#642): named stuck last_error; type priority; escape distinct."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"

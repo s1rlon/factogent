@@ -50,6 +50,7 @@ function move.cancel_jobs(character)
   storage.agent_pending_move = nil
   storage.agent_path_try_again = 0
   storage.agent_cliff_escape_attempted = nil
+  storage.agent_wedged_unstick_attempted = nil
   storage.agent_last_error = nil
 end
 
@@ -462,23 +463,29 @@ function move.find_cliff_escape_stand(character, surface)
   return best
 end
 
--- Ensure pathfinder start is standable before request_path (#626).
+-- Ensure pathfinder start is standable before request_path (#626), or nudge
+-- out of a narrow gap between nearby blockers after unreachable (#949).
 -- Micro teleport ≤ PATH_START_UNSTICK_RADIUS only — never travel / goal warp.
--- Idempotent no-op when already clear. Returns false when no stand in radius.
-function move.ensure_pathable_start(character, surface)
+-- Idempotent no-op when already clear and force_unstick is false.
+function move.ensure_pathable_start(character, surface, force_unstick)
   if not character or not character.valid or not surface or not surface.valid then
     return false
   end
-  if move.path_start_is_clear(character, surface) then
+  if not force_unstick and move.path_start_is_clear(character, surface) then
     return true
   end
   local origin = { x = character.position.x, y = character.position.y }
-  local stand = surface.find_non_colliding_position(
-    "character",
-    origin,
-    move.PATH_START_UNSTICK_RADIUS,
-    move.PATH_START_UNSTICK_PRECISION
-  )
+  local stand = nil
+  if force_unstick then
+    stand = move.find_wedged_unstick_stand(character, surface)
+  else
+    stand = surface.find_non_colliding_position(
+      "character",
+      origin,
+      move.PATH_START_UNSTICK_RADIUS,
+      move.PATH_START_UNSTICK_PRECISION
+    )
+  end
   if not stand then
     util.flog(
       "path-start unstick: no stand within "
@@ -554,6 +561,115 @@ function move.begin_walk(character, surface, force, goal)
       .. tostring(goal.y)
   )
   return req_id
+end
+
+-- Nearest non-cliff colliding entity within STUCK_NEAR_RADIUS (#949).
+function move.find_nearby_blocker(character, surface, pos)
+  if not character or not character.valid or not surface or not surface.valid then
+    return nil
+  end
+  local origin = pos or character.position
+  local ents = surface.find_entities_filtered({
+    position = { x = origin.x, y = origin.y },
+    radius = move.STUCK_NEAR_RADIUS,
+  }) or {}
+  local best = nil
+  local best_d2 = math.huge
+  local considered = 0
+  for _, ent in pairs(ents) do
+    if considered >= move.STUCK_NEAR_ENTITY_CAP then
+      break
+    end
+    if not move.stuck_skip_entity(ent, character) then
+      local class_key = move.stuck_entity_class(ent)
+      if class_key and class_key ~= "cliff" then
+        considered = considered + 1
+        local dx = ent.position.x - origin.x
+        local dy = ent.position.y - origin.y
+        local d2 = dx * dx + dy * dy
+        if d2 < best_d2 then
+          best_d2 = d2
+          best = { name = ent.name, class_key = class_key, d2 = d2 }
+        end
+      end
+    end
+  end
+  return best
+end
+
+-- Actionable unreachable last_error when wedged next to a local blocker (#949).
+function move.wedged_unreachable_error(character, surface)
+  local blocker = move.find_nearby_blocker(character, surface)
+  if not blocker or type(blocker.name) ~= "string" or blocker.name == "" then
+    return nil
+  end
+  local msg = "unreachable (wedged near " .. blocker.name .. ")"
+  if #msg > move.STUCK_ERROR_MAX then
+    msg = string.sub(msg, 1, move.STUCK_ERROR_MAX)
+  end
+  return msg
+end
+
+-- Find a clearer stand within PATH_START_UNSTICK_RADIUS (≤2 tiles) when the
+-- character is wedged in a narrow gap between buildings/blockers (#949).
+-- Returns nil when no local blocker is present or no clearer stand exists.
+function move.find_wedged_unstick_stand(character, surface)
+  if not character or not character.valid or not surface or not surface.valid then
+    return nil
+  end
+  if not move.find_nearby_blocker(character, surface) then
+    return nil
+  end
+  local origin = { x = character.position.x, y = character.position.y }
+  local max_r = move.PATH_START_UNSTICK_RADIUS
+  local max_r2 = (max_r * max_r) + 0.01
+  local min_move2 = 0.36 -- >= 0.6 tiles away from the wedged spot
+  local best = nil
+  local best_clearance2 = -1
+  local best_move2 = math.huge
+  local radii = { 1.25, max_r }
+  for _, rad in ipairs(radii) do
+    for i = 0, 7 do
+      local angle = (i / 8) * (2 * math.pi)
+      local probe = {
+        x = origin.x + rad * math.cos(angle),
+        y = origin.y + rad * math.sin(angle),
+      }
+      if not move.tile_blocks_player(surface.get_tile(probe.x, probe.y)) then
+        local stand = surface.find_non_colliding_position(
+          "character",
+          probe,
+          0.5,
+          move.PATH_START_UNSTICK_PRECISION
+        )
+        if stand then
+          local dx = stand.x - origin.x
+          local dy = stand.y - origin.y
+          local move2 = dx * dx + dy * dy
+          local mid_x = (origin.x + stand.x) * 0.5
+          local mid_y = (origin.y + stand.y) * 0.5
+          if (
+            move2 >= min_move2
+            and move2 <= max_r2
+            and not move.tile_blocks_player(surface.get_tile(stand.x, stand.y))
+            and not move.tile_blocks_player(surface.get_tile(mid_x, mid_y))
+          ) then
+            local near = move.find_nearby_blocker(character, surface, stand)
+            local clearance2 = near and near.d2 or 999
+            if (
+              clearance2 > best_clearance2
+              or (clearance2 == best_clearance2 and move2 < best_move2)
+            ) then
+              best_clearance2 = clearance2
+              best_move2 = move2
+              best = stand
+            end
+          end
+        end
+      end
+    end
+  end
+  return best
 end
 
 function move.run(args)
