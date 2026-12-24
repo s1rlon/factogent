@@ -1258,6 +1258,84 @@ class TestHttpServer(unittest.TestCase):
         self.assertIn("Valid targets:", buf.getvalue())
         self.assertIn("red-science-start", buf.getvalue())
 
+    def test_science_consumed_spm_and_research_uptime(self) -> None:
+        state = RunState(mode="victory")
+        empty_trace = TraceSnapshot(
+            available=False,
+            events=[],
+            total_seen=0,
+            skipped_lines=0,
+            last_event_ts=None,
+            last_event_epoch=None,
+        )
+
+        # Poll 1: active research consuming red + green science packs.
+        p1 = PollResult(
+            connected=True,
+            state={"tick": 6000, "speed": 1.0, "player_count": 0},
+            research={
+                "current_research": "logistic-science-pack",
+                "research_progress": 0.25,
+                "technologies": [],
+            },
+            production={
+                "all": {
+                    "automation-science-pack": {
+                        "consumed_per_sec": 0.5,
+                        "consumed_total": 30,
+                        "peak_consumed_per_sec": 0.75,
+                    },
+                    "logistic-science-pack": {
+                        "consumed_per_sec": 0.25,
+                        "consumed_total": 10,
+                    },
+                }
+            },
+        )
+        s1 = state.update(p1, empty_trace, now=100.0)
+        sci1 = s1["science"]
+        self.assertEqual(sci1["total_consumed_spm"], 45.0)
+        self.assertEqual(sci1["highest_tier"], "green")
+        self.assertEqual(sci1["highest_tier_spm"], 15.0)
+        self.assertEqual(sci1["research_uptime_pct"], 100.0)
+        self.assertEqual(len(sci1["packs"]), 2)
+        self.assertEqual(sci1["packs"][0]["peak_consumed_spm"], 45.0)
+
+        # Poll 2: research queued, but 0 SPM and no progress -> stalled poll.
+        p2 = PollResult(
+            connected=True,
+            state={"tick": 6600, "speed": 1.0, "player_count": 0},
+            research={
+                "current_research": "logistic-science-pack",
+                "research_progress": 0.25,
+                "technologies": [],
+            },
+            production={
+                "all": {
+                    "automation-science-pack": {
+                        "consumed_per_sec": 0.0,
+                        "consumed_total": 30,
+                    }
+                }
+            },
+        )
+        s2 = state.update(p2, empty_trace, now=110.0)
+        self.assertEqual(s2["science"]["total_consumed_spm"], 0.0)
+        self.assertEqual(s2["science"]["research_uptime_pct"], 50.0)
+        self.assertEqual(s2["science"]["highest_tier"], "red")
+
+        # Poll 3: world tick rolls back (fresh world) -> counters reset cleanly.
+        p3 = PollResult(
+            connected=True,
+            state={"tick": 120, "speed": 1.0, "player_count": 0},
+            research={"current_research": None, "research_progress": 0.0},
+            production={"all": {}},
+        )
+        s3 = state.update(p3, empty_trace, now=120.0)
+        self.assertEqual(s3["science"]["research_total_polls"], 1)
+        self.assertEqual(s3["science"]["research_active_polls"], 0)
+        self.assertEqual(s3["science"]["research_uptime_pct"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

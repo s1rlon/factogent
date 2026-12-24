@@ -56,8 +56,8 @@ Tiers: 0 bootstrap · 1 first automation · 2 scaled science · 3 mid-game · 4 
 | `steam-power` | `smelt-iron`, `smelt-copper`, `mine-coal` | placed offshore-pump + boiler + any electric pole; **wired** steam-engine; produced steam ≥10 |
 | `red-science-start` | `steam-power`, `smelt-iron`, `smelt-copper` | produced + consumed automation-science-pack ≥10 each (#818) |
 | `electric-mining` | `red-science-start` | placed ≥4 **powered** electric/big mining drills dropping onto a belt (#866) |
-| `belt-mall` | `red-science-start` | placed ≥2 assemblers + ≥2 chests + ≥3 inserters; produced transport-belt ≥50 |
-| `circuit-mall` | `belt-mall` | placed ≥4 assemblers + ≥4 chests + ≥6 inserters; produced electronic-circuit ≥50 |
+| `belt-mall` | `red-science-start` | placed ≥2 **wired** assemblers + ≥2 chests + ≥3 inserters; produced transport-belt ≥50 |
+| `circuit-mall` | `belt-mall` | placed ≥4 **wired** assemblers + ≥4 chests + ≥6 inserters; produced electronic-circuit ≥50 |
 | `iron-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced iron-plate ≥1.0/s (rate-only); placed ≥4 furnaces |
 | `copper-smelt-line` | `electric-mining`, `circuit-mall`, `mine-stone` | produced copper-plate ≥1.0/s (rate-only); placed ≥4 furnaces |
 

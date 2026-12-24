@@ -62,6 +62,22 @@ _TRACKED_PRODUCTION_ITEMS = frozenset(
     )
 )
 
+# Ordered Space Age science pack progression for consumed SPM tracking.
+_SCIENCE_PACKS: tuple[tuple[str, str], ...] = (
+    ("automation-science-pack", "red"),
+    ("logistic-science-pack", "green"),
+    ("military-science-pack", "military"),
+    ("chemical-science-pack", "blue"),
+    ("production-science-pack", "purple"),
+    ("utility-science-pack", "yellow"),
+    ("space-science-pack", "space"),
+    ("metallurgic-science-pack", "metallurgic"),
+    ("electromagnetic-science-pack", "electromagnetic"),
+    ("agricultural-science-pack", "agricultural"),
+    ("cryogenic-science-pack", "cryogenic"),
+    ("promethium-science-pack", "promethium"),
+)
+
 
 def _iso_utc(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -149,6 +165,67 @@ def _production_summary(production: Any) -> list[dict[str, Any]]:
         )
     )
     return entries[:MAX_PRODUCTION_ROWS]
+
+
+def _science_metrics(
+    production: Any,
+    *,
+    active_polls: int,
+    total_polls: int,
+) -> dict[str, Any]:
+    """Consumed science-per-minute (SPM) by pack tier + research uptime."""
+    rows = production.get("all") if isinstance(production, dict) else None
+    packs: list[dict[str, Any]] = []
+    total_spm = 0.0
+    highest_live: str | None = None
+    highest_live_spm = 0.0
+    highest_seen: str | None = None
+
+    if isinstance(rows, dict):
+        for item, label in _SCIENCE_PACKS:
+            row = rows.get(item)
+            if not isinstance(row, dict):
+                continue
+            consumed_ps = _safe_float(row.get("consumed_per_sec"))
+            consumed_total = _safe_int(row.get("consumed_total"))
+            peak_raw = row.get("peak_consumed_per_sec")
+            has_peak = isinstance(peak_raw, (int, float)) and not isinstance(
+                peak_raw, bool
+            )
+            peak_spm = round(float(peak_raw) * 60.0, 1) if has_peak else 0.0
+            if consumed_ps <= 0.0 and consumed_total <= 0 and peak_spm <= 0.0:
+                continue
+            spm = round(consumed_ps * 60.0, 1)
+            entry: dict[str, Any] = {
+                "item": item,
+                "label": label,
+                "consumed_spm": spm,
+                "consumed_total": consumed_total,
+            }
+            if has_peak:
+                entry["peak_consumed_spm"] = peak_spm
+            packs.append(entry)
+            total_spm += spm
+            if consumed_ps > 0.0:
+                highest_live = label
+                highest_live_spm = spm
+            if consumed_total > 0:
+                highest_seen = label
+
+    uptime = (
+        round((active_polls / total_polls) * 100.0, 1)
+        if total_polls > 0
+        else None
+    )
+    return {
+        "total_consumed_spm": round(total_spm, 1),
+        "highest_tier": highest_live or highest_seen,
+        "highest_tier_spm": highest_live_spm if highest_live else 0.0,
+        "research_uptime_pct": uptime,
+        "research_active_polls": active_polls,
+        "research_total_polls": total_polls,
+        "packs": packs,
+    }
 
 
 def _extract_inventory(inventory: dict[str, Any] | None, state: dict[str, Any] | None) -> dict[str, Any]:
@@ -450,6 +527,12 @@ class RunState:
         }
         # #876: compact production summary from the latest connected poll.
         self._production_summary: list[dict[str, Any]] = []
+        self._research_connected_polls = 0
+        self._research_active_polls = 0
+        self._last_research_key: tuple[str | None, float, int] | None = None
+        self._science: dict[str, Any] = _science_metrics(
+            None, active_polls=0, total_polls=0
+        )
         # #934: 2D canvas viewport projection + bounded agent breadcrumb trail.
         self._trail: list[dict[str, float]] = []
         self._viewport: dict[str, Any] = viewport.empty_viewport()
@@ -493,6 +576,10 @@ class RunState:
         self._max_tick = tick
         self._researched_all = []
         self._trail = []
+        self._research_connected_polls = 0
+        self._research_active_polls = 0
+        self._last_research_key = None
+        self._science = _science_metrics(None, active_polls=0, total_polls=0)
         self._run_id = self._history.allocate_run_id(_iso_utc(ts_now))
 
     def _should_rollover_persisted_locked(
@@ -725,6 +812,35 @@ class RunState:
         viewport.update_trail(self._trail, agent_info.get("position"))
         self._viewport = viewport.build_viewport(
             state, agent_info, poll.observe, poll.patches, self._trail
+        )
+
+        # Consumed SPM & 24/7 research uptime (after any world reset above).
+        preview_sci = _science_metrics(
+            poll.production, active_polls=0, total_polls=0
+        )
+        res_key = (
+            res_info["current"],
+            res_info["progress"],
+            res_info["researched_count"],
+        )
+        prev_key = self._last_research_key
+        progress_advanced = prev_key is not None and (
+            res_info["researched_count"] > prev_key[2]
+            or (
+                res_info["current"] == prev_key[0]
+                and res_info["progress"] > prev_key[1]
+            )
+        )
+        self._last_research_key = res_key
+        self._research_connected_polls += 1
+        if res_info["current"] and (
+            preview_sci["total_consumed_spm"] > 0.0 or progress_advanced
+        ):
+            self._research_active_polls += 1
+        self._science = _science_metrics(
+            poll.production,
+            active_polls=self._research_active_polls,
+            total_polls=self._research_connected_polls,
         )
 
         newly_reached = False
@@ -983,6 +1099,7 @@ class RunState:
             },
             "milestones": milestones_out,
             "production": list(self._production_summary),
+            "science": dict(self._science),
             "world": dict(self._world),
             "agent": dict(self._agent),
             "research": dict(self._research),

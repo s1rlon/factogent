@@ -265,27 +265,27 @@ MILESTONES: tuple[Milestone, ...] = (
                 ),
             ))),
     Milestone(id="belt-mall", title="Belt mini-mall", tier=1,
-        summary="Build a box-fed belt island (input chest -> gear assembler + "
-        "belt assembler -> output chest) and produce 50+ transport belts "
-        "for furnace stacks.",
-        hint="Box-fed 2-assembler island: iron plates in input chest -> gear assembler -> belt assembler -> output chest, making belts passively while you build.",
+        summary="Build a powered box-fed belt island (input chest -> gear "
+        "assembler + belt assembler -> output chest) and produce 50+ "
+        "transport belts for furnace stacks.",
+        hint="Box-fed 2-assembler island: iron plates in input chest -> gear assembler -> belt assembler -> output chest, powered by electric poles, making belts passively while you build.",
         prerequisites=("red-science-start",), skills=(),
         check=MilestoneCheck(
             placed_all=(
-                _placed(ASSEMBLER_NAMES, 2, "assemblers"),
+                _placed_connected(ASSEMBLER_NAMES, 2, "wired assemblers"),
                 _placed(CHEST_NAMES, 2, "chests"),
                 _placed(INSERTER_NAMES, 3, "inserters"),
             ),
             produced_all=(_prod("transport-belt", total=50),))),
     Milestone(id="circuit-mall", title="Circuit mini-mall", tier=1,
-        summary="Build a box-fed circuit island (input chest -> copper-cable "
-        "assembler -> green-circuit assembler -> output chest) and produce "
-        "50+ electronic circuits.",
-        hint="Box-fed 2-assembler island next to your belt mall: copper + iron plates in chest -> copper-cable assembler -> electronic-circuit assembler -> output chest, making circuits passively for drills, inserters, and assemblers.",
+        summary="Build a powered box-fed circuit island (input chest -> "
+        "copper-cable assembler -> green-circuit assembler -> output chest) "
+        "and produce 50+ electronic circuits.",
+        hint="Box-fed 2-assembler island next to your belt mall: copper + iron plates in chest -> copper-cable assembler -> electronic-circuit assembler -> output chest, powered by electric poles, making circuits passively for drills, inserters, and assemblers.",
         prerequisites=("belt-mall",), skills=(),
         check=MilestoneCheck(
             placed_all=(
-                _placed(ASSEMBLER_NAMES, 4, "assemblers"),
+                _placed_connected(ASSEMBLER_NAMES, 4, "wired assemblers"),
                 _placed(CHEST_NAMES, 4, "chests"),
                 _placed(INSERTER_NAMES, 6, "inserters"),
             ),
