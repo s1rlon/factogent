@@ -42,9 +42,12 @@ local function register_interface()
     ping = function()
       util.flog("ping tick=" .. tostring(game.tick))
       -- Loaded mod identity for QA drift checks (#266); MCP attaches mcp_version.
+      -- Running engine build (#673): base mod version = the live Factorio
+      -- build; NOT the mod info.json "factorio_version" compat key.
       return util.json_encode({
         ok = "pong",
         mod_version = script.active_mods["factogent-api"] or nil,
+        factorio_version = script.active_mods["base"] or nil,
         tick = game.tick,
       })
     end,

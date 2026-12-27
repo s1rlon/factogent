@@ -38,8 +38,31 @@ def load_mod_info() -> dict:
     return json.loads(FACTOGENT_API_INFO_JSON.read_text(encoding="utf-8"))
 
 
+def compose_factorio_version() -> str:
+    """Single SoT pin for the Factorio engine build (#673).
+
+    Reads ``FACTORIO_VERSION=`` from ``factorio-api/compose/.env.example`` —
+    the one committed pin site. Tests must not carry their own ``2.1.x``
+    literal; if this and the ``.cursor/install.sh`` default diverge, the
+    offline pin guard fails (plan #673 "one site" rule) rather than
+    inventing a second literal.
+    """
+    env_example = ROOT / "factorio-api" / "compose" / ".env.example"
+    for line in env_example.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("FACTORIO_VERSION="):
+            value = line.split("=", 1)[1].strip()
+            if value:
+                return value
+    raise ValueError(
+        f"no FACTORIO_VERSION= pin in {env_example} (single SoT for #673)"
+    )
+
+
 def version_pins() -> dict[str, str]:
-    """Shared offline pins: mod from info.json, MCP from mcp_constants.SERVER_INFO.
+    """Shared offline pins: mod from info.json, MCP from
+    mcp_constants.SERVER_INFO, Factorio engine from the compose .env.example
+    SoT (#673).
 
     Contract tests should assert structure/behavior only. Version equality against
     these product sources lives in one offline guard (#240), not scattered literals.
@@ -51,6 +74,7 @@ def version_pins() -> dict[str, str]:
     return {
         "mod": str(load_mod_info()["version"]),
         "mcp": str(mcp_constants.SERVER_INFO["version"]),
+        "factorio": compose_factorio_version(),
     }
 
 

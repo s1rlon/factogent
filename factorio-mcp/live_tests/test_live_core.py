@@ -54,6 +54,16 @@ class TestCore(LiveTestCase):
             self.assertEqual(ping_body["ok"], "pong")
             self.assertEqual(ping_body["mcp_version"], version_pins()["mcp"])
             self.assertEqual(ping_body["mod_version"], version_pins()["mod"])
+            # Running engine build (#673): equals the compose FACTORIO_VERSION
+            # SoT pin when RCON is up (script.active_mods["base"], not the mod
+            # info.json compat key). Missing/null on a pre-#673 running mod is
+            # the same drift class as mod_version — fail closed.
+            self.assertEqual(
+                ping_body.get("factorio_version"),
+                version_pins()["factorio"],
+                "ping factorio_version disagrees with compose "
+                "FACTORIO_VERSION SoT",
+            )
             # Seed sidecar fields (#703): present on every success path; types
             # int|null / str|null; consistent with the configured sidecar when
             # present. Read-only — no console command (achievements).

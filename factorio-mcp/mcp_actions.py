@@ -159,6 +159,7 @@ def ping_success_payload(
     *,
     rcon: str | None = None,
     tick: int | None = None,
+    factorio_version: str | None = None,
 ) -> dict[str, Any]:
     """Successful MCP ping body: process mcp_version (+ optional mod_version / rcon).
 
@@ -171,12 +172,17 @@ def ping_success_payload(
     Game tick (#800): forward the mod's ``tick`` when present (RCON-connected
     JSON pong); omit when None (plain-pong / RCON-down) so existing full-dict
     asserts stay green — never invented.
+    Running engine build (#673): ``factorio_version`` is the loaded **base** mod
+    version (Lua ``script.active_mods["base"]``), always present on success —
+    null on plain-pong / RCON-down / pre-#673 mods (QA drift finding), never
+    invented; distinct from the mod info.json ``factorio_version`` compat key.
     """
     seed = read_recorded_seed()
     body: dict[str, Any] = {
         "ok": "pong",
         "mcp_version": str(SERVER_INFO["version"]),
         "mod_version": mod_version,
+        "factorio_version": factorio_version,
         "seed": seed,
         "seed_source": "launcher-recorded" if seed is not None else None,
     }
@@ -202,6 +208,11 @@ def decode_ping_result(raw: str) -> dict[str, Any]:
     mod_version = obj.get("mod_version")
     if mod_version is not None and not isinstance(mod_version, str):
         mod_version = None
+    # Running engine build (#673): forward the mod's base-mod version string;
+    # missing / non-string → None → JSON null (same defensive pattern).
+    factorio_version = obj.get("factorio_version")
+    if factorio_version is not None and not isinstance(factorio_version, str):
+        factorio_version = None
     # Game tick (#800): forward the mod tick when it is an int; anything
     # else (missing / plain-pong / malformed) → None → omitted.
     tick = obj.get("tick")
@@ -209,7 +220,10 @@ def decode_ping_result(raw: str) -> dict[str, Any]:
         tick = None
     return tool_result(
         json.dumps(
-            ping_success_payload(mod_version, tick=tick), separators=(",", ":")
+            ping_success_payload(
+                mod_version, tick=tick, factorio_version=factorio_version
+            ),
+            separators=(",", ":"),
         )
     )
 
