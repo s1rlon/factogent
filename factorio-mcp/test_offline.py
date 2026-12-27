@@ -14,6 +14,7 @@ from mcp_test_support import (
     ROOT,
     McpSession,
     free_port,
+    load_factorio_version_pin,
     load_mod_info,
     load_server,
     version_pins,
@@ -22,13 +23,22 @@ from mcp_test_support import (
 
 class TestServer(unittest.TestCase):
     def test_offline_version_pins(self) -> None:
-        """Single shared pin site (#240): info.json + SERVER_INFO, no hardcoded literals."""
+        """Single shared pin site (#240 / #673): no hardcoded literals."""
         pins = version_pins()
         self.assertRegex(pins["mod"], r"^\d+\.\d+\.\d+$")
         self.assertRegex(pins["mcp"], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(pins["factorio"], r"^\d+\.\d+\.\d+$")
         self.assertEqual(load_mod_info()["version"], pins["mod"])
         mod = load_server()
         self.assertEqual(mod.SERVER_INFO["version"], pins["mcp"])
+        self.assertEqual(load_factorio_version_pin(), pins["factorio"])
+        install_sh = (ROOT / ".cursor" / "install.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            f'FACTORIO_VERSION="${{FACTORIO_VERSION:-{pins["factorio"]}}}"',
+            install_sh,
+        )
 
     def test_handshake_tools_errors(self) -> None:
         session = McpSession()
@@ -584,6 +594,7 @@ class TestServer(unittest.TestCase):
                         "ok": "pong",
                         "mcp_version": pins["mcp"],
                         "mod_version": None,
+                        "factorio_version": None,
                         "rcon": "not connected",
                         "seed": None,
                         "seed_source": None,
@@ -595,18 +606,19 @@ class TestServer(unittest.TestCase):
             self.assertNotIn(sentinel, session.stdout_blob + session.stderr_blob)
 
     def test_decode_ping_enriches_mcp_version(self) -> None:
-        """Ping enrich: plain pong compat + JSON mod_version merge (#224 / #266).
+        """Ping enrich: plain pong + mod/factorio versions (#224/#266/#673).
 
-        Seed fields (#703) are null/null throughout: FACTOGENT_SEED_FILE is pinned
-        to a nonexistent tmp path so the full-dict assertions stay deterministic.
+        Seed fields (#703) are null/null throughout: FACTOGENT_SEED_FILE is
+        pinned to a nonexistent tmp path so full-dict asserts are deterministic.
         """
         mod = load_server()
         pins = version_pins()
         with tempfile.TemporaryDirectory() as td:
             with mock.patch.dict(
-                os.environ, {"FACTOGENT_SEED_FILE": os.path.join(td, "map-seed")}
+                os.environ,
+                {"FACTOGENT_SEED_FILE": os.path.join(td, "map-seed")},
             ):
-                # Pre-#266 mod: plain pong → null mod_version (QA treats as blocking drift).
+                # Pre-#266 mod: plain pong -> null mod/factorio versions.
                 result = mod._decode_ping_result("pong")
                 self.assertFalse(result.get("isError", False))
                 body = json.loads(result["content"][0]["text"])
@@ -616,15 +628,22 @@ class TestServer(unittest.TestCase):
                         "ok": "pong",
                         "mcp_version": pins["mcp"],
                         "mod_version": None,
+                        "factorio_version": None,
                         "seed": None,
                         "seed_source": None,
                     },
                 )
                 self.assertTrue(mod._ping_ok(result))
 
-                # Current mod: JSON from Lua with loaded mod_version.
+                # Current mod: JSON from Lua with mod/factorio versions + tick.
                 mod_json = json.dumps(
-                    {"ok": "pong", "mod_version": pins["mod"]}, separators=(",", ":")
+                    {
+                        "ok": "pong",
+                        "mod_version": pins["mod"],
+                        "factorio_version": pins["factorio"],
+                        "tick": 777,
+                    },
+                    separators=(",", ":"),
                 )
                 enriched = mod._decode_ping_result(mod_json)
                 self.assertFalse(enriched.get("isError", False))
@@ -635,11 +654,49 @@ class TestServer(unittest.TestCase):
                         "ok": "pong",
                         "mcp_version": pins["mcp"],
                         "mod_version": pins["mod"],
+                        "factorio_version": pins["factorio"],
+                        "seed": None,
+                        "seed_source": None,
+                        "tick": 777,
+                    },
+                )
+                self.assertTrue(mod._ping_ok(enriched))
+
+                # Pre-#673 mod / Lua nil key omitted -> factorio_version null.
+                no_fv_json = json.dumps(
+                    {"ok": "pong", "mod_version": pins["mod"]},
+                    separators=(",", ":"),
+                )
+                no_fv = json.loads(
+                    mod._decode_ping_result(no_fv_json)["content"][0]["text"]
+                )
+                self.assertEqual(
+                    no_fv,
+                    {
+                        "ok": "pong",
+                        "mcp_version": pins["mcp"],
+                        "mod_version": pins["mod"],
+                        "factorio_version": None,
                         "seed": None,
                         "seed_source": None,
                     },
                 )
-                self.assertTrue(mod._ping_ok(enriched))
+
+                # Non-string factorio_version -> null (defensive guard).
+                for bad in ("21", "true", "null", "{}", "[]"):
+                    bad_json = (
+                        '{"ok":"pong","mod_version":"'
+                        + pins["mod"]
+                        + '","factorio_version":'
+                        + bad
+                        + "}"
+                    )
+                    bad_body = json.loads(
+                        mod._decode_ping_result(bad_json)["content"][0]["text"]
+                    )
+                    self.assertIsNone(
+                        bad_body["factorio_version"], f"fv={bad}"
+                    )
 
                 unexpected = mod._decode_ping_result("not-pong")
                 self.assertFalse(unexpected.get("isError", False))
@@ -846,12 +903,19 @@ class TestServer(unittest.TestCase):
         ok_body = util_lua[ok_fn:next_fn if next_fn > 0 else ok_fn + 400]
         self.assertIn("extra.tick = game.tick", ok_body)
         self.assertIn("extra.tick == nil", ok_body)
-        # ping payload carries the mod tick (table key — not the tick local).
+        # ping payload carries mod_version, factorio_version, and tick.
         ping_fn = control_lua.find("ping = function")
         announce_fn = control_lua.find("announce = function")
         self.assertGreater(ping_fn, 0)
         self.assertGreater(announce_fn, ping_fn)
-        self.assertIn("tick = game.tick", control_lua[ping_fn:announce_fn])
+        ping_body = control_lua[ping_fn:announce_fn]
+        self.assertIn("tick = game.tick", ping_body)
+        self.assertIn(
+            'mod_version = script.active_mods["factogent-api"]', ping_body
+        )
+        self.assertIn(
+            'factorio_version = script.active_mods["base"]', ping_body
+        )
         # Redundant per-endpoint tick removed — ok_result is the SoT.
         self.assertNotIn("tick = game.tick", inv_lua)
         self.assertNotIn("tick = game.tick", ei_lua)

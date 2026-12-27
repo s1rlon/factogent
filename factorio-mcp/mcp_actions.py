@@ -157,17 +157,21 @@ def read_recorded_seed() -> int | None:
 def ping_success_payload(
     mod_version: str | None = None,
     *,
+    factorio_version: str | None = None,
     rcon: str | None = None,
     tick: int | None = None,
 ) -> dict[str, Any]:
-    """Successful MCP ping body: process mcp_version (+ optional mod_version / rcon).
+    """Successful MCP ping body: mcp/mod/factorio versions + seed/tick/rcon.
 
-    Plain-`pong` compat (#224/#266): omit mod_version or pass None → JSON null so QA
-    treats missing loaded-mod identity as a blocking drift finding when RCON worked.
-    RCON-down path (#335): pass rcon=RCON_NOT_CONNECTED; still ok=pong + mcp_version.
-    Every success path also carries seed + seed_source (#703): the launcher-recorded
-    sidecar seed when present, else null/null — this one construction site covers
-    plain-pong, JSON-pong, and the RCON-down path. Ping never hard-fails on the sidecar.
+    Plain-`pong` compat (#224/#266/#673): omit mod_version/factorio_version
+    or pass None -> JSON null so QA treats missing loaded identity as a
+    blocking drift finding when RCON worked.
+    RCON-down path (#335): pass rcon=RCON_NOT_CONNECTED; still ok=pong +
+    mcp_version with mod_version/factorio_version null.
+    Every success path also carries seed + seed_source (#703): the
+    launcher-recorded sidecar seed when present, else null/null — this one
+    construction site covers plain-pong, JSON-pong, and the RCON-down path.
+    Ping never hard-fails on the sidecar.
     Game tick (#800): forward the mod's ``tick`` when present (RCON-connected
     JSON pong); omit when None (plain-pong / RCON-down) so existing full-dict
     asserts stay green — never invented.
@@ -177,6 +181,7 @@ def ping_success_payload(
         "ok": "pong",
         "mcp_version": str(SERVER_INFO["version"]),
         "mod_version": mod_version,
+        "factorio_version": factorio_version,
         "seed": seed,
         "seed_source": "launcher-recorded" if seed is not None else None,
     }
@@ -188,11 +193,13 @@ def ping_success_payload(
 
 
 def decode_ping_result(raw: str) -> dict[str, Any]:
-    """Merge mod ping reply with process SERVER_INFO.version (#224 / #266)."""
+    """Merge mod ping reply with SERVER_INFO.version (#224/#266/#673)."""
     text = raw.strip()
-    # Pre-#266 mod: plain pong → success with null mod_version (QA drift finding).
+    # Pre-#266 mod: plain pong -> success with null mod/factorio versions.
     if text == "pong":
-        return tool_result(json.dumps(ping_success_payload(None), separators=(",", ":")))
+        return tool_result(
+            json.dumps(ping_success_payload(None), separators=(",", ":"))
+        )
     try:
         obj = json.loads(text)
     except json.JSONDecodeError:
@@ -202,14 +209,23 @@ def decode_ping_result(raw: str) -> dict[str, Any]:
     mod_version = obj.get("mod_version")
     if mod_version is not None and not isinstance(mod_version, str):
         mod_version = None
+    # Lua helpers.table_to_json omits nil keys; map missing/non-str -> null.
+    factorio_version = obj.get("factorio_version")
+    if not isinstance(factorio_version, str):
+        factorio_version = None
     # Game tick (#800): forward the mod tick when it is an int; anything
-    # else (missing / plain-pong / malformed) → None → omitted.
+    # else (missing / plain-pong / malformed) -> None -> omitted.
     tick = obj.get("tick")
     if not isinstance(tick, int) or isinstance(tick, bool):
         tick = None
     return tool_result(
         json.dumps(
-            ping_success_payload(mod_version, tick=tick), separators=(",", ":")
+            ping_success_payload(
+                mod_version,
+                factorio_version=factorio_version,
+                tick=tick,
+            ),
+            separators=(",", ":"),
         )
     )
 

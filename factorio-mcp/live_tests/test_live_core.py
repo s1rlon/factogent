@@ -51,9 +51,11 @@ class TestCore(LiveTestCase):
             ping = session.request("tools/call", {"name": "ping", "arguments": {}})
             self.assertFalse(ping["result"].get("isError", False))
             ping_body = json.loads(ping["result"]["content"][0]["text"])
+            pins = version_pins()
             self.assertEqual(ping_body["ok"], "pong")
-            self.assertEqual(ping_body["mcp_version"], version_pins()["mcp"])
-            self.assertEqual(ping_body["mod_version"], version_pins()["mod"])
+            self.assertEqual(ping_body["mcp_version"], pins["mcp"])
+            self.assertEqual(ping_body["mod_version"], pins["mod"])
+            self.assertEqual(ping_body["factorio_version"], pins["factorio"])
             # Seed sidecar fields (#703): present on every success path; types
             # int|null / str|null; consistent with the configured sidecar when
             # present. Read-only — no console command (achievements).
