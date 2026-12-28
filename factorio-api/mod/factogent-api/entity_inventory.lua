@@ -121,45 +121,6 @@ local function aim_class(ent)
   return nil
 end
 
---- The one aim scan behind get_entity and the machine-inventory tools (#770).
---- Returns the nearest entity within util.MINE_RADIUS per class, and their
---- squared distances: `target` (get_entity's answer), `machine` (has a
---- fuel/input/output inventory), `building` (minable, no such inventory),
---- `pile` (item-on-ground), `natural` (ore / tree).
-function entity_inventory.scan_aim(surface, x, y, name_filter)
-  local explicit = type(name_filter) == "string" and name_filter ~= ""
-  local filter = {
-    area = {
-      { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
-      { x + util.MINE_RADIUS, y + util.MINE_RADIUS },
-    },
-  }
-  if explicit then
-    filter.name = name_filter
-  end
-  local near, near_d2 = {}, {}
-  local function keep(class, ent, d2)
-    if not near[class] or d2 < near_d2[class] then
-      near[class] = ent
-      near_d2[class] = d2
-    end
-  end
-  local aim = { x = x, y = y }
-  for _, ent in pairs(surface.find_entities_filtered(filter)) do
-    if ent.valid and ent.name ~= "character" then
-      local d2 = util.dist2(ent.position, aim)
-      if explicit or not NON_BUILDING_CLASS[ent.type] then
-        keep("target", ent, d2)
-      end
-      local class = aim_class(ent)
-      if class then
-        keep(class, ent, d2)
-      end
-    end
-  end
-  return near, near_d2
-end
-
 -- Whole tiles under an entity. The raw boxes are inset, so a 2x2 furnace's
 -- own corner would fall outside them.
 local function tile_footprint(entity)
@@ -202,10 +163,114 @@ local BLOCKS = {
 -- Naming order when several blockers are equally near.
 local BLOCKER_ORDER = { "building", "pile", "natural" }
 
+-- Is the aim on this entity's tiles (edges included)? nil = it has no known
+-- tiles: off the building grid (vehicle, robot, rock, land mine), or turned
+-- to a diagonal. A ghost's flag is on ghost_prototype, not on entity-ghost.
+-- Not tile_footprint: an offshore pump's rounded box covers its neighbours.
+local function covers(ent, x, y)
+  local proto = ent.prototype
+  if ent.type == "entity-ghost" then
+    proto = ent.ghost_prototype
+  end
+  if proto.has_flag("placeable-off-grid") then
+    return nil
+  end
+  if (ent.bounding_box.orientation or 0) % 0.25 ~= 0 then
+    return nil
+  end
+  local pos = ent.position
+  return math.abs(x - pos.x) <= ent.tile_width / 2
+    and math.abs(y - pos.y) <= ent.tile_height / 2
+end
+
+--- The one aim scan behind get_entity and the machine-inventory tools (#770).
+--- Returns the nearest entity within util.MINE_RADIUS per class, and their
+--- squared distances: `target` (get_entity's answer), `machine` (has a
+--- fuel/input/output inventory), `building` (minable, no such inventory),
+--- `pile` (item-on-ground), `natural` (ore / tree). Third result: is the aim
+--- on a building's tiles?
+---
+--- If it is (#965), machines and buildings that are not under the aim are
+--- left out, so they cannot win, tie or veto. One without known tiles stays
+--- only while strictly nearer than everything left out. A vehicle exactly
+--- tied with the building under the aim goes through the same machine /
+--- no-inventory tie rule as any machine (BLOCKS.building), which is why a
+--- locomotive beats its own rail.
+function entity_inventory.scan_aim(surface, x, y, name_filter)
+  local explicit = type(name_filter) == "string" and name_filter ~= ""
+  local filter = {
+    area = {
+      { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
+      { x + util.MINE_RADIUS, y + util.MINE_RADIUS },
+    },
+  }
+  if explicit then
+    filter.name = name_filter
+  end
+  local aim = { x = x, y = y }
+  local hits, covered = {}, false
+  for _, ent in pairs(surface.find_entities_filtered(filter)) do
+    if ent.valid and ent.name ~= "character" then
+      local hit = {
+        ent = ent,
+        d2 = util.dist2(ent.position, aim),
+        class = aim_class(ent),
+        passive = NON_BUILDING_CLASS[ent.type] ~= nil,
+      }
+      if hit.class and not hit.passive then
+        hit.under_aim = covers(ent, x, y)
+        covered = covered or hit.under_aim == true
+      end
+      hits[#hits + 1] = hit
+    end
+  end
+
+  -- Nearest entity that a building under the aim leaves out: buildings
+  -- beside the aim, and entities without a class (stump, corpse, biter).
+  local out_d2 = math.huge
+  if covered then
+    for _, hit in ipairs(hits) do
+      if hit.under_aim == false or not hit.class then
+        out_d2 = math.min(out_d2, hit.d2)
+      end
+    end
+  end
+
+  local near, near_d2 = {}, {}
+  local function keep(class, hit)
+    if not near[class] or hit.d2 < near_d2[class] then
+      near[class] = hit.ent
+      near_d2[class] = hit.d2
+    end
+  end
+  for _, hit in ipairs(hits) do
+    if hit.passive or hit.under_aim or hit.d2 < out_d2 then
+      if explicit or not hit.passive then
+        keep("target", hit)
+      end
+      if hit.class then
+        keep(hit.class, hit)
+      end
+    end
+  end
+  if
+    covered
+    and near.machine
+    and near.building
+    and near_d2.machine == near_d2.building
+  then
+    local d2 = near_d2.machine
+    local blocked = BLOCKS.building(d2, d2, near.machine, x, y)
+    near.target = blocked and near.building or near.machine
+  end
+  return near, near_d2, covered
+end
+
 --- Machine an insert / take / set_recipe / inventory read aims at.
 --- Returns machine, or nil plus the nearest entity that blocked it (if any).
 function entity_inventory.find_entity_target(surface, x, y, name_filter)
-  local near, near_d2 = entity_inventory.scan_aim(surface, x, y, name_filter)
+  local near, near_d2, covered =
+    entity_inventory.scan_aim(surface, x, y, name_filter)
   local machine = near.machine
   local blocker, blocker_d2
   for _, class in ipairs(BLOCKER_ORDER) do
@@ -220,6 +285,10 @@ function entity_inventory.find_entity_target(surface, x, y, name_filter)
     end
   end
   if blocker then
+    -- Ore under a building is not what the aim is at: name the building.
+    if covered and blocker == near.natural then
+      blocker = near.target
+    end
     return nil, blocker
   end
   return machine

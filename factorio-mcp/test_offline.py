@@ -4251,6 +4251,40 @@ class TestServer(unittest.TestCase):
             tool = next(t for t in mod.TOOLS if t["name"] == name)
             self.assertIn("no entity (nearest: X)", tool["description"], name)
 
+    def test_aim_prefers_covering_building_contract(self) -> None:
+        """Static guard (#965): the scan checks whose tiles the aim is on."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        inv_lua = (mod_dir / "entity_inventory.lua").read_text(encoding="utf-8")
+
+        def body(head: str) -> str:
+            start = inv_lua.index(head)
+            return inv_lua[start:inv_lua.index("\nend\n", start)]
+
+        self.assertIn(
+            "covers(ent, x, y)", body("function entity_inventory.scan_aim(")
+        )
+        covers = body("local function covers(")
+        for needle in (
+            "tile_width", "tile_height", "placeable-off-grid",
+            "ghost_prototype",
+        ):
+            self.assertIn(needle, covers)
+        mod = load_server()
+        for name in (
+            "get_entity", "insert", "take", "set_recipe",
+            "get_entity_inventory",
+        ):
+            tool = next(t for t in mod.TOOLS if t["name"] == name)
+            self.assertIn("A nearer vehicle", tool["description"], name)
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        row = next(
+            line for line in readme.splitlines()
+            if line.startswith("| `insert` |")
+        )
+        self.assertIn("electric inserter", row)
+
     def test_pickup_items_contract(self) -> None:
         """Static guard (#582): F-like character-centered pickup_items."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"

@@ -1877,11 +1877,13 @@ class TestProduction(LiveTestCase):
             session.close()
 
     def test_write_aim_matches_get_entity(self) -> None:
-        """Unnamed insert/take/set_recipe/get_entity_inventory aims (#770).
+        """Unnamed insert/take/set_recipe/get_entity_inventory aims.
 
+        #770 vetoes, and #965: an aim on a building's tiles is that building.
         Each row builds a layout on an empty pad and aims without ``name``.
         A row with a blocker must fail naming it and move nothing, then work
-        with ``name`` set to the machine.
+        with ``name`` set to the machine. ``get_entity`` must return what the
+        write used or named.
         """
         chest = ("wooden-chest", 0.5, 0.5)
         drill = ("burner-mining-drill", 1, 1)
@@ -1900,6 +1902,15 @@ class TestProduction(LiveTestCase):
         }
         centre, corners = (0.5, 0.5), [(0, 0), (1, 1)]
         belt, pile = "transport-belt", "item-on-ground"
+        # Chest diagonal to a 3x3 machine, and the machine tile beside it.
+        side_chest, tile = ("wooden-chest", 2.5, 1.5), (1.5, 1.5)
+        big_drill = ("electric-mining-drill", 0.5, 0.5)
+        corner = [
+            ("wooden-chest", 0.5, 1.5), ("inserter", 1.5, 0.5),
+            ("lab", 2.5, 2.5),
+        ]
+        train = ("locomotive", 1, 1)
+        rails = [("straight-rail", 1, y) for y in range(-3, 6, 2)]
         # (label, layout, machine, aims, expected blocker or None)
         rows = [
             ("chest on ore", [*ore, chest], chest, [centre, *corners], None),
@@ -1934,12 +1945,110 @@ class TestProduction(LiveTestCase):
                 "pile under assembler", [(pile, 1.5, 1.5), asm], asm,
                 [(1.5, 1.5)], pile,
             ),
+            # #965: a nearer neighbour does not take the aim.
+            (
+                "assembler, chest", [asm, side_chest], asm,
+                [tile, (1.9, 1.9)], None,
+            ),
+            (
+                "chest beside assembler", [asm, side_chest], side_chest,
+                [(2.5, 1.5), (2.1, 1.5), (2, 1.5)], None,
+            ),
+            (
+                "assembler, pole", [asm, ("small-electric-pole", 2.5, 1.5)],
+                asm, [tile], None,
+            ),
+            (
+                "assembler, belt", [asm, (belt, 2.5, 0.5)], asm,
+                [(1.6, 0.5)], None,
+            ),
+            (
+                "electric drill, chest", [big_drill, side_chest], side_chest,
+                [tile], big_drill[0],
+            ),
+            (
+                "electric drill on ore, chest",
+                [*ore, big_drill, side_chest], side_chest,
+                [tile], big_drill[0],
+            ),
+            (
+                "two assemblers", [asm, (asm[0], 3.5, 2.5)], asm,
+                [(1.9, 1.9)], None,
+            ),
+            (
+                "assembler, chest, pile",
+                [asm, side_chest, (pile, 0.4, 1.5)], asm, [tile], pile,
+            ),
+            # Diagonal tie at (1, 1): the lab owns the tile, not the chest.
+            ("corner, chest first", corner, corner[0], [(1, 1)], "inserter"),
+            (
+                "corner, inserter first", [corner[1], corner[0], corner[2]],
+                corner[0], [(1, 1)], "inserter",
+            ),
+            (
+                "assembler, chest, ore",
+                [asm, side_chest, ("iron-ore", 1.5, 1.5)], asm, [tile], None,
+            ),
+            (
+                "assembler, chest, tree",
+                [asm, side_chest, ("tree-01", 2.1, 2.3)], asm,
+                [(1.9, 1.9)], None,
+            ),
+            (
+                "assembler ghost, chest", [(*asm, "ghost"), side_chest],
+                side_chest, [tile], "entity-ghost",
+            ),
+            (
+                "enemy assembler, chest", [(*asm, "enemy"), side_chest],
+                side_chest, [tile], "wrong force",
+            ),
+            (
+                "assembler, stump", [asm, ("tree-01-stump", 1.4, 1.4)], asm,
+                [tile], None,
+            ),
+            # What still wins: entities off the building grid, when nearer.
+            (
+                "assembler, car", [asm, ("car", 2.5, 1.5)],
+                ("car", 2.5, 1.5), [tile], None,
+            ),
+            (
+                "assembler, rock", [asm, ("big-rock", 2.5, 1.5)], asm,
+                [tile], "big-rock",
+            ),
+            (
+                "assembler, land mine", [asm, ("land-mine", 2.5, 1.5)], asm,
+                [tile], "land-mine",
+            ),
+            # Its ghost is off the grid too, though entity-ghost is not.
+            (
+                "assembler, land mine ghost",
+                [asm, ("land-mine", 2.5, 1.5, "ghost")], asm,
+                [tile], "entity-ghost",
+            ),
+            (
+                "locomotive ghost, chest",
+                [(*train, "ghost"), ("wooden-chest", -0.5, 2.5)],
+                ("wooden-chest", -0.5, 2.5), [(0.5, 2.5)], None,
+            ),
+            # Exact tie with its own rail: the machine rule keeps the train.
+            (
+                "locomotive", [*rails, train], train,
+                [(1, 1), (1.4, 1.6)], None,
+            ),
+            ("chest alone", [chest], chest, [(1.5, 0.5), (1.4, 1.4)], None),
         ]
-        for side, (at, tile) in sides.items():
+        for order in (1, -1):
+            layout = [("burner-inserter", -1.5, 0.5), asm][::order]
+            label = f"burner inserter order {order}"
+            rows.append((label, layout, asm, [(-0.5, 0.5)], None))
+            layout = [drill, (belt, 2.5, 2.5)][::order]
+            label = f"burner drill edge order {order}"
+            rows.append((label, layout, drill, [(2, 1.5)], None))
+        for side, (at, near) in sides.items():
             for order in (1, -1):
                 layout = [("inserter", *at), asm][::order]
                 label = f"inserter {side} order {order}"
-                rows.append((label, layout, asm, [tile], None))
+                rows.append((label, layout, asm, [near], None))
                 rows.append((label, layout, asm, [at], "inserter"))
 
         # machine -> (item, inventory key)
@@ -1947,6 +2056,8 @@ class TestProduction(LiveTestCase):
             "wooden-chest": ("iron-plate", "output"),
             "burner-mining-drill": ("coal", "fuel"),
             "assembling-machine-1": ("iron-plate", "input"),
+            "car": ("coal", "fuel"),
+            "locomotive": ("coal", "fuel"),
         }
         half = 6
         _force_recreate_agent_character()
@@ -1972,7 +2083,7 @@ class TestProduction(LiveTestCase):
         explore = "storage.agent_explored_chunks['nauvis:75:75']"
         _set_recipe_enabled("iron-gear-wheel", True)
         self.assertTrue(_teleport_agent_near(px - 5, py - 5, radius=1))
-        _insert_items({"iron-plate": 200, "coal": 200})
+        _insert_items({"iron-plate": 400, "coal": 200})
 
         ran = 0
         try:
@@ -2009,13 +2120,14 @@ class TestProduction(LiveTestCase):
                             recipe = {"recipe": "iron-gear-wheel"}
                             steps.insert(0, ("set_recipe", recipe, 0, 0))
 
+                        want_err = f"no entity (nearest: {blocker})"
+                        if blocker == "wrong force":
+                            want_err = blocker
                         for tool, args, d_machine, d_main in steps:
                             before = state()
                             if blocker:
                                 err, _ = call(tool, ax, ay, **args)
-                                self.assertEqual(
-                                    err, f"no entity (nearest: {blocker})", tool
-                                )
+                                self.assertEqual(err, want_err, tool)
                                 self.assertEqual(state(), before, tool)
                                 args = {**args, "name": name}
                             err, body = call(tool, ax, ay, **args)
@@ -2035,12 +2147,22 @@ class TestProduction(LiveTestCase):
                             if tool == "get_entity_inventory":
                                 items = body["inventories"][key]["items"]
                                 self.assertEqual(_inv_count(items, item), 3)
-                        # Ore rows only: get_entity breaks a tie with a
-                        # building by engine order.
-                        if not blocker and "ore" in label:
+                        if not blocker:
+                            for tool in ("get_entity", "get_entity_inventory"):
+                                for args in ({}, {"name": name}):
+                                    err, body = call(tool, ax, ay, **args)
+                                    self.assertIsNone(err, tool)
+                                    self.assertEqual(
+                                        body.get("unit_number"), unit, tool
+                                    )
+                        elif blocker not in (pile, "iron-ore", "tree-01"):
+                            # get_entity skips piles, ore and trees.
                             err, body = call("get_entity", ax, ay)
                             self.assertIsNone(err)
-                            self.assertEqual(body["unit_number"], unit)
+                            want = blocker
+                            if blocker == "wrong force":
+                                want = layout[0][0]
+                            self.assertEqual(body["name"], want)
                         if pile in [spec[0] for spec in layout]:
                             self.assertEqual(
                                 _count_named_nearby(pile, px, py, 4), 1
