@@ -224,7 +224,153 @@ class TestViewportIntegration(unittest.TestCase):
         self.assertIn('id="chk-vp-follow"', html)
         self.assertIn('id="viewport-tooltip"', html)
         self.assertIn("renderViewport(snap)", html)
+        self.assertIn("/api/entity?", html)
+        self.assertIn("formatEntityInventories", html)
         self.assertNotIn("var(--mono)", html.split("function drawViewport")[1].split("function renderViewport")[0])
+
+    def test_has_inv_flag_and_belt_contents_projection(self) -> None:
+        obs = {
+            "entities": [
+                {
+                    "name": "assembling-machine-1",
+                    "type": "assembling-machine",
+                    "position": {"x": 2.5, "y": 2.5},
+                },
+                {
+                    "name": "iron-chest",
+                    "type": "container",
+                    "position": {"x": 4.5, "y": 2.5},
+                },
+                {
+                    "name": "entity-ghost",
+                    "ghost": True,
+                    "ghost_name": "iron-chest",
+                    "type": "container",
+                    "position": {"x": 5.5, "y": 2.5},
+                },
+                {
+                    "name": "small-electric-pole",
+                    "type": "electric-pole",
+                    "position": {"x": 1.5, "y": 1.5},
+                },
+                {
+                    "name": "transport-belt",
+                    "type": "transport-belt",
+                    "position": {"x": 3.5, "y": 2.5},
+                    "belt_contents": {
+                        "lanes": [
+                            [{"name": "iron-ore", "count": 2}, {"name": "coal", "count": 1}],
+                            [{"name": "iron-ore", "count": 3}],
+                        ]
+                    },
+                },
+            ]
+        }
+        rows = {r["name"] + ("_g" if r.get("ghost") else ""): r for r in viewport.extract_viewport_entities(obs)}
+        self.assertTrue(rows["assembling-machine-1"].get("has_inv"))
+        self.assertTrue(rows["iron-chest"].get("has_inv"))
+        self.assertFalse(rows["iron-chest_g"].get("has_inv"))
+        self.assertFalse(rows["small-electric-pole"].get("has_inv"))
+        self.assertFalse(rows["transport-belt"].get("has_inv"))
+        self.assertEqual(
+            rows["transport-belt"]["belt_contents"],
+            [{"name": "iron-ore", "count": 5}, {"name": "coal", "count": 1}],
+        )
+
+    def test_collect_entity_inventory_normalizes_and_handles_errors(self) -> None:
+        from collector import collect_entity_inventory
+
+        class _InvActions:
+            def __init__(self, payload: dict) -> None:
+                self._payload = payload
+                self.last_args = None
+
+            def call_entity_inventory_tool(self, args: dict):
+                self.last_args = args
+                return self._payload
+
+        ok_actions = _InvActions({
+            "content": [{
+                "text": json.dumps({
+                    "ok": True,
+                    "name": "assembling-machine-1",
+                    "position": {"x": 10.5, "y": -4.5},
+                    "inventories": {
+                        "input": {
+                            "slots": 2,
+                            "items": [
+                                {"name": "copper-cable", "count": 6},
+                                {"name": "iron-plate", "count": 12, "quality": "uncommon"},
+                            ],
+                        },
+                        "output": {"slots": 1, "items": []},
+                    },
+                })
+            }]
+        })
+        res = collect_entity_inventory(
+            x=10.5, y=-4.5, name="assembling-machine-1", surface="nauvis", actions=ok_actions
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(
+            ok_actions.last_args,
+            {"x": 10.5, "y": -4.5, "name": "assembling-machine-1", "surface": "nauvis"},
+        )
+        self.assertEqual(
+            res["inventories"]["input"],
+            [
+                {"name": "iron-plate", "count": 12, "quality": "uncommon"},
+                {"name": "copper-cable", "count": 6},
+            ],
+        )
+        self.assertEqual(res["inventories"]["output"], [])
+
+        err_actions = _InvActions({"isError": True, "content": [{"text": "no inventory"}]})
+        err_res = collect_entity_inventory(x=0.0, y=0.0, actions=err_actions)
+        self.assertFalse(err_res["ok"])
+        self.assertIn("no inventory", err_res["error"])
+
+    def test_http_api_entity_endpoint(self) -> None:
+        import threading
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+        from serve import create_server
+
+        seen: list[dict] = []
+
+        def fake_entity_inv(*, x: float, y: float, name=None, surface=None):
+            seen.append({"x": x, "y": y, "name": name, "surface": surface})
+            return {
+                "ok": True,
+                "name": name or "iron-chest",
+                "x": x,
+                "y": y,
+                "inventories": {"output": [{"name": "transport-belt", "count": 47}]},
+            }
+
+        st = RunState(target="smelt-iron", history=RunHistoryStore(None))
+        srv = create_server("127.0.0.1", 0, st, entity_inventory_fn=fake_entity_inv)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urlopen(f"http://127.0.0.1:{port}/api/entity?x=3.5&y=-2.5&name=iron-chest&surface=nauvis") as resp:
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["inventories"]["output"], [{"name": "transport-belt", "count": 47}])
+            self.assertEqual(seen, [{"x": 3.5, "y": -2.5, "name": "iron-chest", "surface": "nauvis"}])
+
+            req_head = Request(f"http://127.0.0.1:{port}/api/entity?x=1&y=2", method="HEAD")
+            with urlopen(req_head) as resp_head:
+                self.assertEqual(resp_head.status, 200)
+
+            with self.assertRaises(HTTPError) as ctx:
+                urlopen(f"http://127.0.0.1:{port}/api/entity?x=bad&y=2")
+            self.assertEqual(ctx.exception.code, 400)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

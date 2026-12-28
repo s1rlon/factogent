@@ -12,6 +12,32 @@ TRAIL_MIN_STEP = 0.5
 VIEWPORT_RADIUS = 64
 
 _SKIP_ENTITY_NAMES = frozenset({"character", "item-on-ground"})
+INVENTORY_ENTITY_TYPES = frozenset({
+    "container",
+    "logistic-container",
+    "infinity-container",
+    "linked-container",
+    "assembling-machine",
+    "furnace",
+    "lab",
+    "boiler",
+    "burner-generator",
+    "mining-drill",
+    "inserter",
+    "ammo-turret",
+    "artillery-turret",
+    "reactor",
+    "fusion-reactor",
+    "rocket-silo",
+    "roboport",
+    "beacon",
+    "car",
+    "spider-vehicle",
+    "cargo-wagon",
+    "cargo-landing-pad",
+    "space-platform-hub",
+    "agricultural-tower",
+})
 _DIR_TO_DEG = {
     "north": 0,
     "northeast": 45,
@@ -22,6 +48,39 @@ _DIR_TO_DEG = {
     "west": 270,
     "northwest": 315,
 }
+
+
+def _extract_belt_contents(raw: Any) -> list[dict[str, Any]]:
+    """Summarize observe belt_contents into [{name, count}, ...] sorted by count desc."""
+    if not isinstance(raw, dict):
+        return []
+    totals: dict[str, int] = {}
+    lanes = raw.get("lanes")
+    if isinstance(lanes, list):
+        for lane in lanes:
+            if not isinstance(lane, list):
+                continue
+            for stack in lane:
+                if not isinstance(stack, dict):
+                    continue
+                iname = stack.get("name")
+                cnt = _inum(stack.get("count"), 0)
+                if isinstance(iname, str) and iname and cnt > 0:
+                    totals[iname] = totals.get(iname, 0) + cnt
+    elif isinstance(raw.get("items"), list):
+        for stack in raw["items"]:
+            if not isinstance(stack, dict):
+                continue
+            iname = stack.get("name")
+            cnt = _inum(stack.get("count"), 0)
+            if isinstance(iname, str) and iname and cnt > 0:
+                totals[iname] = totals.get(iname, 0) + cnt
+    if not totals:
+        return []
+    return [
+        {"name": k, "count": v}
+        for k, v in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+    ]
 
 
 def _fnum(value: Any, default: float = 0.0) -> float:
@@ -115,6 +174,11 @@ def extract_viewport_entities(
         unit_no = ent.get("unit_number")
         if isinstance(unit_no, int) and not isinstance(unit_no, bool):
             item["unit_number"] = unit_no
+        if not is_ghost and item["type"] in INVENTORY_ENTITY_TYPES:
+            item["has_inv"] = True
+        belt_items = _extract_belt_contents(ent.get("belt_contents"))
+        if belt_items:
+            item["belt_contents"] = belt_items
 
         dist2 = (ex - center_x) ** 2 + (ey - center_y) ** 2
         rows.append((dist2, display_name, item))
