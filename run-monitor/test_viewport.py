@@ -224,7 +224,60 @@ class TestViewportIntegration(unittest.TestCase):
         self.assertIn('id="chk-vp-follow"', html)
         self.assertIn('id="viewport-tooltip"', html)
         self.assertIn("renderViewport(snap)", html)
+        self.assertIn("Math.max(1.0, Math.min(40", html)
         self.assertNotIn("var(--mono)", html.split("function drawViewport")[1].split("function renderViewport")[0])
+
+    def test_viewport_entities_preferred_with_truncation_and_observe_fallback(self) -> None:
+        st = RunState(target="smelt-iron", history=RunHistoryStore(None))
+        poll = PollResult(
+            connected=True,
+            state={
+                "tick": 600,
+                "agent": {"position": {"x": 0.0, "y": 0.0}, "surface": "nauvis"},
+            },
+            observe={"entities": [{"name": "iron-chest", "type": "container", "position": {"x": 1, "y": 1}}]},
+            viewport_entities={
+                "entities": [
+                    {"name": "transport-belt", "type": "transport-belt", "position": {"x": i, "y": 0}}
+                    for i in range(120)
+                ],
+                "total": 240,
+                "truncated": True,
+                "radius": 128,
+            },
+        )
+        snap = st.update(poll, _empty_trace(), now=100.0)
+        vp = snap["viewport"]
+        self.assertEqual(vp["radius"], 128)
+        self.assertEqual(len(vp["entities"]), 120)
+        self.assertEqual(vp["total_entities"], 240)
+        self.assertTrue(vp["truncated"])
+
+        # Fallback to observe when viewport_entities is None (older mod).
+        poll_fallback = PollResult(
+            connected=True,
+            state={
+                "tick": 660,
+                "agent": {"position": {"x": 0.0, "y": 0.0}, "surface": "nauvis"},
+            },
+            observe={"entities": [{"name": "iron-chest", "type": "container", "position": {"x": 1, "y": 1}}]},
+            viewport_entities=None,
+        )
+        snap2 = st.update(poll_fallback, _empty_trace(), now=105.0)
+        self.assertEqual(len(snap2["viewport"]["entities"]), 1)
+        self.assertEqual(snap2["viewport"]["entities"][0]["name"], "iron-chest")
+
+    def test_viewport_entities_mod_lua_contract(self) -> None:
+        mod_dir = _HERE.parent / "factorio-api" / "mod" / "factogent-api"
+        vp_lua = (mod_dir / "viewport_entities.lua").read_text(encoding="utf-8")
+        ctrl_lua = (mod_dir / "control.lua").read_text(encoding="utf-8")
+        self.assertIn("viewport_entities.RADIUS_DEFAULT = 128", vp_lua)
+        self.assertIn("viewport_entities.RADIUS_MAX = 256", vp_lua)
+        self.assertIn("viewport_entities.LIMIT_DEFAULT = 1500", vp_lua)
+        self.assertIn("viewport_entities.LIMIT_MAX = 3000", vp_lua)
+        self.assertIn("function viewport_entities.run(args)", vp_lua)
+        self.assertIn('require("viewport_entities")', ctrl_lua)
+        self.assertIn("viewport_entities = function(args)", ctrl_lua)
 
 
 if __name__ == "__main__":

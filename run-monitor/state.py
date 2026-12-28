@@ -811,7 +811,11 @@ class RunState:
         # reset above so a fresh world starts with a clean trail).
         viewport.update_trail(self._trail, agent_info.get("position"))
         self._viewport = viewport.build_viewport(
-            state, agent_info, poll.observe, poll.patches, self._trail
+            state,
+            agent_info,
+            poll.viewport_entities or poll.observe,
+            poll.patches,
+            self._trail,
         )
 
         # Consumed SPM & 24/7 research uptime (after any world reset above).

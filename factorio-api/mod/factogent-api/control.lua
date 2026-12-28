@@ -34,6 +34,7 @@ local place_preview = require("place_preview")
 local item = require("item")
 local production_stats = require("production_stats")
 local milestone_snapshot = require("milestone_snapshot")
+local viewport_entities = require("viewport_entities")
 local tick = require("tick")
 local prototype_stats = require("prototype_stats")
 
@@ -337,6 +338,15 @@ local function register_interface()
       local ok, result = pcall(milestone_snapshot.get, args or {})
       if not ok then
         util.flog("milestone_snapshot pcall error: " .. tostring(result))
+        return util.err_result("bad arguments")
+      end
+      return result
+    end,
+
+    viewport_entities = function(args)
+      local ok, result = pcall(viewport_entities.run, args or {})
+      if not ok then
+        util.flog("viewport_entities pcall error: " .. tostring(result))
         return util.err_result("bad arguments")
       end
       return result

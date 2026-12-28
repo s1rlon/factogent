@@ -50,6 +50,8 @@ class PollResult:
     production: dict[str, Any] | None = None
     # #934: best-effort macro resource + water patches for the canvas viewport.
     patches: list[dict[str, Any]] | None = None
+    # Compact ±128-tile / 1500-entity viewport read (falls back to observe on older mods).
+    viewport_entities: dict[str, Any] | None = None
 
 
 class _PollError(RuntimeError):
@@ -172,13 +174,42 @@ def evaluate_milestones(
     return results, recommended
 
 
-PATCHES_MAX_RADIUS = 128
+PATCHES_MAX_RADIUS = 256
+VIEWPORT_OBSERVE_RADIUS = 128
+VIEWPORT_ENTITY_LIMIT = 1500
 _PATCH_CACHE_TTL_S = 30.0
 _patch_cache: dict[str, Any] = {
     "ts": 0.0,
     "key": None,
     "data": None,
 }
+
+
+def _collect_viewport_entities(
+    client: Any,
+    *,
+    x: float,
+    y: float,
+    surface: str | None = None,
+) -> dict[str, Any] | None:
+    """Best-effort compact ±128-tile / 1500-entity viewport read (falls back to observe)."""
+    args: dict[str, Any] = {
+        "x": x,
+        "y": y,
+        "radius": VIEWPORT_OBSERVE_RADIUS,
+        "limit": VIEWPORT_ENTITY_LIMIT,
+        "force": OBSERVE_FORCE,
+    }
+    if isinstance(surface, str) and surface:
+        args["surface"] = surface
+    try:
+        res = client.call_action_tool("viewport_entities", args)
+        obj = _decode_tool_json(res, "viewport_entities")
+    except Exception:
+        return None
+    if not isinstance(obj, dict) or not isinstance(obj.get("entities"), list):
+        return None
+    return obj
 
 
 def _collect_patches(
@@ -324,6 +355,12 @@ def collect_snapshot(
             use_cache=(actions is None),
             cache_key=(seed, agent.get("surface")),
         )
+        vp_entities = _collect_viewport_entities(
+            client,
+            x=x,
+            y=y,
+            surface=agent.get("surface") if isinstance(agent.get("surface"), str) else None,
+        )
         return PollResult(
             connected=True,
             error=None,
@@ -340,6 +377,7 @@ def collect_snapshot(
             recommended=recommended,
             production=milestone_snapshot.get("production"),
             patches=patches,
+            viewport_entities=vp_entities,
         )
     except _PollError as exc:
         return PollResult(
