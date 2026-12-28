@@ -57,7 +57,7 @@ Do **not** mint per-recipe or per-entity sibling skills (`plastic-bar-*`, `sulfu
 | `not assembling-machine` | Aim `set_recipe` at oil-refinery / chemical-plant — not pumpjack, pipe, or furnace |
 | `no inventory` on pumpjack item slots | Expected for crude fluid — use pipes + `observe` fluidboxes |
 | `no inventory` / `cannot insert` for a fluid | Expected — fluids are not MCP inventory; pipe them |
-| `no entity` | Re-find with **`observe`** / **`find_nearest`**; do not assume coords |
+| `no entity` | Re-find with **`observe`** / **`find_nearest`**; do not assume coords. On `no entity (nearest: X)`, retry with `name` set to the machine you want, not X. If X is what you were aiming at, it has no fuel/input/output inventory, so a retry cannot help. |
 | placed but idle / `no_input_fluid` / no products | Missing power, wrong/missing pipe to the live fluidbox port, wrong `recipe`, or backed-up output — re-`observe` fluidboxes and `status` |
 
 No Lua, shell, or raw RCON. No inventing fluid-insert MCP tools, barrel automations, or GUI-only recipe filters. Module slots OOS (#163). Continuous pipe graphs → prefer skill **`fluid-pipe-networks`** when present.

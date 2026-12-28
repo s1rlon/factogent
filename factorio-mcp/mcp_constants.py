@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.116"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.117"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -420,6 +420,13 @@ _OBSERVE_FILTER_PROPERTIES: dict[str, Any] = {
     },
 }
 
+# Shared by the four tools that aim at a machine inventory (#770).
+_NO_ENTITY_GUIDANCE = (
+    "On `no entity (nearest: X)`, retry with `name` set to the machine you "
+    "want, not X. If X is what you were aiming at, it has no "
+    "fuel/input/output inventory, so a retry cannot help."
+)
+
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "ping",
@@ -533,7 +540,8 @@ TOOLS: list[dict[str, Any]] = [
             "deny uncharted -> 'uncharted', charted fog -> 'not visible'). "
             "Omits nil inventories (burner drill: fuel only — no "
             "input/output; ore dumps at drop_position). Does not spawn; no "
-            "hand-reach. Insert/take still need reach on the entity surface."
+            "hand-reach. Insert/take still need reach on the entity surface. "
+            + _NO_ENTITY_GUIDANCE
         ),
         "inputSchema": {
             "type": "object",
@@ -808,7 +816,7 @@ TOOLS: list[dict[str, Any]] = [
             "all-or-nothing (max 1000). "
             f"Compose move first when out of range "
             f"(vanilla reach_distance {CHARACTER_REACH_DISTANCE}). "
-            "No teleport; no free items."
+            "No teleport; no free items. " + _NO_ENTITY_GUIDANCE
         ),
         "inputSchema": {
             "type": "object",
@@ -827,7 +835,8 @@ TOOLS: list[dict[str, Any]] = [
             "inventory (capped at 1000); explicit count is all-or-nothing. "
             "Machine inventories only — ground piles use pickup_items (preferred) "
             "or mine; resources / trees use mine — not take (aiming at a pile "
-            "returns no entity). Compose move first when out of range. No teleport."
+            "returns no entity). Compose move first when out of range. No teleport. "
+            + _NO_ENTITY_GUIDANCE
         ),
         "inputSchema": {
             "type": "object",
@@ -1426,7 +1435,7 @@ TOOLS: list[dict[str, Any]] = [
             f"(vanilla reach_distance {CHARACTER_REACH_DISTANCE}). No quality arg; "
             "no cheat unlocks. Errors: bad arguments, no entity, wrong force, "
             "out of range, not assembling-machine, unknown recipe, recipe locked, "
-            "cannot set recipe."
+            "cannot set recipe. " + _NO_ENTITY_GUIDANCE
         ),
         "inputSchema": {
             "type": "object",
