@@ -15,6 +15,7 @@ SERVER = ROOT / "factorio-mcp" / "server.py"
 MCP_DIR = ROOT / "factorio-mcp"
 FACTOGENT_API_MOD_DIR = ROOT / "factorio-api" / "mod" / "factogent-api"
 FACTOGENT_API_INFO_JSON = FACTOGENT_API_MOD_DIR / "info.json"
+COMPOSE_ENV_EXAMPLE = ROOT / "factorio-api" / "compose" / ".env.example"
 
 
 def free_port() -> int:
@@ -38,11 +39,26 @@ def load_mod_info() -> dict:
     return json.loads(FACTOGENT_API_INFO_JSON.read_text(encoding="utf-8"))
 
 
-def version_pins() -> dict[str, str]:
-    """Shared offline pins: mod from info.json, MCP from mcp_constants.SERVER_INFO.
+def load_factorio_version_pin() -> str:
+    """Parse FACTORIO_VERSION from compose/.env.example (engine pin SoT)."""
+    for raw in COMPOSE_ENV_EXAMPLE.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("FACTORIO_VERSION="):
+            val = line.split("=", 1)[1].strip().strip("\"'")
+            if val:
+                return val
+    raise ValueError(f"FACTORIO_VERSION missing in {COMPOSE_ENV_EXAMPLE}")
 
-    Contract tests should assert structure/behavior only. Version equality against
-    these product sources lives in one offline guard (#240), not scattered literals.
+
+def version_pins() -> dict[str, str]:
+    """Shared offline pins: mod, MCP, and Factorio engine (#240 / #673).
+
+    Reads mod from info.json, MCP from mcp_constants.SERVER_INFO, and
+    Factorio engine from compose/.env.example. Contract tests should assert
+    structure/behavior only; version equality lives in one offline guard,
+    not scattered literals.
     """
     if str(MCP_DIR) not in sys.path:
         sys.path.insert(0, str(MCP_DIR))
@@ -51,6 +67,7 @@ def version_pins() -> dict[str, str]:
     return {
         "mod": str(load_mod_info()["version"]),
         "mcp": str(mcp_constants.SERVER_INFO["version"]),
+        "factorio": load_factorio_version_pin(),
     }
 
 
