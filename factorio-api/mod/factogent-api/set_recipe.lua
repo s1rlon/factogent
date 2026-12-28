@@ -100,9 +100,12 @@ function set_recipe.run(args)
     return util.err_result(cerr)
   end
 
-  local entity = entity_inventory.find_entity_target(surface, x, y, name_filter)
+  local entity, blocker =
+    entity_inventory.find_entity_target(surface, x, y, name_filter)
   if not entity then
-    return util.err_result("no entity")
+    return util.err_result(
+      entity_inventory.no_entity_error(force, surface, blocker)
+    )
   end
 
   if entity.force ~= character.force then

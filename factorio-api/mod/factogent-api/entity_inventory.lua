@@ -98,54 +98,146 @@ local function has_any_machine_inventory(entity)
   return false
 end
 
-local function is_ground_collectible(ent)
-  -- item-on-ground / trees / resources: use mine, not take (#319).
-  if not ent.valid or ent.name == "character" then
-    return false
+-- Never a get_entity target unless `name` asks for one.
+local NON_BUILDING_CLASS = {
+  ["item-entity"] = "pile",
+  ["resource"] = "natural",
+  ["tree"] = "natural",
+}
+
+-- What an entity is to a write aim; nil = ignored (stump, corpse).
+local function aim_class(ent)
+  if has_any_machine_inventory(ent) then
+    return "machine"
   end
-  if ent.type == "resource" or ent.type == "item-entity" or ent.type == "tree" then
-    return true
+  local class = NON_BUILDING_CLASS[ent.type]
+  if class then
+    return class
   end
-  local props = ent.prototype and ent.prototype.mineable_properties
-  return props and props.minable and not has_any_machine_inventory(ent)
+  local props = ent.prototype.mineable_properties
+  if props and props.minable then
+    return "building"
+  end
+  return nil
 end
 
-function entity_inventory.find_entity_target(surface, x, y, name_filter)
-  local area = {
-    { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
-    { x + util.MINE_RADIUS, y + util.MINE_RADIUS },
+--- The one aim scan behind get_entity and the machine-inventory tools (#770).
+--- Returns the nearest entity within util.MINE_RADIUS per class, and their
+--- squared distances: `target` (get_entity's answer), `machine` (has a
+--- fuel/input/output inventory), `building` (minable, no such inventory),
+--- `pile` (item-on-ground), `natural` (ore / tree).
+function entity_inventory.scan_aim(surface, x, y, name_filter)
+  local explicit = type(name_filter) == "string" and name_filter ~= ""
+  local filter = {
+    area = {
+      { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
+      { x + util.MINE_RADIUS, y + util.MINE_RADIUS },
+    },
   }
-  local filter = { area = area }
-  if name_filter and name_filter ~= "" then
+  if explicit then
     filter.name = name_filter
   end
-  local ents = surface.find_entities_filtered(filter)
-  local best
-  local best_d2
-  local ground_d2
-  for _, ent in pairs(ents) do
+  local near, near_d2 = {}, {}
+  local function keep(class, ent, d2)
+    if not near[class] or d2 < near_d2[class] then
+      near[class] = ent
+      near_d2[class] = d2
+    end
+  end
+  local aim = { x = x, y = y }
+  for _, ent in pairs(surface.find_entities_filtered(filter)) do
     if ent.valid and ent.name ~= "character" then
-      local dx = ent.position.x - x
-      local dy = ent.position.y - y
-      local d2 = dx * dx + dy * dy
-      if has_any_machine_inventory(ent) then
-        if not best_d2 or d2 < best_d2 then
-          best = ent
-          best_d2 = d2
-        end
-      elseif is_ground_collectible(ent) then
-        if not ground_d2 or d2 < ground_d2 then
-          ground_d2 = d2
-        end
+      local d2 = util.dist2(ent.position, aim)
+      if explicit or not NON_BUILDING_CLASS[ent.type] then
+        keep("target", ent, d2)
+      end
+      local class = aim_class(ent)
+      if class then
+        keep(class, ent, d2)
       end
     end
   end
-  -- Aiming at a pile/resource/tree must not snap to a nearby empty machine
-  -- and misreport missing items — caller should mine (#319).
-  if ground_d2 and (not best_d2 or ground_d2 <= best_d2) then
-    return nil
+  return near, near_d2
+end
+
+-- Whole tiles under an entity. The raw boxes are inset, so a 2x2 furnace's
+-- own corner would fall outside them.
+local function tile_footprint(entity)
+  local box = entity.bounding_box
+  return math.floor(box.left_top.x),
+    math.floor(box.left_top.y),
+    math.ceil(box.right_bottom.x),
+    math.ceil(box.right_bottom.y)
+end
+
+-- All four edges count, so ore under a machine's rim never blocks it.
+local function in_footprint(machine, x, y)
+  local left, top, right, bottom = tile_footprint(machine)
+  return x >= left and x <= right and y >= top and y <= bottom
+end
+
+-- The aim's tile is (floor x, floor y): a shared edge or corner belongs to
+-- whichever entity owns the tile to its south-east, so ties have one answer.
+local function owns_aim_tile(machine, x, y)
+  local left, top, right, bottom = tile_footprint(machine)
+  return x >= left and x < right and y >= top and y < bottom
+end
+
+-- Does the nearest entity of a class veto the machine? (d2 = its squared
+-- distance, machine_d2 = the machine's.)
+local BLOCKS = {
+  building = function(d2, machine_d2, machine, x, y)
+    return d2 < machine_d2
+      or (d2 == machine_d2 and not owns_aim_tile(machine, x, y))
+  end,
+  -- Aiming at a pile must never reach a nearby machine and misreport
+  -- missing items (#319), not even inside the machine's footprint.
+  pile = function(d2, machine_d2)
+    return d2 <= machine_d2
+  end,
+  natural = function(d2, machine_d2, machine, x, y)
+    return d2 < machine_d2 and not in_footprint(machine, x, y)
+  end,
+}
+-- Naming order when several blockers are equally near.
+local BLOCKER_ORDER = { "building", "pile", "natural" }
+
+--- Machine an insert / take / set_recipe / inventory read aims at.
+--- Returns machine, or nil plus the nearest entity that blocked it (if any).
+function entity_inventory.find_entity_target(surface, x, y, name_filter)
+  local near, near_d2 = entity_inventory.scan_aim(surface, x, y, name_filter)
+  local machine = near.machine
+  local blocker, blocker_d2
+  for _, class in ipairs(BLOCKER_ORDER) do
+    local d2 = near_d2[class]
+    if
+      d2
+      and (not blocker_d2 or d2 < blocker_d2)
+      and (not machine or BLOCKS[class](d2, near_d2.machine, machine, x, y))
+    then
+      blocker = near[class]
+      blocker_d2 = d2
+    end
   end
-  return best
+  if blocker then
+    return nil, blocker
+  end
+  return machine
+end
+
+--- Error text for a failed find_entity_target. Names the blocker only in
+--- live vision, so a far aim cannot reveal entities under fog (#66).
+function entity_inventory.no_entity_error(force, surface, blocker)
+  if blocker then
+    local chunk = {
+      x = math.floor(blocker.position.x / 32),
+      y = math.floor(blocker.position.y / 32),
+    }
+    if agent.chunk_visibility(force, surface, chunk) == "visible" then
+      return "no entity (nearest: " .. blocker.name .. ")"
+    end
+  end
+  return "no entity"
 end
 
 local function parse_xy_name_surface(args)
@@ -212,14 +304,15 @@ local function resolve_character_and_entity(args, spawn)
     end
   end
 
-  local entity = entity_inventory.find_entity_target(
+  local entity, blocker = entity_inventory.find_entity_target(
     parsed.surface,
     parsed.x,
     parsed.y,
     parsed.name_filter
   )
   if not entity then
-    return nil, "no entity"
+    return nil,
+      entity_inventory.no_entity_error(force, parsed.surface, blocker)
   end
 
   if entity.force ~= character.force then
@@ -249,14 +342,15 @@ local function resolve_charted_entity(args)
     return nil, ferr
   end
 
-  local entity = entity_inventory.find_entity_target(
+  local entity, blocker = entity_inventory.find_entity_target(
     parsed.surface,
     parsed.x,
     parsed.y,
     parsed.name_filter
   )
   if not entity then
-    return nil, "no entity"
+    return nil,
+      entity_inventory.no_entity_error(force, parsed.surface, blocker)
   end
 
   if entity.force ~= force then

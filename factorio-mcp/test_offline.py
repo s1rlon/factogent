@@ -4190,10 +4190,15 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("job.unit_number == nil then", mine_lua)
 
         # take must not snap piles to nearby machines as missing items.
-        self.assertIn("is_ground_collectible", inv_lua)
-        self.assertIn('ent.type == "item-entity"', inv_lua)
-        self.assertIn('ent.type == "tree"', inv_lua)
-        self.assertIn("ground_d2", inv_lua)
+        self.assertIn('["item-entity"] = "pile"', inv_lua)
+        self.assertIn('["resource"] = "natural"', inv_lua)
+        self.assertIn('["tree"] = "natural"', inv_lua)
+        # A pile vetoes on a tie too, with no footprint exception (#770).
+        self.assertRegex(
+            inv_lua,
+            r"pile = function\(d2, machine_d2\)\s+"
+            r"return d2 <= machine_d2\s+end",
+        )
 
         # Docs + MCP: mine still covers nil-identity piles; preferred path is pickup_items.
         self.assertIn("item-on-ground", docs_api)
@@ -4216,6 +4221,35 @@ class TestServer(unittest.TestCase):
         self.assertIn("under the drill", skill_drill)
         self.assertIn("drop_position", skill_drill)
         self.assertIn("Piles → **`pickup_items`**", skill_drill)
+
+    def test_write_aim_shares_get_entity_scan_contract(self) -> None:
+        """Static guard (#770): one aim scan; blocker named only in vision."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        inv_lua = (mod_dir / "entity_inventory.lua").read_text(encoding="utf-8")
+        ge_lua = (mod_dir / "get_entity.lua").read_text(encoding="utf-8")
+        recipe_lua = (mod_dir / "set_recipe.lua").read_text(encoding="utf-8")
+
+        def body(name: str) -> str:
+            start = inv_lua.index(f"function entity_inventory.{name}(")
+            return inv_lua[start:inv_lua.index("\nend\n", start)]
+
+        self.assertIn("entity_inventory.scan_aim(", ge_lua)
+        self.assertNotIn("find_entities_filtered", ge_lua)
+        self.assertIn("entity_inventory.scan_aim(", body("find_entity_target"))
+        self.assertEqual(inv_lua.count("find_entities_filtered"), 1)
+        # Fog gate before the name, at all three call sites.
+        error = body("no_entity_error")
+        self.assertIn("agent.chunk_visibility(", error)
+        self.assertLess(
+            error.index("chunk_visibility"), error.index("(nearest: ")
+        )
+        self.assertEqual(inv_lua.count("entity_inventory.no_entity_error("), 3)
+        self.assertIn("entity_inventory.no_entity_error(", recipe_lua)
+        self.assertNotIn('"no entity"', recipe_lua)
+        mod = load_server()
+        for name in ("insert", "take", "set_recipe", "get_entity_inventory"):
+            tool = next(t for t in mod.TOOLS if t["name"] == name)
+            self.assertIn("no entity (nearest: X)", tool["description"], name)
 
     def test_pickup_items_contract(self) -> None:
         """Static guard (#582): F-like character-centered pickup_items."""
@@ -7794,8 +7828,9 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     twice (#832 audit finding 3).
     """
 
-    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736)
-    LIVE_TEST_COUNT = 80
+    # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736,
+    # #770)
+    LIVE_TEST_COUNT = 81
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

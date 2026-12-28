@@ -18,14 +18,6 @@ local entity_connections = require("entity_connections")
 
 local get_entity = {}
 
--- Ground-collectible / fog-hidden types skipped by the default finder;
--- an explicit `name` filter re-enables them (plan §1).
-local SKIP_TYPES = {
-  ["resource"] = true,
-  ["tree"] = true,
-  ["item-entity"] = true,
-}
-
 -- LuaObject reads raise on absent fields — always pcall (#728 convention).
 local function pcall_read(fn)
   local ok, value = pcall(fn)
@@ -35,36 +27,12 @@ local function pcall_read(fn)
   return nil
 end
 
--- Nearest valid non-character entity within util.MINE_RADIUS of (x, y).
--- Mirrors rotate_flip.find_orient_target: resource/tree/item-entity are
--- skipped unless `name` explicitly filters to one.
+-- Nearest valid non-character entity within util.MINE_RADIUS of (x, y);
+-- resource/tree/item-entity are skipped unless `name` explicitly filters to
+-- one (plan §1). Shared scan with insert/take/set_recipe (#770).
 local function find_target(surface, x, y, name_filter)
-  local explicit = type(name_filter) == "string" and name_filter ~= ""
-  local area = {
-    { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
-    { x + util.MINE_RADIUS, y + util.MINE_RADIUS },
-  }
-  local filter = { area = area }
-  if explicit then
-    filter.name = name_filter
-  end
-  local ents = surface.find_entities_filtered(filter)
-  local best
-  local best_d2
-  for _, ent in pairs(ents) do
-    if ent.valid and ent.name ~= "character" then
-      if explicit or not SKIP_TYPES[ent.type] then
-        local dx = ent.position.x - x
-        local dy = ent.position.y - y
-        local d2 = dx * dx + dy * dy
-        if not best_d2 or d2 < best_d2 then
-          best = ent
-          best_d2 = d2
-        end
-      end
-    end
-  end
-  return best
+  local near = entity_inventory.scan_aim(surface, x, y, name_filter)
+  return near.target
 end
 
 -- World bounding_box (static layout; both tiers). entity_row does not

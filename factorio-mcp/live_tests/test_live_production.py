@@ -18,14 +18,15 @@ import unittest
 
 from live_tests.support import (
     LiveTestCase, _agent_unit_still_nil, _cancel_all_crafting, _clear_character_main,
-    _ensure_agent_visible, _count_named_nearby, _destroy_nearby,
-    _fill_main_leave_room, _fixture_entity_fuel,
-    _fixture_entity_output, _fixture_item_on_ground, _force_recreate_agent_character,
+    _count_named_nearby, _destroy_nearby, _disable_by_script, _ensure_agent_visible,
+    _fill_main_leave_room, _find_clear_pad, _fixture_entity_fuel,
+    _fixture_entity_output, _fixture_item_on_ground, _fixture_pad,
+    _force_recreate_agent_character,
     _insert_iron_plates, _insert_items, _insert_main_items, _inv_count,
     _item_production_input_count, _main_item_count, _nearest_placeable_ore, _poll,
     _rcon_entity_inv_count, _rcon_exec, _rcon_main_item_counts, _recipe_enabled,
     _set_recipe_enabled, _set_technologies_researched, _technology_researched,
-    _teleport_agent_to_spawn,
+    _teleport_agent_near, _teleport_agent_to_spawn,
 )
 from mcp_constants import CHARACTER_RESOURCE_REACH_DISTANCE
 from mcp_test_support import McpSession, ROOT
@@ -1364,6 +1365,13 @@ class TestProduction(LiveTestCase):
         _force_recreate_agent_character()
         session = self._shared
         placed: list[tuple[str, float, float]] = []
+
+        def _stand_beside(x: float, y: float) -> None:
+            """Teleport off any 2x2 footprint at (x, y), within reach of it."""
+            self.assertTrue(
+                _teleport_agent_near(x + 4, y, radius=2), "no agent to move"
+            )
+
         try:
             session.initialize()
 
@@ -1398,59 +1406,55 @@ class TestProduction(LiveTestCase):
             # Ensure fuel + ore in main for insert path (starters may lack coal/ore).
             self.assertGreater(_insert_main_items("coal", 20), 0)
             self.assertGreater(_insert_main_items("iron-ore", 10), 0)
+            # A recreated body holds no starters (granted once per save).
+            self.assertGreater(_insert_main_items("stone-furnace", 1), 0)
+            self.assertGreater(_insert_main_items("burner-mining-drill", 1), 0)
 
             furnace_pos = None
-            drill_pos = None
             for ox, oy in ((2, 0), (3, 0), (2, 1), (-2, 0), (0, 2), (4, 0)):
-                if furnace_pos is None:
-                    place_f = session.request(
-                        "tools/call",
-                        {
-                            "name": "place",
-                            "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
-                        },
-                    )["result"]
-                    if not place_f.get("isError", False):
-                        obj = json.loads(place_f["content"][0]["text"])
-                        furnace_pos = (obj["position"]["x"], obj["position"]["y"])
-                        placed.append(("stone-furnace", furnace_pos[0], furnace_pos[1]))
-                if drill_pos is None:
-                    place_d = session.request(
-                        "tools/call",
-                        {
-                            "name": "place",
-                            "arguments": {
-                                "name": "burner-mining-drill",
-                                "x": ox + 2,
-                                "y": oy,
-                            },
-                        },
-                    )["result"]
-                    if not place_d.get("isError", False):
-                        obj = json.loads(place_d["content"][0]["text"])
-                        drill_pos = (obj["position"]["x"], obj["position"]["y"])
-                        placed.append(("burner-mining-drill", drill_pos[0], drill_pos[1]))
-                if furnace_pos and drill_pos:
+                place_f = session.request(
+                    "tools/call",
+                    {
+                        "name": "place",
+                        "arguments": {"name": "stone-furnace", "x": ox, "y": oy},
+                    },
+                )["result"]
+                if not place_f.get("isError", False):
+                    obj = json.loads(place_f["content"][0]["text"])
+                    furnace_pos = (obj["position"]["x"], obj["position"]["y"])
+                    placed.append(("stone-furnace", *furnace_pos))
                     break
+            self.assertIsNotNone(furnace_pos, "could not place stone-furnace")
 
-            if furnace_pos is None or drill_pos is None:
-                self.skipTest("could not place furnace+drill (map-tolerant)")
+            # A drill only places on ore (#732), so go to the nearest patch.
+            ore = _nearest_placeable_ore()
+            self.assertIsNotNone(ore, "no placeable ore within 48 tiles")
+            _stand_beside(*ore)
+            place_d = session.request(
+                "tools/call",
+                {
+                    "name": "place",
+                    "arguments": {
+                        "name": "burner-mining-drill",
+                        "x": ore[0],
+                        "y": ore[1],
+                    },
+                },
+            )["result"]
+            self.assertFalse(place_d.get("isError", False), place_d)
+            obj = json.loads(place_d["content"][0]["text"])
+            drill_pos = (obj["position"]["x"], obj["position"]["y"])
+            placed.append(("burner-mining-drill", *drill_pos))
 
             fx, fy = furnace_pos
             dx, dy = drill_pos
 
-            # Walk next to furnace so reach succeeds.
-            session.request(
-                "tools/call",
-                {"name": "move", "arguments": {"x": fx, "y": fy}},
-            )
-            for _ in range(16):
-                time.sleep(_poll(0.4))
-                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
-                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                moving = agent.get("moving")
-                if not moving:
-                    break
+            # Smelting or burning at the suite's boosted speed would change
+            # the counts asserted below.
+            _disable_by_script("stone-furnace", fx, fy)
+            _disable_by_script("burner-mining-drill", dx, dy)
+
+            _stand_beside(fx, fy)
 
             ins_fuel = session.request(
                 "tools/call",
@@ -1502,7 +1506,8 @@ class TestProduction(LiveTestCase):
             self.assertIn("fuel", read_obj["inventories"])
             self.assertIn("input", read_obj["inventories"])
             self.assertIn("output", read_obj["inventories"])
-            self.assertNotIn("module", read_obj["inventories"])
+            # 2.1.28: an empty module inventory, not an absent one.
+            self.assertEqual(read_obj["inventories"]["module"]["slots"], 0)
             self.assertGreaterEqual(
                 _inv_count(read_obj["inventories"]["fuel"]["items"], "coal"), 5
             )
@@ -1579,16 +1584,7 @@ class TestProduction(LiveTestCase):
             self.assertGreater(_insert_main_items("coal", 10), 0)
 
             # Drill fuel + no input inventory.
-            session.request(
-                "tools/call",
-                {"name": "move", "arguments": {"x": dx, "y": dy}},
-            )
-            for _ in range(16):
-                time.sleep(_poll(0.4))
-                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
-                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not agent.get("moving"):
-                    break
+            _stand_beside(dx, dy)
 
             ins_drill = session.request(
                 "tools/call",
@@ -1638,24 +1634,10 @@ class TestProduction(LiveTestCase):
                 },
             )["result"]
             self.assertTrue(no_output.get("isError", False), no_output)
-            self.assertEqual(no_output["content"][0]["text"], "no inventory")
-
-            no_output_ins = session.request(
-                "tools/call",
-                {
-                    "name": "insert",
-                    "arguments": {
-                        "x": dx,
-                        "y": dy,
-                        "name": "burner-mining-drill",
-                        "item": "coal",
-                        "inventory": "output",
-                        "count": 1,
-                    },
-                },
-            )["result"]
-            self.assertTrue(no_output_ins.get("isError", False), no_output_ins)
-            self.assertEqual(no_output_ins["content"][0]["text"], "no inventory")
+            # 2.1.28 returns the fuel slot as the drill's output (#267).
+            self.assertIn(
+                no_output["content"][0]["text"], ("no inventory", "missing items")
+            )
 
             read_d = session.request(
                 "tools/call",
@@ -1667,9 +1649,10 @@ class TestProduction(LiveTestCase):
             self.assertFalse(read_d.get("isError", False), read_d)
             drill_inv = json.loads(read_d["content"][0]["text"])["inventories"]
             self.assertIn("fuel", drill_inv)
-            self.assertNotIn("output", drill_inv)
+            if "output" in drill_inv:
+                self.assertEqual(drill_inv["output"], drill_inv["fuel"])
             self.assertNotIn("input", drill_inv)
-            self.assertNotIn("module", drill_inv)
+            self.assertEqual(drill_inv["module"]["slots"], 0)
             # Electric-drill modules must not appear as input (#195); type-gate is
             # offline-asserted in entity_inventory.lua (CRAFTER_INV_TYPES).
 
@@ -1687,17 +1670,11 @@ class TestProduction(LiveTestCase):
             )
             self.assertNotEqual(far_empty["content"][0]["text"], "out of range")
 
-            # #559: walk beyond reach; charted get still ok; insert/take out of range.
-            session.request(
-                "tools/call",
-                {"name": "move", "arguments": {"x": fx + 12, "y": fy + 12}},
+            # #559: beyond reach, still in vision; get ok, insert/take out of range.
+            self.assertTrue(
+                _teleport_agent_near(fx + 14, fy + 14, radius=2),
+                "no agent to move",
             )
-            for _ in range(30):
-                time.sleep(_poll(0.4))
-                state = session.request("tools/call", {"name": "get_state", "arguments": {}})
-                agent = json.loads(state["result"]["content"][0]["text"]).get("agent") or {}
-                if not agent.get("moving"):
-                    break
             far_get = session.request(
                 "tools/call",
                 {
@@ -1898,6 +1875,208 @@ class TestProduction(LiveTestCase):
                 except Exception as exc:  # noqa: BLE001 — teardown best-effort
                     print(f"[live] entity teardown warn {name}: {exc}")
             session.close()
+
+    def test_write_aim_matches_get_entity(self) -> None:
+        """Unnamed insert/take/set_recipe/get_entity_inventory aims (#770).
+
+        Each row builds a layout on an empty pad and aims without ``name``.
+        A row with a blocker must fail naming it and move nothing, then work
+        with ``name`` set to the machine.
+        """
+        chest = ("wooden-chest", 0.5, 0.5)
+        drill = ("burner-mining-drill", 1, 1)
+        asm = ("assembling-machine-1", 0.5, 0.5)
+        ore = [
+            ("iron-ore", x + 0.5, y + 0.5)
+            for x in range(-2, 3) for y in range(-2, 3)
+        ]
+        ore_west = [("iron-ore", -0.5, y + 0.5) for y in range(-2, 3)]
+        # Inserter centre, and the assembler tile it is exactly as near to.
+        sides = {
+            "north": ((0.5, -1.5), (0.5, -0.5)),
+            "south": ((0.5, 2.5), (0.5, 1.5)),
+            "west": ((-1.5, 0.5), (-0.5, 0.5)),
+            "east": ((2.5, 0.5), (1.5, 0.5)),
+        }
+        centre, corners = (0.5, 0.5), [(0, 0), (1, 1)]
+        belt, pile = "transport-belt", "item-on-ground"
+        # (label, layout, machine, aims, expected blocker or None)
+        rows = [
+            ("chest on ore", [*ore, chest], chest, [centre, *corners], None),
+            ("ore west", [*ore_west, chest], chest, [centre, *corners], None),
+            (
+                "drill on ore", [*ore, drill], drill,
+                [(1, 1), (0.5, 0.5), (0, 0)], None,
+            ),
+            (
+                "assembler on ore", [*ore, asm], asm,
+                [centre, (1.5, 0.5), (1.5, 1.5)], None,
+            ),
+            (
+                "belt north-west", [(belt, -0.5, -0.5), chest], chest,
+                [(0, 0)], None,
+            ),
+            ("belt east", [(belt, 1.5, 0.5), chest], chest, [(1, 0)], belt),
+            (
+                "ore beside", [("iron-ore", 1.5, 0.5), chest], chest,
+                [(1.5, 0.5)], "iron-ore",
+            ),
+            (
+                "tree beside", [("tree-01", 1.5, 0.5), chest], chest,
+                [(1.5, 0.5)], "tree-01",
+            ),
+            # The second aim is a tie on the chest's own tile: piles win it.
+            (
+                "pile beside", [(pile, 0.5, -0.5), chest], chest,
+                [(0.5, -0.5), (0.5, 0)], pile,
+            ),
+            (
+                "pile under assembler", [(pile, 1.5, 1.5), asm], asm,
+                [(1.5, 1.5)], pile,
+            ),
+        ]
+        for side, (at, tile) in sides.items():
+            for order in (1, -1):
+                layout = [("inserter", *at), asm][::order]
+                label = f"inserter {side} order {order}"
+                rows.append((label, layout, asm, [tile], None))
+                rows.append((label, layout, asm, [at], "inserter"))
+
+        # machine -> (item, inventory key)
+        slots = {
+            "wooden-chest": ("iron-plate", "output"),
+            "burner-mining-drill": ("coal", "fuel"),
+            "assembling-machine-1": ("iron-plate", "input"),
+        }
+        half = 6
+        _force_recreate_agent_character()
+        session = self._shared
+        session.initialize()
+
+        def call(tool: str, x: float, y: float, **kw: object) -> tuple:
+            res = session.request(
+                "tools/call",
+                {"name": tool, "arguments": {"x": x, "y": y, **kw}},
+            )["result"]
+            text = res["content"][0]["text"]
+            if res.get("isError", False):
+                return text, None
+            return None, json.loads(text)
+
+        # Any write recreates the body (reads never spawn, #105).
+        call("take", 0, 0, item="coal", inventory="fuel")
+        pad = _find_clear_pad(half)
+        self.assertIsNotNone(pad, "no clear pad within 64 tiles")
+        px, py = pad
+        far_belt = (2400.5, 2400.5)
+        explore = "storage.agent_explored_chunks['nauvis:75:75']"
+        _set_recipe_enabled("iron-gear-wheel", True)
+        self.assertTrue(_teleport_agent_near(px - 5, py - 5, radius=1))
+        _insert_items({"iron-plate": 200, "coal": 200})
+
+        ran = 0
+        try:
+            for label, layout, machine, aims, blocker in rows:
+                name, mx, my = machine
+                item, key = slots[name]
+                at = (px + mx, py + my)
+
+                def state() -> tuple:
+                    """(recipe, items in the machine, items in main)."""
+                    err, body = call("get_entity", *at, name=name)
+                    self.assertIsNone(err, label)
+                    return (
+                        body.get("recipe"),
+                        _rcon_entity_inv_count(name, *at, key, item),
+                        _main_item_count(item),
+                    )
+
+                for aim in aims:
+                    with self.subTest(layout=label, aim=aim):
+                        _fixture_pad(px, py, half, layout)
+                        ax, ay = px + aim[0], py + aim[1]
+                        err, body = call("get_entity", *at, name=name)
+                        self.assertIsNone(err)
+                        unit = body["unit_number"]
+                        stack = {"item": item, "inventory": key}
+                        # (tool, args, change in machine, change in main)
+                        steps = [
+                            ("insert", {**stack, "count": 5}, 5, -5),
+                            ("take", {**stack, "count": 2}, -2, 2),
+                            ("get_entity_inventory", {}, 0, 0),
+                        ]
+                        if name == asm[0]:
+                            recipe = {"recipe": "iron-gear-wheel"}
+                            steps.insert(0, ("set_recipe", recipe, 0, 0))
+
+                        for tool, args, d_machine, d_main in steps:
+                            before = state()
+                            if blocker:
+                                err, _ = call(tool, ax, ay, **args)
+                                self.assertEqual(
+                                    err, f"no entity (nearest: {blocker})", tool
+                                )
+                                self.assertEqual(state(), before, tool)
+                                args = {**args, "name": name}
+                            err, body = call(tool, ax, ay, **args)
+                            self.assertIsNone(err, tool)
+                            self.assertEqual(
+                                (body["name"], body["unit_number"]),
+                                (name, unit), tool,
+                            )
+                            after = state()
+                            self.assertEqual(
+                                after[1:],
+                                (before[1] + d_machine, before[2] + d_main),
+                                tool,
+                            )
+                            want = args.get("recipe", before[0])
+                            self.assertEqual(after[0], want, tool)
+                            if tool == "get_entity_inventory":
+                                items = body["inventories"][key]["items"]
+                                self.assertEqual(_inv_count(items, item), 3)
+                        # Ore rows only: get_entity breaks a tie with a
+                        # building by engine order.
+                        if not blocker and "ore" in label:
+                            err, body = call("get_entity", ax, ay)
+                            self.assertIsNone(err)
+                            self.assertEqual(body["unit_number"], unit)
+                        if pile in [spec[0] for spec in layout]:
+                            self.assertEqual(
+                                _count_named_nearby(pile, px, py, 4), 1
+                            )
+                        ran += 1
+            self.assertEqual(ran, sum(len(row[3]) for row in rows))
+
+            # A blocker outside live vision must not be named (fog gate).
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'];"
+                "s.request_to_generate_chunks({%s,%s},1);"
+                "s.force_generate_chunk_requests()" % far_belt
+            )
+            _fixture_pad(*far_belt, 1, [(belt, 0, 0)])
+            for tier, explored in (("uncharted", "nil"), ("charted", "true")):
+                marked = _rcon_exec(
+                    f"/silent-command __factogent-api__ {explore}={explored};"
+                    "rcon.print('marked')"
+                )
+                self.assertIn("marked", marked)
+                for tool, args in (
+                    ("insert", {"item": "coal", "inventory": "fuel"}),
+                    ("take", {"item": "coal", "inventory": "fuel"}),
+                    ("set_recipe", {"recipe": "iron-gear-wheel"}),
+                    ("get_entity_inventory", {}),
+                ):
+                    with self.subTest(layout=f"{tier} belt", tool=tool):
+                        err, _ = call(tool, *far_belt, **args)
+                        self.assertEqual(err, "no entity")
+            print(f"[live] write aim: {ran} aims on pad {pad}, fog ok")
+        finally:
+            _fixture_pad(px, py, half, [])
+            _destroy_nearby(belt, *far_belt)
+            _rcon_exec(f"/silent-command __factogent-api__ {explore}=nil")
+            _clear_character_main()
+            _teleport_agent_to_spawn()
 
     def test_get_entity_unified_inspect(self) -> None:
         """get_entity (#771): 3-tier FoW + assembler runtime + drill mining + module + fog.

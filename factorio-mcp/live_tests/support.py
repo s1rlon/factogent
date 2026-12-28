@@ -1049,6 +1049,19 @@ def _destroy_nearby(name: str, x: float, y: float) -> None:
     _rcon_exec(f"/silent-command {lua}")
 
 
+def _disable_by_script(name: str, x: float, y: float) -> None:
+    """Test-only: freeze a machine so its inventories only change by our calls."""
+    lua = (
+        "local surf=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local e=surf.find_entities_filtered{{name='{name}',"
+        f"position={{x={x},y={y}}},radius=1}}[1];"
+        "if e then e.disabled_by_script=true end;"
+        "rcon.print(e and e.disabled_by_script and 'ok' or 'fail')"
+    )
+    out = _rcon_exec(f"/silent-command {lua}")
+    assert "ok" in out, f"disable {name} failed: {out!r}"
+
+
 def _fixture_item_on_ground(x: float, y: float, item: str, count: int) -> None:
     """Test-only: create an item-on-ground pile at (x,y)."""
     lua = (
@@ -1098,6 +1111,64 @@ def _fixture_belt_line_items(
     )
     out = _rcon_exec(f"/silent-command {lua}")
     assert f"ok:{n}" in out, f"fixture belt line failed: {out!r}"
+
+
+def _find_clear_pad(half: int) -> tuple[int, int] | None:
+    """Test-only: centre of the nearest empty, dry pad within 64 tiles, or None.
+
+    Empty means no trees, resources, cliffs or buildings, so wiping the pad
+    afterwards (``_fixture_pad``) only ever removes what a test put there.
+    """
+    lua = (
+        "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local h={int(half)}; local best,bd;"
+        "for x=-64,64,8 do for y=-64,64,8 do "
+        "local a={{x-h,y-h},{x+h,y+h}}; local d=x*x+y*y;"
+        "if (not bd or d<bd) "
+        "and s.count_tiles_filtered{area=a,collision_mask='water_tile'}==0 "
+        "then local n=0;"
+        "for _,e in pairs(s.find_entities_filtered{area=a}) do "
+        "if e.name~='character' then n=n+1 end end;"
+        "if n==0 then best={x,y}; bd=d end end end end;"
+        "rcon.print(best and best[1]..','..best[2] or 'none')"
+    )
+    raw = _rcon_exec(f"/silent-command {lua}").strip()
+    if raw in ("", "none"):
+        return None
+    x_s, y_s = raw.split(",")
+    return int(x_s), int(y_s)
+
+
+def _fixture_pad(
+    cx: float, cy: float, half: int, specs: list[tuple[str, float, float]]
+) -> None:
+    """Test-only: wipe a ``_find_clear_pad`` pad, then create ``specs`` in order.
+
+    ``specs`` are ``(name, dx, dy)`` offsets from the pad centre. Resource
+    tiles (ore) and ``item-on-ground`` piles (3 iron plates) work like any
+    entity. Machines are frozen so only our calls change their contents.
+    Creation skips collision checks, so ore, piles and machines may overlap.
+    """
+    rows = ",".join(f"{{'{n}',{dx},{dy}}}" for n, dx, dy in specs)
+    lua = (
+        "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+        f"local cx,cy,h={cx},{cy},{int(half)};"
+        "for _,e in pairs(s.find_entities_filtered"
+        "{area={{cx-h,cy-h},{cx+h,cy+h}}}) do "
+        "if e.valid and e.name~='character' then e.destroy() end end;"
+        f"for i,r in ipairs({{{rows}}}) do "
+        "local p={name=r[1],position={cx+r[2],cy+r[3]}};"
+        "local t=prototypes.entity[r[1]].type;"
+        "if t=='resource' then p.amount=1000 "
+        "elseif t=='item-entity' then p.stack={name='iron-plate',count=3} "
+        "elseif t~='tree' then p.force='player' end;"
+        "local e=s.create_entity(p);"
+        "if not e then rcon.print('fail:'..i..':'..r[1]); return end;"
+        "if e.is_updatable then e.disabled_by_script=true end end;"
+        "rcon.print('ok')"
+    )
+    out = _rcon_exec(f"/silent-command {lua}").strip()
+    assert out == "ok", f"pad fixture failed: {out!r}"
 
 
 def _count_named_nearby(name: str, x: float, y: float, radius: float = 1.5) -> int:

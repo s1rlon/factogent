@@ -42,14 +42,14 @@ Need machine mining on an ore patch. Freeplay starters already grant one `burner
 | `out of range` | **`move`** closer (ore **`mine` ≈2.7**; place/insert ≈10); retry |
 | `missing items` | Mine/craft/gather the named item; never invent |
 | `no inventory` on drill `input`/`output` | Expected (esp. burner) — cover `drop_position` with belt/chest/furnace, or `mine` adjacent ore / **`pickup_items`** at `drop_position` piles (not under the drill) |
-| `no entity` on `take` at a ground pile | Expected — piles are not machine inventories; use **`pickup_items`** |
+| `no entity` on `take` at a ground pile | Expected — piles are not machine inventories; use **`pickup_items`** (the error may name `item-on-ground`) |
 | `blocked by entity (…)` | Pile/resource under a covering building — re-`observe`; **`move`** + **`pickup_items`**, or intentional machine pickup via **`pickup-placed-entities`** |
 | `cannot place: occupied by *-ore` | Tool bug / mislabel — ore under the pad is **not** a real occupied blocker; re-check character / machines / trees, do **not** mine the patch to “clear” place |
 | `no inventory` on a **belt** | Expected — belts are not MCP inventory machines; use chest `output` or furnace `input`/`output` to read or take |
 | drill fueled/powered but only ~1 ore / no flow | Drop tile blocked — clear the ground pile or cover `drop_position` with belt/chest/furnace |
 | electric drill placed but idle | No electricity — connect power (do not invent power tools in this skill) |
 | `no inventory` / `cannot insert` (fuel) | Wrong entity, electric drill, or full fuel slot — re-`observe`, pick another tile, or free fuel first |
-| `no entity` | Re-find with **`observe`**; do not assume coords |
+| `no entity` | Re-find with **`observe`**; do not assume coords. On `no entity (nearest: X)`, retry with `name` set to the machine you want, not X. If X is what you were aiming at, it has no fuel/input/output inventory, so a retry cannot help. |
 
 No Lua, shell, or raw RCON.
 
