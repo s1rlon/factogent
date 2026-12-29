@@ -18,6 +18,15 @@ local SKIP_NAMES = {
   ["item-on-ground"] = true,
 }
 
+local BELT_TYPES = {
+  ["transport-belt"] = true,
+  ["underground-belt"] = true,
+  ["splitter"] = true,
+  ["loader"] = true,
+  ["loader-1x1"] = true,
+  ["linked-belt"] = true,
+}
+
 local function round2(v)
   return math.floor(v * 100 + 0.5) / 100
 end
@@ -28,6 +37,53 @@ local function pcall_read(fn)
     return val
   end
   return nil
+end
+
+-- Compact { total = [{ name, count }, ...] } summary for non-empty belt-family
+-- entities (matches run-monitor/viewport.py:_extract_belt_contents). Omitted
+-- when the belt is empty so empty belts add zero payload bytes.
+local function belt_contents_total(ent)
+  local max_idx = pcall_read(function()
+    return ent.get_max_transport_line_index()
+  end)
+  if type(max_idx) ~= "number" or max_idx < 1 then
+    return nil
+  end
+  local totals = {}
+  for idx = 1, max_idx do
+    local line = pcall_read(function()
+      return ent.get_transport_line(idx)
+    end)
+    if line then
+      local contents = pcall_read(function()
+        return line.get_contents()
+      end)
+      if type(contents) == "table" then
+        for _, stack in pairs(contents) do
+          if type(stack) == "table" and type(stack.name) == "string" and stack.name ~= "" then
+            local cnt = tonumber(stack.count) or 0
+            if cnt > 0 then
+              totals[stack.name] = (totals[stack.name] or 0) + cnt
+            end
+          end
+        end
+      end
+    end
+  end
+  if next(totals) == nil then
+    return nil
+  end
+  local list = {}
+  for name, count in pairs(totals) do
+    list[#list + 1] = { name = name, count = count }
+  end
+  table.sort(list, function(a, b)
+    if a.count ~= b.count then
+      return a.count > b.count
+    end
+    return a.name < b.name
+  end)
+  return { total = list }
 end
 
 function viewport_entities.run(args)
@@ -105,13 +161,20 @@ function viewport_entities.run(args)
         return ent.prototype
       end)
 
-    local tw = proto and pcall_read(function()
+    -- Prefer live rotated entity dimensions; fall back to prototype dimensions.
+    local tw = pcall_read(function()
+      return ent.tile_width
+    end) or (proto and pcall_read(function()
       return proto.tile_width
-    end)
-    local th = proto and pcall_read(function()
+    end))
+    local th = pcall_read(function()
+      return ent.tile_height
+    end) or (proto and pcall_read(function()
       return proto.tile_height
-    end)
-    local ent_type = (is_ghost and proto and proto.type) or ent.type
+    end))
+    local ent_type = (is_ghost and proto and pcall_read(function()
+      return proto.type
+    end)) or ent.type
 
     local row = {
       name = ent.name,
@@ -154,6 +217,12 @@ function viewport_entities.run(args)
       end)
       if type(recipe) == "string" and recipe ~= "" then
         row.recipe = recipe
+      end
+      if BELT_TYPES[ent_type] then
+        local bc = belt_contents_total(ent)
+        if bc ~= nil then
+          row.belt_contents = bc
+        end
       end
     end
 

@@ -12,6 +12,25 @@ TRAIL_MIN_STEP = 0.5
 VIEWPORT_RADIUS = 128
 
 _SKIP_ENTITY_NAMES = frozenset({"character", "item-on-ground"})
+INVENTORY_ENTITY_TYPES = frozenset({
+    "container",
+    "logistic-container",
+    "infinity-container",
+    "linked-container",
+    "assembling-machine",
+    "furnace",
+    "lab",
+    "boiler",
+    "burner-generator",
+    "mining-drill",
+    "reactor",
+    "fusion-reactor",
+    "rocket-silo",
+    "cargo-landing-pad",
+    "space-platform-hub",
+    "agricultural-tower",
+})
+_BURNER_INSERTER_NAMES = frozenset({"burner-inserter"})
 _DIR_TO_DEG = {
     "north": 0,
     "northeast": 45,
@@ -22,6 +41,46 @@ _DIR_TO_DEG = {
     "west": 270,
     "northwest": 315,
 }
+
+
+def _accumulate_stacks(totals: dict[str, int], stacks: Any) -> None:
+    if not isinstance(stacks, list):
+        return
+    for stack in stacks:
+        if not isinstance(stack, dict):
+            continue
+        iname = stack.get("name")
+        cnt = _inum(stack.get("count"), 0)
+        if isinstance(iname, str) and iname and cnt > 0:
+            totals[iname] = totals.get(iname, 0) + cnt
+
+
+def _extract_belt_contents(raw: Any) -> list[dict[str, Any]]:
+    """Summarize observe belt_contents into [{name, count}, ...] sorted by count desc.
+
+    Matches live mod observe_entity_detail.lua shape:
+    ``{"lanes": [{"index": 1, "side": "left", "items": [{"name", "count"}]}],
+       "total": [{"name", "count"}]}``.
+    """
+    if not isinstance(raw, dict):
+        return []
+    totals: dict[str, int] = {}
+    if isinstance(raw.get("total"), list) and raw["total"]:
+        _accumulate_stacks(totals, raw["total"])
+    elif isinstance(raw.get("lanes"), list):
+        for lane in raw["lanes"]:
+            if isinstance(lane, dict):
+                _accumulate_stacks(totals, lane.get("items"))
+            elif isinstance(lane, list):
+                _accumulate_stacks(totals, lane)
+    elif isinstance(raw.get("items"), list):
+        _accumulate_stacks(totals, raw["items"])
+    if not totals:
+        return []
+    return [
+        {"name": k, "count": v}
+        for k, v in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+    ]
 
 
 def _fnum(value: Any, default: float = 0.0) -> float:
@@ -115,6 +174,14 @@ def extract_viewport_entities(
         unit_no = ent.get("unit_number")
         if isinstance(unit_no, int) and not isinstance(unit_no, bool):
             item["unit_number"] = unit_no
+        if not is_ghost and (
+            item["type"] in INVENTORY_ENTITY_TYPES
+            or display_name in _BURNER_INSERTER_NAMES
+        ):
+            item["has_inv"] = True
+        belt_items = _extract_belt_contents(ent.get("belt_contents"))
+        if belt_items:
+            item["belt_contents"] = belt_items
 
         dist2 = (ex - center_x) ** 2 + (ey - center_y) ** 2
         rows.append((dist2, display_name, item))
