@@ -29,4 +29,4 @@
 - On a building's tiles, writes use or name the entity `get_entity` returns, except at piles. Elsewhere they still differ on purpose at piles, ore, trees, stumps and building ties.
 - An aim at a building without an inventory (electric drill, big pole) now fails instead of writing to the chest beside it.
 - `mine`, `rotate` / `flip` and `trace_network` have their own finders and still use centre distance: [#971](https://github.com/s1rlon/factogent/issues/971).
-- Pins: mod 0.3.109 → **0.3.110**, MCP 0.3.116 → **0.3.117**; `LIVE_TEST_COUNT` 80 → **81**. #965: mod **0.3.111**, MCP **0.3.118**, `LIVE_TEST_COUNT` unchanged. Restart Factorio and start a fresh MCP process.
+- Pins: mod 0.3.109 → **0.3.110**, MCP 0.3.116 → **0.3.117**; `LIVE_TEST_COUNT` 80 → **81**. #965: mod **0.3.112**, MCP **0.3.118**, `LIVE_TEST_COUNT` unchanged. Restart Factorio and start a fresh MCP process.
