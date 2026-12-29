@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.118"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.119"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -1710,7 +1710,12 @@ TOOLS: list[dict[str, Any]] = [
             "names containing 'water', same heuristic as inspect_terrain "
             "flags.water) or tile= exact prototype (e.g. water, deepwater) — do "
             "NOT use type=water (type stays entity-type and will miss). Tile hits "
-            "have kind=tile (omit type/unit_number/amount). Nearest water tile ≠ "
+            "have kind=tile (omit type/unit_number/amount/tile_count). "
+            "Resource hits report the charted patch total in hit.amount plus "
+            "hit.tile_count, matching Factorio's Map UI; sparse touches_fog / "
+            "truncated appear when the patch is bounded by fog or a scan cap. "
+            "Use ore_patch_details for full bbox/centroid/row_runs or "
+            "find_patches to compare all patches. Nearest water tile ≠ "
             "offshore-pump green — compose local inspect_terrain / place_preview "
             "offshore-pump for the land edge. Unexplored chunks never contribute "
             "hits. No match in explored area → ok with hit omitted (stable "
