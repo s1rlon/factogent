@@ -5,13 +5,32 @@ from __future__ import annotations
 import math
 from typing import Any
 
-MAX_VIEWPORT_ENTITIES = 300
-MAX_VIEWPORT_PATCHES = 48
+MAX_VIEWPORT_ENTITIES = 1500
+MAX_VIEWPORT_PATCHES = 96
 MAX_TRAIL_POINTS = 80
 TRAIL_MIN_STEP = 0.5
-VIEWPORT_RADIUS = 64
+VIEWPORT_RADIUS = 128
 
 _SKIP_ENTITY_NAMES = frozenset({"character", "item-on-ground"})
+INVENTORY_ENTITY_TYPES = frozenset({
+    "container",
+    "logistic-container",
+    "infinity-container",
+    "linked-container",
+    "assembling-machine",
+    "furnace",
+    "lab",
+    "boiler",
+    "burner-generator",
+    "mining-drill",
+    "reactor",
+    "fusion-reactor",
+    "rocket-silo",
+    "cargo-landing-pad",
+    "space-platform-hub",
+    "agricultural-tower",
+})
+_BURNER_INSERTER_NAMES = frozenset({"burner-inserter"})
 _DIR_TO_DEG = {
     "north": 0,
     "northeast": 45,
@@ -22,6 +41,46 @@ _DIR_TO_DEG = {
     "west": 270,
     "northwest": 315,
 }
+
+
+def _accumulate_stacks(totals: dict[str, int], stacks: Any) -> None:
+    if not isinstance(stacks, list):
+        return
+    for stack in stacks:
+        if not isinstance(stack, dict):
+            continue
+        iname = stack.get("name")
+        cnt = _inum(stack.get("count"), 0)
+        if isinstance(iname, str) and iname and cnt > 0:
+            totals[iname] = totals.get(iname, 0) + cnt
+
+
+def _extract_belt_contents(raw: Any) -> list[dict[str, Any]]:
+    """Summarize observe belt_contents into [{name, count}, ...] sorted by count desc.
+
+    Matches live mod observe_entity_detail.lua shape:
+    ``{"lanes": [{"index": 1, "side": "left", "items": [{"name", "count"}]}],
+       "total": [{"name", "count"}]}``.
+    """
+    if not isinstance(raw, dict):
+        return []
+    totals: dict[str, int] = {}
+    if isinstance(raw.get("total"), list) and raw["total"]:
+        _accumulate_stacks(totals, raw["total"])
+    elif isinstance(raw.get("lanes"), list):
+        for lane in raw["lanes"]:
+            if isinstance(lane, dict):
+                _accumulate_stacks(totals, lane.get("items"))
+            elif isinstance(lane, list):
+                _accumulate_stacks(totals, lane)
+    elif isinstance(raw.get("items"), list):
+        _accumulate_stacks(totals, raw["items"])
+    if not totals:
+        return []
+    return [
+        {"name": k, "count": v}
+        for k, v in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+    ]
 
 
 def _fnum(value: Any, default: float = 0.0) -> float:
@@ -115,6 +174,14 @@ def extract_viewport_entities(
         unit_no = ent.get("unit_number")
         if isinstance(unit_no, int) and not isinstance(unit_no, bool):
             item["unit_number"] = unit_no
+        if not is_ghost and (
+            item["type"] in INVENTORY_ENTITY_TYPES
+            or display_name in _BURNER_INSERTER_NAMES
+        ):
+            item["has_inv"] = True
+        belt_items = _extract_belt_contents(ent.get("belt_contents"))
+        if belt_items:
+            item["belt_contents"] = belt_items
 
         dist2 = (ex - center_x) ** 2 + (ey - center_y) ** 2
         rows.append((dist2, display_name, item))
@@ -245,12 +312,28 @@ def build_viewport(
             "mining": mining.get("name") if isinstance(mining, dict) else None,
         }
 
-    return {
+    entities = extract_viewport_entities(observe, center_x=cx, center_y=cy)
+    obs_radius = observe.get("radius") if isinstance(observe, dict) else None
+    radius = (
+        int(obs_radius)
+        if isinstance(obs_radius, (int, float)) and not isinstance(obs_radius, bool) and obs_radius > 0
+        else VIEWPORT_RADIUS
+    )
+    out: dict[str, Any] = {
         "surface": surface,
         "surfaces": surfaces,
-        "radius": VIEWPORT_RADIUS,
+        "radius": radius,
         "agent": agent_view,
-        "entities": extract_viewport_entities(observe, center_x=cx, center_y=cy),
+        "entities": entities,
         "patches": extract_viewport_patches(patches),
         "trail": [dict(pt) for pt in trail],
     }
+    if isinstance(observe, dict):
+        raw_total = observe.get("total")
+        if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= len(entities):
+            out["total_entities"] = raw_total
+        if bool(observe.get("truncated")) or (
+            isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total > len(entities)
+        ):
+            out["truncated"] = True
+    return out

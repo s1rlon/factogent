@@ -50,6 +50,7 @@ Open `http://127.0.0.1:8765` in your browser. The UI auto-refreshes every `2s`.
 - `GET` / `HEAD /` — self-contained dashboard UI (`run-monitor/index.html`).
 - `GET` / `HEAD /api/snapshot` — live sanitized run state, health status, `run_type` (`"victory" | "milestone"`), `run_id`, `max_tick`, `history_count`, `store_enabled`, milestone rows (with `tick`, `game_time_s`, and additive #876 DAG metadata: `tier`/`optional`/`surface`/`hint`/`prerequisites`/`unlocks`/`dag_status`/`recommended`/`progress`/`missing`), a compact `production` summary (#876), `progress.recommended_id`/`available_count`/`locked_count`, agent/crafting queue, inventory, factory, additive `viewport` (#934: surface, agent pose, bounded entities, macro patches, breadcrumb trail), MCP trace tail, and `connection.seed` / `connection.seed_source` (map seed from the launcher-recorded sidecar via `ping`; `null` when unknown — never invented).
 - `GET` / `HEAD /api/history` — sanitized `{active_run, runs, store_enabled}` JSON including `run_type` (`"victory" | "milestone"`, legacy rows inferred from `target`), preformatted `timing_tsv` per run, and per-run `seed` (`int | null`; pre-#705 rows load as `null`).
+- `GET` / `HEAD /api/entity?x=<num>&y=<num>[&name=<proto>][&surface=<name>]` — read-only on-demand inventory lookup (`get_entity_inventory`) for a hovered inventory-bearing entity in the World Viewport (assemblers, chests, furnaces, labs, boilers, drills, inserters, turrets, silos, etc.).
 - All mutating HTTP methods (`POST`, `PUT`, `DELETE`, `PATCH`, …) return `405 Method Not Allowed` (`Allow: GET, HEAD`).
 
 ## Health states (priority order)
@@ -77,7 +78,7 @@ Evaluated deterministically in `run-monitor/state.py`:
 
 ## Security & isolation
 
-- **Strictly read-only:** serves `GET`/`HEAD` on `/`, `/api/snapshot`, and `/api/history` only (`405 Method Not Allowed` on mutating HTTP methods, `404` otherwise). Never sends mutating RCON commands.
+- **Strictly read-only:** serves `GET`/`HEAD` on `/`, `/api/snapshot`, `/api/history`, and `/api/entity` only (`405 Method Not Allowed` on mutating HTTP methods, `404` otherwise). Never sends mutating RCON commands.
 - **Localhost by default:** binds `127.0.0.1:8765`.
 - **Zero agent visibility:** calls `factorio-mcp/mcp_actions.py` directly in-process, bypassing `server.py`'s trace hook (monitor polls never pollute `.cache/mcp-events.jsonl`) and staying outside `ANNOUNCE_TOOLS` (never emits in-game chat).
 - **No secrets or host paths:** `.cache/run-monitor-history.json`, `/api/snapshot`, `/api/history`, and stderr store warnings never include RCON host, port, password, or local filesystem paths. `index.html` renders all dynamic values with `textContent` / safe DOM builders (no `innerHTML`).

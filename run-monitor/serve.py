@@ -5,19 +5,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from collector import PollResult, collect_snapshot, validate_target  # noqa: E402
+from collector import (  # noqa: E402
+    PollResult,
+    collect_entity_inventory,
+    collect_snapshot,
+    validate_target,
+)
 from history import DEFAULT_STORE_PATH, RunHistoryStore  # noqa: E402
 from state import RunState  # noqa: E402
 from trace_tail import TraceTailer  # noqa: E402
@@ -88,6 +94,7 @@ def _make_handler(
     index_path: Path,
     *,
     quiet: bool,
+    entity_inventory_fn: Callable[..., dict[str, Any]] = collect_entity_inventory,
 ) -> type[BaseHTTPRequestHandler]:
     class MonitorHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -135,7 +142,8 @@ def _make_handler(
             )
 
         def _handle_read(self, *, head_only: bool) -> None:
-            route = urlsplit(self.path).path
+            parsed = urlsplit(self.path)
+            route = parsed.path
             if route in ("/", "/index.html"):
                 try:
                     html = index_path.read_bytes()
@@ -160,6 +168,33 @@ def _make_handler(
 
             if route == "/api/history":
                 self._send_json(HTTPStatus.OK, state.history_snapshot(), head_only=head_only)
+                return
+
+            if route == "/api/entity":
+                qs = parse_qs(parsed.query)
+                raw_x = (qs.get("x") or [None])[0]
+                raw_y = (qs.get("y") or [None])[0]
+                try:
+                    ex = float(raw_x) if raw_x is not None else float("nan")
+                    ey = float(raw_y) if raw_y is not None else float("nan")
+                except (TypeError, ValueError):
+                    ex, ey = float("nan"), float("nan")
+                if not (math.isfinite(ex) and math.isfinite(ey)):
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "error": "bad arguments"},
+                        head_only=head_only,
+                    )
+                    return
+                raw_name = (qs.get("name") or [None])[0]
+                raw_surface = (qs.get("surface") or [None])[0]
+                payload = entity_inventory_fn(
+                    x=ex,
+                    y=ey,
+                    name=raw_name,
+                    surface=raw_surface,
+                )
+                self._send_json(HTTPStatus.OK, payload, head_only=head_only)
                 return
 
             self._send_json(
@@ -213,9 +248,15 @@ def create_server(
     *,
     index_path: Path = INDEX_HTML_PATH,
     quiet: bool = True,
+    entity_inventory_fn: Callable[..., dict[str, Any]] = collect_entity_inventory,
 ) -> ThreadingHTTPServer:
-    """Create a read-only ThreadingHTTPServer serving /, /api/snapshot, and /api/history."""
-    handler_cls = _make_handler(state, index_path, quiet=quiet)
+    """Create a read-only ThreadingHTTPServer serving /, /api/snapshot, /api/history, and /api/entity."""
+    handler_cls = _make_handler(
+        state,
+        index_path,
+        quiet=quiet,
+        entity_inventory_fn=entity_inventory_fn,
+    )
     return _MonitorHTTPServer((host, port), handler_cls)
 
 

@@ -2961,15 +2961,89 @@
           meta.textContent = "waiting for world…";
         } else {
           const entCount = Array.isArray(vp.entities) ? vp.entities.length : 0;
+          const entLabel =
+            vp.truncated && vp.total_entities
+              ? entCount + "/" + vp.total_entities + " entities"
+              : entCount + " entities";
           const patchCount = Array.isArray(vp.patches) ? vp.patches.length : 0;
           meta.textContent =
-            (vp.surface || "nauvis") + " · " + entCount + " entities · " + patchCount + " patches";
+            (vp.surface || "nauvis") + " · " + entLabel + " · " + patchCount + " patches";
           if (el("chk-vp-follow").checked && !vpState.dragging) {
             vpState.cx = vp.agent.x;
             vpState.cy = vp.agent.y;
           }
         }
         drawViewport();
+      }
+
+      const vpInvCache = new Map();
+      const VP_INV_TTL_MS = 2000;
+      let vpInvTimer = null;
+      let vpInvActiveKey = null;
+      let vpInvPendingKey = null;
+
+      function cancelVpInvFetch() {
+        if (vpInvTimer) {
+          clearTimeout(vpInvTimer);
+          vpInvTimer = null;
+        }
+        vpInvPendingKey = null;
+      }
+
+      function formatStackList(items, cap) {
+        const limit = cap || 6;
+        if (!Array.isArray(items) || items.length === 0) return "";
+        const shown = items.slice(0, limit).map((it) => {
+          const q = it.quality ? " [" + it.quality + "]" : "";
+          return it.name + q + " ×" + it.count;
+        });
+        if (items.length > limit) {
+          shown.push("+" + (items.length - limit) + " more");
+        }
+        return shown.join(", ");
+      }
+
+      function formatEntityInventories(invData) {
+        if (!invData) return ["inventory: loading…"];
+        if (!invData.ok || !invData.inventories || typeof invData.inventories !== "object") {
+          return [];
+        }
+        const invs = invData.inventories;
+        const keys = Object.keys(invs);
+        if (keys.length === 0) return [];
+        const lines = [];
+        const order = ["fuel", "input", "output", "module", "burnt_result", "ammo", "trunk"];
+        const ordered = order.filter((k) => Object.prototype.hasOwnProperty.call(invs, k));
+        for (const k of keys) {
+          if (!ordered.includes(k)) ordered.push(k);
+        }
+        const singleOutputOnly = ordered.length === 1 && ordered[0] === "output";
+        for (const k of ordered) {
+          const formatted = formatStackList(invs[k], 6);
+          if (formatted) {
+            lines.push((singleOutputOnly ? "items" : k) + ": " + formatted);
+          }
+        }
+        if (lines.length === 0) {
+          lines.push("inventory: (empty)");
+        }
+        return lines;
+      }
+
+      function buildEntityTooltip(ent, invData) {
+        const lines = [(ent.ghost ? "[ghost] " : "") + ent.name + " (" + ent.x + ", " + ent.y + ")"];
+        if (ent.recipe) lines.push("recipe: " + ent.recipe);
+        if (ent.status) lines.push("status: " + ent.status);
+        if (ent.type) lines.push("type: " + ent.type);
+        if (Array.isArray(ent.belt_contents) && ent.belt_contents.length > 0) {
+          lines.push("belt: " + formatStackList(ent.belt_contents, 6));
+        }
+        if (ent.has_inv) {
+          for (const invLine of formatEntityInventories(invData)) {
+            lines.push(invLine);
+          }
+        }
+        return lines.join("\n");
       }
 
       function bindViewportEvents() {
@@ -2985,6 +3059,8 @@
           vpState.dragOrigCy = vpState.cy;
           wrap.classList.add("is-dragging");
           el("chk-vp-follow").checked = false;
+          vpInvActiveKey = null;
+          cancelVpInvFetch();
         });
 
         window.addEventListener("mouseup", () => {
@@ -3001,6 +3077,8 @@
             vpState.cx = vpState.dragOrigCx - (ev.clientX - vpState.dragStartX) / vpState.scale;
             vpState.cy = vpState.dragOrigCy - (ev.clientY - vpState.dragStartY) / vpState.scale;
             tooltip.hidden = true;
+            vpInvActiveKey = null;
+            cancelVpInvFetch();
             drawViewport();
             return;
           }
@@ -3008,6 +3086,7 @@
           vpState.hoverWorld = [wx, wy];
           const vp = vpState.lastVp;
           let hitText = null;
+          let hitEnt = null;
           if (vp && Array.isArray(vp.entities)) {
             const showGhosts = el("chk-vp-ghosts").checked;
             for (const ent of vp.entities) {
@@ -3015,14 +3094,64 @@
               const hw = Math.max(0.5, ent.w || 1) * 0.5;
               const hh = Math.max(0.5, ent.h || 1) * 0.5;
               if (Math.abs(wx - ent.x) <= hw && Math.abs(wy - ent.y) <= hh) {
-                const lines = [(ent.ghost ? "[ghost] " : "") + ent.name + " (" + ent.x + ", " + ent.y + ")"];
-                if (ent.recipe) lines.push("recipe: " + ent.recipe);
-                if (ent.status) lines.push("status: " + ent.status);
-                if (ent.type) lines.push("type: " + ent.type);
-                hitText = lines.join("\n");
+                hitEnt = ent;
                 break;
               }
             }
+          }
+          if (hitEnt) {
+            const surf = (vp && vp.surface) || "nauvis";
+            const invKey = surf + ":" + hitEnt.name + ":" + hitEnt.x + ":" + hitEnt.y;
+            let displayData = null;
+            if (hitEnt.has_inv) {
+              const cached = vpInvCache.get(invKey);
+              const now = Date.now();
+              const isFresh = Boolean(cached && (now - cached.ts) < VP_INV_TTL_MS);
+              // Keep stale cached data visible while a TTL refresh runs.
+              if (cached) {
+                displayData = cached.data;
+              }
+              if (isFresh) {
+                if (vpInvPendingKey && vpInvPendingKey !== invKey) {
+                  cancelVpInvFetch();
+                }
+              } else if (vpInvPendingKey !== invKey) {
+                cancelVpInvFetch();
+                vpInvPendingKey = invKey;
+                const targetEnt = hitEnt;
+                vpInvTimer = setTimeout(async () => {
+                  vpInvTimer = null;
+                  try {
+                    const qs = new URLSearchParams({
+                      x: String(targetEnt.x),
+                      y: String(targetEnt.y),
+                      name: targetEnt.name,
+                      surface: surf,
+                    });
+                    const resp = await fetch("/api/entity?" + qs.toString(), { cache: "no-store" });
+                    const data = await resp.json();
+                    vpInvCache.set(invKey, { ts: Date.now(), data });
+                    if (vpInvActiveKey === invKey && !tooltip.hidden) {
+                      tooltip.textContent = buildEntityTooltip(targetEnt, data);
+                    }
+                  } catch (_err) {
+                    // Best-effort tooltip enrichment; keep base tooltip visible.
+                  } finally {
+                    if (vpInvPendingKey === invKey) {
+                      vpInvPendingKey = null;
+                    }
+                  }
+                }, 100);
+              }
+              vpInvActiveKey = invKey;
+            } else {
+              vpInvActiveKey = null;
+              cancelVpInvFetch();
+            }
+            hitText = buildEntityTooltip(hitEnt, displayData);
+          } else {
+            vpInvActiveKey = null;
+            cancelVpInvFetch();
           }
           if (!hitText && vp && el("chk-vp-patches").checked && Array.isArray(vp.patches)) {
             for (const p of vp.patches) {
@@ -3035,7 +3164,7 @@
           }
           if (hitText) {
             tooltip.textContent = hitText;
-            tooltip.style.left = Math.min(rect.width - 180, sx + 12) + "px";
+            tooltip.style.left = Math.max(8, Math.min(rect.width - 268, sx + 12)) + "px";
             tooltip.style.top = Math.max(8, sy - 10) + "px";
             tooltip.hidden = false;
           } else {
@@ -3046,6 +3175,8 @@
 
         wrap.addEventListener("mouseleave", () => {
           vpState.hoverWorld = null;
+          vpInvActiveKey = null;
+          cancelVpInvFetch();
           tooltip.hidden = true;
           drawViewport();
         });
@@ -3053,7 +3184,7 @@
         wrap.addEventListener("wheel", (ev) => {
           ev.preventDefault();
           const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
-          vpState.scale = Math.max(2.5, Math.min(40, vpState.scale * factor));
+          vpState.scale = Math.max(1.0, Math.min(40, vpState.scale * factor));
           drawViewport();
         }, { passive: false });
 
