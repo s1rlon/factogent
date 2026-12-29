@@ -230,6 +230,70 @@ def _collect_patches(
     return result
 
 
+def collect_entity_inventory(
+    *,
+    x: float,
+    y: float,
+    name: str | None = None,
+    surface: str | None = None,
+    actions: Any = None,
+) -> dict[str, Any]:
+    """Read-only on-demand inventory lookup for a hovered viewport entity."""
+    client = mcp_actions if actions is None else actions
+    args: dict[str, Any] = {"x": float(x), "y": float(y)}
+    if isinstance(name, str) and name.strip():
+        args["name"] = name.strip()
+    if isinstance(surface, str) and surface.strip():
+        args["surface"] = surface.strip()
+    try:
+        res = client.call_entity_inventory_tool(args)
+        obj = _decode_tool_json(res, "get_entity_inventory")
+    except _PollError as exc:
+        return {"ok": False, "error": str(exc)}
+    except Exception:
+        return {"ok": False, "error": "entity inventory read failed"}
+
+    raw_invs = obj.get("inventories")
+    if not isinstance(raw_invs, dict):
+        return {"ok": False, "error": "no inventory"}
+
+    normalized: dict[str, list[dict[str, Any]]] = {}
+    for key, inv in raw_invs.items():
+        if not isinstance(key, str) or not isinstance(inv, dict):
+            continue
+        raw_items = inv.get("items")
+        items: list[dict[str, Any]] = []
+        if isinstance(raw_items, list):
+            for stack in raw_items:
+                if not isinstance(stack, dict):
+                    continue
+                iname = stack.get("name")
+                cnt = stack.get("count")
+                if (
+                    isinstance(iname, str)
+                    and iname
+                    and isinstance(cnt, (int, float))
+                    and not isinstance(cnt, bool)
+                    and int(cnt) > 0
+                ):
+                    row: dict[str, Any] = {"name": iname, "count": int(cnt)}
+                    quality = stack.get("quality")
+                    if isinstance(quality, str) and quality and quality != "normal":
+                        row["quality"] = quality
+                    items.append(row)
+        items.sort(key=lambda r: (-r["count"], r["name"]))
+        normalized[key] = items
+
+    pos = obj.get("position") if isinstance(obj.get("position"), dict) else {}
+    return {
+        "ok": True,
+        "name": obj.get("name") if isinstance(obj.get("name"), str) else (name or ""),
+        "x": pos.get("x", float(x)),
+        "y": pos.get("y", float(y)),
+        "inventories": normalized,
+    }
+
+
 def collect_snapshot(
     *,
     target: str | None = None,
