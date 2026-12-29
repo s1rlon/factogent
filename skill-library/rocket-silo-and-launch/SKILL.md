@@ -24,7 +24,7 @@ Need a powered `rocket-silo` producing rocket parts (and, as far as MCP allows, 
 
 1. **`get_item`** `name=rocket-silo` — unlock path, craft cost, live footprint. Re-`get_research` if locked. Never invent unlocks or sizes.
 2. **`get_inventory`** — ensure a `rocket-silo` item (or craftable ingredients). Silo craft costs are assembler-made intermediates — compose intermediate skills; never invent items into inventory.
-3. **Clear footprint** — **`observe`** / **`inspect_terrain`** a clear pad; **`place_preview`** `name=rocket-silo` (charted-only preview; green ≠ inventory/reach). **`move`** within build distance; poll **`get_state.agent.position`** / `moving`.
+3. **Clear footprint** — **`observe`** / **`inspect_terrain`** a clear pad; **`place_preview`** `name=rocket-silo` (charted-only preview; green ≠ inventory/reach). **`move`** within build distance; settle with **`wait(until="move")`**.
 4. **`place`** `name=rocket-silo`. Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / enemy force do not count). Read live `tile_*` / position from the observe row.
 5. **Power** — silo is electric. Connect it to a live electric network (poles + generation). Compose `power-poles-and-steam` / pole placement; do **not** invent free energy. Verify with **`observe`** `status` (e.g. unpowered / working) — never assume power.
 6. **Feed rocket-part ingredients** — **`move`** next to the silo; **`insert`** each ingredient with `inventory=input`, `name=rocket-silo` (optional). Confirm with **`get_entity_inventory`**. Crafter **`output` is take-only** — never `insert` into silo `output` (`cannot insert`). Prefer inserter/belt feed loops via other skills once hand-`insert` proves the recipe path.

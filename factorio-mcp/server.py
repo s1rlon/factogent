@@ -6,7 +6,7 @@ observe_counts, observe, observe_map, observe_schematic, inspect_terrain,
 find_nearest, find_patches, get_factory_overview, ore_patch_details,
 trace_network, place_preview, place, insert, take, mine, craft,
 get_research, get_item, get_production_stats, get_milestones, set_research,
-set_recipe, rotate, flip, move, map_tag, get_craft_queue, chat.
+set_recipe, rotate, flip, move, map_tag, get_craft_queue, chat, wait.
 """
 
 from __future__ import annotations
@@ -72,6 +72,7 @@ from mcp_rcon import (  # noqa: E402
     validate_args_json,
 )
 from mcp_trace import record_tool_call  # noqa: E402
+from mcp_wait import call_wait_tool  # noqa: E402
 
 # Underscore aliases keep offline unit tests that load this module stable.
 _ACTION_TOOLS = ACTION_TOOLS
@@ -127,6 +128,8 @@ def _dispatch_tool_call(name: Any, arguments: Any) -> dict[str, Any]:
         return call_craft_queue_tool()
     if name == "get_milestones":
         return call_milestones_tool(arguments)
+    if name == "wait":
+        return call_wait_tool(arguments)
     if name == "chat":
         return call_chat_tool(arguments)
     if name == "observe_schematic":

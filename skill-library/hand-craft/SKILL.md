@@ -1,6 +1,6 @@
 ---
 name: hand-craft
-description: How to hand-craft via Factorio MCP craft — page get_item filter hand-craftable (offset/limit, has_more/next_offset), confirm unlock/cost, prefer leaf ingredients when unlocked (engine allow_intermediates autocrafts), poll get_craft_queue; surface-agnostic.
+description: How to hand-craft via Factorio MCP craft — page get_item filter hand-craftable (offset/limit, has_more/next_offset), confirm unlock/cost, prefer leaf ingredients when unlocked (engine allow_intermediates autocrafts), settle with wait until=craft and verify via get_inventory; surface-agnostic.
 ---
 
 # Hand-craft
@@ -43,7 +43,7 @@ When `has_more` is false, `next_offset` is null — stop. Optional `query` (case
 1. **`get_item`** `name=<product or recipe>` — confirm **`hand_craftable`**, force unlock / `unlock_path`, and producing **`recipes[]`** (ingredients). Re-`get_research` if locked. Never invent ingredients or treat smelting recipes as hand-craftable.
 2. **`get_inventory`** — hold enough **leaf** ingredients for the unlocked recipe tree (plates, ores already smelted, base items). Prefer leaf inputs when the target recipe is **unlocked** — do **not** pre-craft every gear / cable / circuit by hand.
 3. **`craft`** `recipe=<recipe>` (optional `count`). Factorio MCP calls `character.begin_crafting` with engine **`allow_intermediates`** (default true): the engine **autocrafts unlocked intermediates** into the craft queue as prerequisites (visible on **`get_craft_queue`**, often with `prerequisite`). This is not a factogent multi-step planner.
-4. Poll **`get_craft_queue`** / **`get_inventory`** until the product is held (or the queue errors). No same-tick assumptions.
+4. Settle with **`wait(until="craft")`** (call it again on `reason="timeout"`), then confirm the product is held with **`get_inventory`**. Use **`get_craft_queue`** to inspect the full queue. No same-tick assumptions.
 
 ## Errors
 

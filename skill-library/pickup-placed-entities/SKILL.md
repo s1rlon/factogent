@@ -32,8 +32,8 @@ Need to clear a tile, move a belt/inserter/pole/pipe run, fix a wrong placement,
 
 1. **`observe`** the entity — confirm `name`, `position`, footprint. Prefer aiming the body center, not an adjacent ore tile under a covering machine.
 2. **`get_inventory`** — note counts for the place-result item **and** any fuel / input / output / chest stacks you expect to recover so you can verify the full pickup.
-3. **`move`** within **reach ≈10** tiles (same as place / `set_recipe` interact — not ore’s **≈2.7**; see **`coordinates-and-terrain`**); poll **`get_state.agent.position`** / `moving` until settled.
-4. **`mine`** at the entity coords with optional **`name=<prototype>`** so find prefers that building. Omit short tree-style duration rituals — a placed building usually finishes quickly under the default gate; poll **`get_state.agent.mining`** until clear.
+3. **`move`** within **reach ≈10** tiles (same as place / `set_recipe` interact — not ore’s **≈2.7**; see **`coordinates-and-terrain`**); settle with **`wait(until="move")`**.
+4. **`mine`** at the entity coords with optional **`name=<prototype>`** so find prefers that building. Omit short tree-style duration rituals — a placed building usually finishes quickly under the default gate; settle with **`wait(until="mine")`**.
 5. **`get_inventory`** — confirm the place-result item **and** the entity’s former inventory contents landed in **main**. **`observe`** — entity gone from that tile.
 6. **Re-`place`** at the new tile when rearranging (compose the matching place skill: belts → `belt-lanes-and-splitters`, inserters → `inserter-mechanics`, poles/steam → `power-poles-and-steam`, pipes → `fluid-pipe-networks`, assemblers → `craft-place-crafting-machine`, …). Clearance / `.5` centers → **`coordinates-and-terrain`**.
 
