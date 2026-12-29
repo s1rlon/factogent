@@ -99,6 +99,7 @@ class TestServer(unittest.TestCase):
                     "get_craft_queue",
                     "chat",
                     "map_tag",
+                    "wait",
                     "capture_blueprint",
                     "place_blueprint",
                     "build_ghosts",
@@ -154,6 +155,7 @@ class TestServer(unittest.TestCase):
             self.assertTrue(
                 tool_map["get_milestones"]["annotations"]["idempotentHint"]
             )
+            self.assertTrue(tool_map["wait"]["annotations"]["readOnlyHint"])
             self.assertTrue(
                 tool_map["capture_blueprint"]["annotations"]["readOnlyHint"]
             )
@@ -1979,8 +1981,8 @@ class TestServer(unittest.TestCase):
         self.assertIn("get_entity", staging)
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
         self.assertIn("get_entity", readme)
-        # Thirty tools since #813 added get_milestones (was Twenty-nine).
-        self.assertIn("Thirty", readme)
+        # Forty tools since #981 added wait (was Thirty-nine).
+        self.assertIn("Forty tools", readme)
         player_md = (ROOT / "player" / "instructions.md").read_text(encoding="utf-8")
         self.assertIn("get_entity", player_md)
         qa_md = (ROOT / "qa" / "instructions.md").read_text(encoding="utf-8")
@@ -7845,7 +7847,7 @@ class TestBlueprintTools(unittest.TestCase):
             for name in ("capture_blueprint", "place_blueprint", "build_ghosts"):
                 self.assertIn(name, text, f"{rel}:{name}")
         readme = (ROOT / "factorio-mcp" / "README.md").read_text(encoding="utf-8")
-        self.assertIn("Thirty-nine tools", readme)
+        self.assertIn("Forty tools", readme)
 
     def test_blueprint_footprint_review_guards(self) -> None:
         """#96 review: pin the three fix shapes so they cannot re-enter.
@@ -7917,7 +7919,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
 
     # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736,
     # #770)
-    LIVE_TEST_COUNT = 81
+    LIVE_TEST_COUNT = 82
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

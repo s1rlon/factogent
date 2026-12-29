@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.119"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.120"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -53,7 +53,7 @@ SERVER_INSTRUCTIONS = (
     "Single entity (get_entity; get_entity_inventory deprecated) -> "
     "Pre-build (place_preview). "
     "Other reads: ping, get_state, get_inventory, get_craft_queue, "
-    "get_research, get_item, get_production_stats, get_milestones. "
+    "get_research, get_item, get_production_stats, get_milestones, wait. "
     "Writes: place, place_line, place_tiles, insert, take, mine, "
     "pickup_items, craft, "
     "set_research, set_recipe, rotate, flip, move, map_tag, chat, "
@@ -86,8 +86,15 @@ SERVER_INSTRUCTIONS = (
     "protected from list/delete; always-create — move/rename = delete "
     "then set; not auto-announced: a chart tag is already human-visible "
     "on the map). "
-    "Use move to walk/explore (poll get_state.agent.position); mine is time-gated; "
+    "Use move to walk/explore; mine is time-gated; "
     "optional nested mine.move still walks then mines if in range; never teleport. "
+    "move, mine, and craft return at once: overlap other work (craft while "
+    "walking, observe_map while mining) or call wait(until=move|mine|craft|"
+    "idle) instead of polling get_state in a loop. wait(until=mine) also "
+    "covers the nested mine.move walk; wait(until=seconds, seconds=N) pauses "
+    "for smelting or research. wait reason=timeout: call wait again if still "
+    "progressing; ticks_elapsed=0 after an actual wait suggests a paused "
+    "game. agent.last_error persists until the next accepted move or mine. "
     f"Vanilla run ≈{CHARACTER_RUNNING_SPEED_TILES_PER_TICK} tiles/tick "
     f"(≈{CHARACTER_RUNNING_SPEED_TILES_PER_SECOND_60UPS:g} tiles/s @ 60 UPS); "
     "path tiles / exoskeleton modify speed — do not treat 0.15 as tiles/s. "
@@ -868,7 +875,9 @@ TOOLS: list[dict[str, Any]] = [
             "building. duration is seconds "
             "(default 10 = tree-safe one-call gate, not a 10s wall-clock ritual; "
             "trees usually fell in a few seconds; max 30); trees floor short "
-            "explicit duration to 10. Poll get_state; after a fell mining stops "
+            "explicit duration to 10. Overlap other work or call "
+            "wait(until=mine), which also covers a nested move; "
+            "after a fell mining stops "
             "quietly (no last_error) — verify wood via get_inventory; do not "
             "remine *-stump (expected no resource; pick another living tree). "
             "Optional name must be a real entity prototype (not type id like "
@@ -2153,8 +2162,9 @@ TOOLS: list[dict[str, Any]] = [
             "post-ensure gen failure) before pathing. Distance <1 tile → sync "
             "status=arrived with reason=already_there (no path / no micro-walk). "
             "Distance ≥1 tile must path (1-tile floor #508); settle within "
-            "PATH_GOAL_RADIUS=0.5 of goal (#633). Else status=moving; poll "
-            "get_state.agent.position / moving / last_error "
+            "PATH_GOAL_RADIUS=0.5 of goal (#633). Else status=moving; overlap "
+            "other work or call wait(until=move), then read its "
+            "agent.position / last_error "
             "(unreachable / unreachable (cliffs) / stuck / stuck (tree|rock|"
             "cliffs|<name>) async after accept). Walk stuck gate may name a "
             "nearby collider (#642; type priority tree>rock>cliff>other; bare "
@@ -2287,6 +2297,55 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["action"],
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "wait",
+        "description": (
+            "Wait inside the MCP server until the agent settles (#981), "
+            "replacing get_state polling loops. until: move (walking done), "
+            "mine (walking and mining done, covers nested mine.move), craft "
+            "(crafting_queue empty), idle (default; all three done), or "
+            "seconds (fixed pause). Returns {ok, tick, until, reason, "
+            "waited_s, ticks_elapsed, polls, agent}. reason=completed; "
+            "error (agent.last_error after move/mine/idle, or the character "
+            "vanished mid-wait); timeout (call wait again if still "
+            "progressing). last_error persists until the next accepted move "
+            "or mine, so read agent.last_error with reason. ticks_elapsed=0 "
+            "after an actual wait (waited_s >= 1) suggests a paused game; "
+            "0 is normal on an immediate return or a very short timer. "
+            "No character yet: immediate completed with agent=null. "
+            "Read-only; never spawns. Max 45 s per call."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "until": {
+                    "type": "string",
+                    "enum": ["move", "mine", "craft", "idle", "seconds"],
+                    "description": "Condition to wait for (default idle).",
+                },
+                "seconds": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 45,
+                    "description": (
+                        "Pause length in seconds; required for, and only "
+                        "valid with, until=seconds."
+                    ),
+                },
+                "timeout_s": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 45,
+                    "description": (
+                        "Max wait in seconds for move/mine/craft/idle "
+                        "(default 30); not valid with until=seconds."
+                    ),
+                },
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "idempotentHint": True},
     },
     {
         "name": "capture_blueprint",

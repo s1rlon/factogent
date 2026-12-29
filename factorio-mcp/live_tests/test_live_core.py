@@ -24,6 +24,9 @@ from live_tests.support import (
     _rcon_exec, _rcon_main_item_counts, _remove_main_items,
     _restore_baseline_starters, _seed_production_input_count,
     _set_technologies_researched, _teleport_agent_to_spawn,
+    _cancel_all_crafting, _drop_main_items, _find_clear_pad, _fixture_pad,
+    _insert_items, _recipe_enabled, _set_game_speed, _set_recipe_enabled,
+    _teleport_agent_near,
 )
 from mcp_milestones import MILESTONES
 from mcp_test_support import ROOT, version_pins
@@ -1546,4 +1549,87 @@ class TestCore(LiveTestCase):
                 _destroy_nearby("boiler", boiler_pos[0], boiler_pos[1])
             print("[live] #870 placed_from_belt_inserter: bare=0, +ins=0, +belt=+1 ok")
         finally:
+            session.close()
+
+    def test_wait_settles_move_mine_craft(self) -> None:
+        """#981: wait blocks on live get_state until each job settles."""
+        session = self._shared
+
+        def call(tool: str, /, **args: Any) -> dict[str, Any]:
+            res = session.request(
+                "tools/call", {"name": tool, "arguments": args}
+            )["result"]
+            self.assertFalse(res.get("isError", False), f"{tool}: {res}")
+            return json.loads(res["content"][0]["text"])
+
+        def settle(until: str) -> dict[str, Any]:
+            out = call("wait", until=until, timeout_s=20)
+            self.assertEqual(out["reason"], "completed", out)
+            self.assertGreater(out["polls"], 1, out)
+            self.assertGreater(out["ticks_elapsed"], 0, out)
+            print(f"[live] #981 wait {until}: polls={out['polls']} "
+                  f"waited_s={out['waited_s']} "
+                  f"ticks_elapsed={out['ticks_elapsed']}")
+            return out["agent"]
+
+        session.initialize()
+        half = 6
+        pad = _find_clear_pad(half)
+        self.assertIsNotNone(pad, "no clear pad within 64 tiles")
+        px, py = pad
+        if _agent_unit_still_nil():
+            call("move", x=px, y=py)
+            call("wait", until="move")
+            _restore_baseline_starters()
+        items = ["iron-ore", "iron-plate", "iron-gear-wheel"]
+        before = _rcon_main_item_counts(items)["per"]
+        gear_was = _recipe_enabled("iron-gear-wheel")
+        # Real time, so each job spans several 0.25 s polls.
+        _set_game_speed(1.0)
+        try:
+            _cancel_all_crafting()
+            self.assertTrue(_teleport_agent_near(px - 5, py, radius=1))
+
+            timer = call("wait", until="seconds", seconds=0.5)
+            self.assertEqual(timer["reason"], "completed", timer)
+            self.assertEqual(timer["polls"], 2, timer)
+            self.assertGreater(timer["ticks_elapsed"], 0, timer)
+
+            goal = {"x": px + 5, "y": py}
+            self.assertEqual(call("move", **goal)["status"], "moving")
+            agent = settle("move")
+            self.assertNotIn("moving", agent)
+            pos = agent["position"]
+            dist = ((pos["x"] - goal["x"]) ** 2
+                    + (pos["y"] - goal["y"]) ** 2) ** 0.5
+            self.assertLessEqual(dist, 1.0, agent)
+
+            # Nested mine.move: walk back across the pad, then mine.
+            _fixture_pad(px, py, half, [("iron-ore", -4.5, 0.5)])
+            mined = call("mine", x=px - 4.5, y=py + 0.5, name="iron-ore",
+                         duration=1, move={"x": px - 3.5, "y": py + 0.5})
+            self.assertEqual(mined["status"], "moving", mined)
+            agent = settle("mine")
+            self.assertNotIn("moving", agent)
+            self.assertNotIn("mining", agent)
+
+            _set_recipe_enabled("iron-gear-wheel", True)
+            _insert_items({"iron-plate": 4})
+            call("craft", recipe="iron-gear-wheel", count=2)
+            agent = settle("craft")
+            self.assertFalse(agent["crafting_queue"]["items"], agent)
+            after = _rcon_main_item_counts(items)["per"]
+            self.assertEqual(after["iron-gear-wheel"],
+                             before["iron-gear-wheel"] + 2)
+        finally:
+            _set_game_speed(self._speed)
+            _cancel_all_crafting()
+            _fixture_pad(px, py, half, [])
+            _set_recipe_enabled("iron-gear-wheel", gear_was)
+            now = _rcon_main_item_counts(items)["per"]
+            extra = {n: now[n] - before[n] for n in items
+                     if now[n] > before[n]}
+            if extra:
+                _drop_main_items(extra)
+            _teleport_agent_to_spawn()
             session.close()

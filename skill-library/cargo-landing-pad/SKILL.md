@@ -21,9 +21,9 @@ Need a cargo landing pad entity on the current surface so rocket / platform logi
 ## Workflow
 
 1. **`get_item`** `name=cargo-landing-pad` — unlock path, ingredients, `place_result`, live **`tile_width`/`tile_height`**. Re-`get_research` if locked. Never invent unlocks or sizes.
-2. **`get_inventory`** — ensure ≥1 `cargo-landing-pad` (or craft ingredients then **`craft`** `recipe=cargo-landing-pad` → poll **`get_craft_queue`** / **`get_inventory`**). Never invent.
+2. **`get_inventory`** — ensure ≥1 `cargo-landing-pad` (or craft ingredients then **`craft`** `recipe=cargo-landing-pad` → **`wait(until="craft")`** → **`get_inventory`**). Never invent.
 3. **One pad per surface** — **`observe`** / **`observe_counts`** / **`find_nearest`** for an existing player-force `cargo-landing-pad` on this surface. If one already exists, **do not** place a second (engine rejects extras); use the live pad.
-4. **Clear footprint** — **`observe`** / **`inspect_terrain`** / **`place_preview`** for a charted clear area matching the item’s live tile size. **`move`** within build distance; poll **`get_state.agent.position`** / `moving` until settled. Avoid water, cliffs, and machines inside the footprint.
+4. **Clear footprint** — **`observe`** / **`inspect_terrain`** / **`place_preview`** for a charted clear area matching the item’s live tile size. **`move`** within build distance; settle with **`wait(until="move")`**. Avoid water, cliffs, and machines inside the footprint.
 5. **`place`** `name=cargo-landing-pad` at the chosen tile (compose **`place_preview`** → **`move`** → **`place`**). Confirm player-force entity via **`observe`** / **`observe_counts`** (ghosts / wrong force do not count); read `tile_*` / position from the observe row.
 6. **Unload how (MCP-honest)** — inserters can **pull items out** of the pad toward belts/chests; they **cannot insert into** the pad. Place inserters with skill **`inserter-mechanics`** and verify flow with **`observe`**. Do **not** invent pad → character inventory dumps.
 
