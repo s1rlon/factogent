@@ -82,7 +82,7 @@ Canonical staging bodies:
 - [`staging-orphan-fow-inspect-terrain.md`](staging-orphan-fow-inspect-terrain.md) → ingest as `decisions/orphan-fow-inspect-terrain.md` (orphan vision `force.chart` + charted-only `inspect_terrain` #366/#358; unblocked #367 after #376; two-layer FoW note vs #591).
 - [`staging-headless-explored-chunks.md`](staging-headless-explored-chunks.md) → ingest as `decisions/headless-explored-chunks.md` (vision bookkeeping + `is_chunk_explored` when engine chart scan skips 0-player forces #468; starting-chart AABB too).
 - [`staging-freeplay-starting-chart.md`](staging-freeplay-starting-chart.md) → ingest as `decisions/freeplay-starting-chart.md` (one-shot freeplay ±200 starting chart vs continuous 5×5; #591).
-- [`staging-find-nearest-charted.md`](staging-find-nearest-charted.md) → ingest as `decisions/find-nearest-charted.md` (charted-only MCP `find_nearest`; empty miss; #367).
+- [`staging-find-nearest-charted.md`](staging-find-nearest-charted.md) → ingest as `decisions/find-nearest-charted.md` (charted-only MCP `find_nearest`; empty miss; #367; resource `hit.amount` is the charted patch total; #863).
 - [`staging-find-nearest-water.md`](staging-find-nearest-water.md) → ingest as `decisions/find-nearest-water.md` (charted water/tile filters on `find_nearest`; `kind=tile`; #570).
 - [`staging-observe-entity-ports-footprint.md`](staging-observe-entity-ports-footprint.md) → ingest as `decisions/observe-entity-ports-footprint.md` (observe orientation/ports + footprint / get_item dims #363/#354).
 - [`staging-observe-fluidbox-target-position.md`](staging-observe-fluidbox-target-position.md) → ingest as `decisions/observe-fluidbox-target-position.md` (observe fluidboxes emit abut `target_position` #491; skills use abut tiles #493).

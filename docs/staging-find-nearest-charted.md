@@ -18,3 +18,22 @@ Cloud-staged Decision/Why/Consequences for PM backport into ai-memory `decisions
 - `#367` implement only after orphan FoW (#366/#376) — now shipped; plan → audit SIGNOFF → implement.
 - `#66` remains complementary (filter god-view `observe`); `find_nearest` enforces charted-only independently.
 - Callers must pass origin `(x,y)` and at least one filter (`name` / `type` / `resource_name`); empty explored area ⇒ empty hit, explore more via `move` + vision chart.
+
+## #863: charted patch total on resource hits
+
+Plan: [`plans/863-find-nearest-tile-amount.md`](plans/863-find-nearest-tile-amount.md). Issue: [#863](https://github.com/s1rlon/factogent/issues/863). Backport into `decisions/find-nearest-charted.md` after the feature lands.
+
+### Decision
+
+On `find_nearest` resource hits, `hit.amount` is the **charted patch total** of the connected patch the hit belongs to, with `hit.tile_count` and sparse `touches_fog` / `truncated`. This replaces the Issue's original proposal to rename the field to `tile_amount`.
+
+### Why
+
+- The nearest resource is usually a thin edge tile, so its own `LuaEntity.amount` made rich patches look nearly empty.
+- The consultant chose to match Factorio's Map UI, which shows the patch total, so the number agents already read is the useful one.
+
+### Consequences
+
+- `find_nearest` and `ore_patch_details` share one private flood-fill in `ore_patch_details.lua`, so their totals agree. `control.lua` wires the compact `summarize_seed` wrapper into `find_nearest` to avoid a circular `require`.
+- `hit.amount` never carries a single-tile value. If no summary is available, it is omitted.
+- `observe` keeps its per-entity `amount`. Layout geometry (`bbox`, `centroid`, `row_runs`) stays on `ore_patch_details`.
