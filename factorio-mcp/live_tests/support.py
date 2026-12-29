@@ -1140,28 +1140,36 @@ def _find_clear_pad(half: int) -> tuple[int, int] | None:
 
 
 def _fixture_pad(
-    cx: float, cy: float, half: int, specs: list[tuple[str, float, float]]
+    cx: float, cy: float, half: int, specs: list[tuple[str | float, ...]]
 ) -> None:
     """Test-only: wipe a ``_find_clear_pad`` pad, then create ``specs`` in order.
 
-    ``specs`` are ``(name, dx, dy)`` offsets from the pad centre. Resource
+    ``specs`` are ``(name, dx, dy)`` offsets from the pad centre, with an
+    optional fourth ``"ghost"`` or ``"enemy"`` (enemy force). Resource
     tiles (ore) and ``item-on-ground`` piles (3 iron plates) work like any
     entity. Machines are frozen so only our calls change their contents.
     Creation skips collision checks, so ore, piles and machines may overlap.
+    The wipe runs twice: a rail under a train outlives the first pass.
     """
-    rows = ",".join(f"{{'{n}',{dx},{dy}}}" for n, dx, dy in specs)
+    rows = ",".join(
+        f"{{'{n}',{dx},{dy},'{kind[0] if kind else ''}'}}"
+        for n, dx, dy, *kind in specs
+    )
     lua = (
         "local s=game.surfaces['nauvis'] or game.surfaces[1];"
         f"local cx,cy,h={cx},{cy},{int(half)};"
-        "for _,e in pairs(s.find_entities_filtered"
+        "for _=1,2 do for _,e in pairs(s.find_entities_filtered"
         "{area={{cx-h,cy-h},{cx+h,cy+h}}}) do "
-        "if e.valid and e.name~='character' then e.destroy() end end;"
+        "if e.valid and e.name~='character' then e.destroy() end end end;"
         f"for i,r in ipairs({{{rows}}}) do "
         "local p={name=r[1],position={cx+r[2],cy+r[3]}};"
         "local t=prototypes.entity[r[1]].type;"
         "if t=='resource' then p.amount=1000 "
         "elseif t=='item-entity' then p.stack={name='iron-plate',count=3} "
         "elseif t~='tree' then p.force='player' end;"
+        "if r[4]=='enemy' then p.force='enemy' end;"
+        "if r[4]=='ghost' then p.inner_name=p.name;"
+        "p.name='entity-ghost' end;"
         "local e=s.create_entity(p);"
         "if not e then rcon.print('fail:'..i..':'..r[1]); return end;"
         "if e.is_updatable then e.disabled_by_script=true end end;"

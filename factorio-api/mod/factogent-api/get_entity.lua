@@ -27,9 +27,10 @@ local function pcall_read(fn)
   return nil
 end
 
--- Nearest valid non-character entity within util.MINE_RADIUS of (x, y);
--- resource/tree/item-entity are skipped unless `name` explicitly filters to
--- one (plan §1). Shared scan with insert/take/set_recipe (#770).
+-- The building whose tiles (x, y) is on (#965), else the nearest valid
+-- non-character entity within util.MINE_RADIUS; resource/tree/item-entity
+-- are skipped unless `name` explicitly filters to one (plan §1). Shared scan
+-- with insert/take/set_recipe (#770), including who wins an exact tie.
 local function find_target(surface, x, y, name_filter)
   local near = entity_inventory.scan_aim(surface, x, y, name_filter)
   return near.target

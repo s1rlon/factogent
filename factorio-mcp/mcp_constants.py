@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.117"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.118"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -420,8 +420,15 @@ _OBSERVE_FILTER_PROPERTIES: dict[str, Any] = {
     },
 }
 
+# Shared by get_entity and the machine-inventory tools (#965).
+_AIM_GUIDANCE = (
+    "An aim on a building's tiles picks that building. A nearer vehicle, "
+    "robot, rock, land mine or pile can still win or block: pass `name`, "
+    "and check `name` in the reply. "
+)
+
 # Shared by the four tools that aim at a machine inventory (#770).
-_NO_ENTITY_GUIDANCE = (
+_NO_ENTITY_GUIDANCE = _AIM_GUIDANCE + (
     "On `no entity (nearest: X)`, retry with `name` set to the machine you "
     "want, not X. If X is what you were aiming at, it has no "
     "fuel/input/output inventory, so a retry cannot help."
@@ -509,7 +516,8 @@ TOOLS: list[dict[str, Any]] = [
             "topology: feeders in/out + held, fluid_connections per-port "
             "neighbours, logistic_network cells/robots, circuit_connections "
             "red/green wire neighbours; omitted when empty, capped lists "
-            "flag truncated). Every ok reply carries tick."
+            "flag truncated). Every ok reply carries tick. "
+            + _AIM_GUIDANCE.rstrip()
         ),
         "inputSchema": {
             "type": "object",
