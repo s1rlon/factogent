@@ -5,11 +5,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
-MAX_VIEWPORT_ENTITIES = 300
-MAX_VIEWPORT_PATCHES = 48
+MAX_VIEWPORT_ENTITIES = 1500
+MAX_VIEWPORT_PATCHES = 96
 MAX_TRAIL_POINTS = 80
 TRAIL_MIN_STEP = 0.5
-VIEWPORT_RADIUS = 64
+VIEWPORT_RADIUS = 128
 
 _SKIP_ENTITY_NAMES = frozenset({"character", "item-on-ground"})
 INVENTORY_ENTITY_TYPES = frozenset({
@@ -312,12 +312,28 @@ def build_viewport(
             "mining": mining.get("name") if isinstance(mining, dict) else None,
         }
 
-    return {
+    entities = extract_viewport_entities(observe, center_x=cx, center_y=cy)
+    obs_radius = observe.get("radius") if isinstance(observe, dict) else None
+    radius = (
+        int(obs_radius)
+        if isinstance(obs_radius, (int, float)) and not isinstance(obs_radius, bool) and obs_radius > 0
+        else VIEWPORT_RADIUS
+    )
+    out: dict[str, Any] = {
         "surface": surface,
         "surfaces": surfaces,
-        "radius": VIEWPORT_RADIUS,
+        "radius": radius,
         "agent": agent_view,
-        "entities": extract_viewport_entities(observe, center_x=cx, center_y=cy),
+        "entities": entities,
         "patches": extract_viewport_patches(patches),
         "trail": [dict(pt) for pt in trail],
     }
+    if isinstance(observe, dict):
+        raw_total = observe.get("total")
+        if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= len(entities):
+            out["total_entities"] = raw_total
+        if bool(observe.get("truncated")) or (
+            isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total > len(entities)
+        ):
+            out["truncated"] = True
+    return out
