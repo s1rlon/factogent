@@ -426,6 +426,32 @@ class TestVision(LiveTestCase):
                     near_d2 = float(near["x"]) ** 2 + float(near["y"]) ** 2
                     if far_d2 > near_d2:
                         self.assertLess(hx * hx + hy * hy, far_d2)
+                # #863: hit.amount is the charted patch total, in parity
+                # with ore_patch_details at the same position.
+                near_hit = hit_obj["hit"]
+                det = session.request(
+                    "tools/call",
+                    {
+                        "name": "ore_patch_details",
+                        "arguments": {"x": hx, "y": hy},
+                    },
+                )["result"]
+                self.assertFalse(det.get("isError"), det)
+                details = json.loads(det["content"][0]["text"])
+                self.assertTrue(details.get("found"), details)
+                self.assertGreaterEqual(near_hit["tile_count"], 1)
+                self.assertEqual(near_hit["tile_count"], details["tile_count"])
+                self.assertEqual(near_hit["amount"], details["total_amount"])
+                for flag in ("touches_fog", "truncated"):
+                    if details.get(flag) is True:
+                        self.assertIs(near_hit.get(flag), True, flag)
+                    else:
+                        self.assertNotIn(flag, near_hit)
+                print(
+                    f"[live] find_nearest patch total OK "
+                    f"amount={near_hit['amount']} "
+                    f"tiles={near_hit['tile_count']}"
+                )
                 print(
                     f"[live] find_nearest iron-ore hit@{hit_obj['hit']['position']} "
                     f"dist={hit_obj['hit'].get('distance')} position-chunk-charted"
@@ -1453,6 +1479,34 @@ class TestVision(LiveTestCase):
                     else:
                         self.assertLessEqual(int(run["y"]), 223)
                 print(f"[live] ore_patch_details touches_fog fixture OK (edge {side})")
+                # #863: find_nearest on the same fixture tile reports the
+                # same charted patch and the sparse touches_fog flag.
+                fix_cy = float(fixture["y"]) + 0.5
+                near_res = session.request(
+                    "tools/call",
+                    {
+                        "name": "find_nearest",
+                        "arguments": {
+                            "x": fix_x,
+                            "y": fix_cy,
+                            "resource_name": "iron-ore",
+                            "max_radius": 1,
+                        },
+                    },
+                )["result"]
+                self.assertFalse(near_res.get("isError", False), near_res)
+                near_obj = json.loads(near_res["content"][0]["text"])
+                self.assertIn("hit", near_obj, near_obj)
+                fix_hit = near_obj["hit"]
+                self.assertAlmostEqual(float(fix_hit["position"]["x"]), fix_x)
+                self.assertAlmostEqual(float(fix_hit["position"]["y"]), fix_cy)
+                self.assertIs(fix_hit.get("touches_fog"), True, fix_hit)
+                self.assertNotIn("truncated", fix_hit)
+                self.assertEqual(fix_hit["amount"], fix_res["total_amount"])
+                self.assertEqual(fix_hit["tile_count"], fix_res["tile_count"])
+                print(
+                    f"[live] find_nearest touches_fog fixture OK (edge {side})"
+                )
                 # Keep `fixture` set so the outer finally destroys the tile
                 # (position-based) — the success path cleans up too.
                 fixture = {"x": fix_x, "y": float(fixture["y"])}

@@ -29,6 +29,8 @@ local find_patches = require("find_patches")
 local factory_overview = require("factory_overview")
 local map_tag = require("map_tag")
 local ore_patch_details = require("ore_patch_details")
+-- #863: find_nearest resource hits reuse the ore_patch_details flood-fill.
+find_nearest.set_patch_summarizer(ore_patch_details.summarize_seed)
 local trace_network = require("trace_network")
 local place_preview = require("place_preview")
 local item = require("item")

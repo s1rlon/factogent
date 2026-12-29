@@ -158,8 +158,9 @@ local function consider_entity(ent, force, surface, ox, oy, max_r2, best)
     _d2 = d2,
     _unit = ent.unit_number,
   }
-  if is_resource and ent.amount ~= nil then
-    cand.amount = ent.amount
+  if is_resource then
+    -- Kept for the patch summary of the winning hit only (#863).
+    cand._ent = ent
   end
   if ent.unit_number ~= nil then
     cand.unit_number = ent.unit_number
@@ -226,6 +227,15 @@ end
 
 local function tile_seen_key(name, pos)
   return "t:" .. name .. ":" .. tostring(pos.x) .. ":" .. tostring(pos.y)
+end
+
+-- Patch summarizer hook (#863), wired by control.lua to
+-- ore_patch_details.summarize_seed. Not required here: ore_patch_details
+-- → find_patches → find_nearest would be a circular require.
+local patch_summarizer = nil
+
+function find_nearest.set_patch_summarizer(fn)
+  patch_summarizer = fn
 end
 
 function find_nearest.run(args)
@@ -397,12 +407,29 @@ function find_nearest.run(args)
       position = best.position,
       distance = best.distance,
     }
-    -- Tile hits omit type / unit_number / amount (stable omit).
+    -- Tile hits omit type / unit_number / amount / tile_count (stable omit).
     if best.type ~= nil then
       payload.hit.type = best.type
     end
-    if best.amount ~= nil then
-      payload.hit.amount = best.amount
+    -- Resource hits report the charted patch total, like the Map UI (#863).
+    -- Without a summary these fields stay omitted; never a single tile.
+    if
+      best.kind == "resource"
+      and best._ent
+      and best._ent.valid
+      and patch_summarizer ~= nil
+    then
+      local summary = patch_summarizer(surface, force, best._ent)
+      if summary ~= nil then
+        payload.hit.amount = summary.total_amount
+        payload.hit.tile_count = summary.tile_count
+        if summary.touches_fog then
+          payload.hit.touches_fog = true
+        end
+        if summary.truncated then
+          payload.hit.truncated = true
+        end
+      end
     end
     if best.unit_number ~= nil then
       payload.hit.unit_number = best.unit_number

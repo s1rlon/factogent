@@ -313,6 +313,19 @@ class TestServer(unittest.TestCase):
             # Water/tile: water=true or tile= — not type=water (#570).
             self.assertIn("water=true", tool_map["find_nearest"]["description"])
             self.assertIn("type=water", tool_map["find_nearest"]["description"])
+            # #863: resource hits report the charted patch total.
+            nearest_desc = tool_map["find_nearest"]["description"]
+            for phrase in (
+                "charted patch total",
+                "hit.amount",
+                "hit.tile_count",
+                "touches_fog",
+                "truncated",
+                "Map UI",
+                "ore_patch_details",
+                "find_patches",
+            ):
+                self.assertIn(phrase, nearest_desc)
             self.assertEqual(nearest_schema["properties"]["water"]["type"], "boolean")
             self.assertIn("tile", nearest_schema["properties"])
             self.assertIn(
@@ -2434,6 +2447,46 @@ class TestServer(unittest.TestCase):
         )
         # water=true only — false rejected.
         self.assertIn("args.water ~= true", nearest_lua)
+        # #863: resource hits use the shared ore_patch_details flood-fill
+        # through a control.lua hook (no circular require, no tile amount).
+        patch_lua = (mod_dir / "ore_patch_details.lua").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("function find_nearest.set_patch_summarizer", nearest_lua)
+        self.assertIn(
+            "find_nearest.set_patch_summarizer("
+            "ore_patch_details.summarize_seed)",
+            control_lua,
+        )
+        self.assertNotIn("ent.amount", nearest_lua)
+        self.assertNotIn("best.amount", nearest_lua)
+        self.assertNotIn('require("ore_patch_details")', nearest_lua)
+        self.assertIn("cand._ent = ent", nearest_lua)
+        self.assertIn(
+            "patch_summarizer(surface, force, best._ent)", nearest_lua
+        )
+        self.assertIn("payload.hit.amount = summary.total_amount", nearest_lua)
+        self.assertIn(
+            "payload.hit.tile_count = summary.tile_count", nearest_lua
+        )
+        self.assertIn("payload.hit.touches_fog = true", nearest_lua)
+        self.assertIn("payload.hit.truncated = true", nearest_lua)
+        self.assertEqual(patch_lua.count("local function flood_fill_seed"), 1)
+        self.assertNotIn("ore_patch_details.flood_fill_seed", patch_lua)
+        self.assertIn("function ore_patch_details.summarize_seed", patch_lua)
+        call = "flood_fill_seed(surface, force, seed)"
+        for entry in ("run", "summarize_seed"):
+            body = patch_lua.split(f"function ore_patch_details.{entry}(", 1)[1]
+            body = body.split("\nend\n", 1)[0]
+            self.assertEqual(body.count(call), 1, entry)
+        summary_body = patch_lua.split(
+            "function ore_patch_details.summarize_seed(", 1
+        )[1].split("\nend\n", 1)[0]
+        self.assertIn("if not seed or not seed.valid then", summary_body)
+        self.assertLess(
+            summary_body.index("agent.is_chunk_explored"),
+            summary_body.index(call),
+        )
 
     def test_find_patches_lua_contract(self) -> None:
         """Static guard: find_patches charted-only clusters + caps (#735)."""

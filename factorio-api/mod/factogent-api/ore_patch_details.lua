@@ -177,78 +177,27 @@ local function row_runs_of(counted, tiles)
   return runs, truncated
 end
 
-function ore_patch_details.run(args)
-  if type(args) ~= "table" or not reject_unknown(args) then
-    return util.err_result("bad arguments")
-  end
+-- Public flood-fill fields copied onto the ore_patch_details payload.
+-- fluid and the internal tile/spot sets stay off the payload.
+local PAYLOAD_FIELDS = {
+  "total_amount",
+  "tile_count",
+  "min_amount",
+  "max_amount",
+  "bbox",
+  "centroid",
+  "touches_fog",
+  "truncated",
+}
 
-  local x, y = args.x, args.y
-  if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y then
-    return util.err_result("bad arguments")
-  end
-  if args.include_coords ~= nil and type(args.include_coords) ~= "boolean" then
-    return util.err_result("bad arguments")
-  end
-  local include_coords = args.include_coords == true
-
-  local surface, surf_err = util.resolve_surface(args.surface)
-  if not surface then
-    return util.err_result(surf_err or "unknown surface")
-  end
-  -- Plan §2.1: chart force is always player; fail closed when absent.
-  local force = game.forces["player"]
-  if not force then
-    return util.err_result("unknown force")
-  end
-
-  -- Plan §2.2: seed FoW gate — never peek the engine in fog.
-  local scx, scy = math.floor(x / CHUNK), math.floor(y / CHUNK)
-  if not agent.is_chunk_explored(force, surface, { x = scx, y = scy }) then
-    return util.ok_result({
-      found = false,
-      charted = false,
-      center = { x = x, y = y },
-    })
-  end
-
-  -- Plan §2.3: seed resource lookup (charted position-chunks only).
-  local seed = find_seed(surface, force, x, y)
-  if not seed then
-    return util.ok_result({
-      found = false,
-      charted = true,
-      center = { x = x, y = y },
-    })
-  end
-
+-- Shared charted flood-fill (#863) behind run and summarize_seed. The
+-- caller gates the seed's chunk first. Returns the full intermediate
+-- result; row_runs / spots payloads are built by run.
+local function flood_fill_seed(surface, force, seed)
   local target_name = seed.name
-  -- Sparse mining metadata (#802): the seed chunk is charted (gate above),
-  -- so prototype reads here are FoW-safe. mining.category reuses the
-  -- existing resource_category payload key; resource_category_of stays the
-  -- fallback when the prototype carries no mining block.
-  local mining =
-    prototype_stats.resource_mining_for_entity(seed_prototype_of(seed))
-  local category = (mining and mining.category) or resource_category_of(seed)
   local fluid = find_patches.is_fluid_resource(target_name)
   local seed_cx, seed_cy = position_chunk_of(seed.position)
-
-  local payload = {
-    found = true,
-    charted = true,
-    name = target_name,
-  }
-  if category then
-    payload.resource_category = category
-  end
-  if mining then
-    payload.mining_time = mining.mining_time
-    if mining.required_fluid then
-      payload.required_fluid = mining.required_fluid
-      if mining.fluid_amount then
-        payload.fluid_amount = mining.fluid_amount
-      end
-    end
-  end
+  local result = { fluid = fluid }
 
   if not fluid then
     -- Solid ore: 8-connected tile BFS with a chunk-batched cache. When the
@@ -395,33 +344,26 @@ function ore_patch_details.run(args)
       end
     end
 
-    payload.total_amount = sum_amount
-    payload.tile_count = count
+    result.total_amount = sum_amount
+    result.tile_count = count
     if min_amount ~= nil then
-      payload.min_amount = min_amount
-      payload.max_amount = max_amount
+      result.min_amount = min_amount
+      result.max_amount = max_amount
     end
-    payload.bbox = {
+    result.bbox = {
       left_top = { x = minx, y = miny },
       right_bottom = { x = maxx, y = maxy },
     }
     -- Review #778 nit: mirror the fluid branch's guard (division-by-zero
     -- safety under future chunk-cap refactors).
     if count > 0 then
-      payload.centroid =
+      result.centroid =
         { x = round1(sum_x / count), y = round1(sum_y / count) }
     end
-    payload.touches_fog = touched_fog
-    payload.truncated = truncated
-
-    if include_coords then
-      -- Review #778 finding 2: from `counted` (pop-marked), never `visited`.
-      payload.row_runs,
-        payload.coords_truncated = row_runs_of(counted, tiles)
-      if payload.coords_truncated == false then
-        payload.coords_truncated = nil
-      end
-    end
+    result.touches_fog = touched_fog
+    result.truncated = truncated
+    result.counted = counted
+    result.tiles = tiles
   else
     -- Fluid resource (crude-oil …): spots are discrete entities spaced
     -- several tiles apart (plan §2.4). Collect every target_name spot in the
@@ -582,23 +524,136 @@ function ore_patch_details.run(args)
       end
     end
 
-    payload.total_amount = sum_amount
-    payload.tile_count = count
+    result.total_amount = sum_amount
+    result.tile_count = count
     if min_amount ~= nil then
-      payload.min_amount = min_amount
-      payload.max_amount = max_amount
+      result.min_amount = min_amount
+      result.max_amount = max_amount
     end
-    payload.bbox = {
+    result.bbox = {
       left_top = { x = minx, y = miny },
       right_bottom = { x = maxx, y = maxy },
     }
     if count > 0 then
-      payload.centroid =
+      result.centroid =
         { x = round1(sum_x / count), y = round1(sum_y / count) }
     end
-    payload.touches_fog = touched_fog
-    payload.truncated = truncated
+    result.touches_fog = touched_fog
+    result.truncated = truncated
+    result.counted_spots = counted_spots
+    result.spots = spots
+  end
 
+  return result
+end
+
+-- Compact patch summary for find_nearest resource hits (#863). Wired in
+-- control.lua; nil for an invalid seed or a seed in an unexplored chunk.
+function ore_patch_details.summarize_seed(surface, force, seed)
+  if not seed or not seed.valid then
+    return nil
+  end
+  local cx, cy = position_chunk_of(seed.position)
+  if not agent.is_chunk_explored(force, surface, { x = cx, y = cy }) then
+    return nil
+  end
+  local result = flood_fill_seed(surface, force, seed)
+  return {
+    total_amount = result.total_amount,
+    tile_count = result.tile_count,
+    touches_fog = result.touches_fog,
+    truncated = result.truncated,
+  }
+end
+
+function ore_patch_details.run(args)
+  if type(args) ~= "table" or not reject_unknown(args) then
+    return util.err_result("bad arguments")
+  end
+
+  local x, y = args.x, args.y
+  if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y then
+    return util.err_result("bad arguments")
+  end
+  if args.include_coords ~= nil and type(args.include_coords) ~= "boolean" then
+    return util.err_result("bad arguments")
+  end
+  local include_coords = args.include_coords == true
+
+  local surface, surf_err = util.resolve_surface(args.surface)
+  if not surface then
+    return util.err_result(surf_err or "unknown surface")
+  end
+  -- Plan §2.1: chart force is always player; fail closed when absent.
+  local force = game.forces["player"]
+  if not force then
+    return util.err_result("unknown force")
+  end
+
+  -- Plan §2.2: seed FoW gate — never peek the engine in fog.
+  local scx, scy = math.floor(x / CHUNK), math.floor(y / CHUNK)
+  if not agent.is_chunk_explored(force, surface, { x = scx, y = scy }) then
+    return util.ok_result({
+      found = false,
+      charted = false,
+      center = { x = x, y = y },
+    })
+  end
+
+  -- Plan §2.3: seed resource lookup (charted position-chunks only).
+  local seed = find_seed(surface, force, x, y)
+  if not seed then
+    return util.ok_result({
+      found = false,
+      charted = true,
+      center = { x = x, y = y },
+    })
+  end
+
+  local target_name = seed.name
+  -- Sparse mining metadata (#802): the seed chunk is charted (gate above),
+  -- so prototype reads here are FoW-safe. mining.category reuses the
+  -- existing resource_category payload key; resource_category_of stays the
+  -- fallback when the prototype carries no mining block.
+  local mining =
+    prototype_stats.resource_mining_for_entity(seed_prototype_of(seed))
+  local category = (mining and mining.category) or resource_category_of(seed)
+
+  local payload = {
+    found = true,
+    charted = true,
+    name = target_name,
+  }
+  if category then
+    payload.resource_category = category
+  end
+  if mining then
+    payload.mining_time = mining.mining_time
+    if mining.required_fluid then
+      payload.required_fluid = mining.required_fluid
+      if mining.fluid_amount then
+        payload.fluid_amount = mining.fluid_amount
+      end
+    end
+  end
+
+  local result = flood_fill_seed(surface, force, seed)
+  for _, key in ipairs(PAYLOAD_FIELDS) do
+    payload[key] = result[key]
+  end
+
+  if not result.fluid then
+    local counted, tiles = result.counted, result.tiles
+    if include_coords then
+      -- Review #778 finding 2: from `counted` (pop-marked), never `visited`.
+      payload.row_runs,
+        payload.coords_truncated = row_runs_of(counted, tiles)
+      if payload.coords_truncated == false then
+        payload.coords_truncated = nil
+      end
+    end
+  else
+    local counted_spots, spots = result.counted_spots, result.spots
     if include_coords then
       -- spots: discrete pumpjack positions (plan §3) — no row runs for fluids.
       -- Review #778: from counted_spots (pop-marked) only, and the cap is
