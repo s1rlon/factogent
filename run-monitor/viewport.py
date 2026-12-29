@@ -23,21 +23,14 @@ INVENTORY_ENTITY_TYPES = frozenset({
     "boiler",
     "burner-generator",
     "mining-drill",
-    "inserter",
-    "ammo-turret",
-    "artillery-turret",
     "reactor",
     "fusion-reactor",
     "rocket-silo",
-    "roboport",
-    "beacon",
-    "car",
-    "spider-vehicle",
-    "cargo-wagon",
     "cargo-landing-pad",
     "space-platform-hub",
     "agricultural-tower",
 })
+_BURNER_INSERTER_NAMES = frozenset({"burner-inserter"})
 _DIR_TO_DEG = {
     "north": 0,
     "northeast": 45,
@@ -50,31 +43,38 @@ _DIR_TO_DEG = {
 }
 
 
+def _accumulate_stacks(totals: dict[str, int], stacks: Any) -> None:
+    if not isinstance(stacks, list):
+        return
+    for stack in stacks:
+        if not isinstance(stack, dict):
+            continue
+        iname = stack.get("name")
+        cnt = _inum(stack.get("count"), 0)
+        if isinstance(iname, str) and iname and cnt > 0:
+            totals[iname] = totals.get(iname, 0) + cnt
+
+
 def _extract_belt_contents(raw: Any) -> list[dict[str, Any]]:
-    """Summarize observe belt_contents into [{name, count}, ...] sorted by count desc."""
+    """Summarize observe belt_contents into [{name, count}, ...] sorted by count desc.
+
+    Matches live mod observe_entity_detail.lua shape:
+    ``{"lanes": [{"index": 1, "side": "left", "items": [{"name", "count"}]}],
+       "total": [{"name", "count"}]}``.
+    """
     if not isinstance(raw, dict):
         return []
     totals: dict[str, int] = {}
-    lanes = raw.get("lanes")
-    if isinstance(lanes, list):
-        for lane in lanes:
-            if not isinstance(lane, list):
-                continue
-            for stack in lane:
-                if not isinstance(stack, dict):
-                    continue
-                iname = stack.get("name")
-                cnt = _inum(stack.get("count"), 0)
-                if isinstance(iname, str) and iname and cnt > 0:
-                    totals[iname] = totals.get(iname, 0) + cnt
+    if isinstance(raw.get("total"), list) and raw["total"]:
+        _accumulate_stacks(totals, raw["total"])
+    elif isinstance(raw.get("lanes"), list):
+        for lane in raw["lanes"]:
+            if isinstance(lane, dict):
+                _accumulate_stacks(totals, lane.get("items"))
+            elif isinstance(lane, list):
+                _accumulate_stacks(totals, lane)
     elif isinstance(raw.get("items"), list):
-        for stack in raw["items"]:
-            if not isinstance(stack, dict):
-                continue
-            iname = stack.get("name")
-            cnt = _inum(stack.get("count"), 0)
-            if isinstance(iname, str) and iname and cnt > 0:
-                totals[iname] = totals.get(iname, 0) + cnt
+        _accumulate_stacks(totals, raw["items"])
     if not totals:
         return []
     return [
@@ -174,7 +174,10 @@ def extract_viewport_entities(
         unit_no = ent.get("unit_number")
         if isinstance(unit_no, int) and not isinstance(unit_no, bool):
             item["unit_number"] = unit_no
-        if not is_ghost and item["type"] in INVENTORY_ENTITY_TYPES:
+        if not is_ghost and (
+            item["type"] in INVENTORY_ENTITY_TYPES
+            or display_name in _BURNER_INSERTER_NAMES
+        ):
             item["has_inv"] = True
         belt_items = _extract_belt_contents(ent.get("belt_contents"))
         if belt_items:

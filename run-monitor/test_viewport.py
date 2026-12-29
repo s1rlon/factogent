@@ -226,6 +226,8 @@ class TestViewportIntegration(unittest.TestCase):
         self.assertIn("renderViewport(snap)", html)
         self.assertIn("/api/entity?", html)
         self.assertIn("formatEntityInventories", html)
+        self.assertIn("vpInvPendingKey", html)
+        self.assertIn("cancelVpInvFetch", html)
         self.assertNotIn("var(--mono)", html.split("function drawViewport")[1].split("function renderViewport")[0])
 
     def test_has_inv_flag_and_belt_contents_projection(self) -> None:
@@ -240,6 +242,16 @@ class TestViewportIntegration(unittest.TestCase):
                     "name": "iron-chest",
                     "type": "container",
                     "position": {"x": 4.5, "y": 2.5},
+                },
+                {
+                    "name": "burner-inserter",
+                    "type": "inserter",
+                    "position": {"x": 3.5, "y": 1.5},
+                },
+                {
+                    "name": "inserter",
+                    "type": "inserter",
+                    "position": {"x": 4.5, "y": 1.5},
                 },
                 {
                     "name": "entity-ghost",
@@ -259,9 +271,24 @@ class TestViewportIntegration(unittest.TestCase):
                     "position": {"x": 3.5, "y": 2.5},
                     "belt_contents": {
                         "lanes": [
-                            [{"name": "iron-ore", "count": 2}, {"name": "coal", "count": 1}],
-                            [{"name": "iron-ore", "count": 3}],
-                        ]
+                            {"index": 1, "side": "left", "items": [{"name": "iron-ore", "count": 2}, {"name": "coal", "count": 1}]},
+                            {"index": 2, "side": "right", "items": [{"name": "iron-ore", "count": 3}]},
+                        ],
+                        "total": [
+                            {"name": "iron-ore", "count": 5},
+                            {"name": "coal", "count": 1},
+                        ],
+                    },
+                },
+                {
+                    "name": "fast-transport-belt",
+                    "type": "transport-belt",
+                    "position": {"x": 3.5, "y": 3.5},
+                    "belt_contents": {
+                        "lanes": [
+                            {"index": 1, "side": "left", "items": [{"name": "copper-ore", "count": 4}]},
+                            {"index": 2, "side": "right", "items": [{"name": "copper-ore", "count": 2}]},
+                        ],
                     },
                 },
             ]
@@ -269,12 +296,18 @@ class TestViewportIntegration(unittest.TestCase):
         rows = {r["name"] + ("_g" if r.get("ghost") else ""): r for r in viewport.extract_viewport_entities(obs)}
         self.assertTrue(rows["assembling-machine-1"].get("has_inv"))
         self.assertTrue(rows["iron-chest"].get("has_inv"))
+        self.assertTrue(rows["burner-inserter"].get("has_inv"))
+        self.assertFalse(rows["inserter"].get("has_inv"))
         self.assertFalse(rows["iron-chest_g"].get("has_inv"))
         self.assertFalse(rows["small-electric-pole"].get("has_inv"))
         self.assertFalse(rows["transport-belt"].get("has_inv"))
         self.assertEqual(
             rows["transport-belt"]["belt_contents"],
             [{"name": "iron-ore", "count": 5}, {"name": "coal", "count": 1}],
+        )
+        self.assertEqual(
+            rows["fast-transport-belt"]["belt_contents"],
+            [{"name": "copper-ore", "count": 6}],
         )
 
     def test_collect_entity_inventory_normalizes_and_handles_errors(self) -> None:

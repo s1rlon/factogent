@@ -2976,6 +2976,15 @@
       const VP_INV_TTL_MS = 2000;
       let vpInvTimer = null;
       let vpInvActiveKey = null;
+      let vpInvPendingKey = null;
+
+      function cancelVpInvFetch() {
+        if (vpInvTimer) {
+          clearTimeout(vpInvTimer);
+          vpInvTimer = null;
+        }
+        vpInvPendingKey = null;
+      }
 
       function formatStackList(items, cap) {
         const limit = cap || 6;
@@ -3046,6 +3055,8 @@
           vpState.dragOrigCy = vpState.cy;
           wrap.classList.add("is-dragging");
           el("chk-vp-follow").checked = false;
+          vpInvActiveKey = null;
+          cancelVpInvFetch();
         });
 
         window.addEventListener("mouseup", () => {
@@ -3063,6 +3074,7 @@
             vpState.cy = vpState.dragOrigCy - (ev.clientY - vpState.dragStartY) / vpState.scale;
             tooltip.hidden = true;
             vpInvActiveKey = null;
+            cancelVpInvFetch();
             drawViewport();
             return;
           }
@@ -3086,16 +3098,25 @@
           if (hitEnt) {
             const surf = (vp && vp.surface) || "nauvis";
             const invKey = surf + ":" + hitEnt.name + ":" + hitEnt.x + ":" + hitEnt.y;
-            let cachedData = null;
+            let displayData = null;
             if (hitEnt.has_inv) {
               const cached = vpInvCache.get(invKey);
               const now = Date.now();
-              if (cached && (now - cached.ts) < VP_INV_TTL_MS) {
-                cachedData = cached.data;
-              } else if (vpInvActiveKey !== invKey) {
-                if (vpInvTimer) clearTimeout(vpInvTimer);
+              const isFresh = Boolean(cached && (now - cached.ts) < VP_INV_TTL_MS);
+              // Keep stale cached data visible while a TTL refresh runs.
+              if (cached) {
+                displayData = cached.data;
+              }
+              if (isFresh) {
+                if (vpInvPendingKey && vpInvPendingKey !== invKey) {
+                  cancelVpInvFetch();
+                }
+              } else if (vpInvPendingKey !== invKey) {
+                cancelVpInvFetch();
+                vpInvPendingKey = invKey;
                 const targetEnt = hitEnt;
                 vpInvTimer = setTimeout(async () => {
+                  vpInvTimer = null;
                   try {
                     const qs = new URLSearchParams({
                       x: String(targetEnt.x),
@@ -3111,16 +3132,22 @@
                     }
                   } catch (_err) {
                     // Best-effort tooltip enrichment; keep base tooltip visible.
+                  } finally {
+                    if (vpInvPendingKey === invKey) {
+                      vpInvPendingKey = null;
+                    }
                   }
                 }, 100);
               }
               vpInvActiveKey = invKey;
             } else {
               vpInvActiveKey = null;
+              cancelVpInvFetch();
             }
-            hitText = buildEntityTooltip(hitEnt, cachedData);
+            hitText = buildEntityTooltip(hitEnt, displayData);
           } else {
             vpInvActiveKey = null;
+            cancelVpInvFetch();
           }
           if (!hitText && vp && el("chk-vp-patches").checked && Array.isArray(vp.patches)) {
             for (const p of vp.patches) {
@@ -3145,10 +3172,7 @@
         wrap.addEventListener("mouseleave", () => {
           vpState.hoverWorld = null;
           vpInvActiveKey = null;
-          if (vpInvTimer) {
-            clearTimeout(vpInvTimer);
-            vpInvTimer = null;
-          }
+          cancelVpInvFetch();
           tooltip.hidden = true;
           drawViewport();
         });
