@@ -18,7 +18,8 @@ import unittest
 
 from live_tests.support import (
     LiveTestCase, _agent_unit_still_nil, _cancel_all_crafting, _clear_character_main,
-    _count_named_nearby, _destroy_nearby, _disable_by_script, _ensure_agent_visible,
+    _clear_near_spawn_pad, _count_named_nearby, _destroy_nearby,
+    _disable_by_script, _ensure_agent_visible,
     _fill_main_leave_room, _find_clear_pad, _fixture_entity_fuel,
     _fixture_entity_output, _fixture_item_on_ground, _fixture_pad,
     _force_recreate_agent_character,
@@ -26,7 +27,7 @@ from live_tests.support import (
     _item_production_input_count, _main_item_count, _nearest_placeable_ore, _poll,
     _rcon_entity_inv_count, _rcon_exec, _rcon_main_item_counts, _recipe_enabled,
     _set_recipe_enabled, _set_technologies_researched, _technology_researched,
-    _teleport_agent_near, _teleport_agent_to_spawn,
+    _teleport_agent_near, _teleport_agent_to_spawn, _wait_ticks,
 )
 from mcp_constants import CHARACTER_RESOURCE_REACH_DISTANCE
 from mcp_test_support import McpSession, ROOT
@@ -4929,3 +4930,209 @@ class TestProduction(LiveTestCase):
             print("[live] get_item crafted_in ok")
         finally:
             session.close()
+
+    def test_get_entity_electric_pole_network(self) -> None:
+        """#984: isolated pole vs 0-load steam vs loaded steam island.
+
+        Live gate: isolated pole max_production_w == 0; 0-load steam
+        pole max_production_w > 0 with matching electric_network_id;
+        loaded pole transfer_w / satisfaction / producers. Also
+        live-check electric_network_id against LuaElectricSubNetwork.id.
+        """
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        try:
+            session.initialize()
+            _teleport_agent_to_spawn()
+            time.sleep(_poll(0.3))
+            state = json.loads(
+                session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )["result"]["content"][0]["text"]
+            )
+            agent = state.get("agent") or {}
+            pos = agent.get("position") or {"x": 0, "y": 0}
+            px = float(pos.get("x") or 0)
+            py = float(pos.get("y") or 0)
+            _clear_near_spawn_pad(40.0)
+
+            def clear_pad(x: float, y: float, radius: float) -> None:
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "s.request_to_generate_chunks({x=%s,y=%s}, 2);"
+                    "s.force_generate_chunk_requests();"
+                    "for _,e in pairs(s.find_entities_filtered{"
+                    "position={x=%s,y=%s},radius=%s}) do "
+                    "if e.valid and e.name~='character' "
+                    "and e.type~='tree' and e.type~='resource' then "
+                    "e.destroy() end end;"
+                    "rcon.print('cleared')"
+                ) % (x, y, x, y, radius)
+                _rcon_exec("/silent-command " + lua)
+
+            def place_at(name: str, x: float, y: float) -> bool:
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local f=game.forces['player'];"
+                    "s.request_to_generate_chunks({x=%s,y=%s}, 1);"
+                    "s.force_generate_chunk_requests();"
+                    "local e=s.create_entity{name='%s',"
+                    "position={x=%s,y=%s},force=f,raise_built=false};"
+                    "rcon.print(e and e.valid and 'ok' or 'fail')"
+                ) % (x, y, name, x, y)
+                return "ok" in _rcon_exec("/silent-command " + lua)
+
+            def sub_id_at(name: str, x: float, y: float) -> str:
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local ents=s.find_entities_filtered{name='%s',"
+                    "position={x=%s,y=%s},radius=1};"
+                    "local e=ents[1];"
+                    "if not (e and e.valid) then rcon.print('nil');"
+                    "return end;"
+                    "local sub=e.electric_network;"
+                    "rcon.print(tostring(e.electric_network_id)..','"
+                    "..tostring(sub and sub.id))"
+                ) % (name, x, y)
+                return _rcon_exec("/silent-command " + lua).strip()
+
+            def feed_steam(x: float, y: float) -> None:
+                lua = (
+                    "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                    "local ents=s.find_entities_filtered{"
+                    "name='steam-engine',position={x=%s,y=%s},radius=1};"
+                    "local e=ents[1];"
+                    "if e and e.valid then "
+                    "e.set_fluid(1,{name='steam',amount=200,"
+                    "temperature=165}) end;"
+                    "rcon.print('fed')"
+                ) % (x, y)
+                _rcon_exec("/silent-command " + lua)
+
+            def body_of(x: float, y: float, name: str) -> dict:
+                _ensure_agent_visible(session, x, y, name)
+                res = _get_entity_at(session, x, y, name)
+                self.assertFalse(res.get("isError", False), res)
+                return json.loads(res["content"][0]["text"])
+
+            # Isolated pole far from the steam island.
+            iso_x, iso_y = px + 10.5, py + 10.5
+            clear_pad(iso_x, iso_y, 6.0)
+            self.assertTrue(
+                place_at("small-electric-pole", iso_x, iso_y),
+                "isolated pole place failed",
+            )
+            placed.append(("small-electric-pole", iso_x, iso_y))
+            _wait_ticks(session, 4)
+            iso = body_of(iso_x, iso_y, "small-electric-pole")
+            self.assertIsInstance(iso.get("electric_network_id"), int, iso)
+            iso_net = iso.get("electric_network") or {}
+            self.assertEqual(iso_net.get("max_production_w"), 0, iso)
+            self.assertNotIn("producers", iso_net, iso)
+            pair = sub_id_at("small-electric-pole", iso_x, iso_y)
+            left, _, right = pair.partition(",")
+            self.assertEqual(str(iso["electric_network_id"]), left, pair)
+            # Live 2.1.28: LuaEntity.electric_network_id is
+            # LuaElectricSubNetwork.id + 1 (same grid still shares eid).
+            self.assertEqual(int(left), int(right) + 1, pair)
+
+            # Chest is non-electric: id omitted.
+            chest_x, chest_y = px + 10.5, py + 13.5
+            if place_at("wooden-chest", chest_x, chest_y):
+                placed.append(("wooden-chest", chest_x, chest_y))
+                chest = body_of(chest_x, chest_y, "wooden-chest")
+                self.assertNotIn("electric_network_id", chest, chest)
+                self.assertNotIn("electric_network", chest, chest)
+
+            # 0-load steam island: pole + fueled engine with steam.
+            pole_x, pole_y = px - 8.5, py + 8.5
+            eng_x, eng_y = pole_x + 2.0, pole_y
+            clear_pad(pole_x, pole_y, 8.0)
+            self.assertTrue(
+                place_at("small-electric-pole", pole_x, pole_y),
+                "steam pole place failed",
+            )
+            placed.append(("small-electric-pole", pole_x, pole_y))
+            self.assertTrue(
+                place_at("steam-engine", eng_x, eng_y),
+                "steam-engine place failed",
+            )
+            placed.append(("steam-engine", eng_x, eng_y))
+            feed_steam(eng_x, eng_y)
+            _wait_ticks(session, 8)
+            feed_steam(eng_x, eng_y)
+            _wait_ticks(session, 4)
+            pole0 = body_of(pole_x, pole_y, "small-electric-pole")
+            eng = body_of(eng_x, eng_y, "steam-engine")
+            self.assertEqual(
+                pole0.get("electric_network_id"),
+                eng.get("electric_network_id"),
+                (pole0, eng),
+            )
+            net0 = pole0.get("electric_network") or {}
+            self.assertGreater(net0.get("max_production_w") or 0, 0, pole0)
+            pair = sub_id_at("small-electric-pole", pole_x, pole_y)
+            left, _, right = pair.partition(",")
+            self.assertEqual(
+                str(pole0["electric_network_id"]), left, pair
+            )
+            self.assertEqual(int(left), int(right) + 1, pair)
+
+            # Loaded: assembling-machine consumer on the same pole.
+            am_x, am_y = pole_x, pole_y + 3.0
+            self.assertTrue(
+                place_at("assembling-machine-1", am_x, am_y),
+                "consumer place failed",
+            )
+            placed.append(("assembling-machine-1", am_x, am_y))
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] "
+                "or game.surfaces[1];"
+                "local ents=s.find_entities_filtered{"
+                "name='assembling-machine-1',"
+                f"position={{x={am_x},y={am_y}}},radius=1}};"
+                "local e=ents[1];"
+                "if e and e.valid then "
+                "e.set_recipe('iron-gear-wheel');"
+                "local inv=e.get_inventory("
+                "defines.inventory.crafter_input);"
+                "if inv then inv.insert{name='iron-plate',count=20} "
+                "end end; rcon.print('am')"
+            )
+            feed_steam(eng_x, eng_y)
+            # 5s window needs game time after the consumer draws.
+            # Engine fluidbox holds 200 steam — refill while waiting.
+            for _ in range(6):
+                _wait_ticks(session, 60)
+                feed_steam(eng_x, eng_y)
+            _wait_ticks(session, 8)
+            pole1 = body_of(pole_x, pole_y, "small-electric-pole")
+            net1 = pole1.get("electric_network") or {}
+            self.assertGreater(net1.get("transfer_w") or 0, 0, pole1)
+            self.assertGreater(net1.get("satisfaction") or 0, 0, pole1)
+            self.assertGreater(net1.get("production_w") or 0, 0, pole1)
+            self.assertGreater(net1.get("consumption_w") or 0, 0, pole1)
+            producers = net1.get("producers") or []
+            names = [
+                row.get("name")
+                for row in producers
+                if isinstance(row, dict)
+            ]
+            self.assertIn("steam-engine", names, pole1)
+            am = body_of(am_x, am_y, "assembling-machine-1")
+            self.assertEqual(
+                am.get("electric_network_id"),
+                pole1.get("electric_network_id"),
+                (am, pole1),
+            )
+            self.assertNotIn("electric_network", am, am)
+            print("[live] #984 electric pole network ok")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            session.close()
+

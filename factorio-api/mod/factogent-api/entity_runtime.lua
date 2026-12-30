@@ -2,6 +2,8 @@
 -- recipe extraction used by observe; live_state(ent) (#771) adds the
 -- sparse live machine runtime read composed by get_entity.
 
+local electric_network = require("electric_network")
+
 local entity_runtime = {}
 
 -- LuaObject reads raise on absent fields — always pcall (#728 convention).
@@ -287,7 +289,8 @@ end
 --- entity's OWN tier, #906 — emitted only when non-normal) /
 --- mining_progress / mining_target {name, amount?, position?} / burner
 --- {currently_burning?, remaining_burning_fuel?} / energy /
---- electric_buffer_size / connected_to_electric_network / recipe_rates
+--- electric_buffer_size / connected_to_electric_network /
+--- electric_network_id / electric_network (#984) / recipe_rates
 --- {inputs?, outputs?} (#844 — effective per-second rates, see
 --- compute_recipe_rates). Static
 --- module_slots stays in get_entity (prototype-sourced, needed under
@@ -465,6 +468,25 @@ function entity_runtime.live_state(ent)
   if type(connected) == "boolean" then
     state.connected_to_electric_network = connected
     emitted = emitted + 1
+  end
+
+  -- Copper-wire sub-network id (#984): poles, generators, consumers.
+  -- Omitted when the entity is not on an electric network.
+  local net_id = electric_network.read_id(ent)
+  if type(net_id) == "number" then
+    state.electric_network_id = net_id
+    emitted = emitted + 1
+  end
+
+  local etype = pcall_read(function()
+    return ent.type
+  end)
+  if etype == "electric-pole" then
+    local summary = electric_network.read_pole_summary(ent)
+    if summary ~= nil then
+      state.electric_network = summary
+      emitted = emitted + 1
+    end
   end
 
   -- Effective per-second recipe rates (#844): visible tier only (the
