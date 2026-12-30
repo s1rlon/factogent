@@ -89,4 +89,4 @@ Optional: note a repeated bad pad or fog edge in player ai-memory (`player` / `s
 
 ## Out of scope
 
-Blueprint **books** / in-game library GUI / deconstruction & upgrade planners / `forced` / `superforced` modes / bot-construction verbs beyond `build_ghosts` (#96 v0 scope). Fast-replace (`fast-replace` stub). Center-aim / odd-even snap detail (**`coordinates-and-terrain`**). Machine-specific place loops (steam, inserters, …). Strategy / milestones.
+Blueprint **books** / in-game library GUI / deconstruction & upgrade planners / `forced` / `superforced` modes / bot-construction verbs beyond `build_ghosts` (#96 v0 scope). In-place fast-replace (`fast-replace`). Center-aim / odd-even snap detail (**`coordinates-and-terrain`**). Machine-specific place loops (steam, inserters, …). Strategy / milestones.

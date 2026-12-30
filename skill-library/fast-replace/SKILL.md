@@ -1,41 +1,82 @@
 ---
 name: fast-replace
-description: DEFERRED — parameterized fast-replace how-skill (tip ids → one skill). Not playable until MCP place supports engine fast_replace; documents the gap honestly.
+description: How to fast-replace compatible entities in place via Factorio MCP place fast_replace and fulfill queued upgrades with build_ghosts — parameterized by replacement name; surface-agnostic.
 ---
 
-# Fast-replace (deferred)
+# Fast-replace
 
-**Status: deferred (#414).** Tip themes `fast-replace`, `fast-replace-direction`, `fast-replace-belt-splitter`, and `fast-replace-belt-underground` collapse into **one** parameterized skill (#182 / #299 / #375). This stub is **not** a playable how-procedure.
+Upgrade or reorient a compatible occupant **in place** with engine
+fast-replace, without mine+place. One parameterized how-skill for
+tier upgrades, same-entity direction change, belt↔splitter, and
+belt↔underground where the engine allows (#182 / #414). Act only
+through Factorio MCP (`factorio_*`).
 
-## Why deferred (MCP honesty)
+**Parameters** (caller supplies; this skill does not pick goals):
 
-Existing Factorio MCP **`place`** does **not** perform engine fast-replace:
-
-- Mod `factorio-api` `place.lua` calls `surface.create_entity{…}` **without** `fast_replace = true` (Factorio defaults that flag to `false`).
-- There is **no** MCP tool for `surface.can_fast_replace`.
-- Engine `can_place_entity` with `build_check_type.manual` can still report placeable on a fast-replaceable footprint, while `create_entity` without `fast_replace` then fails → MCP `cannot place`. Do **not** treat `place_preview` green as “upgrade in place works.”
-
-Until `place` (or a dedicated write) honestly simulates fast-replace and returns the replaced item to the agent inventory, **do not** teach agents to “fast-replace” via MCP.
-
-## Do not fake it
-
-| Anti-pattern | Why not |
+| Param | Meaning |
 |---|---|
-| Label **`mine` then `place`** as fast-replace | Breaks connections, timing, and item return vs engine fast-replace; dishonest how |
-| Invent `fast_replace` / rotate / pipette MCP verbs in this skill | Catalog forbids inventing tools in skill markdown |
-| Ship per-tip or per-tier skill IDs | Violates #182 |
+| `name` | Replacement entity/item id — confirm live via **`get_item`**. |
+| target | Live position / facing from **`observe`**. |
+| `direction` | Optional Factorio 2.1 direction name for the new entity. |
 
-Empty-tile **`place`** of a new entity remains the normal path (see `belt-lanes-and-splitters`, `inserter-mechanics`, …). Upgrading or rotating an **occupied** tile in place stays blocked here.
+## When
 
-## Intended skill (when unblocked)
+Need to swap a placed belt, underground, splitter, inserter, chest,
+furnace, or assembler for a compatible occupant, change facing of
+the same entity, or fulfill a queued `to_be_upgraded()` mark before
+construction bots are online.
 
-When MCP `place` supports engine fast-replace (and ideally preview via `can_fast_replace` or an honest place-path note):
+## Workflow
 
-1. Parameterize by **replacement** item/entity `name` and live **`observe`** target position / facing — one skill for all compatible families, not four tip skills.
-2. Cover shared mechanics only (surface-agnostic): replace-with-compatible-tier, same-entity direction change, belt↔splitter, belt↔underground where the engine allows.
-3. How-only: procedure + MCP errors; no goals/strategy; paraphrase tips only (no control tokens / no locale dump).
-4. Then add `player/opencode.jsonc` allowlist + a non-deferred README row.
+1. **`observe`** / **`get_entity`** the occupant — confirm prototype,
+   position, facing, recipe, and inventories. Never invent unlocks.
+2. **`get_item`** `name=<replacement>` — unlock / place cost.
+3. **`get_inventory`** — hold the replacement item (`missing items`
+   otherwise). Craft/gather first.
+4. **`move`** within `build_distance` of the target tile.
+5. Direct in-place replace: **`place`** with `name`, `x`, `y`,
+   optional `direction`, and **`fast_replace: true`**. Engine
+   `can_fast_replace` decides compatibility. Success may carry
+   sparse `fast_replaced` / `replaced_name`. The replaced building
+   item returns to character main; recipes, inventories, and belt
+   items stay on the upgraded entity.
+6. Same-entity **direction change** where the engine allows:
+   `place` the **same** `name` at the same tile with a new
+   `direction` and `fast_replace: true`. Prefer **`rotate`** when a
+   post-place rotate is enough and fast-replace is not required.
+7. **Belt ↔ splitter** and **belt ↔ underground**: `place` the
+   replacement `name` on the occupied belt-family tile with
+   `fast_replace: true` where the engine allows. Re-`observe` /
+   `trace_network` after.
+8. Queued upgrades (blueprint / upgrade marks): call
+   **`build_ghosts`** in reach. It fulfills `to_be_upgraded()`
+   entities with real items (`upgraded_count` / `upgraded` /
+   `remaining_upgrades`). Underground pairs upgrade together —
+   hold **two** replacement items. Once roboports and construction
+   bots are online, bots fulfill queued upgrades automatically.
+9. Verify with **`observe`** / **`get_entity`** and
+   **`get_inventory`**. Empty-tile `place` (no occupant) still
+   works when `fast_replace` is true and `can_fast_replace` is
+   false.
+
+Do **not** label **`mine` then `place`** as fast-replace.
+
+## Errors
+
+| MCP / mod text | What to do |
+|---|---|
+| `missing items` | Craft/gather the replacement; underground pairs need two |
+| `out of range` | **`move`** closer; retry |
+| `cannot place` | Incompatible footprint/terrain — re-`observe`; mine only if rearranging (`pickup-placed-entities`) |
+| `bad arguments` | `fast_replace` must be a boolean |
 
 ## Memory
 
-Do not store “fast-replace works via place” in player ai-memory. Re-check mod `place.lua` / MCP tool schema when unblocking. Never write into delivery `factogent`.
+Optional: note a blocked upgrade tile in player ai-memory
+(`player` / `session1`). Always re-`observe` live. Never write
+into delivery `factogent`.
+
+## Out of scope
+
+`place_line` fast-replace. MCP `order_upgrade` / upgrade-planner
+tool. Forced blueprint stamp. Strategy / which tiers to upgrade.

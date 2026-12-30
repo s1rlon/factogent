@@ -8,7 +8,8 @@
 --   cross-surface OK (#560).
 -- build_ghosts: early-game pre-bot revival — spend real character-main
 --   items within build_distance (authentic left-click equivalent);
---   construction robots take over once unlocked.
+--   construction robots take over once unlocked. Also fulfills
+--   to_be_upgraded() entities via upgrade_apply (#988).
 -- Never call update_connections() (#732). No blueprint books, no
 -- deconstruction/upgrade planners, no forced/superforced modes, no
 -- flip fields (2.1 build_blueprint exposes none — #806).
@@ -17,6 +18,7 @@ local util = require("util")
 local agent = require("agent")
 local place = require("place")
 local ground_items = require("ground_items")
+local upgrade_apply = require("upgrade_apply")
 
 local blueprint = {}
 
@@ -762,6 +764,31 @@ function blueprint.build_ghosts(args)
     end
   end
 
+  -- Queued upgrades share the remaining MAX_BUILD_GHOSTS budget (#988).
+  local remaining_slots = MAX_BUILD_GHOSTS - #candidates
+  if remaining_slots < 0 then
+    remaining_slots = 0
+  end
+  local up = upgrade_apply.run({
+    surface = surface,
+    character = character,
+    inv = inv,
+    center = center,
+    radius = radius,
+    name_filter = name_filter,
+    place_force = place_force,
+    remaining_slots = remaining_slots,
+    missing_items = missing_items,
+    missing_items_count = missing_items_count,
+    out_of_range_count = out_of_range_count,
+    blocked_count = blocked_count,
+    built_count = built_count,
+  })
+  missing_items_count = up.missing_items_count
+  out_of_range_count = up.out_of_range_count
+  blocked_count = up.blocked_count
+  built_count = up.built_count
+
   storage.agent_character_position = {
     x = character.position.x,
     y = character.position.y,
@@ -775,6 +802,7 @@ function blueprint.build_ghosts(args)
       .. " out_of_range=" .. out_of_range_count
       .. " blocked=" .. blocked_count
       .. " remaining=" .. remaining
+      .. " upgraded=" .. tostring(up.upgraded_count)
   )
 
   local payload = {
@@ -791,6 +819,15 @@ function blueprint.build_ghosts(args)
   end
   if next(missing_items) ~= nil then
     payload.missing_items = missing_items
+  end
+  if up.upgraded_count > 0 then
+    payload.upgraded_count = up.upgraded_count
+  end
+  if next(up.upgraded) ~= nil then
+    payload.upgraded = up.upgraded
+  end
+  if up.remaining_upgrades > 0 then
+    payload.remaining_upgrades = up.remaining_upgrades
   end
   return util.ok_result(payload)
 end

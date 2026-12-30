@@ -2,6 +2,8 @@
 -- After successful create, vacuums footprint item-on-ground into main (#598).
 -- Success payload carries unit_number / mirroring / bounding_box / tile dims
 -- and live ports + link targets (#732) via observe_entity_detail.
+-- Optional fast_replace (#988): engine can_fast_replace + create_entity
+-- {fast_replace=true, spill=true} with exact item conservation.
 
 local util = require("util")
 local agent = require("agent")
@@ -31,12 +33,129 @@ end
 -- Exported for place_line.lua (#910): the line walk spends the same item.
 place.place_item_for_entity = place_item_for_entity
 
+local SKIP_REPLACE_TYPES = {
+  character = true,
+  ["item-entity"] = true,
+  ["entity-ghost"] = true,
+  ["tile-ghost"] = true,
+  resource = true,
+  corpse = true,
+}
+
+-- Pre-existing force entity at pos (if any) for fast-replace snapshot.
+local function find_replace_target(surface, pos, force)
+  local ents = surface.find_entities_filtered({
+    position = pos,
+    radius = 1,
+    force = force,
+  })
+  for _, ent in ipairs(ents) do
+    if ent.valid and not SKIP_REPLACE_TYPES[ent.type] then
+      return ent
+    end
+  end
+  return nil
+end
+
+local function expand_box(bb, pad)
+  pad = pad or 0.5
+  return {
+    left_top = {
+      x = bb.left_top.x - pad,
+      y = bb.left_top.y - pad,
+    },
+    right_bottom = {
+      x = bb.right_bottom.x + pad,
+      y = bb.right_bottom.y + pad,
+    },
+  }
+end
+
+local function quality_name(ent)
+  local ok, q = pcall(function()
+    return ent.quality
+  end)
+  if ok and q and type(q.name) == "string" then
+    return q.name
+  end
+  return "normal"
+end
+
+local function stack_id(name, count, quality)
+  if quality and quality ~= "normal" then
+    return { name = name, count = count, quality = quality }
+  end
+  return { name = name, count = count }
+end
+
+local function inv_count(inv, name, quality)
+  if quality and quality ~= "normal" then
+    return inv.get_item_count({ name = name, quality = quality })
+  end
+  return inv.get_item_count(name)
+end
+
+-- Refund the replaced building item only for the shortfall after
+-- spill+vacuum (or a character-deposit path). Never double-refund.
+local function conserve_replaced_item(
+  inv, old_item_name, old_item_count, old_quality,
+  old_before, spent_name, spent_count
+)
+  if not old_item_name or not inv then
+    return
+  end
+  local expect = old_before + old_item_count
+  if spent_name == old_item_name then
+    expect = old_before - spent_count + old_item_count
+  end
+  local have = inv_count(inv, old_item_name, old_quality)
+  if have < expect then
+    inv.insert(stack_id(
+      old_item_name, expect - have, old_quality
+    ))
+  end
+end
+
+local function attach_place_payload(payload, entity, direction_name)
+  if type(entity.unit_number) == "number" then
+    payload.unit_number = entity.unit_number
+  end
+  local ok_mir, mir = pcall(function()
+    return entity.mirroring
+  end)
+  if ok_mir and type(mir) == "boolean" then
+    payload.mirroring = mir
+  end
+  local ok_tw, tw = pcall(function()
+    return entity.tile_width
+  end)
+  if ok_tw and type(tw) == "number" then
+    payload.tile_width = tw
+  end
+  local ok_th, th = pcall(function()
+    return entity.tile_height
+  end)
+  if ok_th and type(th) == "number" then
+    payload.tile_height = th
+  end
+  observe_entity_detail.attach_live_ports(payload, entity)
+  payload.direction = direction_name
+end
+
 function place.run(args)
   local ename = args.name
   local x = args.x
   local y = args.y
   if type(ename) ~= "string" or ename == "" or type(x) ~= "number" or type(y) ~= "number" then
     return util.err_result("bad arguments")
+  end
+
+  local want_fast = false
+  if args.fast_replace ~= nil then
+    if type(args.fast_replace) ~= "boolean" then
+      return util.err_result("bad arguments")
+    end
+    want_fast = args.fast_replace
   end
 
   local direction, direction_name, derr = util.resolve_direction(args.direction)
@@ -85,44 +204,119 @@ function place.run(args)
     return util.err_result("out of range")
   end
 
-  if not surface.can_place_entity({
-    name = ename,
-    position = pos,
-    direction = direction,
-    force = place_force,
-    build_check_type = defines.build_check_type.manual,
-  }) then
-    -- Engine boolean reject → classify character / occupied / terrain (#506).
-    return util.err_result(
-      place_cannot_place.place_error(surface, ename, pos, direction_name, character)
-    )
-  end
+  local entity = nil
+  local fast_replaced = false
+  local replaced_name = nil
 
-  local removed = inv.remove({ name = item_name, count = item_count })
-  if removed < item_count then
-    if removed > 0 then
-      inv.insert({ name = item_name, count = removed })
+  if want_fast then
+    local ok_cfr, can_fr = pcall(function()
+      return surface.can_fast_replace({
+        name = ename,
+        position = pos,
+        direction = direction,
+        force = place_force,
+      })
+    end)
+    if ok_cfr and can_fr then
+      local old_ent = find_replace_target(surface, pos, place_force)
+      local old_name = nil
+      local old_item_name = nil
+      local old_item_count = 1
+      local old_quality = "normal"
+      local old_before = 0
+      if old_ent and old_ent.valid then
+        old_name = old_ent.name
+        old_item_name, old_item_count =
+          place_item_for_entity(old_name)
+        old_item_count = old_item_count or 1
+        old_quality = quality_name(old_ent)
+        if old_item_name then
+          old_before = inv_count(inv, old_item_name, old_quality)
+        end
+      end
+
+      local removed = inv.remove({ name = item_name, count = item_count })
+      if removed < item_count then
+        if removed > 0 then
+          inv.insert({ name = item_name, count = removed })
+        end
+        return util.err_result("missing items")
+      end
+
+      entity = surface.create_entity({
+        name = ename,
+        position = pos,
+        direction = direction,
+        force = place_force,
+        fast_replace = true,
+        spill = true,
+      })
+      if not entity then
+        inv.insert({ name = item_name, count = item_count })
+        return util.err_result(
+          place_cannot_place.place_error(
+            surface, ename, pos, direction_name, character
+          )
+        )
+      end
+      fast_replaced = true
+      replaced_name = old_name
+
+      if entity.valid then
+        local box = entity.bounding_box
+        if box then
+          ground_items.collect_in_area(
+            surface, inv, expand_box(box, 0.5)
+          )
+        end
+        conserve_replaced_item(
+          inv, old_item_name, old_item_count, old_quality,
+          old_before, item_name, item_count
+        )
+      end
     end
-    return util.err_result("missing items")
   end
 
-  local entity = surface.create_entity({
-    name = ename,
-    position = pos,
-    direction = direction,
-    force = place_force,
-  })
   if not entity then
-    inv.insert({ name = item_name, count = item_count })
-    return util.err_result(
-      place_cannot_place.place_error(surface, ename, pos, direction_name, character)
-    )
-  end
+    if not surface.can_place_entity({
+      name = ename,
+      position = pos,
+      direction = direction,
+      force = place_force,
+      build_check_type = defines.build_check_type.manual,
+    }) then
+      -- Engine boolean reject → classify character / occupied / terrain (#506).
+      return util.err_result(
+        place_cannot_place.place_error(surface, ename, pos, direction_name, character)
+      )
+    end
 
-  -- Vanilla hand-place vacuum: collect item-entity piles inside the new collision.
-  -- Failed place paths above never reach here. place_preview stays placeability-only.
-  if entity.valid then
-    ground_items.collect_in_area(surface, inv, entity.bounding_box)
+    local removed = inv.remove({ name = item_name, count = item_count })
+    if removed < item_count then
+      if removed > 0 then
+        inv.insert({ name = item_name, count = removed })
+      end
+      return util.err_result("missing items")
+    end
+
+    entity = surface.create_entity({
+      name = ename,
+      position = pos,
+      direction = direction,
+      force = place_force,
+    })
+    if not entity then
+      inv.insert({ name = item_name, count = item_count })
+      return util.err_result(
+        place_cannot_place.place_error(surface, ename, pos, direction_name, character)
+      )
+    end
+
+    -- Vanilla hand-place vacuum: collect item-entity piles inside the new collision.
+    -- Failed place paths above never reach here. place_preview stays placeability-only.
+    if entity.valid then
+      ground_items.collect_in_area(surface, inv, entity.bounding_box)
+    end
   end
 
   -- Deliberately NO update_connections() here: on Factorio 2.1.25 the live
@@ -139,30 +333,13 @@ function place.run(args)
     position = { x = entity.position.x, y = entity.position.y },
     direction = direction_name,
   }
-  -- Placement metadata (#732): unit_number, mirroring, tile dims.
-  if type(entity.unit_number) == "number" then
-    payload.unit_number = entity.unit_number
+  if fast_replaced then
+    payload.fast_replaced = true
+    if replaced_name then
+      payload.replaced_name = replaced_name
+    end
   end
-  local ok_mir, mir = pcall(function()
-    return entity.mirroring
-  end)
-  if ok_mir and type(mir) == "boolean" then
-    payload.mirroring = mir
-  end
-  local ok_tw, tw = pcall(function()
-    return entity.tile_width
-  end)
-  if ok_tw and type(tw) == "number" then
-    payload.tile_width = tw
-  end
-  local ok_th, th = pcall(function()
-    return entity.tile_height
-  end)
-  if ok_th and type(th) == "number" then
-    payload.tile_height = th
-  end
-  -- Live ports / link targets / bounding_box / fluidboxes (#732).
-  observe_entity_detail.attach_live_ports(payload, entity)
+  attach_place_payload(payload, entity, direction_name)
   return util.ok_result(payload)
 end
 

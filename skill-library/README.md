@@ -31,12 +31,12 @@ Canonical shape for **how-skills** (mechanic tutorials). Keep one predictable sk
 
 **`description` convention:** start with `How to … via Factorio MCP — …`. Deferred stubs use `DEFERRED — …`. SI/specials (below) use `SI only — …` (or an explicit non-how purpose line).
 
-**Specials excluded from this skeleton:** `goal-stack`, `critic-check` (SI), `file-player-feedback` (harness feedback), `fast-replace` (deferred stub).
+**Specials excluded from this skeleton:** `goal-stack`, `critic-check` (SI), `file-player-feedback` (harness feedback).
 
 ## Discovery
 
 - **Allowlist SoT (what the player may load):** `player/opencode.jsonc` skill permissions (add-only).
-- **Catalog SoT (purpose + ownership):** this README Skills table. Allowlist membership tracks the how-skill rows here, **excluding** deferred stubs (`fast-replace`) until MCP supports them.
+- **Catalog SoT (purpose + ownership):** this README Skills table. Allowlist membership tracks the how-skill rows here.
 - **Harness prompt:** `player/instructions.md` points here + the allowlist — do not maintain a second partial skill ID laundry list in the prompt.
 
 ## Skills
@@ -64,7 +64,7 @@ Canonical shape for **how-skills** (mechanic tutorials). Keep one predictable sk
 | `turrets-and-walls` | How to place walls/gates/turrets; feed gun-turret ammo via chest+inserter (MCP-honest; no invented turret ammo key; optional; surface-agnostic; [#416](https://github.com/s1rlon/factogent/issues/416) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `fulgora-unique-properties` | How Fulgora-only lightning rods/collectors + night storms, scrap recycling, holmium/EM path, oilsand islands work (no shared clones; [#420](https://github.com/s1rlon/factogent/issues/420) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `aquilo-unique-properties` | How Aquilo-only heat pipes / freezing, ice platforms, cryogenic lithium–fluorine path notes work (MCP-honest tile-place gap; [#421](https://github.com/s1rlon/factogent/issues/421) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
-| `fast-replace` | **Deferred** (#414 / #375 optional): tip ids → one parameterized skill; MCP `place` lacks `create_entity` `fast_replace=true` — stub only, **not** on player allowlist until place path supports |
+| `fast-replace` | How to upgrade/reorient compatible occupants in place via `place` `fast_replace: true` (tier, direction, belt↔splitter, belt↔underground) and fulfill queued `to_be_upgraded()` marks with `build_ghosts` (#414 / #988; surface-agnostic) |
 | `gleba-unique-properties` | How Gleba-only spoilables/nutrients, biochamber, agricultural tower, heating-tower heat power work (surface-unique; no shared clones; [#419](https://github.com/s1rlon/factogent/issues/419) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `vulcanus-unique-properties` | How Vulcanus-only lava offshore pumps, calcite, tungsten/`big-mining-drill`, acid neutralisation, power quirks work; foundry metallurgy → `smelting-and-furnaces` (surface-unique; [#418](https://github.com/s1rlon/factogent/issues/418) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
 | `space-platform-basics` | How space-platform surfaces work: starter pack → hub/foundation, asteroids, collectors/crushers, thrusters, space-science craft; MCP-honest remote-view/ghost/tile gaps deferred ([#422](https://github.com/s1rlon/factogent/issues/422) / [#375](https://github.com/s1rlon/factogent/issues/375); [#182](https://github.com/s1rlon/factogent/issues/182)) |
