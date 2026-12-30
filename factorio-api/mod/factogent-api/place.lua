@@ -42,19 +42,46 @@ local SKIP_REPLACE_TYPES = {
   corpse = true,
 }
 
--- Pre-existing force entity at pos (if any) for fast-replace snapshot.
+local function box_contains(bb, pos)
+  if not bb or not bb.left_top or not bb.right_bottom then
+    return false
+  end
+  return pos.x >= bb.left_top.x
+    and pos.x < bb.right_bottom.x
+    and pos.y >= bb.left_top.y
+    and pos.y < bb.right_bottom.y
+end
+
+-- Occupant actually being replaced at pos. A radius search can
+-- return a neighbor first (live: inserter beside a belt).
 local function find_replace_target(surface, pos, force)
+  local area = {
+    left_top = { x = pos.x - 0.01, y = pos.y - 0.01 },
+    right_bottom = { x = pos.x + 0.01, y = pos.y + 0.01 },
+  }
   local ents = surface.find_entities_filtered({
-    position = pos,
-    radius = 1,
+    area = area,
     force = force,
   })
-  for _, ent in ipairs(ents) do
+  local best = nil
+  local best_d2 = nil
+  for _, ent in pairs(ents) do
     if ent.valid and not SKIP_REPLACE_TYPES[ent.type] then
-      return ent
+      local ok_bb, bb = pcall(function()
+        return ent.bounding_box
+      end)
+      if ok_bb and box_contains(bb, pos) then
+        local dx = ent.position.x - pos.x
+        local dy = ent.position.y - pos.y
+        local d2 = dx * dx + dy * dy
+        if best_d2 == nil or d2 < best_d2 then
+          best = ent
+          best_d2 = d2
+        end
+      end
     end
   end
-  return nil
+  return best
 end
 
 local function expand_box(bb, pad)

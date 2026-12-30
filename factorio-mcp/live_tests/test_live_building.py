@@ -3262,6 +3262,95 @@ class TestBuilding(LiveTestCase):
                 print(f"[live] fast_replace belt tp warn: {exc}")
             session.close()
 
+    def test_place_fast_replace_belt_neighbor(self) -> None:
+        """fast_replace snapshots the belt at pos, not a neighbor (#988)."""
+        _force_recreate_agent_character()
+        session = self._shared
+        bx, by = 17.5, 6.5
+        ix, iy = 16.5, 6.5
+        try:
+            session.initialize()
+            ping = self._fr_call(session, "ping", {})
+            self.assertFalse(ping.get("isError", False), ping)
+            self._fr_spawn(session)
+            _teleport_agent_near(bx, by + 3.0)
+            time.sleep(_poll(1.0))
+            self._clear_area(14, 4, 22, 12)
+            _set_technologies_researched(
+                ["logistics", "logistics-2"]
+            )
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                f"s.create_entity{{name='transport-belt',"
+                f"position={{x={bx},y={by}}},force=f,direction="
+                "defines.direction.east};"
+                f"s.create_entity{{name='inserter',"
+                f"position={{x={ix},y={iy}}},force=f,direction="
+                "defines.direction.east};"
+                "rcon.print('ok')"
+            )
+            _insert_main_items("fast-transport-belt", 1)
+            before = _rcon_main_item_counts(
+                ["transport-belt", "fast-transport-belt", "inserter"]
+            )
+            placed = self._fr_obj(
+                self._fr_call(
+                    session,
+                    "place",
+                    {
+                        "name": "fast-transport-belt",
+                        "x": bx,
+                        "y": by,
+                        "direction": "east",
+                        "fast_replace": True,
+                    },
+                )
+            )
+            self.assertTrue(placed.get("ok"), placed)
+            self.assertTrue(placed.get("fast_replaced"), placed)
+            self.assertEqual(
+                placed.get("replaced_name"), "transport-belt", placed
+            )
+            self.assertEqual(
+                _count_named_nearby("fast-transport-belt", bx, by, 0.6), 1
+            )
+            self.assertEqual(
+                _count_named_nearby("inserter", ix, iy, 0.6), 1
+            )
+            after = _rcon_main_item_counts(
+                ["transport-belt", "fast-transport-belt", "inserter"]
+            )
+            per_b = before.get("per") or {}
+            per_a = after.get("per") or {}
+            self.assertEqual(
+                per_a.get("fast-transport-belt", 0),
+                per_b.get("fast-transport-belt", 0) - 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(
+                per_a.get("transport-belt", 0),
+                per_b.get("transport-belt", 0) + 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(
+                per_a.get("inserter", 0),
+                per_b.get("inserter", 0),
+                (per_b, per_a),
+            )
+            self.assertEqual(self._count_ground_items(bx, by, 3), 0)
+            print("[live] place fast_replace belt neighbor ok")
+        finally:
+            try:
+                self._clear_area(14, 4, 22, 12)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace neighbor teardown warn: {exc}")
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace neighbor tp warn: {exc}")
+            session.close()
+
     def test_build_ghosts_queued_upgrade(self) -> None:
         """RCON order_upgrade then MCP build_ghosts fulfills AM1→AM2 (#988)."""
         _force_recreate_agent_character()

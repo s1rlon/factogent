@@ -8017,6 +8017,8 @@ class TestBlueprintTools(unittest.TestCase):
                       place_lua)
         self.assertIn("fast_replaced", place_lua)
         self.assertIn("replaced_name", place_lua)
+        self.assertIn("box_contains", place_lua)
+        self.assertNotIn("radius = 1", place_lua)
         pass_lua = blueprint_lua + "\n" + upgrade_lua
         self.assertIn("to_be_upgraded()", pass_lua)
         self.assertIn("get_upgrade_target()", pass_lua)
@@ -8064,7 +8066,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
 
     # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736,
     # #770)
-    LIVE_TEST_COUNT = 87
+    LIVE_TEST_COUNT = 88
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
