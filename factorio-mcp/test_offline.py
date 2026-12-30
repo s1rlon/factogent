@@ -2199,6 +2199,98 @@ class TestServer(unittest.TestCase):
         )
         self.assertIn("own quality", ge_desc)
 
+    def test_get_entity_electric_network_contract(self) -> None:
+        """Static guard (#984): pole network stats via the 2.1.28 path.
+
+        electric_network.lua reads ent.electric_network
+        (LuaElectricSubNetwork) under pcall_read, then parent_network
+        (LuaElectricNetwork), then parent.flow_last_tick and
+        parent.statistics. electric_network_statistics is a
+        LuaFlowStatistics fallback only — never flow_last_tick on the
+        sub-network or on statistics. 5s get_flow_count is dot-called;
+        output = production, input = consumption, * 60.
+        """
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        en_lua = (mod_dir / "electric_network.lua").read_text(
+            encoding="utf-8"
+        )
+        er_lua = (mod_dir / "entity_runtime.lua").read_text(encoding="utf-8")
+        ge_lua = (mod_dir / "get_entity.lua").read_text(encoding="utf-8")
+        self.assertIn('require("electric_network")', er_lua)
+        self.assertIn("electric_network.read_id", er_lua)
+        self.assertIn("electric_network.read_pole_summary", er_lua)
+        self.assertIn('etype == "electric-pole"', er_lua)
+        # Visible-tier only: live_state is composed after charted return.
+        run_fn = ge_lua.find("function get_entity.run")
+        self.assertGreater(run_fn, 0)
+        run_body = ge_lua[run_fn:]
+        charted_idx = run_body.find('if vis == "charted" then')
+        live_idx = run_body.find("entity_runtime.live_state")
+        self.assertGreater(charted_idx, 0)
+        self.assertGreater(live_idx, charted_idx)
+        self.assertNotIn("electric_network", ge_lua)
+        # Real 2.1.28 hierarchy, pcall-guarded.
+        self.assertIn("return ent.electric_network", en_lua)
+        self.assertIn("return sub.parent_network", en_lua)
+        self.assertIn("return parent.flow_last_tick", en_lua)
+        self.assertIn("return parent.statistics", en_lua)
+        self.assertIn("return ent.electric_network_statistics", en_lua)
+        self.assertIn("pcall_read", en_lua)
+        # Never treat LuaElectricSubNetwork / LuaFlowStatistics as
+        # LuaElectricNetwork: no flow_last_tick on those objects.
+        self.assertNotIn("sub.flow_last_tick", en_lua)
+        self.assertNotIn("ent.electric_network.flow_last_tick", en_lua)
+        self.assertNotIn(
+            "electric_network_statistics.flow_last_tick", en_lua
+        )
+        self.assertNotIn("stats.flow_last_tick", en_lua)
+        # flow table guard before reading keys (pcall_read may be nil).
+        self.assertIn('type(flow) ~= "table"', en_lua)
+        for field in (
+            "maximum_production",
+            "maximum_consumption",
+            "total_transfer",
+            "consumption_satisfaction",
+            "production_satisfaction",
+        ):
+            self.assertIn(field, en_lua)
+        self.assertIn("stats.get_flow_count", en_lua)
+        self.assertNotIn(":get_flow_count", en_lua)
+        self.assertIn(
+            "defines.flow_precision_index.five_seconds", en_lua
+        )
+        self.assertIn('category == "output"', en_lua)
+        self.assertIn('"input"', en_lua)
+        self.assertIn("* 60", en_lua)
+        self.assertIn("output_quality_counts", en_lua)
+        self.assertIn("input_quality_counts", en_lua)
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("electric_network.lua", docs_api)
+        self.assertIn("electric_network_id", docs_api)
+        self.assertIn("electric_network", docs_api)
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("electric_network_id", readme)
+        self.assertIn("electric_network", readme)
+        skill = (
+            ROOT / "skill-library" / "power-poles-and-steam" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("electric_network_id", skill)
+        self.assertIn("max_production_w", skill)
+        self.assertIn("get_entity", skill)
+        import mcp_constants as consts
+
+        ge_desc = next(
+            t["description"] for t in consts.TOOLS if t["name"] == "get_entity"
+        )
+        self.assertIn("electric_network_id", ge_desc)
+        self.assertIn("electric_network", ge_desc)
+        self.assertIn("max_production_w", ge_desc)
+        self.assertIn("LuaElectricSubNetwork.id + 1", ge_desc)
+
     def test_get_entity_decoder_normalizes_empty_items(self) -> None:
         """decode_action_result normalizes inventories.*.items {} → [] (#771)."""
         mod = load_server()
@@ -7919,7 +8011,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
 
     # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736,
     # #770)
-    LIVE_TEST_COUNT = 82
+    LIVE_TEST_COUNT = 83
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.120"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.121"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -505,7 +505,21 @@ TOOLS: list[dict[str, Any]] = [
             "selection boxes, fluidboxes, belt_contents, drop/pickup "
             "targets) + live runtime (recipe, crafting_progress, effective "
             "crafting_speed, effects bonuses, mining_progress/mining_target, "
-            "burner, energy, connected_to_electric_network, module_slots) + "
+            "burner, energy, connected_to_electric_network, "
+            "electric_network_id, module_slots) + "
+            "electric_network_id is LuaEntity.electric_network_id "
+            "on poles and wired machines; matching IDs confirm "
+            "direct copper-wire connectivity (power switches bridge "
+            "separate sub-networks). Live Factorio 2.1.28: this id "
+            "is LuaElectricSubNetwork.id + 1 — compare get_entity "
+            "ids to each other. Visible "
+            "electric-pole rows also carry electric_network: id, "
+            "max_production_w, max_consumption_w, transfer_w, "
+            "satisfaction, production_load, window, production_w, "
+            "consumption_w, sparse producers[]/consumers[], sparse "
+            "accumulator_energy_j/accumulator_capacity_j (visible "
+            "tier only; a statistics-only fallback may omit the "
+            "flow_last_tick fields) + "
             "sparse recipe_rates (#844: effective inputs/outputs per sec "
             "{name, per_sec} from the active recipe — crafting_speed, "
             "recipe energy and productivity factored in, catalyst-aware; "
