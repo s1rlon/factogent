@@ -65,4 +65,4 @@ Optional: note a bad rearrange tile in player ai-memory (`player` / `session1`).
 
 ## Out of scope
 
-Tree fell (`chop-tree`). Ground-pile collect (`pickup_items` / `setup-mining-drill`). Fast-replace when MCP gains it (`fast-replace` stub). Strategy / which buildings to tear down.
+Tree fell (`chop-tree`). Ground-pile collect (`pickup_items` / `setup-mining-drill`). In-place fast-replace (`fast-replace`). Strategy / which buildings to tear down.

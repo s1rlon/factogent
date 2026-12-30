@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.121"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.122"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -66,7 +66,10 @@ SERVER_INSTRUCTIONS = (
     "needed, cross-surface OK); build_ghosts revives entity/tile ghosts "
     "by hand within build_distance spending character-main items "
     "(pre-bot path; construction robots build stamped ghosts once "
-    "unlocked). "
+    "unlocked) and fulfills to_be_upgraded() entities via "
+    "apply_upgrade. "
+    "place fast_replace=true upgrades compatible entities in place "
+    "(engine can_fast_replace; spill+vacuum returns the old item). "
     "Use place_line for axis-aligned runs of belts, pipes, walls, poles, "
     "or rows of machines/inserters within build reach (one call, max 50 "
     "sites; belt travel / rail orientation auto-inferred when direction "
@@ -691,7 +694,13 @@ TOOLS: list[dict[str, Any]] = [
             "resource (ore patches); living trees, rocks, machines count. "
             f"Requires the tile within character build_distance "
             f"(vanilla {CHARACTER_BUILD_DISTANCE}); otherwise out of "
-            "range — compose move first (stand off the footprint). No teleport."
+            "range — compose move first (stand off the footprint). No teleport. "
+            "Optional fast_replace (default false): when true, engine "
+            "can_fast_replace + create_entity{fast_replace=true, spill=true} "
+            "upgrades a compatible occupant in place, vacuums spilled items, "
+            "and returns the replaced building item to character main "
+            "(sparse fast_replaced / replaced_name). When can_fast_replace "
+            "is false, falls back to empty-tile place."
         ),
         "inputSchema": {
             "type": "object",
@@ -714,6 +723,13 @@ TOOLS: list[dict[str, Any]] = [
                 "force": {
                     "type": "string",
                     "description": "Force name (default player).",
+                },
+                "fast_replace": {
+                    "type": "boolean",
+                    "description": (
+                        "If true, attempt engine fast-replace on a "
+                        "compatible occupant (default false)."
+                    ),
                 },
             },
             "required": ["name", "x", "y"],
@@ -2493,11 +2509,18 @@ TOOLS: list[dict[str, Any]] = [
             "Ghost item costs resolve from ghost_prototype "
             "items_to_place_this (place_item_for_entity fallback); "
             "missing items are tallied, not spent; failed revivals "
-            "refund. Once construction robots unlock, bots build "
-            "stamped ghosts automatically — this is the pre-bot path. "
+            "refund. After ghost revival, fulfills in-reach "
+            "to_be_upgraded() entities via get_upgrade_target + "
+            "apply_upgrade(nil, inv), including underground-belt pairs "
+            "(underground_belt_neighbour; spend 2 when a partner "
+            "exists). Once construction robots unlock, bots build "
+            "stamped ghosts and queued upgrades automatically — this "
+            "is the pre-bot path. "
             "Returns built_count / built_entities / built_tiles / "
             "built{name: count}? / missing_items_count / missing_items? "
-            "/ out_of_range_count / blocked_count / remaining_ghosts. "
+            "/ out_of_range_count / blocked_count / remaining_ghosts / "
+            "upgraded_count? / upgraded{name: count}? / "
+            "remaining_upgrades?. "
             "Errors: bad arguments, unknown surface, unknown force, "
             "character on different surface."
         ),

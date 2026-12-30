@@ -20,7 +20,9 @@ from live_tests.support import (
     _destroy_nearby, _fixture_belt_line_items,
     _fixture_item_on_ground, _force_recreate_agent_character, _insert_main_items,
     _insert_main_items_batch, _nearest_placeable_ore, _poll, _rcon_exec,
-    _rcon_main_item_counts, _teleport_agent_near, _teleport_agent_to_spawn,
+    _rcon_main_item_counts, _set_recipe_enabled,
+    _set_technologies_researched, _teleport_agent_near,
+    _teleport_agent_to_spawn,
 )
 
 
@@ -3037,4 +3039,470 @@ class TestBuilding(LiveTestCase):
                 _teleport_agent_to_spawn()
             except Exception as exc:  # noqa: BLE001 — teardown best-effort
                 print(f"[live] multitile teleport teardown warn: {exc}")
+            session.close()
+
+    def _fr_call(self, session, name: str, args: dict):
+        return session.request(
+            "tools/call", {"name": name, "arguments": args}
+        )["result"]
+
+    def _fr_obj(self, res):
+        self.assertFalse(res.get("isError", False), res)
+        return json.loads(res["content"][0]["text"])
+
+    def _fr_spawn(self, session) -> None:
+        # Read-only ping does not spawn; recreate leaves no body
+        # until a write call (#105 / #225).
+        move = self._fr_call(session, "move", {"x": 0, "y": 0})
+        self.assertFalse(move.get("isError", False), move)
+
+    def _count_ground_items(self, x: float, y: float, radius: float) -> int:
+        out = _rcon_exec(
+            "/silent-command local s=game.surfaces['nauvis'] or "
+            "game.surfaces[1];local n=0;"
+            "for _,e in pairs(s.find_entities_filtered{"
+            "type='item-entity',"
+            f"position={{x={x},y={y}}},radius={radius}}}) do "
+            "if e.valid then n=n+1 end end;"
+            "rcon.print(tostring(n))"
+        )
+        return int(out.strip())
+
+    def _clear_area(self, x1: float, y1: float, x2: float, y2: float) -> None:
+        _rcon_exec(
+            "/silent-command local s=game.surfaces['nauvis'] or "
+            "game.surfaces[1];"
+            f"for _,e in pairs(s.find_entities_filtered{{area={{{{{x1},{y1}}},"
+            f"{{{x2},{y2}}}}}}}) do "
+            "if e.valid and e.type~='character' then e.destroy() end end;"
+            "rcon.print('ok')"
+        )
+
+    def test_place_fast_replace_assembler(self) -> None:
+        """place(fast_replace=true) AM1→AM2 keeps recipe/inventory (#988)."""
+        _force_recreate_agent_character()
+        session = self._shared
+        ax, ay = 17.5, 3.5
+        try:
+            session.initialize()
+            ping = self._fr_call(session, "ping", {})
+            self.assertFalse(ping.get("isError", False), ping)
+            self._fr_spawn(session)
+            _teleport_agent_near(ax, ay + 4.0)
+            time.sleep(_poll(1.0))
+            self._clear_area(14, 0, 22, 10)
+            _set_technologies_researched(
+                ["automation-2", "logistics", "logistics-2"]
+            )
+            _set_recipe_enabled("iron-gear-wheel", True)
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                f"local e=s.create_entity{{name='assembling-machine-1',"
+                f"position={{x={ax},y={ay}}},force=f}};"
+                "e.set_recipe('iron-gear-wheel');"
+                "local inv=e.get_inventory(defines.inventory.crafter_input);"
+                "if inv then inv.insert({name='iron-plate',count=4}) end;"
+                "rcon.print(e and 'ok' or 'nil')"
+            )
+            _insert_main_items("assembling-machine-2", 1)
+            before = _rcon_main_item_counts(
+                ["assembling-machine-1", "assembling-machine-2"]
+            )
+            placed = self._fr_obj(
+                self._fr_call(
+                    session,
+                    "place",
+                    {
+                        "name": "assembling-machine-2",
+                        "x": ax,
+                        "y": ay,
+                        "fast_replace": True,
+                    },
+                )
+            )
+            self.assertTrue(placed.get("ok"), placed)
+            self.assertTrue(placed.get("fast_replaced"), placed)
+            self.assertEqual(
+                placed.get("replaced_name"), "assembling-machine-1", placed
+            )
+            self.assertEqual(
+                _count_named_nearby("assembling-machine-2", ax, ay, 1.5), 1
+            )
+            self.assertEqual(
+                _count_named_nearby("assembling-machine-1", ax, ay, 1.5), 0
+            )
+            recipe = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local r='nil';local plates=0;"
+                "for _,e in pairs(s.find_entities_filtered{"
+                f"name='assembling-machine-2',position={{x={ax},y={ay}}},"
+                "radius=1.5}) do if e.valid then "
+                "local rp=e.get_recipe(); r=(rp and rp.name) or 'nil';"
+                "local inv=e.get_inventory(defines.inventory.crafter_input);"
+                "if inv then plates=inv.get_item_count('iron-plate') end "
+                "end end; rcon.print(r..','..tostring(plates))"
+            ).strip()
+            self.assertEqual(recipe, "iron-gear-wheel,4", recipe)
+            after = _rcon_main_item_counts(
+                ["assembling-machine-1", "assembling-machine-2"]
+            )
+            per_b = before.get("per") or {}
+            per_a = after.get("per") or {}
+            self.assertEqual(
+                per_a.get("assembling-machine-2", 0),
+                per_b.get("assembling-machine-2", 0) - 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(
+                per_a.get("assembling-machine-1", 0),
+                per_b.get("assembling-machine-1", 0) + 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(self._count_ground_items(ax, ay, 3), 0)
+            print("[live] place fast_replace assembler ok")
+        finally:
+            try:
+                self._clear_area(14, 0, 22, 10)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace assembler teardown warn: {exc}")
+            try:
+                _rcon_exec(
+                    "/silent-command local s=game.surfaces['nauvis'] or "
+                    "game.surfaces[1];local f=game.forces['player'];"
+                    "for _,e in pairs(s.find_entities_filtered{"
+                    "name='character',force=f}) do "
+                    "if e.valid and (e.player==nil or not e.player.valid) then "
+                    "local inv=e.get_main_inventory();"
+                    "if inv then "
+                    "inv.remove({name='assembling-machine-1',count=10});"
+                    "inv.remove({name='assembling-machine-2',count=10});"
+                    "end; break end end; rcon.print('ok')"
+                )
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace assembler inv warn: {exc}")
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace assembler tp warn: {exc}")
+            session.close()
+
+    def test_place_fast_replace_belt(self) -> None:
+        """place(fast_replace=true) upgrades transport-belt in place (#988)."""
+        _force_recreate_agent_character()
+        session = self._shared
+        bx, by = 17.5, 6.5
+        try:
+            session.initialize()
+            self._fr_spawn(session)
+            _teleport_agent_near(bx, by + 3.0)
+            time.sleep(_poll(1.0))
+            self._clear_area(14, 4, 22, 12)
+            _set_technologies_researched(
+                ["logistics", "logistics-2"]
+            )
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                f"s.create_entity{{name='transport-belt',"
+                f"position={{x={bx},y={by}}},force=f,direction="
+                "defines.direction.east};"
+                "rcon.print('ok')"
+            )
+            _insert_main_items("fast-transport-belt", 1)
+            before = _rcon_main_item_counts(
+                ["transport-belt", "fast-transport-belt"]
+            )
+            placed = self._fr_obj(
+                self._fr_call(
+                    session,
+                    "place",
+                    {
+                        "name": "fast-transport-belt",
+                        "x": bx,
+                        "y": by,
+                        "direction": "east",
+                        "fast_replace": True,
+                    },
+                )
+            )
+            self.assertTrue(placed.get("ok"), placed)
+            self.assertTrue(placed.get("fast_replaced"), placed)
+            self.assertEqual(
+                placed.get("replaced_name"), "transport-belt", placed
+            )
+            self.assertEqual(
+                _count_named_nearby("fast-transport-belt", bx, by, 1.5), 1
+            )
+            after = _rcon_main_item_counts(
+                ["transport-belt", "fast-transport-belt"]
+            )
+            per_b = before.get("per") or {}
+            per_a = after.get("per") or {}
+            self.assertEqual(
+                per_a.get("fast-transport-belt", 0),
+                per_b.get("fast-transport-belt", 0) - 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(
+                per_a.get("transport-belt", 0),
+                per_b.get("transport-belt", 0) + 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(self._count_ground_items(bx, by, 3), 0)
+            print("[live] place fast_replace belt ok")
+        finally:
+            try:
+                self._clear_area(14, 4, 22, 12)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace belt teardown warn: {exc}")
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace belt tp warn: {exc}")
+            session.close()
+
+    def test_place_fast_replace_belt_neighbor(self) -> None:
+        """fast_replace snapshots the belt at pos, not a neighbor (#988)."""
+        _force_recreate_agent_character()
+        session = self._shared
+        bx, by = 17.5, 6.5
+        ix, iy = 16.5, 6.5
+        try:
+            session.initialize()
+            ping = self._fr_call(session, "ping", {})
+            self.assertFalse(ping.get("isError", False), ping)
+            self._fr_spawn(session)
+            _teleport_agent_near(bx, by + 3.0)
+            time.sleep(_poll(1.0))
+            self._clear_area(14, 4, 22, 12)
+            _set_technologies_researched(
+                ["logistics", "logistics-2"]
+            )
+            _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                f"s.create_entity{{name='transport-belt',"
+                f"position={{x={bx},y={by}}},force=f,direction="
+                "defines.direction.east};"
+                f"s.create_entity{{name='inserter',"
+                f"position={{x={ix},y={iy}}},force=f,direction="
+                "defines.direction.east};"
+                "rcon.print('ok')"
+            )
+            _insert_main_items("fast-transport-belt", 1)
+            before = _rcon_main_item_counts(
+                ["transport-belt", "fast-transport-belt", "inserter"]
+            )
+            placed = self._fr_obj(
+                self._fr_call(
+                    session,
+                    "place",
+                    {
+                        "name": "fast-transport-belt",
+                        "x": bx,
+                        "y": by,
+                        "direction": "east",
+                        "fast_replace": True,
+                    },
+                )
+            )
+            self.assertTrue(placed.get("ok"), placed)
+            self.assertTrue(placed.get("fast_replaced"), placed)
+            self.assertEqual(
+                placed.get("replaced_name"), "transport-belt", placed
+            )
+            self.assertEqual(
+                _count_named_nearby("fast-transport-belt", bx, by, 0.6), 1
+            )
+            self.assertEqual(
+                _count_named_nearby("inserter", ix, iy, 0.6), 1
+            )
+            after = _rcon_main_item_counts(
+                ["transport-belt", "fast-transport-belt", "inserter"]
+            )
+            per_b = before.get("per") or {}
+            per_a = after.get("per") or {}
+            self.assertEqual(
+                per_a.get("fast-transport-belt", 0),
+                per_b.get("fast-transport-belt", 0) - 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(
+                per_a.get("transport-belt", 0),
+                per_b.get("transport-belt", 0) + 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(
+                per_a.get("inserter", 0),
+                per_b.get("inserter", 0),
+                (per_b, per_a),
+            )
+            self.assertEqual(self._count_ground_items(bx, by, 3), 0)
+            print("[live] place fast_replace belt neighbor ok")
+        finally:
+            try:
+                self._clear_area(14, 4, 22, 12)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace neighbor teardown warn: {exc}")
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] fast_replace neighbor tp warn: {exc}")
+            session.close()
+
+    def test_build_ghosts_queued_upgrade(self) -> None:
+        """RCON order_upgrade then MCP build_ghosts fulfills AM1→AM2 (#988)."""
+        _force_recreate_agent_character()
+        session = self._shared
+        ax, ay = 17.5, 3.5
+        try:
+            session.initialize()
+            self._fr_spawn(session)
+            _teleport_agent_near(ax, ay + 4.0)
+            time.sleep(_poll(1.0))
+            self._clear_area(14, 0, 22, 10)
+            _set_technologies_researched(
+                ["automation-2", "logistics", "logistics-2"]
+            )
+            _set_recipe_enabled("iron-gear-wheel", True)
+            marked = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                f"local e=s.create_entity{{name='assembling-machine-1',"
+                f"position={{x={ax},y={ay}}},force=f}};"
+                "e.set_recipe('iron-gear-wheel');"
+                "local ok=e.order_upgrade({target='assembling-machine-2',"
+                "force='player'});"
+                "rcon.print(tostring(ok)..','..tostring(e.to_be_upgraded()))"
+            ).strip()
+            self.assertTrue(marked.startswith("true"), marked)
+            _insert_main_items("assembling-machine-2", 1)
+            before = _rcon_main_item_counts(
+                ["assembling-machine-1", "assembling-machine-2"]
+            )
+            built = self._fr_obj(
+                self._fr_call(session, "build_ghosts", {"radius": 10})
+            )
+            self.assertTrue(built.get("ok"), built)
+            self.assertGreaterEqual(built.get("upgraded_count") or 0, 1, built)
+            self.assertEqual(
+                _count_named_nearby("assembling-machine-2", ax, ay, 1.5), 1
+            )
+            recipe = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local r='nil';"
+                "for _,e in pairs(s.find_entities_filtered{"
+                f"name='assembling-machine-2',position={{x={ax},y={ay}}},"
+                "radius=1.5}) do if e.valid then "
+                "local rp=e.get_recipe(); r=(rp and rp.name) or 'nil' "
+                "end end; rcon.print(r)"
+            ).strip()
+            self.assertEqual(recipe, "iron-gear-wheel", recipe)
+            after = _rcon_main_item_counts(
+                ["assembling-machine-1", "assembling-machine-2"]
+            )
+            per_b = before.get("per") or {}
+            per_a = after.get("per") or {}
+            self.assertEqual(
+                per_a.get("assembling-machine-2", 0),
+                per_b.get("assembling-machine-2", 0) - 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(
+                per_a.get("assembling-machine-1", 0),
+                per_b.get("assembling-machine-1", 0) + 1,
+                (per_b, per_a),
+            )
+            self.assertEqual(self._count_ground_items(ax, ay, 3), 0)
+            print("[live] build_ghosts queued upgrade ok")
+        finally:
+            try:
+                self._clear_area(14, 0, 22, 10)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] queued upgrade teardown warn: {exc}")
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] queued upgrade tp warn: {exc}")
+            session.close()
+
+    def test_build_ghosts_underground_pair_upgrade(self) -> None:
+        """Queued underground pair upgrades both ends with -2/+2 (#988)."""
+        _force_recreate_agent_character()
+        session = self._shared
+        x1, y1 = 16.5, 8.5
+        x2, y2 = 19.5, 8.5
+        try:
+            session.initialize()
+            self._fr_spawn(session)
+            _teleport_agent_near(18, 11.5)
+            time.sleep(_poll(1.0))
+            self._clear_area(14, 6, 22, 14)
+            _set_technologies_researched(
+                ["logistics", "logistics-2"]
+            )
+            marked = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis'] or "
+                "game.surfaces[1];local f=game.forces['player'];"
+                f"local a=s.create_entity{{name='underground-belt',"
+                f"position={{x={x1},y={y1}}},force=f,"
+                "direction=defines.direction.east,"
+                "type='input'};"
+                f"local b=s.create_entity{{name='underground-belt',"
+                f"position={{x={x2},y={y2}}},force=f,"
+                "direction=defines.direction.east,"
+                "type='output'};"
+                "local oka=a.order_upgrade({target='fast-underground-belt',"
+                "force='player'});"
+                "local okb=b.order_upgrade({target='fast-underground-belt',"
+                "force='player'});"
+                "local n=(a.underground_belt_neighbour and 1 or 0);"
+                "rcon.print(tostring(oka)..','..tostring(okb)..','"
+                "..tostring(n))"
+            ).strip()
+            self.assertIn("true,true,1", marked.replace(" ", ""), marked)
+            _insert_main_items("fast-underground-belt", 2)
+            before = _rcon_main_item_counts(
+                ["underground-belt", "fast-underground-belt"]
+            )
+            built = self._fr_obj(
+                self._fr_call(session, "build_ghosts", {"radius": 10})
+            )
+            self.assertTrue(built.get("ok"), built)
+            self.assertEqual(
+                _count_named_nearby(
+                    "fast-underground-belt", 18, 8.5, 4
+                ),
+                2,
+            )
+            self.assertEqual(
+                _count_named_nearby("underground-belt", 18, 8.5, 4), 0
+            )
+            after = _rcon_main_item_counts(
+                ["underground-belt", "fast-underground-belt"]
+            )
+            per_b = before.get("per") or {}
+            per_a = after.get("per") or {}
+            self.assertEqual(
+                per_a.get("fast-underground-belt", 0),
+                per_b.get("fast-underground-belt", 0) - 2,
+                (per_b, per_a, built),
+            )
+            self.assertEqual(
+                per_a.get("underground-belt", 0),
+                per_b.get("underground-belt", 0) + 2,
+                (per_b, per_a, built),
+            )
+            self.assertEqual(self._count_ground_items(18, 8.5, 5), 0)
+            print("[live] underground pair upgrade ok", built)
+        finally:
+            try:
+                self._clear_area(14, 6, 22, 14)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] ug pair teardown warn: {exc}")
+            try:
+                _teleport_agent_to_spawn()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live] ug pair tp warn: {exc}")
             session.close()

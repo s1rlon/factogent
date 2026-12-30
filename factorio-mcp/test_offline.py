@@ -7998,6 +7998,61 @@ class TestBlueprintTools(unittest.TestCase):
             code_only[rem_idx:],
         )
 
+    def test_fast_replace_and_upgrades_contract(self) -> None:
+        """#988: place fast_replace + build_ghosts queued upgrades."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        place_lua = (mod_dir / "place.lua").read_text(encoding="utf-8")
+        upgrade_lua = (mod_dir / "upgrade_apply.lua").read_text(
+            encoding="utf-8"
+        )
+        blueprint_lua = (mod_dir / "blueprint.lua").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("args.fast_replace", place_lua)
+        self.assertIn('type(args.fast_replace) ~= "boolean"', place_lua)
+        self.assertIn("surface.can_fast_replace", place_lua)
+        self.assertIn("fast_replace = true", place_lua)
+        self.assertIn("spill = true", place_lua)
+        self.assertIn("inv.insert({ name = item_name, count = item_count })",
+                      place_lua)
+        self.assertIn("fast_replaced", place_lua)
+        self.assertIn("replaced_name", place_lua)
+        self.assertIn("box_contains", place_lua)
+        self.assertNotIn("radius = 1", place_lua)
+        pass_lua = blueprint_lua + "\n" + upgrade_lua
+        self.assertIn("to_be_upgraded()", pass_lua)
+        self.assertIn("get_upgrade_target()", pass_lua)
+        self.assertIn("underground_belt_neighbour", pass_lua)
+        self.assertIn("apply_upgrade(nil, inv)", pass_lua)
+        code_only = "\n".join(
+            line for line in pass_lua.splitlines()
+            if not line.lstrip().startswith("--")
+        )
+        self.assertNotIn("ent.neighbours", code_only)
+        self.assertIn('require("upgrade_apply")', blueprint_lua)
+        self.assertIn("upgraded_count", blueprint_lua)
+        self.assertIn("remaining_upgrades", blueprint_lua)
+
+        consts = load_server()
+        tool_map = {t["name"]: t for t in consts.TOOLS}
+        place_props = tool_map["place"]["inputSchema"]["properties"]
+        self.assertIn("fast_replace", place_props)
+        self.assertEqual(place_props["fast_replace"]["type"], "boolean")
+        player_cfg = (ROOT / "player" / "opencode.jsonc").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            '{ "action": "skill", "resource": "fast-replace",'
+            ' "effect": "allow" }',
+            player_cfg,
+        )
+        skill = (
+            ROOT / "skill-library" / "fast-replace" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("fast_replace: true", skill)
+        self.assertIn("build_ghosts", skill)
+        self.assertNotIn("Status: deferred", skill)
+
 
 class TestLiveSplitDiscovery(unittest.TestCase):
     """#832: the split live suite must discover exactly once.
@@ -8011,7 +8066,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
 
     # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736,
     # #770)
-    LIVE_TEST_COUNT = 83
+    LIVE_TEST_COUNT = 88
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()
