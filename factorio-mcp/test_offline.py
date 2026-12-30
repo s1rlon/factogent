@@ -8046,6 +8046,10 @@ class TestBlueprintTools(unittest.TestCase):
             ' "effect": "allow" }',
             player_cfg,
         )
+        player_wrapper = (
+            ROOT / ".opencode" / "agents" / "player.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn('resource: "fast-replace"', player_wrapper)
         skill = (
             ROOT / "skill-library" / "fast-replace" / "SKILL.md"
         ).read_text(encoding="utf-8")

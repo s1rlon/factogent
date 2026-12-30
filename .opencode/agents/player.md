@@ -138,6 +138,9 @@ permissions:
     resource: "concrete-and-engines"
     effect: allow
   - action: skill
+    resource: "fast-replace"
+    effect: allow
+  - action: skill
     resource: "goal-stack"
     effect: allow
   - action: skill
