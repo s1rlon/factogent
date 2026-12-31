@@ -5142,7 +5142,6 @@ class TestServer(unittest.TestCase):
         self.assertIn("#627", staging)
         move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
         self.assertIn("corridor", move_tool["description"])
-        self.assertIn("#627", move_tool["description"])
         self.assertIn("no corridor chart", move_tool["description"])
 
     def test_cliff_pocket_escape_contract(self) -> None:
@@ -5209,7 +5208,6 @@ class TestServer(unittest.TestCase):
         move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
         self.assertIn("unreachable (cliffs)", move_tool["description"])
         self.assertIn("walk escape", move_tool["description"])
-        self.assertIn("#630", move_tool["description"])
 
     def test_move_wedged_unreachable_unstick_contract(self) -> None:
         """Static guard (#949): wedged unreachable unstick uses single ≤2-tile gate + one repath."""
@@ -5346,7 +5344,6 @@ class TestServer(unittest.TestCase):
         self.assertIn("#642", staging)
         move_tool = next(t for t in mod.TOOLS if t["name"] == "move")
         self.assertIn("stuck (tree", move_tool["description"])
-        self.assertIn("#642", move_tool["description"])
         self.assertIn("unreachable (cliffs)", move_tool["description"])
         self.assertIn("running_speed", move_tool["description"])
 
@@ -8056,6 +8053,62 @@ class TestBlueprintTools(unittest.TestCase):
         self.assertIn("fast_replace: true", skill)
         self.assertIn("build_ghosts", skill)
         self.assertNotIn("Status: deferred", skill)
+
+
+class TestStaticPromptBudgets(unittest.TestCase):
+    """#1000: cap static pre-Turn-1 prompt and schema surfaces."""
+
+    def test_static_prompt_byte_ceilings(self) -> None:
+        import mcp_constants as consts
+
+        self.assertLessEqual(len(json.dumps(consts.TOOLS)), 44_000)
+        self.assertLessEqual(len(consts.SERVER_INSTRUCTIONS), 4_000)
+        self.assertLessEqual(
+            (ROOT / "player" / "instructions.md").stat().st_size, 12_000
+        )
+        self.assertLessEqual(
+            (
+                ROOT
+                / "skill-library"
+                / "coordinates-and-terrain"
+                / "SKILL.md"
+            ).stat().st_size,
+            14_000,
+        )
+
+    def test_miner_drop_cases_skill_contract(self) -> None:
+        """#998 / #1005: three miner drop cases stay in the slim skill."""
+        skill = (
+            ROOT / "skill-library" / "coordinates-and-terrain" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "waiting_for_space_in_destination",
+            "resource tile with no receiver",
+            'would_drop_on: "ground"',
+            "belt",
+            "free slot",
+            "full slot",
+        ):
+            self.assertIn(token, skill)
+
+    def test_player_post_red_science_contract(self) -> None:
+        """#1000: slim player prompt keeps the post-red-science retain items."""
+        player = (ROOT / "player" / "instructions.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertTrue(
+            "initial red-science phase" in player
+            or "red-science phase" in player
+        )
+        for token in (
+            "by hand",
+            "super unoptimal",
+            "electric miners",
+            "belts",
+            "inserters",
+            "manual fueling",
+        ):
+            self.assertIn(token, player)
 
 
 class TestLiveSplitDiscovery(unittest.TestCase):
