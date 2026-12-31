@@ -384,10 +384,15 @@ function place_preview.run(args)
       -- Charted-only gate before engine: never call can_place_entity on fog.
       if charted then
         local pos = { x = x, y = y }
-        placeable = engine_placeable(surface, ename, pos, dir.value, place_force)
+        placeable = engine_placeable(
+          surface, ename, pos, dir.value, place_force
+        )
         if not placeable then
-          -- Same classifier as place (#506); omit when unclassified / fog.
-          reason = place_cannot_place.reason(surface, ename, pos, dir.name, character)
+          -- Same classifier as place (#506 / #769); omit if unclassified.
+          -- chart_force: class 4 under-claims uncharted mining-area chunks.
+          reason = place_cannot_place.reason(
+            surface, ename, pos, dir.name, character, chart_force
+          )
         end
       end
       local row = {

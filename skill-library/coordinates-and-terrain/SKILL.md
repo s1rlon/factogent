@@ -108,6 +108,7 @@ Read `get_state` → `observe_map` → `place_preview` + `get_item` → `observe
 | `arrived`+`already_there` | Goal `<1`; re-aim ≥1 if displacing |
 | `character on footprint` | `move` off the pad |
 | `occupied by <name>` | Blocker overlap — mine owned blockers. **Not** ground ore/`type=resource` |
+| `no resource in mining area` | Drill off ore — re-aim onto the patch; do not clear the pad |
 | `cannot place: water`/`cliff`/`terrain` / bare | Re-aim; never invent NW-corner aims |
 | `out of range` | `move` to ≈2.7 (resource) or ≈10 (place/pile/building); stay off the pad |
 | `uncharted` / `not visible` | Explore or bring 5×5 live vision |

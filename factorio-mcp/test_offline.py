@@ -4588,6 +4588,14 @@ class TestServer(unittest.TestCase):
         self.assertGreater(water_idx, occ_idx)
         self.assertGreater(cliff_idx, water_idx)
         self.assertGreater(terrain_idx, cliff_idx)
+        self.assertIn("no resource in mining area", helper_lua)
+        ore_idx = reason_body.find('return "no resource in mining area"')
+        self.assertGreater(ore_idx, terrain_idx)
+        nil_idx = reason_body.find("-- 5. Unclassified engine reject.")
+        self.assertGreater(nil_idx, ore_idx)
+        self.assertIn("require_resources_to_place", helper_lua)
+        self.assertIn("get_mining_drill_radius", helper_lua)
+        self.assertIn("chart_force", helper_lua)
 
         self.assertIn('require("place_cannot_place")', place_lua)
         self.assertIn("place_cannot_place.place_error", place_lua)
@@ -4606,6 +4614,7 @@ class TestServer(unittest.TestCase):
         preview_tool = next(t for t in mod.TOOLS if t["name"] == "place_preview")
         self.assertIn("character on footprint", place_tool["description"])
         self.assertIn("occupied by", place_tool["description"])
+        self.assertIn("no resource in mining area", place_tool["description"])
         self.assertIn("optional reason", preview_tool["description"].lower())
 
         self.assertIn("#506", docs_api)
@@ -4617,14 +4626,20 @@ class TestServer(unittest.TestCase):
             r"Occupied skips[^\n]*resource",
             "docs must list resource among occupied skips",
         )
+        self.assertIn("require_resources_to_place", docs_api)
+        self.assertIn("no resource in mining area", docs_api)
+        self.assertIn("must be placed on ore", docs_api)
         self.assertIn("#506", readme)
         self.assertIn("#655", readme)
+        self.assertIn("no resource in mining area", readme)
         self.assertIn("character on footprint", skill_coords)
         self.assertIn("occupied by", skill_coords)
         self.assertIn("resource", skill_coords.lower())
+        self.assertIn("no resource in mining area", skill_coords)
         self.assertIn("character on footprint", skill_ghost)
         self.assertIn("reason", skill_ghost)
         self.assertIn("resource", skill_ghost.lower())
+        self.assertIn("no resource in mining area", skill_ghost)
         skill_drill = (
             ROOT / "skill-library" / "setup-mining-drill" / "SKILL.md"
         ).read_text(encoding="utf-8")
@@ -4633,6 +4648,14 @@ class TestServer(unittest.TestCase):
             ("*-ore" in skill_drill) or ("resource" in skill_drill.lower()),
             "setup-mining-drill should note ore is not occupied",
         )
+        self.assertIn("require_resources_to_place", skill_drill)
+        self.assertIn("must be placed on ore", skill_drill)
+        self.assertIn("no resource in mining area", skill_drill)
+        skill_oil = (
+            ROOT / "skill-library" / "oil-processing-basics" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("no resource in mining area", skill_oil)
+        self.assertIn("pumpjack", skill_oil)
 
     def test_place_line_lua_contract(self) -> None:
         """Static guard (#910): axis-aligned line walk mirrors place invariants."""
@@ -8123,7 +8146,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
 
     # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736,
     # #770)
-    LIVE_TEST_COUNT = 88
+    LIVE_TEST_COUNT = 89
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

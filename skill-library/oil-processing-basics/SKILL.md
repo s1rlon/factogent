@@ -53,6 +53,7 @@ Do **not** mint per-recipe or per-entity sibling skills (`plastic-bar-*`, `sulfu
 | `out of range` | **`move`** closer; retry place/insert/set_recipe |
 | `missing items` | Craft/gather the named machine, pipe, or ingredient; never invent |
 | `cannot place` / blocked footprint | Clear tiles / pick another spot on (or near) the patch; re-`observe` / `place_preview` |
+| `cannot place: no resource in mining area` | `pumpjack` is a `mining-drill`; off-patch place uses this classified reject — re-aim onto `crude-oil` |
 | `recipe locked` / `unknown recipe` | Re-`get_research` / `get_item`; research or pick a different unlocked `recipe` |
 | `not assembling-machine` | Aim `set_recipe` at oil-refinery / chemical-plant — not pumpjack, pipe, or furnace |
 | `no inventory` on pumpjack item slots | Expected for crude fluid — use pipes + `observe` fluidboxes |
