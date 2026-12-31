@@ -7,7 +7,7 @@ description: How to read Factorio coordinates, surfaces, terrain, place-as-cente
 
 Shared map geometry: coordinates, surfaces, footprints, ports, reach, move speed, walkability, charting/fog on a practically endless world. Surface-agnostic; planet-unique tiles stay in surface skills. Act only through Factorio MCP.
 
-**Parameters:** `x`,`y` (for `place`, **entity-center aim**, never NW/SW corner; odd buildings prefer `n.5`). Optional `surface` (default `nauvis`; confirm via `get_state`). Optional `name` for footprints.
+**Parameters:** `x`,`y` (for `place`, **entity-center aim**, never NW/SW corner; odd buildings prefer `n.5`). Optional `surface` (default `nauvis`; pass `surface` when not on the default; confirm via `get_state`). Optional `name` for footprints.
 
 ## When
 
@@ -49,7 +49,7 @@ Map is a **practically endless** grid. Integer lines are tile corners; tile SW `
 
 ### Surfaces
 
-One `surface` per call (default `nauvis`). Same `(x,y)` elsewhere is a different place. Confirm the agent is **not** on that surface via `get_state`. Unique terrain → `*-unique-properties` / `space-platform-basics`.
+One `surface` per call (default `nauvis`). Same `(x,y)` elsewhere is a different place. Pass `surface` when not on the default; confirm the agent **is** on that surface via `get_state` / move/place echoes before treating coords as local. Unique terrain → `*-unique-properties` / `space-platform-basics`.
 
 ### Footprints and clearance
 
