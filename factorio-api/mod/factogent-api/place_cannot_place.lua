@@ -1,8 +1,10 @@
--- Deterministic cannot-place classifier after engine reject (#506).
--- Engine can_place_entity is boolean-only; classify character / occupied / terrain.
+-- Deterministic cannot-place classifier after engine reject (#506 / #769).
+-- Engine can_place_entity is boolean-only; classify character / occupied /
+-- terrain / drill mining-area resource.
 
 local util = require("util")
 local move = require("move")
+local agent = require("agent")
 local placeable_orientation = require("placeable_orientation")
 
 local place_cannot_place = {}
@@ -112,8 +114,155 @@ local function occupied_by_message(name)
   return prefix .. name
 end
 
---- Reason suffix without "cannot place:" prefix (for place_preview.reason), or nil.
-function place_cannot_place.reason(surface, ename, pos, direction_name, character)
+local function is_mining_drill(proto)
+  local ok, etype = pcall(function()
+    return proto.type
+  end)
+  return ok and etype == "mining-drill"
+end
+
+-- Axis-aligned mining-area square [x±r, y±r] (#733 / #769).
+local function mining_area_box(cx, cy, radius)
+  return {
+    { cx - radius, cy - radius },
+    { cx + radius, cy + radius },
+  }
+end
+
+-- Charted preview: omit class 4 if any overlapping chunk is uncharted.
+local function mining_area_chunks_charted(
+  chart_force, surface, cx, cy, radius
+)
+  if not chart_force then
+    return true
+  end
+  local x0 = math.floor((cx - radius) / 32)
+  local x1 = math.floor((cx + radius) / 32)
+  local y0 = math.floor((cy - radius) / 32)
+  local y1 = math.floor((cy + radius) / 32)
+  for chunk_x = x0, x1 do
+    for chunk_y = y0, y1 do
+      if
+        not agent.is_chunk_explored(
+          chart_force, surface, { x = chunk_x, y = chunk_y }
+        )
+      then
+        return false
+      end
+    end
+  end
+  return true
+end
+
+-- true = matching minable resource; false = not; nil = uncertain (under-claim).
+local function resource_matches_drill(ent, cats, chart_force, surface)
+  if not ent then
+    return false
+  end
+  local ok_v, valid = pcall(function()
+    return ent.valid
+  end)
+  if not ok_v or not valid then
+    return false
+  end
+  if chart_force then
+    local ok_p, rpos = pcall(function()
+      return ent.position
+    end)
+    if not ok_p or not rpos then
+      return nil
+    end
+    local chunk = {
+      x = math.floor(rpos.x / 32),
+      y = math.floor(rpos.y / 32),
+    }
+    if not agent.is_chunk_explored(chart_force, surface, chunk) then
+      return false
+    end
+  end
+  local ok_a, amount = pcall(function()
+    return ent.amount
+  end)
+  if ok_a and type(amount) == "number" and amount <= 0 then
+    return false
+  end
+  local ok_pr, rproto = pcall(function()
+    return ent.prototype
+  end)
+  if not ok_pr or not rproto then
+    return nil
+  end
+  local ok_c, cat = pcall(function()
+    return rproto.resource_category
+  end)
+  if not ok_c or type(cat) ~= "string" or cat == "" then
+    return nil
+  end
+  return cats[cat] == true
+end
+
+--- Class 4 (#769): true when a mining-drill with
+--- require_resources_to_place has no matching resource in the snapped
+--- mining area. false = skip (under-claim / N/A / ore present).
+local function drill_missing_mining_resource(
+  surface, ename, pos, direction_name, chart_force
+)
+  local proto = prototypes.entity[ename]
+  if not proto or not is_mining_drill(proto) then
+    return false
+  end
+  local ok_req, req = pcall(function()
+    return proto.require_resources_to_place
+  end)
+  if not ok_req or req ~= true then
+    return false
+  end
+  local ok_r, radius = pcall(function()
+    return proto.get_mining_drill_radius()
+  end)
+  if not ok_r or type(radius) ~= "number" or radius <= 0 then
+    return false
+  end
+  local snapped = placeable_orientation.snap_position(
+    proto, pos.x, pos.y, direction_name
+  )
+  if not snapped or type(snapped.x) ~= "number" then
+    return false
+  end
+  if
+    not mining_area_chunks_charted(
+      chart_force, surface, snapped.x, snapped.y, radius
+    )
+  then
+    return false
+  end
+  local ok_cats, cats = pcall(function()
+    return proto.resource_categories
+  end)
+  if not ok_cats or type(cats) ~= "table" then
+    return false
+  end
+  local hits = surface.find_entities_filtered({
+    area = mining_area_box(snapped.x, snapped.y, radius),
+    type = "resource",
+  }) or {}
+  for _, ent in pairs(hits) do
+    local matched = resource_matches_drill(
+      ent, cats, chart_force, surface
+    )
+    if matched == nil or matched == true then
+      -- Matching ore present, or uncertain → under-claim (#506 spirit).
+      return false
+    end
+  end
+  return true
+end
+
+--- Reason suffix without "cannot place:" prefix (preview), or nil.
+--- Optional chart_force (#769): preview FoW under-claim for class 4.
+function place_cannot_place.reason(
+  surface, ename, pos, direction_name, character, chart_force
+)
   local area = place_cannot_place.predicted_area(ename, pos, direction_name)
   if not area or not surface then
     return nil
@@ -184,7 +333,16 @@ function place_cannot_place.reason(surface, ename, pos, direction_name, characte
     return "terrain"
   end
 
-  -- 4. Unclassified engine reject.
+  -- 4. Mining drill off-ore (#769). After character / occupied / terrain.
+  if
+    drill_missing_mining_resource(
+      surface, ename, pos, direction_name, chart_force
+    )
+  then
+    return "no resource in mining area"
+  end
+
+  -- 5. Unclassified engine reject.
   return nil
 end
 

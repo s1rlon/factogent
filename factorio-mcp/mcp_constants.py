@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.123"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.124"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -425,8 +425,9 @@ TOOLS: list[dict[str, Any]] = [
             "10 else out of range — compose move first, stand off the footprint. "
             "Success vacuums covered piles into main and returns bounding_box, "
             "drop_target, belt_neighbours. Rejects: cannot place: character on "
-            "footprint / occupied by <name> / water|cliff|terrain. Optional "
-            "fast_replace upgrades a compatible occupant in place."
+            "footprint / occupied by <name> / water|cliff|terrain / "
+            "no resource in mining area. Optional "
+            "fast_replace upgrades a compatible occupant."
         ),
         "inputSchema": {
             "type": "object",

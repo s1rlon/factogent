@@ -312,7 +312,7 @@ function place.run(args)
       force = place_force,
       build_check_type = defines.build_check_type.manual,
     }) then
-      -- Engine boolean reject → classify character / occupied / terrain (#506).
+      -- Engine boolean reject → classify (#506 / #769).
       return util.err_result(
         place_cannot_place.place_error(surface, ename, pos, direction_name, character)
       )
