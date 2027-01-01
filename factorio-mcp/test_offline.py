@@ -8133,6 +8133,27 @@ class TestStaticPromptBudgets(unittest.TestCase):
         ):
             self.assertIn(token, player)
 
+    def test_player_steady_state_reading_contract(self) -> None:
+        """#1010: slim player prompt keeps the consultant reading rule."""
+        player = (ROOT / "player" / "instructions.md").read_text(
+            encoding="utf-8"
+        )
+        for token in (
+            "full output",
+            "full belt",
+            "empty input",
+            "Overproducing",
+            "Underproducing",
+        ):
+            self.assertIn(token, player)
+        self.assertTrue(
+            "hand loop" in player or "hand loops" in player
+        )
+        self.assertNotIn(
+            "full_output is an alarm",
+            player,
+        )
+
 
 class TestLiveSplitDiscovery(unittest.TestCase):
     """#832: the split live suite must discover exactly once.
