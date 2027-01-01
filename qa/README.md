@@ -21,7 +21,7 @@ The repo must be trusted in Codex for its project-scoped MCP config to load. The
 
 **Coordinator-dispatched playtest worker** for factogent. **Instructions + MCP-client config only — no code.**
 
-Not a peer primary of completion `player/` and not a second human play agent. The **coordinator/PM** launches this worker in either **`per-feature`** mode (verify + try to break one tool/skill/feature) or **`milestone-run`** mode (honest play from a fresh world toward a named milestone). Own directory so cwd selects instructions, OpenCode allowlist SoT, and ai-memory pin.
+Not a peer primary of completion `player/` and not a second human play agent. The **coordinator/PM** launches this worker in either **`per-feature`** mode (verify + try to break one tool/skill/feature) or **`milestone-run`** mode (**LAN host only — never Cloud**: coordinator-led loop; each fresh dispatch picks and completes **one** next available milestone on the path to `macro_target` via `get_milestones`, writes `friction/` / `layouts/` / `learnings/`, and hands back so the coordinator maintains `milestone-runs/`). Own directory so cwd selects instructions, OpenCode allowlist SoT, and ai-memory pin.
 
 **Launch ownership:** **`player/`** = **human-launched primary** completion agent (sole human primary play harness) **and** a registered **LAN-host-only** coordinator-dispatched **`victory-run`** subagent (**never Cloud**). **`qa`** = **coordinator-dispatched subagent** (registered in [`.opencode/agents/qa.md`](../.opencode/agents/qa.md) + root [`opencode.jsonc`](../opencode.jsonc) allowlist — same catalog as planner/auditor/…; often Cloud/Grok; local OpenCode/Qwen4 when the PM wants a Qwen4 check).
 
@@ -29,10 +29,10 @@ Not a peer primary of completion `player/` and not a second human play agent. Th
 |---|---|---|
 | Role | Human primary play harness **and** LAN-host-only `victory-run` subagent | **Coordinator-dispatched playtest** (`per-feature` or `milestone-run`) |
 | Launched by | **Human** (consultant) **or** LAN-host coordinator (`victory-run`; never Cloud) | **Coordinator / PM** (OpenCode `qa` subagent, Grok, or Cloud) |
-| Goal | Complete Factorio | Per-feature verify+break **or** named-milestone run (stop at target) |
+| Goal | Complete Factorio | Per-feature verify+break **or** LAN-host coordinator-led `milestone-run` (one next available milestone per fresh dispatch; coordinator loops until `macro_target` is done) |
 | Instructions | `player/instructions.md` | `qa/instructions.md` |
-| OpenCode | Human **primary** harness (`default_agent: player`) | Root-registered **`qa` subagent**; cwd `opencode.jsonc` remains allowlist SoT / secondary entrypoint |
-| Memory pin | `player` / `session1` | `qa` / `session1` (`milestone-runs/` + `friction/`) |
+| OpenCode | Human **primary** harness (`default_agent: player`) **and** LAN-host-only registered `player` subagent for `victory-run` (`mode: all`; never Cloud) | Root-registered **`qa` subagent**; cwd `opencode.jsonc` remains allowlist SoT / secondary entrypoint |
+| Memory pin | `player` / `session1` | `qa` / `session1` (worker `friction/` / `layouts/` / `learnings/`; coordinator-owned `milestone-runs/`) |
 | Cloud Factorio | **Forbidden** | **Ready** on [`.cursor/environment.json`](../.cursor/environment.json) (in-VM RCON only) |
 
 `qa/opencode.jsonc` is the reviewable allowlist SoT; Grok/Cloud/root-subagent paths must not exceed it. Root `.opencode/agents/qa.md` carries the **identical** allowlist for coordinator dispatch (`mode: all` — same agent ID `qa`, so the two definitions merge; `all` keeps dispatch working and lets `default_agent` here resolve to a primary agent). Cwd `mode: "primary"` here is only a **secondary** `cd qa && opencode` entrypoint — **not** a peer product agent to `player`.
