@@ -1,8 +1,9 @@
 -- Read-only milestone snapshot for the Python quest DAG evaluator (#813).
 -- Never spawns the agent character. No quest names hardcoded: the MCP side
 -- derives {items, entities, fluids, connected_entities, armed_turrets,
--- surfaces} from factorio-mcp/mcp_milestones.py (snapshot_request_args) so
--- this helper stays in sync with the DAG.
+-- belt_fed_entities, belt_inserter_fed_entities, surfaces} from
+-- factorio-mcp/mcp_milestones.py (snapshot_request_args) so this helper
+-- stays in sync with the DAG.
 --
 -- Engine facts reused from production_stats.lua (#717/#721/#722 probes):
 -- - Dot-calls only on LuaFlowStatistics (colon-calls fail: self not bound).

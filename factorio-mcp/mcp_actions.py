@@ -582,9 +582,11 @@ def _milestone_row(
 def call_milestones_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     """get_milestones (#813): quest DAG evaluated against a live snapshot.
 
-    Composite tool: derives {items, entities, surfaces} from the DAG, calls
-    the read-only factogent.milestone_snapshot remote, then evaluates purely
-    in Python — the mod never hardcodes quest names.
+    Composite tool: derives the snapshot request from the DAG
+    ({items, entities, fluids, connected_entities, armed_turrets,
+    belt_fed_entities, belt_inserter_fed_entities, surfaces}), calls
+    the read-only factogent.milestone_snapshot remote, then evaluates
+    purely in Python — the mod never hardcodes quest names.
     """
     if not isinstance(arguments, dict):
         return tool_result(ERR_ARGS, is_error=True)

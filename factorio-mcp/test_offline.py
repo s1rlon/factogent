@@ -7041,8 +7041,9 @@ class TestMilestoneQuestDag(unittest.TestCase):
 
         Bare placement (entities placed, no wired/armed/fluid proof) fails
         with non-empty missing[]; a working snapshot completes; the
-        nuclear-power leaf carries its metadata; scale-mining stays
-        placement-only (honest boundary, follow-up #889).
+        nuclear-power leaf carries its metadata; electric-mining and
+        scale-mining need powered belt-fed drills (#866; #889 closed);
+        power-expansion steam needs belt-inserter-fed boilers (#870).
         """
         ms = self.ms
 
@@ -7268,13 +7269,17 @@ class TestMilestoneQuestDag(unittest.TestCase):
         self.assertIn("centrifuge", hint)
         self.assertIn("uranium fuel cell", hint)
 
-        # --- honest boundary: scale-mining stays placement-only (#889) ---
+        # --- scale-mining: powered belt-fed drills (#866; #889 closed) ---
         sm = ms.MILESTONE_BY_ID["scale-mining"].check
         self.assertTrue(sm.placed_all)
         self.assertFalse(sm.produced_all or sm.produced_any)
         self.assertFalse(sm.fluid_produced_all or sm.fluid_produced_any)
         for r in sm.placed_all:
-            self.assertFalse(r.connected or r.armed)
+            self.assertTrue(r.belt_fed)
+            self.assertEqual(r.min_count, 10)
+            self.assertFalse(
+                r.connected or r.armed or r.belt_inserter_fed
+            )
 
     def test_evaluator_primitives(self) -> None:
         ms = self.ms
