@@ -10,7 +10,7 @@ Start with [`AGENTS.md`](AGENTS.md) (rules) and [`docs/overview.md`](docs/overvi
 
 | Piece | What it is |
 |---|---|
-| [`player/`](player/) | Top-level, human-launched completion-play harness (`instructions.md` + OpenCode config). No code. Local private RCON only. |
+| [`player/`](player/) | Human-launched primary completion-play harness **and** LAN-host-only coordinator-dispatched `victory-run` subagent (`instructions.md` + OpenCode config; never Cloud). No code. Local private RCON only. |
 | [`factorio-mcp/`](factorio-mcp/) | The MCP server: read (ping/state/observe/observe_map/find_nearest/place_preview/get_item/get_research/get_production_stats…) and write (place/move/mine/craft/insert/take/rotate/flip/set_recipe…) tools over RCON. |
 | [`factorio-api/`](factorio-api/) | The `factogent-api` mod (game-side bridge), minimal RCON client, server scripts, and LAN Docker Compose stack. |
 | [`qa/`](qa/) | Coordinator-dispatched Factorio playtest workspace: `per-feature` verify-and-break (local or Cloud), or LAN-only coordinator-led `milestone-run` (one available milestone per fresh QA dispatch via `get_milestones`). |
