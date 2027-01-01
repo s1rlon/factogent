@@ -23,12 +23,12 @@ The repo must be trusted in Codex for its project-scoped MCP config to load. The
 
 Not a peer primary of completion `player/` and not a second human play agent. The **coordinator/PM** launches this worker in either **`per-feature`** mode (verify + try to break one tool/skill/feature) or **`milestone-run`** mode (honest play from a fresh world toward a named milestone). Own directory so cwd selects instructions, OpenCode allowlist SoT, and ai-memory pin.
 
-**Launch ownership:** **`player/`** = top-level **human-launched** completion agent (sole human primary play harness). **`qa`** = **coordinator-dispatched subagent** (registered in [`.opencode/agents/qa.md`](../.opencode/agents/qa.md) + root [`opencode.jsonc`](../opencode.jsonc) allowlist — same catalog as planner/auditor/…; often Cloud/Grok; local OpenCode/Qwen4 when the PM wants a Qwen4 check).
+**Launch ownership:** **`player/`** = **human-launched primary** completion agent (sole human primary play harness) **and** a registered **LAN-host-only** coordinator-dispatched **`victory-run`** subagent (**never Cloud**). **`qa`** = **coordinator-dispatched subagent** (registered in [`.opencode/agents/qa.md`](../.opencode/agents/qa.md) + root [`opencode.jsonc`](../opencode.jsonc) allowlist — same catalog as planner/auditor/…; often Cloud/Grok; local OpenCode/Qwen4 when the PM wants a Qwen4 check).
 
 | vs | `player/` (completion) | `qa/` (this dir) |
 |---|---|---|
-| Role | Top-level play agent | **Coordinator-dispatched playtest** (`per-feature` or `milestone-run`) |
-| Launched by | **Human** (consultant) | **Coordinator / PM** (OpenCode `qa` subagent, Grok, or Cloud) |
+| Role | Human primary play harness **and** LAN-host-only `victory-run` subagent | **Coordinator-dispatched playtest** (`per-feature` or `milestone-run`) |
+| Launched by | **Human** (consultant) **or** LAN-host coordinator (`victory-run`; never Cloud) | **Coordinator / PM** (OpenCode `qa` subagent, Grok, or Cloud) |
 | Goal | Complete Factorio | Per-feature verify+break **or** named-milestone run (stop at target) |
 | Instructions | `player/instructions.md` | `qa/instructions.md` |
 | OpenCode | Human **primary** harness (`default_agent: player`) | Root-registered **`qa` subagent**; cwd `opencode.jsonc` remains allowlist SoT / secondary entrypoint |

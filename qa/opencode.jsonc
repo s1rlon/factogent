@@ -6,7 +6,7 @@
   // wrapper IDENTICAL: OpenCode appends rules across merge layers behind a
   // leading deny-*, so identical lists make the merged result order-independent).
   // This cwd config is the secondary `cd qa && opencode` entrypoint — not a peer
-  // primary of human-launched player.
+  // primary of player (human-launched primary and LAN-host-only victory-run).
   // Deny-* first; re-allow only the surfaces below. OpenCode `read` is a separate
   // action from `shell` — contract + version-pin loads need explicit read allows
   // (#228 / #270). Do not add shell * / cat / PR-merge / wipe-server.
