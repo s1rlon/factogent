@@ -183,6 +183,9 @@ local function covers(ent, x, y)
     and math.abs(y - pos.y) <= ent.tile_height / 2
 end
 
+-- Mine asks whether today's nearest candidate covers the aim (#971).
+entity_inventory.covers = covers
+
 --- The one aim scan behind get_entity and the machine-inventory tools (#770).
 --- Returns the nearest entity within util.MINE_RADIUS per class, and their
 --- squared distances: `target` (get_entity's answer), `machine` (has a

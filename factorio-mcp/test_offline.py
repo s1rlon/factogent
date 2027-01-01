@@ -4432,6 +4432,39 @@ class TestServer(unittest.TestCase):
         )
         self.assertIn("electric inserter", row)
 
+    def test_covering_aim_mine_rotate_trace_contract(self) -> None:
+        """Static guard (#971): mine/rotate/trace reuse scan_aim / covers."""
+        mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
+        inv_lua = (mod_dir / "entity_inventory.lua").read_text(
+            encoding="utf-8"
+        )
+        mine_lua = (mod_dir / "mine.lua").read_text(encoding="utf-8")
+        orient_lua = (mod_dir / "rotate_flip.lua").read_text(
+            encoding="utf-8"
+        )
+        trace_lua = (mod_dir / "trace_network.lua").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("entity_inventory.scan_aim(", orient_lua)
+        self.assertIn("entity_inventory.scan_aim(", trace_lua)
+        self.assertTrue(
+            "entity_inventory.covers" in mine_lua
+            or "entity_inventory.scan_aim(" in mine_lua
+        )
+        self.assertIn("covering_building", mine_lua)
+        self.assertIn("blocked by entity", mine_lua)
+        self.assertIn("entity_inventory.covers = covers", inv_lua)
+        covers = inv_lua[
+            inv_lua.index("local function covers("):
+            inv_lua.index("\nend\n", inv_lua.index("local function covers("))
+        ]
+        for needle in (
+            "tile_width", "tile_height", "placeable-off-grid",
+        ):
+            self.assertIn(needle, covers)
+        self.assertIn("chunk_visibility", trace_lua)
+        self.assertIn('util.err_result("uncharted")', trace_lua)
+
     def test_pickup_items_contract(self) -> None:
         """Static guard (#582): F-like character-centered pickup_items."""
         mod_dir = ROOT / "factorio-api" / "mod" / "factogent-api"
@@ -8166,8 +8199,8 @@ class TestLiveSplitDiscovery(unittest.TestCase):
     """
 
     # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736,
-    # #770)
-    LIVE_TEST_COUNT = 89
+    # #770, #971)
+    LIVE_TEST_COUNT = 90
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

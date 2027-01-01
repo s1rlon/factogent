@@ -11,6 +11,7 @@
 local util = require("util")
 local agent = require("agent")
 local observe_entity_detail = require("observe_entity_detail")
+local entity_inventory = require("entity_inventory")
 local trace_network_belt = require("trace_network_belt")
 
 local trace_network = {}
@@ -65,41 +66,12 @@ local function chunk_of(pos)
   }
 end
 
--- Nearest valid non-character entity within util.MINE_RADIUS of (x, y),
--- matching optional `name`; only entities whose position chunk is
--- charted/visible count (get_entity.find_target pattern + FoW filter).
-local function find_seed(surface, x, y, name_filter, chart_force, char)
-  local explicit = type(name_filter) == "string" and name_filter ~= ""
-  local area = {
-    { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
-    { x + util.MINE_RADIUS, y + util.MINE_RADIUS },
-  }
-  local filter = { area = area }
-  if explicit then
-    filter.name = name_filter
-  end
-  local best
-  local best_d2
-  for _, ent in pairs(surface.find_entities_filtered(filter) or {}) do
-    if ent.valid and ent.name ~= "character" then
-      local vis = agent.chunk_visibility(
-        chart_force,
-        surface,
-        chunk_of(ent.position),
-        char
-      )
-      if vis ~= "uncharted" then
-        local dx = ent.position.x - x
-        local dy = ent.position.y - y
-        local d2 = dx * dx + dy * dy
-        if not best_d2 or d2 < best_d2 then
-          best = ent
-          best_d2 = d2
-        end
-      end
-    end
-  end
-  return best
+-- Covering-entity seed, same aim as get_entity (#971). Named lookups
+-- stay. Seed-chunk FoW is checked in run() before this call; the seed
+-- entity's own chunk is re-gated after the pick.
+local function find_seed(surface, x, y, name_filter)
+  local near = entity_inventory.scan_aim(surface, x, y, name_filter)
+  return near.target
 end
 
 -- State key: unit_number identity when present, position fallback (#848
@@ -351,9 +323,19 @@ function trace_network.run(args)
     return util.err_result("uncharted")
   end
 
-  local seed = find_seed(surface, x, y, name_filter, chart_force, char)
+  local seed = find_seed(surface, x, y, name_filter)
   if not seed then
     return util.err_result("no entity")
+  end
+
+  -- The aim box can cross a chunk boundary: re-gate on the seed's
+  -- own chunk so a covering pick never falls back to a neighbour.
+  if
+    agent.chunk_visibility(
+      chart_force, surface, chunk_of(seed.position), char
+    ) == "uncharted"
+  then
+    return util.err_result("uncharted")
   end
 
   -- Belt-family seeds dispatch to the sibling belt tracer (#786 Slice 2)

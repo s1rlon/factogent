@@ -7,6 +7,7 @@
 local util = require("util")
 local agent = require("agent")
 local move = require("move")
+local entity_inventory = require("entity_inventory")
 
 local mine = {}
 
@@ -118,6 +119,28 @@ function mine.find_mine_target(surface, x, y, name_filter)
           best = ent
           best_d2 = d2
         end
+      end
+    end
+  end
+  if not best then
+    return nil
+  end
+  -- Pile/resource stay so the #575 covering_building guard still runs.
+  if best.type == "item-entity" or best.type == "resource" then
+    return best
+  end
+  -- If a building covers the aim and the nearest minable does not,
+  -- use the same entity get_entity returns (#971).
+  local near, _, covered =
+    entity_inventory.scan_aim(surface, x, y, name_filter)
+  if covered and not entity_inventory.covers(best, x, y) then
+    local target = near.target
+    if target and target.valid then
+      local props = target.prototype
+        and target.prototype.mineable_properties
+      local minable = props and props.minable
+      if minable or target.type == "resource" then
+        return target
       end
     end
   end
