@@ -10,7 +10,7 @@ The root Factorio MCP entry is disabled by default. This keeps ordinary delivery
 
 ## Player and QA
 
-Launch `codex` from `player/` for human-led local completion play. For a standalone QA session, launch it from `qa/`; that directory also has its own Codex config for the local Factorio MCP. Cloud QA must point only at in-VM localhost RCON; completion play stays local.
+Launch `codex` from `player/` as the **human-launched primary** completion-play harness and as a **LAN-host-only** coordinator-dispatched **`victory-run`** entrypoint (**never Cloud**). For a standalone QA session, launch it from `qa/`; that directory also has its own Codex config for the local Factorio MCP. Cloud QA is **`per-feature` only** and must point only at in-VM localhost RCON; Cloud completion play is forbidden.
 
 Codex discovers skills through the root `.agents/skills` symlink, which points to `skill-library/`. OpenCode continues to use `skill-library/` directly. Skill files remain canonical in one place.
 
