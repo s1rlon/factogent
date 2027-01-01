@@ -69,7 +69,10 @@ class PlacedReq:
     (derived from ``entities`` when empty). #882: ``connected`` / ``armed``
     read the ``placed_connected`` / ``placed_armed`` snapshot sections
     (wired into an electric network / live-armed turret) instead of the
-    raw ``placed`` counts; at most one flag is set per requirement.
+    raw ``placed`` counts. #866/#870: ``belt_fed`` /
+    ``belt_inserter_fed`` read ``placed_to_belt`` /
+    ``placed_from_belt_inserter`` (powered drills dropping onto a belt /
+    belt-inserter-fed boilers). At most one flag is set per requirement.
     """
 
     entities: tuple[str, ...]
@@ -1066,13 +1069,16 @@ def evaluate_snapshot(
 
 def snapshot_request_args() -> dict:
     """Derive {items, entities, fluids, connected_entities, armed_turrets,
-    surfaces} for the mod from the DAG.
+    belt_fed_entities, belt_inserter_fed_entities, surfaces} for the mod
+    from the DAG.
 
     The mod never hardcodes quest names — this keeps milestone_snapshot.lua
     in sync with MILESTONES automatically. #882: ``fluids`` feeds
     ``fluid_production``; ``connected_entities`` / ``armed_turrets`` feed
     ``placed_connected`` / ``placed_armed`` (a requirement's flag picks its
-    section, so one entity name never lands in two lists).
+    section, so one entity name never lands in two lists). #866/#870:
+    ``belt_fed_entities`` / ``belt_inserter_fed_entities`` feed
+    ``placed_to_belt`` / ``placed_from_belt_inserter``.
     """
     items: set[str] = set()
     entities: set[str] = set()
