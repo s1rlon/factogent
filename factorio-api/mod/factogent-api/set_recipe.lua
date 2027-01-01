@@ -100,12 +100,25 @@ function set_recipe.run(args)
     return util.err_result(cerr)
   end
 
+  -- Fail closed on the SEED chunk before lookup (#966).
+  if entity_inventory.aim_uncharted(force, surface, x, y) then
+    return util.err_result("uncharted")
+  end
+
   local entity, blocker =
     entity_inventory.find_entity_target(surface, x, y, name_filter)
   if not entity then
     return util.err_result(
       entity_inventory.no_entity_error(force, surface, blocker)
     )
+  end
+
+  -- Aim box can cross a chunk edge: re-gate the entity's own chunk
+  -- before wrong force / reach.
+  if entity_inventory.aim_uncharted(
+    force, surface, entity.position.x, entity.position.y
+  ) then
+    return util.err_result("uncharted")
   end
 
   if entity.force ~= character.force then

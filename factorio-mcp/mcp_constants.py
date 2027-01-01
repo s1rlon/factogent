@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.126"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.127"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -341,13 +341,14 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_entity_inventory",
         "description": (
-            "Deprecated — use get_entity. Live-visible machine inventories only "
-            "(5x5 window or engine vision; uncharted → uncharted; charted fog → "
-            "not visible). No hand-reach. Aim on a building's tiles picks that "
-            "building. A nearer vehicle, robot, rock, land mine or pile can still "
-            "win or block: pass `name`, and check `name` in the reply. On `no "
-            "entity (nearest: X)`, retry with `name` set to the machine you want, "
-            "not X. If X is what you were aiming at, it has no fuel/input/output "
+            "Deprecated — use get_entity. Live-visible inventories only "
+            "(5x5 window or engine vision; uncharted seed → uncharted; charted "
+            "fog → not visible). Aim on a building's tiles picks "
+            "that building. A nearer vehicle, robot, rock, land mine or pile "
+            "can still win or block: pass `name`, and check `name` in the reply. "
+            "On `no "
+            "entity (nearest: X)`, retry with `name` set to the machine you want. "
+            "If X is what you were aiming at, it has no fuel/input/output "
             "inventory, so a retry cannot help."
         ),
         "inputSchema": {
@@ -554,12 +555,13 @@ TOOLS: list[dict[str, Any]] = [
         "name": "insert",
         "description": (
             "Insert items from character main into a reachable machine (reach "
-            "10). Omit count to fill the machine to capacity; remainder stays in "
-            "hand. Explicit count is all-or-nothing (max 1000). Crafter output is "
-            "take-only. Aim on a building's tiles picks that building. A nearer "
-            "vehicle, robot, rock, land mine or pile can still win or block: pass "
+            "10). Uncharted seed → uncharted. Omit count to fill the machine to "
+            "capacity; remainder stays. Explicit count is all-or-nothing. "
+            "Crafter output is take-only. Aim on a building's tiles "
+            "picks that building. A nearer vehicle, robot, rock, land mine or "
+            "pile can still win or block: pass "
             "`name`, and check `name` in the reply. On `no entity (nearest: X)`, "
-            "retry with `name` set to the machine you want, not X. If X is what "
+            "retry with `name` set to the machine you want. If X is what "
             "you were aiming at, it has no fuel/input/output inventory, so a "
             "retry cannot help."
         ),
@@ -574,12 +576,13 @@ TOOLS: list[dict[str, Any]] = [
         "name": "take",
         "description": (
             "Take items from a reachable machine inventory into character main "
-            "(reach 10). Omit count to take all available of that item (capped at "
-            "1000). ground piles use pickup_items, not take. Aim on a building's "
-            "tiles picks that building. A nearer vehicle, robot, rock, land mine "
-            "or pile can still win or block: pass `name`, and check `name` in the "
+            "(reach 10). Uncharted seed → uncharted. Omit count to take all "
+            "available (capped at 1000). ground piles use "
+            "pickup_items, not take. Aim on a building's tiles picks that "
+            "building. A nearer vehicle, robot, rock, land mine or pile can "
+            "still win or block: pass `name`, and check `name` in the "
             "reply. On `no entity (nearest: X)`, retry with `name` set to the "
-            "machine you want, not X. If X is what you were aiming at, it has no "
+            "machine you want. If X is what you were aiming at, it has no "
             "fuel/input/output inventory, so a retry cannot help."
         ),
         "inputSchema": {
@@ -1037,11 +1040,12 @@ TOOLS: list[dict[str, Any]] = [
         "name": "set_recipe",
         "description": (
             'Set or clear an assembling-machine recipe (omit/"" clears). Furnaces '
-            "stay auto-recipe via insert. Reach 10. Aim on a building's tiles "
-            "picks that building. A nearer vehicle, robot, rock, land mine or "
-            "pile can still win or block: pass `name`, and check `name` in the "
+            "stay auto-recipe via insert. Reach 10. Uncharted seed → uncharted. "
+            "Aim on a building's tiles picks that building. A nearer vehicle, "
+            "robot, rock, land mine or pile can still win or block: pass "
+            "`name`, and check `name` in the "
             "reply. On `no entity (nearest: X)`, retry with `name` set to the "
-            "machine you want, not X. If X is what you were aiming at, it has no "
+            "machine you want. If X is what you were aiming at, it has no "
             "fuel/input/output inventory, so a retry cannot help."
         ),
         "inputSchema": {
