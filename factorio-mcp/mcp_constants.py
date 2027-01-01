@@ -345,9 +345,11 @@ TOOLS: list[dict[str, Any]] = [
             "(5x5 window or engine vision; uncharted seed → uncharted; charted "
             "fog → not visible). Aim on a building's tiles picks "
             "that building. A nearer vehicle, robot, rock, land mine or pile "
-            "can still win or block: pass `name`, and check `name` in the reply. "
+            "can still win or block: pass `name`, and check `name` in the "
+            "reply. "
             "On `no "
-            "entity (nearest: X)`, retry with `name` set to the machine you want. "
+            "entity (nearest: X)`, retry with `name` set to the machine "
+            "you want. "
             "If X is what you were aiming at, it has no fuel/input/output "
             "inventory, so a retry cannot help."
         ),
@@ -555,7 +557,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "insert",
         "description": (
             "Insert items from character main into a reachable machine (reach "
-            "10). Uncharted seed → uncharted. Omit count to fill the machine to "
+            "10). Uncharted seed → uncharted. Omit count to fill the "
+            "machine to "
             "capacity; remainder stays. Explicit count is all-or-nothing. "
             "Crafter output is take-only. Aim on a building's tiles "
             "picks that building. A nearer vehicle, robot, rock, land mine or "
@@ -1040,7 +1043,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "set_recipe",
         "description": (
             'Set or clear an assembling-machine recipe (omit/"" clears). Furnaces '
-            "stay auto-recipe via insert. Reach 10. Uncharted seed → uncharted. "
+            "stay auto-recipe via insert. Reach 10. Uncharted seed → "
+            "uncharted. "
             "Aim on a building's tiles picks that building. A nearer vehicle, "
             "robot, rock, land mine or pile can still win or block: pass "
             "`name`, and check `name` in the "

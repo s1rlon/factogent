@@ -2192,7 +2192,9 @@ class TestProduction(LiveTestCase):
                 ):
                     with self.subTest(layout=f"{tier} belt", tool=tool):
                         err, _ = call(tool, *far_belt, **args)
-                        want = "uncharted" if tier == "uncharted" else "no entity"
+                        want = (
+                            "uncharted" if tier == "uncharted" else "no entity"
+                        )
                         self.assertEqual(err, want)
             print(f"[live] write aim: {ran} aims on pad {pad}, fog ok")
         finally:
