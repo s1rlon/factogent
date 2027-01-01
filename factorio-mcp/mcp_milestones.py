@@ -29,9 +29,9 @@ backed-up belt never un-completes a latched milestone. ``circuit-mall``
 setup (``placed_connected`` / ``placed_armed`` snapshot sections +
 ``fluid_produced_all`` / ``fluid_produced_any`` total-only fluid conjuncts),
 and the Tier 4 optional ``nuclear-power`` leaf joins the DAG.
-``scale-mining`` stays placement-only on purpose (follow-up #889); the
-belt-fed drill/boiler halves stay OPEN #866/#870 (no ``belt_fed`` fields
-here). Fluid checks are total-only bootstrap/working proofs — no fluid
+``scale-mining`` and ``electric-mining`` now use ``_placed_to_belt`` and the
+steam branch of ``power-expansion`` uses ``_placed_from_belt_inserter``
+(#866, #870, and #889 are closed). Fluid checks are total-only bootstrap/working proofs — no fluid
 ``peak_1m`` latching (the mod's latch stays item-only).
 """
 
