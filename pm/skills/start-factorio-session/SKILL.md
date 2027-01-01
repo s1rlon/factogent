@@ -21,6 +21,7 @@ Coordinator-only runbook for bringing up the right services, env flags, and moni
 1. **Checkout & version pins:** confirm repo tip is current. Note checkout pins:
    - MCP version: `SERVER_INFO.version` in `factorio-mcp/mcp_constants.py`
    - Mod version: `version` in `factorio-api/mod/factogent-api/info.json`
+   - Factorio version: `FACTORIO_VERSION` in `factorio-api/compose/.env.example`
 2. **Stale trace hygiene:** before a brand-new run, optionally clear or archive stale `.cache/mcp-events.jsonl` so `run-monitor` starts with a clean tool feed.
 3. **Never leak secrets/PII:** never print, paste, or commit `FACTOGENT_RCON_PASSWORD`, `.cache/rcon.password`, or private LAN hostnames into chat, Issues, PRs, or prompts.
 
@@ -63,9 +64,10 @@ python3 run-monitor/serve.py --mode milestone --target <macro_target>
 
 Give the consultant the dashboard URL (`http://127.0.0.1:8765`, or `http://<host>:<port>` if `--host` / `--port` was overridden on trusted LAN).
 
-### 4. Verify MCP + mod versions (before dispatching `qa`)
+### 4. Verify MCP + mod + Factorio versions (before dispatching `qa`)
 Run `factorio_ping` (or check the `run-monitor` header):
 - `mod_version` mismatch or `null` → **restart Factorio** (Factorio does not hot-reload mods).
+- `factorio_version` mismatch or `null` → **rebuild/restart Factorio** so the running game matches the `FACTORIO_VERSION` pin in `factorio-api/compose/.env.example`. A `mod_version`/`mcp_version` pass is not enough.
 - `mcp_version` mismatch → **respawn the MCP** (§4b) so `factorio-mcp/server.py` reloads from the current checkout. No Factorio restart needed, and no TUI required.
 
 ### 4b. Respawn the MCP without restarting Factorio (no TUI needed)
@@ -168,7 +170,7 @@ The root `opencode.jsonc` is tracked and the LAN hostname/IP must never go into 
    FACTOGENT_DISABLE_LOCAL_SEED=1 python3 run-monitor/serve.py --target <milestone-id>
    ```
    That suppresses the dev box's local `.cache/map-seed` so `seed` stays honestly `null` instead of showing a stale local save's seed.
-6. **Verify:** `factorio_ping` → `mcp_version`/`mod_version` match the checkout pins; co-located `run-monitor` `/api/snapshot` reports `ACTIVE`, the LAN world's true `connection.seed` (`seed_source: "launcher-recorded"`), and `trace.available: false`.
+6. **Verify:** `factorio_ping` → `mcp_version`/`mod_version`/`factorio_version` match the checkout pins (`FACTORIO_VERSION` in `factorio-api/compose/.env.example`); a `factorio_version` mismatch or `null` → rebuild/restart Factorio. Co-located `run-monitor` `/api/snapshot` reports `ACTIVE`, the LAN world's true `connection.seed` (`seed_source: "launcher-recorded"`), and `trace.available: false`.
 
 ### 3. Open the co-located `run-monitor` dashboard (canonical LAN path)
 `docker compose up -d` in `factorio-api/compose/` starts `run-monitor` alongside `factorio` (zero host-OS installs; reads `/factorio/data/rcon.password` and `/factorio/run-data/map-seed` read-only). `.cache/mcp-events.jsonl` stays on the dev box — do **not** ship or sync it to `<demo-host>` (`trace.available: false` is expected and graceful).
@@ -210,7 +212,7 @@ Use this when the consultant asks to start a **`victory-run`** — an autonomous
      ```bash
      FACTOGENT_MAP_GEN_SEED="$(shuf -i 2-2147483647 -n 1)" docker compose up -d
      ```
-   - Verify RCON (`python3 factorio-api/rcon_client.py --ping`), start `python3 run-monitor/serve.py --mode victory` (full victory ladder, `VICTORY RUN` badge, live 40h pacing indicator, 2D World Viewport, and `run_type: "victory"` history tagging), and verify `factorio_ping` `mcp_version`, `mod_version`, and recorded random `seed`.
+   - Verify RCON (`python3 factorio-api/rcon_client.py --ping`), start `python3 run-monitor/serve.py --mode victory` (full victory ladder, `VICTORY RUN` badge, live 40h pacing indicator, 2D World Viewport, and `run_type: "victory"` history tagging), and verify `factorio_ping` `mcp_version`, `mod_version`, `factorio_version` (vs `FACTORIO_VERSION` in `factorio-api/compose/.env.example`; mismatch or `null` → rebuild/restart Factorio), and recorded random `seed`.
 2. **Dispatch `player` subagent in bounded context shifts** (`.opencode/agents/player.md`, **LAN host only — never Cloud**):
    - **Why bounded shifts:** a single multi-hour child session accumulates hundreds of `observe`/`observe_map`/`place_preview` tool outputs until lossy compaction degrades play. Split the macro run budget (default **4h**) into **bounded context shifts** (default **30–45 min** wall time per child `player` session, or ~3–4 milestones) on the **same running save/seed** — never wipe between shifts.
    - Mission (`mode: victory-run`, include the recorded `seed`, `git_sha`, `shift_index`, and `fresh_world: true` on Shift 1 / `resume_world: true` on Shifts 2+): play continuously toward `victory` via Factorio MCP (`player/instructions.md`), pinning all `ai-memory_*` calls to `workspace: "player"`, `project: "session1"`.
@@ -232,5 +234,5 @@ Use this when the consultant asks to start a **`victory-run`** — an autonomous
 - Never publish RCON on `0.0.0.0` or tunnel private LAN RCON / LAN ai-memory to Cloud.
 - Never dispatch `player` `victory-run` or QA `milestone-run` in Cloud environments.
 - Never start a `milestone-run` or fresh `victory-run` on a dirty save unless the mission explicitly opts into save reuse (and always use a **random seed** for fresh `victory-run` worlds, never the fixed QA seed `1111111111`).
-- Never ignore `mcp_version` / `mod_version` drift from `ping`.
+- Never ignore `mcp_version` / `mod_version` / `factorio_version` drift from `ping`.
 - Never merge PRs or expose RCON passwords / PII.

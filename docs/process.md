@@ -4,7 +4,7 @@ Standing process notes. The **canonical delivery loop** is **[`workflow.md`](wor
 
 ## Delivery board (GitHub Issues)
 
-- **GitHub Issues** are the backlog for **delivery slices**, standing work, audit findings, and plan signoff.
+- **GitHub Issues** are the backlog for **delivery slices**, standing work, and tree audit findings. Plan signoff lives on the **plan PR** (`Plan signoff: SIGNOFF` / `REQUEST CHANGES`), never a separate signoff Issue.
 - Issue titles preferably use a conventional-commit-style prefix (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, …).
 - Implementation plans in git: `docs/plans/<issue-number>-<slug>.md` ([`plans/README.md`](plans/README.md)).
 - [`roadmap.md`](roadmap.md) is a stable phase map — **not** the live backlog (milestones / Status / labels on Issues are).
@@ -56,7 +56,7 @@ PR titles may match the same prefix. Prefer **one logical commit type per PR** w
 | `AGENTS.md` | Binding rules every agent must follow |
 | `docs/workflow.md` | Overarching delivery workflow (auditable) |
 | `docs/` (rest) | How the system works |
-| GitHub Issues | Delivery board + audit/signoff |
+| GitHub Issues | Delivery board + tree audit findings (plan signoff lives on the plan PR) |
 | ai-memory `decisions/` | Why a choice was made (durable, cross-session) |
 
 Full write/read matrix by role: **[`memory.md`](memory.md)**. Scope: workspace `default`, project `factogent` (see `.ai-memory.toml`).

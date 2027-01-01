@@ -14,7 +14,7 @@ The player runs **locally** against a **private** (LAN/localhost) RCON server, o
 - **Planning agent:** writes `docs/plans/<n>-<slug>.md` for the next GitHub Issue (`plan/AGENTS.md`); the OpenCode wrapper pins `local/qwen4#xhigh`, and model-less `subagent()` dispatches inherit the parent session's model, so always pass `model` explicitly.
 - **Implementing agent:** codes a signed-off plan only (`implement/AGENTS.md`); the OpenCode wrapper pins `local/qwen4#xhigh`, so always pass `model` explicitly on dispatch.
 - **Reviewing agent:** PR-diff findings on GitHub (`review/AGENTS.md`).
-- **Auditing agent:** post-merge tree + next-plan check (`audit/AGENTS.md`); findings and plan signoff → GitHub Issues for the PM.
+- **Auditing agent:** post-merge tree + next-plan check (`audit/AGENTS.md`); tree findings → GitHub Issues; plan signoff → the **plan PR**.
 - **Delivery loop:** [`workflow.md`](workflow.md) (canonical; auditors check process against it).
 - **Role index:** [`roles.md`](roles.md) (contracts, required reading, done-when for every role).
 - **ai-memory:** [`memory.md`](memory.md) (what each role writes vs reads).
@@ -31,9 +31,9 @@ implement/         # implementing agent instructions
 review/            # PR-reviewing agent instructions
 audit/             # post-merge audit + plan signoff instructions
 factorio-api/      # game bridge tool (mod + RCON client)
-player/            # top-level human-launched completion agent (exists, v0)
-qa/                # coordinator-dispatched per-feature playtest (#185/#216)
-.opencode/agents/  # OpenCode subagent wrappers (pm/planner/auditor/implementor/reviewer/qa)
+player/            # human-launched completion agent; LAN-only victory-run subagent
+qa/                # coordinator-dispatched playtest: per-feature or LAN-only milestone-run (#185/#216)
+.opencode/agents/  # OpenCode subagent wrappers (pm/planner/auditor/implementor/reviewer/qa/player)
 factorio-mcp/      # local Factorio MCP server over factorio-api (exists, v0)
 .cursor/           # Cursor Cloud Agent env (Dockerfile + install)
 .grok/             # Grok workflows (e.g. /next-steps)
@@ -43,7 +43,7 @@ scripts/           # delivery-loop helpers (gh-app-token; not a Factorio tool)
 .secrets/          # App credentials / token cache (gitignored; never commit)
 ```
 
-`player/` holds the top-level **human-launched** completion agent's instructions and MCP-client config (sole human primary play harness). `qa/` is a **coordinator-dispatched per-feature adversarial playtest** workspace (registered OpenCode subagent alongside delivery roles; not a peer primary of `player`; not full-game e2e). Game bridges and models of the world are **tools**, each its own top-level subdirectory, exposed through the Factorio MCP server (`factorio-mcp/`). `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, `.opencode/agents/`, and `scripts/` are role/docs/helper layout, not tools. Runtime game files never go in git.
+`player/` holds the **human-launched** completion agent's instructions and MCP-client config (sole human primary play harness) and is also a registered **LAN-host-only** `player` subagent (`mode: all`) for coordinator-dispatched `victory-run` sessions — never Cloud. `qa/` is a **coordinator-dispatched playtest** workspace (registered OpenCode subagent alongside delivery roles; not a peer primary of `player`; not full-game e2e) with two modes: **`per-feature`** (verify + try to break one tool/skill/feature; fixture RCON OK; local or Cloud in-VM RCON) and **`milestone-run`** (**LAN host only — never Cloud**; coordinator-led loop dispatching a fresh QA worker to complete one next available milestone). Game bridges and models of the world are **tools**, each its own top-level subdirectory, exposed through the Factorio MCP server (`factorio-mcp/`). `docs/`, `pm/`, `plan/`, `implement/`, `review/`, `audit/`, `.opencode/agents/`, and `scripts/` are role/docs/helper layout, not tools. Runtime game files never go in git.
 
 ## Delivery path
 

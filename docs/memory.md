@@ -160,8 +160,8 @@ When the PM runs in a session that can reach ai-memory, scan for cloud-originate
 |---|---|---|
 | Root `AGENTS.md` | Binding rules (“always / never”) | PM (via PR) |
 | `docs/` | How the system works *now* (workflow, roles, architecture, ops) | PM / implementor (in git PRs) |
-| GitHub Issues | Delivery board, standing work, audit findings (`audit:`), plan signoff | PM / auditor |
-| PR review thread | Pre-merge Verdict + diff findings | Reviewer |
+| GitHub Issues | Delivery board, standing work, tree audit findings (`audit:`) | PM / auditor |
+| PR review thread | Pre-merge Verdict + diff findings; **plan PR signoff** (`SIGNOFF` / `REQUEST CHANGES`) | Reviewer / auditor |
 | `docs/plans/<n>-<slug>.md` | Implementation plan for GitHub Issue `#n` | Planner |
 | **ai-memory `decisions/`** | **Why** a durable choice was made | PM (default); planner when a plan *creates* a new architectural choice |
 | ai-memory other pages (`gotchas/`, `notes/`, …) | Cross-session pitfalls / research worth keeping | Any role when criteria below match — prefer PM consolidate |
