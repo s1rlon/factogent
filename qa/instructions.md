@@ -98,7 +98,7 @@ Game progress stays on Factorio MCP (`place` / `mine` / `craft` / …). Fixture 
 
 1. **Local Grok CLI — primary (~80%)** of QA sessions on the play host (LAN/localhost Factorio).
 2. **OpenCode — secondary**, when the PM wants a **Qwen4** per-feature adversarial check: prefer the root-registered **`qa`** subagent (`.opencode/agents/qa.md`); cwd fallback `cd qa && opencode`.
-3. **Cloud Grok — `per-feature` only** on the committed env [`.cursor/environment.json`](../.cursor/environment.json) (Dockerfile + `install.sh` already provide Factorio/QA deps). Attach Factorio MCP to **in-VM localhost RCON only**. **Never** tunnel private LAN RCON from Cloud, and **never run `milestone-run` in Cloud** (`milestone-run` is **LAN-host only** because it requires LAN Factorio + LAN `ai-memory`). Completion **`player`** stays **local-only** / **human-launched** and must not run as Cloud play.
+3. **Cloud Grok — `per-feature` only** on the committed env [`.cursor/environment.json`](../.cursor/environment.json) (Dockerfile + `install.sh` already provide Factorio/QA deps). Attach Factorio MCP to **in-VM localhost RCON only**. **Never** tunnel private LAN RCON from Cloud, and **never run `milestone-run` in Cloud** (`milestone-run` is **LAN-host only** because it requires LAN Factorio + LAN `ai-memory`). Completion **`player`** stays **local-only** as the **human-launched primary** and LAN-host-only **`victory-run`** harness (**never Cloud**) and must not run as Cloud play.
 
 **Launch ownership:** you are a **coordinator-dispatched subagent** (same OpenCode catalog as delivery roles — often Cloud/Grok). Prefer **`qa/`** as cwd so this file and nearest `qa/.ai-memory.toml` (`qa` / `session1`) apply — never `cd player` for QA.
 

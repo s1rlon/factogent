@@ -70,7 +70,7 @@ Classical production/tech planners come later, after the bridge and early skills
 
 | Directory | Role |
 |---|---|
-| `player/` | Top-level human-launched completion agent workspace (exists, v0) |
+| `player/` | Human-launched primary completion-play workspace and LAN-host-only `victory-run` subagent (exists, v0; never Cloud) |
 | `qa/` | Coordinator-dispatched playtest workspace: `per-feature` or LAN-only `milestone-run` (#185/#216) |
 | `factorio-api/` | RCON + Lua bridge (exists) |
 | `factorio-mcp/` | Local-only Factorio MCP server over `factorio-api` (exists, v0); owns the square-1 quest DAG (`mcp_milestones.py`) + `get_milestones` tool (#813/#814) |
