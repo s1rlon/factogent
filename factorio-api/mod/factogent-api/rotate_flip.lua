@@ -6,6 +6,7 @@
 local util = require("util")
 local agent = require("agent")
 local observe_entity_detail = require("observe_entity_detail")
+local entity_inventory = require("entity_inventory")
 
 local rotate_flip = {}
 
@@ -17,31 +18,15 @@ local function is_ground_collectible(ent)
   return ent.type == "resource" or ent.type == "item-entity" or ent.type == "tree"
 end
 
---- Nearest orientable entity at/near aim (no machine-inventory gate).
+--- Building whose tiles the aim is on, else nearest orientable (#971).
+--- Same covering scan as get_entity. Ore, trees, and piles stay skipped.
 function rotate_flip.find_orient_target(surface, x, y, name_filter)
-  local area = {
-    { x - util.MINE_RADIUS, y - util.MINE_RADIUS },
-    { x + util.MINE_RADIUS, y + util.MINE_RADIUS },
-  }
-  local filter = { area = area }
-  if name_filter and name_filter ~= "" then
-    filter.name = name_filter
+  local near = entity_inventory.scan_aim(surface, x, y, name_filter)
+  local ent = near.target
+  if not ent or is_ground_collectible(ent) then
+    return nil
   end
-  local ents = surface.find_entities_filtered(filter)
-  local best
-  local best_d2
-  for _, ent in pairs(ents) do
-    if ent.valid and ent.name ~= "character" and not is_ground_collectible(ent) then
-      local dx = ent.position.x - x
-      local dy = ent.position.y - y
-      local d2 = dx * dx + dy * dy
-      if not best_d2 or d2 < best_d2 then
-        best = ent
-        best_d2 = d2
-      end
-    end
-  end
-  return best
+  return ent
 end
 
 local function live_direction_name(entity)

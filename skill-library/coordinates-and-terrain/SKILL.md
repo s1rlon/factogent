@@ -29,7 +29,7 @@ Too far → `out of range`; `move` closer, still **off** a place footprint.
 | `get_entity` | 3-tier FoW: `uncharted` fail-closed; charted → static `visibility: "charted"`; visible → full. No hand-reach |
 | `get_entity_inventory` (Deprecated) | live-visible only; deny `uncharted` / `not visible` |
 
-Ore/trees/rocks need ≈2.7 to the collision box. Piles: `move` within ≈1 then `pickup_items` (not mine’s 10-tile reach). Aim-within-1 only **picks** the entity; writes still need reach. Aim inside a tile (`.5`). Pass `name` when anything is close. Remote `get_entity` works live-visible; `insert`/`take` still need ≈10. `place_preview` ignores `build_distance`. Multi-tile reach uses the body. Do not invent armor reach. Live `get_state.agent.stats` (`reach_distance` / `resource_reach_distance` / `running_speed_tiles_per_sec`) supersedes the table when present.
+Ore/trees/rocks need ≈2.7 to the collision box. Piles: `move` within ≈1 then `pickup_items` (not mine’s 10-tile reach). Aim-within-1 only **picks** the entity; writes still need reach. Aim inside a tile (`.5`). Unnamed `mine`, `rotate` / `flip`, and `trace_network` use the building whose tiles the aim is on, same as `get_entity`. Pass `name` when anything is close. Remote `get_entity` works live-visible; `insert`/`take` still need ≈10. `place_preview` ignores `build_distance`. Multi-tile reach uses the body. Do not invent armor reach. Live `get_state.agent.stats` (`reach_distance` / `resource_reach_distance` / `running_speed_tiles_per_sec`) supersedes the table when present.
 
 ### Move speed
 

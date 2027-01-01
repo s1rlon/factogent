@@ -757,6 +757,22 @@ class TestBuilding(LiveTestCase):
 
             self.assertGreaterEqual(_insert_main_items("transport-belt", 1), 1)
             ox, oy = 14.0, 14.0
+            # Spawn reach is 10; 14,14 is ~19.8 tiles from (0,0). Walk
+            # into range so this gate does not skip as out of range.
+            near = session.request(
+                "tools/call", {"name": "move", "arguments": {"x": 10, "y": 10}}
+            )["result"]
+            self.assertFalse(near.get("isError", False), near)
+            for _ in range(20):
+                time.sleep(_poll(0.3))
+                state = session.request(
+                    "tools/call", {"name": "get_state", "arguments": {}}
+                )
+                agent = json.loads(
+                    state["result"]["content"][0]["text"]
+                ).get("agent") or {}
+                if not agent.get("moving"):
+                    break
             place = session.request(
                 "tools/call",
                 {
@@ -2842,23 +2858,25 @@ class TestBuilding(LiveTestCase):
                 (obj_d.get("contents") or {}).get("total"), [], obj_d
             )
 
-            # (d2) Uncharted continuation: belt A in an explored chunk, belt
-            # B one tile east in a NEVER-explored chunk (outside the pad
-            # 5×5 window and the far agent's) → touches_fog + B not counted.
+            # (d2) Uncharted continuation: belt A in a starting-chart
+            # chunk, belt B one tile east past the ±200 pad (chunk 7
+            # starts at x=224) and outside the far agent's 5×5 window
+            # → touches_fog + B not counted. 63.5/64.5 sit inside the
+            # starting chart, so both belts stayed charted.
             created = _rcon_exec(
                 "/silent-command local s=game.surfaces['nauvis'] or "
                 "game.surfaces[1];"
                 "local e1=s.create_entity{name='transport-belt',"
-                "position={x=63.5,y=8.5},direction=defines.direction.east,"
+                "position={x=223.5,y=8.5},direction=defines.direction.east,"
                 "force=game.forces['player']};"
                 "local e2=s.create_entity{name='transport-belt',"
-                "position={x=64.5,y=8.5},direction=defines.direction.east,"
+                "position={x=224.5,y=8.5},direction=defines.direction.east,"
                 "force=game.forces['player']};"
                 "rcon.print(e1 and e1.valid and e2 and e2.valid and 'ok' or 'fail')"
             )
             self.assertEqual(created.strip(), "ok", created)
             try:
-                res_e = _trace(63.5, 8.5)
+                res_e = _trace(223.5, 8.5)
                 self.assertFalse(res_e.get("isError", False), res_e)
                 obj_e = json.loads(res_e["content"][0]["text"])
                 self.assertTrue(obj_e.get("ok"), obj_e)
@@ -2869,7 +2887,7 @@ class TestBuilding(LiveTestCase):
                     "/silent-command local s=game.surfaces['nauvis'] or "
                     "game.surfaces[1];"
                     "for _,e in pairs(s.find_entities_filtered{name='transport-belt',"
-                    "area={{63,7},{66,10}}}) do "
+                    "area={{222,7},{227,10}}}) do "
                     "if e.valid then e.destroy() end end; rcon.print('ok')"
                 )
             print("[live] trace_network belt section ok")

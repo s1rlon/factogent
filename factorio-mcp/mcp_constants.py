@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.124"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.125"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -273,8 +273,8 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "RCON ping. Success JSON: ok=pong, mcp_version (running "
             "SERVER_INFO.version), mod_version, factorio_version, plus seed and "
-            "seed_source (launcher sidecar provenance, not live truth). RCON down "
-            'still succeeds with mcp_version and rcon="not connected".'
+            "seed_source. RCON down still succeeds with mcp_version and "
+            'rcon="not connected".'
         ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
@@ -469,7 +469,7 @@ TOOLS: list[dict[str, Any]] = [
             "Axis-aligned line place from (x1,y1) to (x2,y2), max 50 sites. Same "
             "place invariants (reach, inventory, vacuum). Omit direction to infer "
             "belt travel / straight-rail orientation. Partial progress on "
-            "blockers. Compose move for lines beyond reach."
+            "blockers."
         ),
         "inputSchema": {
             "type": "object",
@@ -598,9 +598,9 @@ TOOLS: list[dict[str, Any]] = [
             "pickup_items for loose piles. duration default 10 (tree-safe gate; "
             "floors to 10; max 30). Do not remine *-stump. Reach ≈2.7 for "
             "ore/trees/rocks; 10 for buildings/piles; else out of range — compose "
-            "move. Blocked piles → blocked by entity. Identity prefers "
-            "unit_number. Optional name must be a real prototype, not type id "
-            "tree."
+            "move. Blocked piles → blocked by entity. Aim on a building's tiles "
+            "picks that building. Uses unit_number. Optional name must be a real "
+            "prototype, not type id tree."
                ),
         "inputSchema": {
             "type": "object",
@@ -648,7 +648,7 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "F-like collect of loose piles near the character "
             "(item_pickup_distance ≈1). No aim. remaining = piles still in "
-            "radius. Compose move first. Buildings/resources/trees untouched."
+            "radius. Compose move first."
         ),
         "inputSchema": {
             "type": "object",
@@ -665,8 +665,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "craft",
         "description": (
             "Queue character crafts via begin_crafting (real time and "
-            "ingredients). count default 1, max 50. Errors: unknown/locked/not "
-            "hand-craftable/missing ingredients."
+            "ingredients). count default 1, max 50."
         ),
         "inputSchema": {
             "type": "object",
@@ -1072,9 +1071,9 @@ TOOLS: list[dict[str, Any]] = [
         "name": "rotate",
         "description": (
             "Reorient a reachable entity after place. Absolute direction or "
-            "relative rotate (optional reverse). Success echoes direction, "
-            "mirroring, bounding_box, drop_target, belt_neighbours. Silent no-op "
-            "→ cannot rotate."
+            "relative rotate (optional reverse). Aim on a building's tiles "
+            "picks that building. Success echoes drop_target, belt_neighbours. "
+            "Silent no-op → cannot rotate."
         ),
         "inputSchema": {
             "type": "object",
@@ -1113,8 +1112,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "flip",
         "description": (
             "Flip/mirror a reachable entity. Absolute mirroring or relative "
-            "horizontal. Success echoes direction, mirroring, drop_target. Silent "
-            "no-op → cannot flip."
+            "horizontal. Aim on a building's tiles picks that building. Success "
+            "echoes drop_target. Silent no-op → cannot flip."
         ),
         "inputSchema": {
             "type": "object",
@@ -1469,6 +1468,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "trace_network",
         "description": (
             "One-call connected trace from a pipe/fluid or belt-family seed. "
+            "Aim on a building's tiles picks that building. "
             "Fluid: bbox, endpoints, unconnected_ports, live fluid if visible. "
             "Belt: heads/tails/open_ends, feeders/consumers, visible contents. "
             "3-tier FoW; never spawns. fluidbox_index picks boiler water=1 vs "

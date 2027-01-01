@@ -2201,6 +2201,240 @@ class TestProduction(LiveTestCase):
             _clear_character_main()
             _teleport_agent_to_spawn()
 
+    def test_covering_aim_mine_rotate_trace(self) -> None:
+        """#971: unnamed mine/rotate/flip/trace use the covering 3x3.
+
+        Coordinates are pad offsets: 3x3 at (0.5, 0.5), neighbour at
+        (2.5, 1.5), unnamed aim (1.5, 1.5). Named and centre-aim controls
+        stay. Mine keeps ore/tree/pile and the #575 cover reject.
+        """
+        half = 6
+        _force_recreate_agent_character()
+        session = self._shared
+        session.initialize()
+
+        def call(tool: str, x: float, y: float, **kw: object) -> tuple:
+            res = session.request(
+                "tools/call",
+                {"name": tool, "arguments": {"x": x, "y": y, **kw}},
+            )["result"]
+            text = res["content"][0]["text"]
+            if res.get("isError", False):
+                return text, None
+            return None, json.loads(text)
+
+        def stop_mine() -> None:
+            _rcon_exec(
+                "/silent-command local n="
+                "storage.agent_character_unit_number;"
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                "if n then for _,e in pairs("
+                "s.find_entities_filtered{name='character'}) do "
+                "if e.unit_number==n then "
+                "e.mining_state={mining=false} end end end;"
+                "storage.agent_mine=nil; rcon.print('stopped')"
+            )
+
+        def near(x: float, y: float, radius: float = 2.0) -> None:
+            self.assertTrue(_teleport_agent_near(x, y, radius=radius))
+
+        def still(name: str, x: float, y: float) -> None:
+            err, body = call("get_entity", x, y, name=name)
+            self.assertIsNone(err, (name, x, y, err))
+            self.assertEqual(body["name"], name)
+
+        def covered(big: str, layout: list) -> tuple[float, float]:
+            _fixture_pad(px, py, half, layout)
+            err, body = call("get_entity", aim_x, aim_y)
+            self.assertIsNone(err, err)
+            self.assertEqual(body["name"], big)
+            return px + 0.5, py + 0.5
+
+        # Any write recreates the body (reads never spawn, #105).
+        call("mine", 0, 0, duration=0.05)
+        stop_mine()
+        pad = _find_clear_pad(half)
+        self.assertIsNotNone(pad, "no clear pad within 64 tiles")
+        px, py = pad
+        aim_x, aim_y = px + 1.5, py + 1.5
+        near_x, near_y = px + 2.5, py + 1.5
+        asm = ("assembling-machine-1", 0.5, 0.5)
+        plant = ("chemical-plant", 0.5, 0.5)
+        tank = ("storage-tank", 0.5, 0.5)
+        chest = ("wooden-chest", 2.5, 1.5)
+        belt = ("transport-belt", 2.5, 1.5)
+        inserter = ("inserter", 2.5, 1.5)
+        under = ("underground-belt", 2.5, 1.5)
+        pipe = ("pipe", 2.5, 1.5)
+        try:
+            with self.subTest(row="mine assembler+chest"):
+                bx, by = covered(asm[0], [asm, chest])
+                near(bx, by)
+                err, body = call("mine", aim_x, aim_y, duration=0.05)
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], asm[0])
+                self.assertEqual(
+                    (body["position"]["x"], body["position"]["y"]),
+                    (bx, by),
+                )
+                stop_mine()
+                still(asm[0], bx, by)
+                still(chest[0], near_x, near_y)
+
+            with self.subTest(row="mine named assembler"):
+                bx, by = covered(asm[0], [asm, chest])
+                near(bx, by)
+                err, body = call(
+                    "mine", aim_x, aim_y,
+                    name=asm[0], duration=0.05,
+                )
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], asm[0])
+                stop_mine()
+                still(chest[0], near_x, near_y)
+
+            with self.subTest(row="mine centre assembler"):
+                bx, by = covered(asm[0], [asm, chest])
+                near(bx, by)
+                err, body = call("mine", bx, by, duration=0.05)
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], asm[0])
+                stop_mine()
+                still(chest[0], near_x, near_y)
+
+            with self.subTest(row="rotate plant+belt"):
+                bx, by = covered(plant[0], [plant, belt])
+                near(bx, by)
+                _, before_big = call("get_entity", bx, by, name=plant[0])
+                _, before_nb = call(
+                    "get_entity", near_x, near_y, name=belt[0]
+                )
+                err, body = call("rotate", aim_x, aim_y)
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], plant[0])
+                self.assertNotEqual(
+                    body["direction"], before_big["direction"]
+                )
+                _, after_nb = call(
+                    "get_entity", near_x, near_y, name=belt[0]
+                )
+                self.assertEqual(
+                    after_nb["direction"], before_nb["direction"]
+                )
+
+            with self.subTest(row="rotate plant+inserter east"):
+                bx, by = covered(plant[0], [plant, inserter])
+                near(bx, by)
+                _, before_nb = call(
+                    "get_entity", near_x, near_y, name=inserter[0]
+                )
+                err, body = call(
+                    "rotate", aim_x, aim_y, direction="east"
+                )
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], plant[0])
+                self.assertEqual(body["direction"], "east")
+                _, after_nb = call(
+                    "get_entity", near_x, near_y, name=inserter[0]
+                )
+                self.assertEqual(
+                    after_nb["direction"], before_nb["direction"]
+                )
+
+            with self.subTest(row="flip plant+underground"):
+                bx, by = covered(plant[0], [plant, under])
+                near(bx, by)
+                _, before_big = call("get_entity", bx, by, name=plant[0])
+                _, before_nb = call(
+                    "get_entity", near_x, near_y, name=under[0]
+                )
+                err, body = call(
+                    "flip", aim_x, aim_y, horizontal=True
+                )
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], plant[0])
+                self.assertNotEqual(
+                    (body.get("mirroring"), body.get("direction")),
+                    (
+                        before_big.get("mirroring"),
+                        before_big.get("direction"),
+                    ),
+                )
+                _, after_nb = call(
+                    "get_entity", near_x, near_y, name=under[0]
+                )
+                self.assertEqual(
+                    (
+                        after_nb.get("direction"),
+                        after_nb.get("mirroring"),
+                    ),
+                    (
+                        before_nb.get("direction"),
+                        before_nb.get("mirroring"),
+                    ),
+                )
+
+            with self.subTest(row="trace tank+pipe"):
+                covered(tank[0], [tank, pipe])
+                err, body = call("trace_network", aim_x, aim_y)
+                self.assertIsNone(err, err)
+                self.assertEqual(body["seed"]["name"], tank[0])
+
+            with self.subTest(row="trace tank+chest"):
+                covered(tank[0], [tank, chest])
+                err, body = call("trace_network", aim_x, aim_y)
+                self.assertIsNone(err, err)
+                self.assertEqual(body["seed"]["name"], tank[0])
+
+            with self.subTest(row="trace named tank"):
+                covered(tank[0], [tank, pipe])
+                err, body = call(
+                    "trace_network", aim_x, aim_y, name=tank[0]
+                )
+                self.assertIsNone(err, err)
+                self.assertEqual(body["seed"]["name"], tank[0])
+
+            with self.subTest(row="mine pile under assembler"):
+                pile = ("item-on-ground", 1.5, 1.5)
+                _fixture_pad(px, py, half, [asm, pile])
+                near(px + 0.5, py + 0.5)
+                err, _ = call("mine", aim_x, aim_y, duration=0.05)
+                self.assertIsNotNone(err)
+                self.assertIn("blocked by entity", err)
+                self.assertIn(asm[0], err)
+                still(asm[0], px + 0.5, py + 0.5)
+
+            with self.subTest(row="mine uncovered ore"):
+                _fixture_pad(px, py, half, [("iron-ore", 0.5, 0.5)])
+                near(px + 0.5, py + 0.5, radius=1.0)
+                err, body = call("mine", px + 0.5, py + 0.5, duration=0.05)
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], "iron-ore")
+                stop_mine()
+
+            with self.subTest(row="mine uncovered tree"):
+                _fixture_pad(px, py, half, [("tree-01", 0.5, 0.5)])
+                near(px + 0.5, py + 0.5, radius=1.0)
+                err, body = call("mine", px + 0.5, py + 0.5)
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], "tree-01")
+                stop_mine()
+
+            with self.subTest(row="mine uncovered pile"):
+                _fixture_pad(
+                    px, py, half, [("item-on-ground", 0.5, 0.5)]
+                )
+                near(px + 0.5, py + 0.5)
+                err, body = call("mine", px + 0.5, py + 0.5, duration=0.05)
+                self.assertIsNone(err, err)
+                self.assertEqual(body["name"], "item-on-ground")
+                stop_mine()
+            print(f"[live] covering aim mine/rotate/trace on pad {pad}")
+        finally:
+            stop_mine()
+            _fixture_pad(px, py, half, [])
+            _teleport_agent_to_spawn()
+
     def test_get_entity_unified_inspect(self) -> None:
         """get_entity (#771): 3-tier FoW + assembler runtime + drill mining + module + fog.
 
