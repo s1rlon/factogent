@@ -3476,6 +3476,23 @@ class TestServer(unittest.TestCase):
         self.assertIn("would_pickup_from", place_preview_lua)
         self.assertIn("would_cover_resources", place_preview_lua)
         self.assertIn("fluid_ports", place_preview_lua)
+        # #804: sparse mining-drill drop_tile_resource; PORT_TARGET_SKIP
+        # and would_drop_on stay catchable-receiver.
+        self.assertIn("drop_tile_resource", place_preview_lua)
+        self.assertIn("function drop_tile_resource_at", place_preview_lua)
+        self.assertIn("resource = true", place_preview_lua)
+        self.assertNotIn("resource-blocked", place_preview_lua)
+        self.assertIn("is_mining_drill(eproto)", place_preview_lua)
+        docs_api = (ROOT / "docs" / "factorio-api.md").read_text(
+            encoding="utf-8"
+        )
+        readme = (ROOT / "factorio-mcp" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("drop_tile_resource", docs_api)
+        self.assertIn("drop_tile_resource", readme)
+        self.assertNotIn("resource tiles reject", docs_api.lower())
+        self.assertNotIn("resource tiles reject", readme.lower())
         # Geometry comes from placeable_orientation; link refs from the
         # shared #732 entity_link_ref (amendment 3 — no forked pcall chain).
         self.assertIn('require("placeable_orientation")', place_preview_lua)
@@ -4606,6 +4623,8 @@ class TestServer(unittest.TestCase):
         self.assertNotIn("does **not** vacuum", skill_ghost)
         self.assertIn("place_preview", skill_ghost)
         self.assertIn("footprint overlap", skill_drill.lower())
+        self.assertIn("drop_tile_resource", skill_drill)
+        self.assertNotIn("reject drill", skill_drill.lower())
 
     def test_place_cannot_place_reasons_contract(self) -> None:
         """Static guard (#506): place classifier priority + preview reason + skills."""
@@ -8277,11 +8296,13 @@ class TestStaticPromptBudgets(unittest.TestCase):
             "waiting_for_space_in_destination",
             "resource tile with no receiver",
             'would_drop_on: "ground"',
+            "drop_tile_resource",
             "belt",
             "free slot",
             "full slot",
         ):
             self.assertIn(token, skill)
+        self.assertNotIn("reject drill", skill.lower())
 
     def test_player_post_red_science_contract(self) -> None:
         """#1000: slim player prompt keeps the post-red-science retain items."""

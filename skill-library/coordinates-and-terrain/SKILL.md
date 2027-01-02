@@ -66,7 +66,7 @@ Mining drills: live `drop_position` is the output port. Three cases, in order:
 2. **belt** — the belt moves ore off the drop tile so mining continues.
 3. **entity** on the drop location (chest, furnace, burner miner) — accepts only with a **free slot**; a **full slot** stalls the source in `waiting_for_space_in_destination`.
 
-`place_preview` `would_drop_on: "ground"` means no catchable receiver; it does **not** prove the tile is free of ore, a pile, or a ghost. Re-read the live port; do not invent offsets from facing (`direction`+`mirroring`). Compose `setup-mining-drill`.
+`place_preview` `would_drop_on: "ground"` means no catchable receiver; it does **not** prove the tile is free of ore, a pile, or a ghost. After `drop_position` / `would_drop_on`, read sparse charted mining-drill `drop_tile_resource` `{name, amount}` — present means the chute tile is ore. Prefer a resource-free drop tile or cover `drop_position`. Re-read the live port; do not invent offsets from facing (`direction`+`mirroring`). Compose `setup-mining-drill`.
 
 Inserters: `pickup_position` → `drop_position`. Fluids: connection `position` is often inside the footprint; place pipes on `target_position`. Piles: read `stack: {name,count}`. If pile `position` is inside a machine collision → `blocked by entity (<name>)` — `pickup_items` within ≈1, or mine the machine. A cover place may vacuum the drop pile.
 

@@ -185,6 +185,50 @@ local function port_target_at(surface, chart_force, pos)
   return observe_entity_detail.entity_link_ref(first) or "ground"
 end
 
+-- #804: first valid type=resource at the drop point, then the #760 inset
+-- tile so a quantized drop a few thousandths off the resource still counts.
+local function resource_at(surface, q)
+  for _, ent in pairs(surface.find_entities_filtered(q) or {}) do
+    local ok_v, valid = pcall(function() return ent.valid end)
+    local ok_t, etype = pcall(function() return ent.type end)
+    if ok_v and valid and ok_t and etype == "resource" then
+      return ent
+    end
+  end
+end
+
+-- #804: sparse {name, amount} when the charted drop tile holds a resource.
+-- Uncharted drop-tile chunk, no resource, or missing name → nil (omit).
+-- Missing LuaEntity.amount (ResourceEntity only) → 0.
+local function drop_tile_resource_at(surface, chart_force, pos)
+  if not position_chunk_charted(chart_force, surface, pos.x, pos.y) then
+    return nil
+  end
+  local fx, fy = math.floor(pos.x), math.floor(pos.y)
+  local first = resource_at(surface, {
+      position = pos, type = "resource" })
+    or resource_at(surface, { area = {
+      { fx + 0.01, fy + 0.01 }, { fx + 0.99, fy + 0.99 } },
+      type = "resource" })
+  if not first then
+    return nil
+  end
+  local ok_n, name = pcall(function()
+    return first.name
+  end)
+  if not (ok_n and type(name) == "string" and name ~= "") then
+    return nil
+  end
+  local amount = 0
+  local ok_a, raw = pcall(function()
+    return first.amount
+  end)
+  if ok_a and type(raw) == "number" then
+    amount = raw
+  end
+  return { name = name, amount = amount }
+end
+
 -- #733: charted ore under a drill's mining area → [{name, tiles, amount}]
 -- sorted by amount desc; nil when not a drill / no radius / zero charted ore.
 local function cover_resources(surface, chart_force, eproto, snapped_pos)
@@ -279,6 +323,13 @@ local function attach_projection(
     local target = port_target_at(surface, chart_force, drop)
     if target ~= nil then
       row.would_drop_on = target
+    end
+    -- Mining-drill only. Occupancy of ore is independent of the receiver.
+    if is_mining_drill(eproto) then
+      local dtr = drop_tile_resource_at(surface, chart_force, drop)
+      if dtr then
+        row.drop_tile_resource = dtr
+      end
     end
   end
   if pickup then
