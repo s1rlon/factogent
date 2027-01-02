@@ -2192,7 +2192,10 @@ class TestProduction(LiveTestCase):
                 ):
                     with self.subTest(layout=f"{tier} belt", tool=tool):
                         err, _ = call(tool, *far_belt, **args)
-                        self.assertEqual(err, "no entity")
+                        want = (
+                            "uncharted" if tier == "uncharted" else "no entity"
+                        )
+                        self.assertEqual(err, want)
             print(f"[live] write aim: {ran} aims on pad {pad}, fog ok")
         finally:
             _fixture_pad(px, py, half, [])
@@ -2200,6 +2203,206 @@ class TestProduction(LiveTestCase):
             _rcon_exec(f"/silent-command __factogent-api__ {explore}=nil")
             _clear_character_main()
             _teleport_agent_to_spawn()
+
+    def test_uncharted_aim_hides_machines(self) -> None:
+        """#966: uncharted aims fail closed before lookup / wrong force.
+
+        Empty, player-force, and enemy-force aims in an uncharted chunk
+        all return ``uncharted`` on insert / take / set_recipe /
+        get_entity_inventory (and get_entity). A charted aim whose
+        enemy chest centre sits in an uncharted neighbour also returns
+        ``uncharted``, not ``wrong force``. Fixtures use RCON
+        ``create_entity``; no inventory transfer on the fog rows.
+        """
+        _force_recreate_agent_character()
+        session = self._shared
+        placed: list[tuple[str, float, float]] = []
+        explore_keys: list[str] = []
+        session.initialize()
+
+        def call(tool: str, x: float, y: float, **kw: object) -> tuple:
+            res = session.request(
+                "tools/call",
+                {"name": tool, "arguments": {"x": x, "y": y, **kw}},
+            )["result"]
+            text = res["content"][0]["text"]
+            if res.get("isError", False):
+                return text, None
+            return None, json.loads(text)
+
+        def generate(x: float, y: float, radius: int = 1) -> None:
+            out = _rcon_exec(
+                "/silent-command local s=game.surfaces['nauvis']"
+                " or game.surfaces[1];"
+                f"s.request_to_generate_chunks({{x={x},y={y}}}, {radius});"
+                "s.force_generate_chunk_requests();"
+                "rcon.print('ok')"
+            )
+            self.assertIn("ok", out, out)
+
+        def place(
+            name: str, x: float, y: float, force: str = "player"
+        ) -> None:
+            lua = (
+                "local s=game.surfaces['nauvis'] or game.surfaces[1];"
+                f"local f=game.forces['{force}'];"
+                "for _,e in pairs(s.find_entities_filtered{"
+                f"position={{x={x},y={y}}},radius=2}}) do "
+                "if e.valid and e.name~='character' and e.type~='tree' "
+                "and e.type~='resource' then e.destroy() end end;"
+                f"local e=s.create_entity{{name='{name}',"
+                f"position={{x={x},y={y}}},force=f,raise_built=false}};"
+                "rcon.print(e and e.valid and 'ok' or 'fail')"
+            )
+            out = _rcon_exec("/silent-command " + lua)
+            self.assertIn("ok", out, (name, x, y, force, out))
+            placed.append((name, x, y))
+
+        def mark(cx: int, cy: int, on: bool) -> None:
+            key = f"nauvis:{cx}:{cy}"
+            if on:
+                explore_keys.append(key)
+                lua = (
+                    "__factogent-api__ "
+                    "storage.agent_explored_chunks="
+                    "storage.agent_explored_chunks or {};"
+                    f"storage.agent_explored_chunks['{key}']=true;"
+                    "rcon.print('marked')"
+                )
+            else:
+                lua = (
+                    "__factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['{key}']=nil end;"
+                    "rcon.print('cleared')"
+                )
+            out = _rcon_exec("/silent-command " + lua)
+            self.assertTrue(
+                "marked" in out or "cleared" in out, out
+            )
+
+        tools = (
+            ("insert", {"item": "coal", "inventory": "fuel"}),
+            ("take", {"item": "coal", "inventory": "fuel"}),
+            ("set_recipe", {"recipe": "iron-gear-wheel"}),
+            ("get_entity_inventory", {}),
+            ("get_entity", {}),
+        )
+
+        # Writes recreate the body; reads never spawn.
+        call("take", 0, 0, item="coal", inventory="fuel")
+        _set_recipe_enabled("iron-gear-wheel", True)
+        _insert_items({"iron-plate": 20, "coal": 20})
+
+        un_empty = (2920.5, 2920.5)
+        un_player = (2924.5, 2920.5)
+        un_enemy = (2928.5, 2920.5)
+        try:
+            generate(*un_empty, 2)
+            place("stone-furnace", *un_player)
+            place("wooden-chest", *un_enemy, force="enemy")
+
+            for label, aim in (
+                ("empty", un_empty),
+                ("player-force", un_player),
+                ("enemy-force", un_enemy),
+            ):
+                for tool, args in tools:
+                    with self.subTest(aim=label, tool=tool):
+                        err, _ = call(tool, *aim, **args)
+                        self.assertEqual(err, "uncharted", (label, tool, err))
+
+            # Chunk-edge: charted aim, enemy chest centre in uncharted
+            # neighbour, within MINE_RADIUS (1).
+            edge_aim = (3199.25, 3200.5)
+            edge_chest = (3200.2, 3200.5)
+            generate(edge_aim[0], edge_aim[1], 2)
+            generate(edge_chest[0], edge_chest[1], 1)
+            place("wooden-chest", *edge_chest, force="enemy")
+            aim_cx = int(edge_aim[0] // 32)
+            aim_cy = int(edge_aim[1] // 32)
+            chest_cx = int(edge_chest[0] // 32)
+            self.assertEqual(chest_cx, aim_cx + 1)
+            self.assertEqual(int(edge_chest[1] // 32), aim_cy)
+            mark(aim_cx, aim_cy, True)
+            for tool, args in tools:
+                with self.subTest(aim="chunk-edge", tool=tool):
+                    err, _ = call(tool, *edge_aim, **args)
+                    self.assertEqual(err, "uncharted", (tool, err))
+
+            # Regression: visible in-reach writes/reads still succeed.
+            _teleport_agent_to_spawn()
+            vis_furnace = (4.5, 4.5)
+            vis_asm = (8.5, 4.5)
+            generate(*vis_furnace, 1)
+            place("stone-furnace", *vis_furnace)
+            place("assembling-machine-1", *vis_asm)
+            self.assertTrue(_teleport_agent_near(*vis_furnace, radius=2))
+            err, body = call(
+                "insert", *vis_furnace,
+                item="coal", inventory="fuel", count=2,
+            )
+            self.assertIsNone(err, err)
+            self.assertEqual(body["count"], 2)
+            err, body = call(
+                "take", *vis_furnace,
+                item="coal", inventory="fuel", count=1,
+            )
+            self.assertIsNone(err, err)
+            err, body = call("get_entity_inventory", *vis_furnace)
+            self.assertIsNone(err, err)
+            self.assertIn("fuel", body["inventories"])
+            err, body = call(
+                "set_recipe", *vis_asm, recipe="iron-gear-wheel"
+            )
+            self.assertIsNone(err, err)
+            self.assertEqual(body.get("recipe"), "iron-gear-wheel")
+
+            # Far charted/visible writes stay out of range.
+            self.assertTrue(
+                _teleport_agent_near(
+                    vis_furnace[0] + 14, vis_furnace[1] + 14, radius=2
+                )
+            )
+            err, _ = call(
+                "insert", *vis_furnace,
+                item="coal", inventory="fuel", count=1,
+            )
+            self.assertEqual(err, "out of range")
+            err, _ = call(
+                "take", *vis_furnace,
+                item="coal", inventory="fuel", count=1,
+            )
+            self.assertEqual(err, "out of range")
+            err, _ = call(
+                "set_recipe", *vis_asm, recipe="iron-gear-wheel"
+            )
+            self.assertEqual(err, "out of range")
+
+            # Charted fog: get_entity_inventory still not visible.
+            fog = (2804.5, 2804.5)
+            generate(*fog, 1)
+            place("stone-furnace", *fog)
+            mark(int(fog[0] // 32), int(fog[1] // 32), True)
+            err, _ = call("get_entity_inventory", *fog)
+            self.assertEqual(err, "not visible")
+            print("[live] #966 uncharted aim hides machines")
+        finally:
+            for name, x, y in placed:
+                try:
+                    _destroy_nearby(name, x, y)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[live] entity teardown warn {name}: {exc}")
+            for key in explore_keys:
+                _rcon_exec(
+                    "/silent-command __factogent-api__ "
+                    "if storage.agent_explored_chunks then "
+                    f"storage.agent_explored_chunks['{key}']=nil end;"
+                    "rcon.print('cleared')"
+                )
+            _clear_character_main()
+            _teleport_agent_to_spawn()
+            session.close()
 
     def test_covering_aim_mine_rotate_trace(self) -> None:
         """#971: unnamed mine/rotate/flip/trace use the covering 3x3.

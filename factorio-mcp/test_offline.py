@@ -1836,6 +1836,25 @@ class TestServer(unittest.TestCase):
         self.assertIn('"out of range"', reach_body)
         self.assertIn("find_agent_character", reach_body)
         self.assertIn("ensure_agent_character", reach_body)
+        # #966: uncharted seed before lookup; entity chunk before wrong force.
+        self.assertIn("function entity_inventory.aim_uncharted", ei_lua)
+        self.assertIn("aim_uncharted", reach_body)
+        seed_idx = reach_body.find("aim_uncharted")
+        lookup_idx = reach_body.find("find_entity_target")
+        force_idx = reach_body.find('"wrong force"')
+        entity_gate = reach_body.find("aim_uncharted", seed_idx + 1)
+        self.assertGreater(seed_idx, 0)
+        self.assertGreater(lookup_idx, seed_idx)
+        self.assertGreater(entity_gate, lookup_idx)
+        self.assertGreater(force_idx, entity_gate)
+        charted_seed = charted_body.find("aim_uncharted")
+        charted_lookup = charted_body.find("find_entity_target")
+        charted_force = charted_body.find('"wrong force"')
+        charted_entity = charted_body.find("aim_uncharted", charted_seed + 1)
+        self.assertGreater(charted_seed, 0)
+        self.assertGreater(charted_lookup, charted_seed)
+        self.assertGreater(charted_entity, charted_lookup)
+        self.assertGreater(charted_force, charted_entity)
         self.assertIn("find_agent_character", ei_lua)
         self.assertIn("ensure_agent_character", ei_lua)
         self.assertIn("insert", control_lua)
@@ -3505,6 +3524,16 @@ class TestServer(unittest.TestCase):
         self.assertIn("can_reach_entity", recipe_lua)
         self.assertIn("find_entity_target", recipe_lua)
         self.assertIn("spill_item_stack", recipe_lua)
+        # #966: same uncharted fail-closed order as the inventory writes.
+        self.assertIn("aim_uncharted", recipe_lua)
+        rec_seed = recipe_lua.find("aim_uncharted")
+        rec_lookup = recipe_lua.find("find_entity_target")
+        rec_entity = recipe_lua.find("aim_uncharted", rec_seed + 1)
+        rec_force = recipe_lua.find('"wrong force"')
+        self.assertGreater(rec_seed, 0)
+        self.assertGreater(rec_lookup, rec_seed)
+        self.assertGreater(rec_entity, rec_lookup)
+        self.assertGreater(rec_force, rec_entity)
         self.assertIn("force.recipes", recipe_lua)
         # No cheat unlock / researched assignment.
         self.assertIsNone(
@@ -8205,7 +8234,7 @@ class TestLiveSplitDiscovery(unittest.TestCase):
 
     # update on add/drop (#731, #807, #822, #823, #829, #842, #844, #880, #910, #914, #96, #736,
     # #770, #971)
-    LIVE_TEST_COUNT = 90
+    LIVE_TEST_COUNT = 91
 
     def test_discover_counts_each_live_test_exactly_once(self):
         loader = unittest.TestLoader()

@@ -297,6 +297,16 @@ function entity_inventory.find_entity_target(surface, x, y, name_filter)
   return machine
 end
 
+--- True when the chunk of (x, y) is uncharted (#966). Callers check
+--- the seed before lookup and the entity centre before wrong force.
+function entity_inventory.aim_uncharted(force, surface, x, y)
+  local chunk = {
+    x = math.floor(x / 32),
+    y = math.floor(y / 32),
+  }
+  return agent.chunk_visibility(force, surface, chunk) == "uncharted"
+end
+
 --- Error text for a failed find_entity_target. Names the blocker only in
 --- live vision, so a far aim cannot reveal entities under fog (#66).
 function entity_inventory.no_entity_error(force, surface, blocker)
@@ -376,6 +386,13 @@ local function resolve_character_and_entity(args, spawn)
     end
   end
 
+  -- Fail closed on the SEED chunk before lookup (#966).
+  if entity_inventory.aim_uncharted(
+    force, parsed.surface, parsed.x, parsed.y
+  ) then
+    return nil, "uncharted"
+  end
+
   local entity, blocker = entity_inventory.find_entity_target(
     parsed.surface,
     parsed.x,
@@ -385,6 +402,14 @@ local function resolve_character_and_entity(args, spawn)
   if not entity then
     return nil,
       entity_inventory.no_entity_error(force, parsed.surface, blocker)
+  end
+
+  -- Aim box can cross a chunk edge: re-gate the entity's own chunk
+  -- before wrong force / reach.
+  if entity_inventory.aim_uncharted(
+    force, parsed.surface, entity.position.x, entity.position.y
+  ) then
+    return nil, "uncharted"
   end
 
   if entity.force ~= character.force then
@@ -414,6 +439,13 @@ local function resolve_charted_entity(args)
     return nil, ferr
   end
 
+  -- Fail closed on the SEED chunk before lookup (#966).
+  if entity_inventory.aim_uncharted(
+    force, parsed.surface, parsed.x, parsed.y
+  ) then
+    return nil, "uncharted"
+  end
+
   local entity, blocker = entity_inventory.find_entity_target(
     parsed.surface,
     parsed.x,
@@ -425,6 +457,14 @@ local function resolve_charted_entity(args)
       entity_inventory.no_entity_error(force, parsed.surface, blocker)
   end
 
+  -- Aim box can cross a chunk edge: re-gate the entity's own chunk
+  -- before wrong force. Charted fog still returns not visible.
+  if entity_inventory.aim_uncharted(
+    force, parsed.surface, entity.position.x, entity.position.y
+  ) then
+    return nil, "uncharted"
+  end
+
   if entity.force ~= force then
     return nil, "wrong force"
   end
@@ -434,9 +474,6 @@ local function resolve_charted_entity(args)
     y = math.floor(entity.position.y / 32),
   }
   local vis = agent.chunk_visibility(force, parsed.surface, chunk)
-  if vis == "uncharted" then
-    return nil, "uncharted"
-  end
   if vis ~= "visible" then
     return nil, "not visible"
   end

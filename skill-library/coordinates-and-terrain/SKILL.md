@@ -92,7 +92,7 @@ Cliff pocket: `unreachable (cliffs)` → at most one **walk escape** to open gra
 
 Uncharted fog is not a map. **Walk vision** ≈ 5×5 chunks (charts and generates; not camera/radar). **Starting chart** ±200 once per save. Later **`radar`** / **`roboport`** chart more.
 
-**3-tier FoW:** `uncharted` — observe empty, map `??`, `get_entity`/`get_entity_inventory` deny `uncharted`. `charted` — static tools work; observe shows static rows with `visibility: "charted"` and omits live status/`belt_contents`/piles/moving units; `get_entity_inventory` → **`not visible`**. `visible` — full live detail. Corridor generate does not chart mid-ray. Chunks 32×32.
+**3-tier FoW:** `uncharted` — observe empty, map `??`, `get_entity` / `get_entity_inventory` / `insert` / `take` / `set_recipe` deny `uncharted` (including empty tiles). `charted` — static tools work; observe shows static rows with `visibility: "charted"` and omits live status/`belt_contents`/piles/moving units; `get_entity_inventory` → **`not visible`**. `visible` — full live detail. Corridor generate does not chart mid-ray. Chunks 32×32.
 
 **`map_tag`:** in-save bookmarks. `set` needs an **engine-charted** chunk; headless `set` fails `uncharted`; `list`/`delete` work headless. Always-create: move/rename = delete then set. Agent blip protected.
 
