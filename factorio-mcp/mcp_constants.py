@@ -6,7 +6,7 @@ from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
-SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.128"}
+SERVER_INFO = {"name": "factorio-mcp", "version": "0.3.129"}
 
 # Vanilla character prototype (orphan create_entity name="character").
 # Prototype field reach_resource_distance ↔ runtime resource_reach_distance.
@@ -1527,9 +1527,9 @@ TOOLS: list[dict[str, Any]] = [
         "name": "place_preview",
         "description": (
             "Charted green-box placeability scan (can_place_entity). radius 0 = "
-            "single-point with optional reason. Scan valid[] rows are snapped "
-            "centers + projected ports. cover_tile/drop_at filter hits. "
-            "Placeability only: does not vacuum piles (vacuum is on place). Green "
+            "single-point with optional reason. Scan valid[] rows: snapped "
+            "centers, ports, drill drop_tile_resource. cover_tile/drop_at "
+            "filter. Placeability only: no vacuum (vacuum is on place). Green "
             "≠ items+reach."
         ),
         "inputSchema": {

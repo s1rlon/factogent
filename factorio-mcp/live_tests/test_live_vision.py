@@ -1850,7 +1850,7 @@ class TestVision(LiveTestCase):
             session.close()
 
     def test_place_preview_enrichment(self) -> None:
-        """Live #733: snapped bounds, projected ports, would_* lookups, filters.
+        """Live #733/#804: ports, would_*, drill drop_tile_resource.
 
         Amendment 2 (#758 fixtures): drills via ``_nearest_placeable_ore``;
         projections asserted against placed ``entity.drop_position`` geometry
@@ -1962,6 +1962,102 @@ class TestVision(LiveTestCase):
             ore = _nearest_placeable_ore()
             if ore is None:
                 self.skipTest("no placeable ore near spawn (map-tolerant)")
+
+            # (#804) charted drill drop_tile_resource vs live resource read.
+            def _live_drop_resource(drop: dict) -> tuple[str, int] | None:
+                fx = math.floor(float(drop["x"]))
+                fy = math.floor(float(drop["y"]))
+                lua = (
+                    "local s=game.surfaces['nauvis'] or "
+                    "game.surfaces[1];"
+                    "local hits=s.find_entities_filtered{"
+                    "type='resource',area={{"
+                    + f"{fx}+0.01,{fy}+0.01" + "},{"
+                    + f"{fx}+0.99,{fy}+0.99" + "}}};"
+                    "local e=hits[1];"
+                    "if e and e.valid then "
+                    "rcon.print(e.name..','..tostring(e.amount)) "
+                    "else rcon.print('none') end"
+                )
+                raw = _rcon_exec("/silent-command " + lua).strip()
+                if raw == "none" or "," not in raw:
+                    return None
+                name, amt = raw.split(",", 1)
+                try:
+                    return name, int(float(amt))
+                except ValueError:
+                    return None
+
+            pv_scan = _call("place_preview", {
+                "name": "burner-mining-drill",
+                "x": ore[0], "y": ore[1],
+                "radius": 8, "directions": "cardinals"})
+            resource_hit = None
+            clean_hit = None
+            resource_live = None
+            for r in (pv_scan.get("valid") or []):
+                drop = r.get("drop_position")
+                if not isinstance(drop, dict):
+                    continue
+                # Independent live tile read — not the preview field.
+                live_res = _live_drop_resource(drop)
+                wdo = r.get("would_drop_on")
+                if live_res is not None:
+                    dtr = r.get("drop_tile_resource")
+                    self.assertIsInstance(dtr, dict, r)
+                    self.assertEqual(dtr.get("name"), live_res[0], r)
+                    self.assertEqual(
+                        int(dtr.get("amount")), live_res[1], r
+                    )
+                    if (
+                        resource_hit is None
+                        and wdo == "ground"
+                    ):
+                        resource_hit = r
+                        resource_live = live_res
+                else:
+                    self.assertNotIn("drop_tile_resource", r)
+                    self.assertTrue(
+                        wdo == "ground" or isinstance(wdo, dict),
+                        r,
+                    )
+                    if clean_hit is None:
+                        clean_hit = r
+            if resource_hit is None:
+                self.skipTest(
+                    "no charted drill preview whose drop tile "
+                    "has a resource (map-tolerant)"
+                )
+            if clean_hit is None:
+                self.skipTest(
+                    "no charted drill preview whose drop tile "
+                    "has no resource (map-tolerant)"
+                )
+            self.assertEqual(
+                resource_hit.get("would_drop_on"),
+                "ground",
+                resource_hit,
+            )
+            _insert_main_items_batch(
+                [("burner-mining-drill", 1)]
+            )
+            placed_res = _place(
+                "burner-mining-drill",
+                str(resource_hit["direction"]),
+                float(resource_hit["x"]),
+                float(resource_hit["y"]),
+            )
+            self.assertIsNotNone(
+                placed_res,
+                "place on resource-drop site failed",
+            )
+            _destroy("burner-mining-drill", placed_res)
+            print(
+                "[live] (#804) drop_tile_resource "
+                f"{resource_live[0]}={resource_live[1]} "
+                "on ground chute; clean drop omits the field; "
+                "place succeeded"
+            )
 
             # (b) cover_tile scan FIRST (needs one burner drill): a
             # stone-furnace site catching the drill's projected drop tile
@@ -2170,6 +2266,7 @@ class TestVision(LiveTestCase):
                     if isinstance(wdo, dict):
                         self.assertEqual(wdo.get("name"), "wooden-chest", r)
                     self.assertIsInstance(r.get("would_pickup_from"), (dict, str), r)
+                    self.assertNotIn("drop_tile_resource", r)
                 first = valid[0]
                 got = _place(
                     "inserter", str(first["direction"]),
@@ -2198,6 +2295,7 @@ class TestVision(LiveTestCase):
                 "snapped_position", "bounding_box", "drop_position",
                 "would_drop_on", "pickup_position", "would_pickup_from",
                 "fluid_ports", "would_cover_resources",
+                "drop_tile_resource",
             ):
                 self.assertNotIn(field, row)
             print("[live] (d) fogged single-point emits no world fields")
