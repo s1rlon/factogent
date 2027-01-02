@@ -887,6 +887,64 @@ class TestBuilding(LiveTestCase):
         """#583 Option A: observe belt_contents per-lane + total from transport lines."""
         import time
 
+        def _assert_belt_lists(bc: object) -> dict:
+            self.assertIsInstance(bc, dict, bc)
+            assert isinstance(bc, dict)
+            lanes = bc.get("lanes")
+            self.assertIsInstance(lanes, list, bc)
+            assert isinstance(lanes, list)
+            self.assertEqual(len(lanes), 2, bc)
+            for lane in lanes:
+                self.assertIsInstance(lane, dict, lane)
+                self.assertIsInstance(lane.get("items"), list, lane)
+            self.assertIsInstance(bc.get("total"), list, bc)
+            return bc
+
+        def _observe_belt(bx: float, by: float) -> dict:
+            observe = session.request(
+                "tools/call",
+                {
+                    "name": "observe",
+                    "arguments": {
+                        "x": bx,
+                        "y": by,
+                        "radius": 4,
+                        "name": "transport-belt",
+                    },
+                },
+            )["result"]
+            self.assertFalse(observe.get("isError", False), observe)
+            body = json.loads(observe["content"][0]["text"])
+            belts = [
+                e
+                for e in (body.get("entities") or [])
+                if e.get("name") == "transport-belt"
+                and abs(float(e["position"]["x"]) - bx) < 0.2
+                and abs(float(e["position"]["y"]) - by) < 0.2
+            ]
+            self.assertTrue(belts, body)
+            for other in body.get("entities") or []:
+                if other.get("name") != "transport-belt":
+                    self.assertNotIn("belt_contents", other, other)
+                if other.get("ghost"):
+                    self.assertNotIn("belt_contents", other, other)
+            return belts[0]
+
+        def _get_entity_belt(bx: float, by: float) -> dict:
+            ge = session.request(
+                "tools/call",
+                {
+                    "name": "get_entity",
+                    "arguments": {
+                        "x": bx,
+                        "y": by,
+                        "name": "transport-belt",
+                    },
+                },
+            )["result"]
+            self.assertFalse(ge.get("isError", False), ge)
+            return json.loads(ge["content"][0]["text"])
+
         _force_recreate_agent_character()
         session = self._shared
         placed: list[tuple[str, float, float]] = []
@@ -948,56 +1006,53 @@ class TestBuilding(LiveTestCase):
                 self.skipTest("could not place transport-belt (map-tolerant)")
 
             bx, by = belt_pos
+            # Empty belt first (#592): lists must be [] not Lua {}.
+            empty_row = _observe_belt(bx, by)
+            empty_bc = _assert_belt_lists(empty_row.get("belt_contents"))
+            for lane in empty_bc["lanes"]:
+                self.assertEqual(lane["items"], [], lane)
+            self.assertEqual(empty_bc["total"], [], empty_bc)
+            empty_ge = _get_entity_belt(bx, by)
+            empty_ge_bc = _assert_belt_lists(
+                empty_ge.get("belt_contents")
+            )
+            for lane in empty_ge_bc["lanes"]:
+                self.assertEqual(lane["items"], [], lane)
+            self.assertEqual(empty_ge_bc["total"], [], empty_ge_bc)
+
             # Line 1 = left; seed iron-ore on left only.
             _fixture_belt_line_items(bx, by, 1, "iron-ore", 2)
 
-            observe = session.request(
-                "tools/call",
-                {
-                    "name": "observe",
-                    "arguments": {
-                        "x": bx,
-                        "y": by,
-                        "radius": 4,
-                        "name": "transport-belt",
-                    },
-                },
-            )["result"]
-            self.assertFalse(observe.get("isError", False), observe)
-            body = json.loads(observe["content"][0]["text"])
-            belts = [
-                e
-                for e in (body.get("entities") or [])
-                if e.get("name") == "transport-belt"
-                and abs(float(e["position"]["x"]) - bx) < 0.2
-                and abs(float(e["position"]["y"]) - by) < 0.2
-            ]
-            self.assertTrue(belts, body)
-            bc = belts[0].get("belt_contents")
-            self.assertIsInstance(bc, dict, belts[0])
-            lanes = bc.get("lanes") or []
-            self.assertEqual(len(lanes), 2, bc)
+            row = _observe_belt(bx, by)
+            bc = _assert_belt_lists(row.get("belt_contents"))
+            lanes = bc["lanes"]
             sides = {lane.get("side") for lane in lanes}
             self.assertEqual(sides, {"left", "right"}, bc)
             left = next(lane for lane in lanes if lane.get("side") == "left")
-            right = next(lane for lane in lanes if lane.get("side") == "right")
-            left_items = left.get("items") or []
+            right = next(
+                lane for lane in lanes if lane.get("side") == "right"
+            )
+            left_items = left["items"]
             self.assertTrue(
                 any(
-                    it.get("name") == "iron-ore" and int(it.get("count") or 0) >= 1
+                    it.get("name") == "iron-ore"
+                    and int(it.get("count") or 0) >= 1
                     for it in left_items
                 ),
                 left,
             )
-            self.assertEqual(right.get("items") or [], [], right)
-            total = bc.get("total") or []
+            self.assertEqual(right["items"], [], right)
+            total = bc["total"]
             self.assertTrue(
                 any(
-                    it.get("name") == "iron-ore" and int(it.get("count") or 0) >= 1
+                    it.get("name") == "iron-ore"
+                    and int(it.get("count") or 0) >= 1
                     for it in total
                 ),
                 total,
             )
+            occ_ge = _get_entity_belt(bx, by)
+            _assert_belt_lists(occ_ge.get("belt_contents"))
 
             # Measured max for transport-belt should be 2.
             max_idx = _rcon_exec(

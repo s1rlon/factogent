@@ -377,6 +377,34 @@ def _normalize_entity_inventories(obj: dict[str, Any]) -> None:
             _normalize_empty_list_field(inv, "items")
 
 
+def _normalize_belt_contents(obj: dict[str, Any]) -> None:
+    """Normalize empty Lua {} belt_contents lists to [] (#592).
+
+    No-op when the field is absent (non-belt, ghost, charted fog).
+    """
+    bc = obj.get("belt_contents")
+    if not isinstance(bc, dict):
+        return
+    _normalize_empty_list_field(bc, "lanes")
+    _normalize_empty_list_field(bc, "total")
+    lanes = bc.get("lanes")
+    if not isinstance(lanes, list):
+        return
+    for lane in lanes:
+        if isinstance(lane, dict):
+            _normalize_empty_list_field(lane, "items")
+
+
+def _normalize_observe_belt_contents(obj: dict[str, Any]) -> None:
+    """Normalize belt_contents on observe entity rows (#592)."""
+    entities = obj.get("entities")
+    if not isinstance(entities, list):
+        return
+    for row in entities:
+        if isinstance(row, dict):
+            _normalize_belt_contents(row)
+
+
 def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     """Decode a {ok,...} JSON result from the mod into a tool result dict."""
     obj, err = _parse_ok_envelope(raw, fn=fn)
@@ -424,6 +452,9 @@ def decode_action_result(raw: str, *, fn: str | None = None) -> dict[str, Any]:
     _normalize_production_stats_lists(obj)
     # get_entity inventories.*.items (#771; no-op when key absent).
     _normalize_entity_inventories(obj)
+    # observe rows + get_entity belt_contents (#592; no-op when absent).
+    _normalize_observe_belt_contents(obj)
+    _normalize_belt_contents(obj)
     return tool_result(json.dumps(obj, separators=(",", ":")))
 
 

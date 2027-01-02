@@ -5786,6 +5786,108 @@ class TestServer(unittest.TestCase):
         self.assertEqual(parsed["entities"], [])
         self.assertEqual(parsed["resources"], [])
 
+    def test_belt_contents_empty_list_normalization(self) -> None:
+        """#592: Lua {} belt lists decode to [] on observe/get_entity."""
+        mod = load_server()
+        empty_lanes = {
+            "lanes": [
+                {"index": 1, "side": "left", "items": {}},
+                {"index": 2, "side": "right", "items": {}},
+            ],
+            "total": {},
+        }
+        observe_raw = json.dumps(
+            {
+                "ok": True,
+                "entities": [
+                    {
+                        "name": "transport-belt",
+                        "type": "transport-belt",
+                        "position": {"x": 5.5, "y": 0.5},
+                        "ghost": False,
+                        "belt_contents": empty_lanes,
+                    },
+                    {
+                        "name": "stone-furnace",
+                        "type": "furnace",
+                        "position": {"x": 1.5, "y": 1.5},
+                        "ghost": False,
+                    },
+                ],
+                "resources": [],
+            }
+        )
+        observe = mod._decode_action_result(observe_raw, fn="observe")
+        self.assertFalse(observe.get("isError", False), observe)
+        parsed = json.loads(observe["content"][0]["text"])
+        bc = parsed["entities"][0]["belt_contents"]
+        self.assertEqual(bc["lanes"][0]["items"], [])
+        self.assertEqual(bc["lanes"][1]["items"], [])
+        self.assertEqual(bc["total"], [])
+        self.assertNotIn("belt_contents", parsed["entities"][1])
+
+        occupied_raw = json.dumps(
+            {
+                "ok": True,
+                "entities": [
+                    {
+                        "name": "transport-belt",
+                        "type": "transport-belt",
+                        "position": {"x": 5.5, "y": 0.5},
+                        "ghost": False,
+                        "belt_contents": {
+                            "lanes": [
+                                {
+                                    "index": 1,
+                                    "side": "left",
+                                    "items": [
+                                        {"name": "iron-ore", "count": 2}
+                                    ],
+                                },
+                                {"index": 2, "side": "right", "items": {}},
+                            ],
+                            "total": [
+                                {"name": "iron-ore", "count": 2}
+                            ],
+                        },
+                    }
+                ],
+                "resources": [],
+            }
+        )
+        occupied = mod._decode_action_result(
+            occupied_raw, fn="observe"
+        )
+        self.assertFalse(occupied.get("isError", False), occupied)
+        occ_bc = json.loads(occupied["content"][0]["text"])[
+            "entities"
+        ][0]["belt_contents"]
+        self.assertEqual(
+            occ_bc["lanes"][0]["items"],
+            [{"name": "iron-ore", "count": 2}],
+        )
+        self.assertEqual(occ_bc["lanes"][1]["items"], [])
+        self.assertEqual(
+            occ_bc["total"], [{"name": "iron-ore", "count": 2}]
+        )
+
+        ge_raw = json.dumps(
+            {
+                "ok": True,
+                "name": "transport-belt",
+                "position": {"x": 5.5, "y": 0.5},
+                "unit_number": 9,
+                "tick": 100,
+                "belt_contents": empty_lanes,
+            }
+        )
+        ge = mod._decode_action_result(ge_raw, fn="get_entity")
+        self.assertFalse(ge.get("isError", False), ge)
+        ge_bc = json.loads(ge["content"][0]["text"])["belt_contents"]
+        self.assertEqual(ge_bc["lanes"][0]["items"], [])
+        self.assertEqual(ge_bc["lanes"][1]["items"], [])
+        self.assertEqual(ge_bc["total"], [])
+
     def test_get_research_empty_list_normalization(self) -> None:
         """decode_action_result: Lua {} research lists → []."""
         mod = load_server()
