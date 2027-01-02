@@ -417,6 +417,19 @@ class ParseTests(unittest.TestCase):
         assert empty is not None
         self.assertEqual(empty.total, ())
         self.assertEqual(empty.lanes[0].items, ())
+        # Lua helpers.table_to_json encodes empty lists as {}.
+        payload["entities"][0]["belt_contents"] = {
+            "lanes": [
+                {"index": 1, "side": "left", "items": {}},
+                {"index": 2, "side": "right", "items": {}},
+            ],
+            "total": {},
+        }
+        lua_empty = observation_from_result(payload).entities[0].belt_contents
+        assert lua_empty is not None
+        self.assertEqual(lua_empty.total, ())
+        self.assertEqual(lua_empty.lanes[0].items, ())
+        self.assertEqual(lua_empty.lanes[1].items, ())
         # Legacy non-belt rows omit the field.
         legacy = _canned_observe(with_resources=False)
         legacy["entities"] = [
